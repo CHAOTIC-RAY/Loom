@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "cycle-basics",
+      "topic": "cycles",
+      "title": "How cycle days are counted",
+      "summary": "The first day of a period starts a new cycle.",
+      "body": "Cycle length is counted from the day a period starts to the day before the next starts. Hormones help regulate this cycle. Logged dates describe the past; the dates alone cannot confirm ovulation.",
+      "sourceUrl": "https://www.nhs.uk/conditions/periods/fertility-in-the-menstrual-cycle/",
+      "sourceTitle": "NHS: Periods and fertility in the menstrual cycle",
+      "revision": 1,
+      "verifiedOn": "2026-12-09",
+      "status": "educational-unreviewed"
+    },
+    {
+      "id": "mood-and-cycle",
+      "topic": "mood",
+      "title": "Mood changes before a period",
+      "summary": "Some people notice mood changes in the weeks before a period.",
+      "body": "Premenstrual symptoms can include changes in mood, sleep and appetite. The pattern can vary from month to month, and a mood log on its own cannot identify a cause.",
+      "sourceUrl": "https://www.nhs.uk/conditions/pre-menstrual-syndrome/",
+      "sourceTitle": "NHS: Premenstrual syndrome (PMS)",
+      "revision": 1,
+      "verifiedOn": "2026-12-09",
+      "status": "educational-unreviewed"
+    },
+    {
+      "id": "combined-pill-basics",
+      "topic": "pill",
+      "title": "What the combined pill is",
+      "summary": "The combined pill is one type of hormonal contraception.",
+      "body": "It contains two hormones, oestrogen and progestogen, and works by preventing ovulation. It differs from progestogen-only pills. A tracker log does not establish contraceptive protection.",
+      "sourceUrl": "https://www.nhs.uk/contraception/methods-of-contraception/combined-pill/what-is-it/",
+      "sourceTitle": "NHS: What is the combined pill?",
+      "revision": 1,
+      "verifiedOn": "2026-12-09",
+      "status": "educational-unreviewed"
+    },
+    {
+      "id": "pcos-pmos-basics",
+      "topic": "pcos",
+      "title": "Understanding PCOS (also called PMOS)",
+      "summary": "This hormone condition can affect period regularity.",
+      "body": "The NHS uses the name polyendocrine metabolic ovarian syndrome (PMOS) for the condition previously called polycystic ovary syndrome (PCOS). Symptoms can vary. Irregular periods alone do not establish that someone has this condition.",
+      "sourceUrl": "https://www.nhs.uk/conditions/polyendocrine-metabolic-ovarian-syndrome-pmos/",
+      "sourceTitle": "NHS: Polyendocrine metabolic ovarian syndrome (PMOS)",
+      "revision": 1,
+      "verifiedOn": "2026-12-09",
+      "status": "educational-unreviewed"
+    },
+    {
+      "id": "changes-in-sex-drive",
+      "topic": "libido",
+      "title": "Different things can affect sex drive",
+      "summary": "Sex drive can change for many reasons.",
+      "body": "Stress, relationship factors, some medicines and some health conditions can all play a part. A change in sex drive does not by itself indicate a particular hormone level.",
+      "sourceUrl": "https://www.nhs.uk/symptoms/loss-of-libido/",
+      "sourceTitle": "NHS: Low sex drive (loss of libido)",
+      "revision": 1,
+      "verifiedOn": "2026-12-09",
+      "status": "educational-unreviewed"
+    },
+    {
+      "id": "recording-period-symptoms",
+      "topic": "symptoms",
+      "title": "Keeping a record of period symptoms",
+      "summary": "A symptom diary gives a record of what happened and when.",
+      "body": "Period symptoms can vary. Recording dates, bleeding and symptoms can help describe a pattern when discussing period changes with a healthcare professional. It does not diagnose the reason for those changes.",
+      "sourceUrl": "https://www.nhs.uk/conditions/periods/period-problems/",
+      "sourceTitle": "NHS: Period problems",
+      "revision": 1,
+      "verifiedOn": "2026-12-09",
+      "status": "educational-unreviewed"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+/* The garden remains in document flow when its mascot parks in the dock. */
+main[data-page=Today] .bloom-stage[data-loom-handoff] {
+ transition:none;
+ opacity:var(--loom-stage-alpha,1);
+ transform:var(--loom-stage-transform,none);
+ transform-origin:center;
+}
+.loom-dock[data-loom-handoff] {
+ opacity:var(--loom-dock-alpha,0);
+ transition:none;
+}
+.loom-dock[data-loom-handoff][aria-hidden=true] {pointer-events:none}

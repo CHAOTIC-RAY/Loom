@@ -8,8 +8,27 @@ export function delta(a,b){return validDate(a)&&validDate(b)?(Date.parse(a)-Date
 export function shift(s,n){return new Date(Date.parse(s)+n*86400000).toISOString().slice(0,10)}
 export function pretty(s,options={month:'short',day:'numeric'}){return new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{...options,timeZone:'UTC'})}
 export function week(s){const i=(new Date(s+'T12:00:00Z').getUTCDay()+6)%7;return Array.from({length:7},(_,j)=>shift(s,j-i))}
-export const blank=()=>({version:1,periods:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false,discreet:false,theme:'system',autoCheck:false}});
-export function migrate(v){if(!v)return blank();if(v.version!==1)throw Error('This data version is not supported.');const d=blank();return {...d,...v,settings:{...d.settings,...v.settings}}}
+export const desireLevels=Object.freeze(['Lower than usual','About usual','Higher than usual']);
+export const profileGoals=Object.freeze(['cycle','pills','mood','desire','hormones']);
+export const profileContexts=Object.freeze(['pcos','hormonal-bc','clinician-care']);
+export const emptyProfile=()=>({goals:[],pillTracking:null,context:[]});
+const knownOptions=(input,allowed)=>Array.isArray(input)?[...new Set(input.filter(x=>allowed.includes(x)))]:[];
+export function normalizeProfile(value){
+ const v=value&&typeof value==='object'?value:{};
+ return {goals:knownOptions(v.goals,profileGoals),pillTracking:typeof v.pillTracking==='boolean'?v.pillTracking:null,context:knownOptions(v.context,profileContexts)};
+}
+const goalGuideIds={cycle:['cycle-days','flow'],pills:['pill-record','bleeding'],mood:['journal'],desire:['intimacy'],hormones:['changes','questions']};
+const contextGuideIds={pcos:['pcos','questions'],'hormonal-bc':['pill-record','bleeding'],'clinician-care':['questions']};
+export function profilePreferences(data){
+ // These are explicit interests, not inferred conditions or health predictions.
+ const p=normalizeProfile(data?.settings?.profile);
+ const focus=[...new Set([...p.goals,...(p.pillTracking===true?['pills']:[])])];
+ const guideIds=[...new Set([...p.context.flatMap(x=>contextGuideIds[x]),...focus.flatMap(x=>goalGuideIds[x])])];
+ return {...p,focus,guideIds};
+}
+
+export const blank=()=>({version:1,periods:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false,discreet:false,theme:'system',autoCheck:false,profile:null}});
+export function migrate(v){if(!v)return blank();if(v.version!==1)throw Error('This data version is not supported.');const d=blank();return {...d,...v,settings:{...d.settings,...v.settings,profile:v.settings?.profile==null?null:normalizeProfile(v.settings.profile)}}}
 export function periodOn(d,s){return d.periods.find(p=>p.start<=s&&s<=p.end)}
 export function cycle(d,s){const p=[...d.periods].filter(p=>p.kind==='period'&&p.start<=s).sort((a,b)=>b.start.localeCompare(a.start))[0];return p?{start:p.start,day:delta(s,p.start)+1,bleeding:!!periodOn(d,s)}:null}
 export function periodRecord(d,p,today){if(!validDate(p.start)||!validDate(p.end)||p.start>p.end||p.end>today)throw Error('Choose valid dates up to today, with the start first.');if(d.periods.some(x=>x.id!==p.id&&x.start<=p.end&&x.end>=p.start))throw Error('Those dates overlap a saved entry. Edit that entry instead.');const kind=p.kind==='bleeding'?'bleeding':'period';d.periods=[...d.periods.filter(x=>x.id!==p.id),{...p,kind}].sort((a,b)=>b.start.localeCompare(a.start))}

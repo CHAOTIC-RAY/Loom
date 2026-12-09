@@ -1,0 +1,50 @@
+/* First-run preferences: existing sheet, compact controls and no mascot changes. */
+.loom-profile-setup {
+ display:grid;gap:8px;min-width:0;
+}
+.loom-profile-progress {
+ display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px;
+}
+.loom-profile-progress i {
+ min-height:4px;background:var(--rule);border-radius:99px;
+}
+.loom-profile-progress i[data-progress=done] {
+ background:color-mix(in srgb,var(--accent) 58%,var(--rule));
+}
+.loom-profile-progress i[data-progress=current] {background:var(--accent)}
+.loom-profile-question {
+ font-size:clamp(1.32rem,5vw,1.75rem);line-height:1.13;letter-spacing:-.025em;
+}
+.loom-profile-question:focus:not(:focus-visible) {outline:none}
+.loom-profile-setup>p.muted {font-size:.87rem;line-height:1.43}
+.loom-profile-choices {
+ min-width:0;display:grid;gap:5px;margin-block:3px 2px;
+}
+.loom-profile-option {
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+ gap:9px;padding:7px 11px;border:1px solid var(--rule);border-radius:12px;
+ color:var(--ink);background:var(--white);min-height:44px;font-size:.9rem;
+ line-height:1.3;cursor:pointer;
+}
+.loom-profile-option:hover {border-color:var(--plum)}
+.loom-profile-option:has(input:checked) {
+ border-color:var(--accent);background:var(--rose);
+}
+.loom-profile-option input {
+ width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent);
+}
+.loom-profile-option span {overflow-wrap:anywhere}
+.loom-profile-actions,.loom-profile-skips {
+ display:flex;justify-content:flex-end;gap:5px 8px;flex-wrap:wrap;
+}
+.loom-profile-actions .primary {min-width:min(100%,132px)}
+.loom-profile-actions .quiet {margin-inline-end:auto}
+.loom-profile-setup .loom-profile-text {
+ border-color:transparent;background:transparent;color:var(--plum);font-size:.78rem;
+ padding-inline:7px;text-decoration:underline;text-underline-offset:.19em;
+}
+.loom-profile-setup .loom-profile-text:hover {background:var(--lav)}
+.loom-profile-setup>p.loom-profile-privacy {
+ margin-block:1px;padding:6px 8px;background:var(--lav);border-radius:8px;
+ font-size:.78rem;
+}

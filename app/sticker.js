@@ -1,38 +1,108 @@
-// The Home sticker and dock share the same check-in action.
+// Keep the space reserved for the Home mascot, and move its rendered art with the scroll.
 export function connectSticker({stage,dock,navigation,onReduce}) {
- const lifetime=new AbortController(), motion=matchMedia('(prefers-reduced-motion: reduce)');
- let frame=0,docked=null,flight=null;
- const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
- function move(from,to){
-  flight?.cancel();
-  if(motion.matches||onReduce()||!dock.animate||!from.width||!to.width)return;
-  const dx=from.left+from.width/2-to.left-to.width/2, dy=from.top+from.height*.48-to.top-to.height/2;
-  const scale=clamp(Math.min(from.width,from.height)*.61/to.width,1.4,3.3);
-  flight=dock.animate([
-   {transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')',opacity:.35},
-   {transform:'translate3d(0,0,0) scale(1)',opacity:1}
-  ],{duration:370,easing:'cubic-bezier(.22,.78,.24,1)'});
+ const lifetime=new AbortController(), signal=lifetime.signal;
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const garden=stage.parentElement;
+ const clamp=(n,min=0,max=1)=>Math.min(max,Math.max(min,n));
+ const ramp=(n,lo,hi)=>{const p=clamp((n-lo)/(hi-lo));return p*p*(3-2*p)};
+ const px=n=>Math.round(n*10)/10+'px';
+ let frame=0, prior=0, progress=0, measured=null, measuredAgain=true, active=null, painted=null;
+ stage.dataset.loomHandoff='';dock.dataset.loomHandoff='';
+
+ function measure(y) {
+  const host=garden.getBoundingClientRect(), nav=navigation.getBoundingClientRect();
+  const bottom=Math.max(74,window.innerHeight-nav.top+9);
+  dock.style.setProperty('--dock-bottom',px(bottom));
+  // A hidden button has no bounds. Expose it only for this synchronous measurement.
+  const hidden=dock.hidden;
+  if(hidden)dock.hidden=false;
+  const target=dock.getBoundingClientRect();
+  const stageArt=stage.querySelector('canvas:not([hidden]),img:not([hidden])');
+  const dockArt=dock.querySelector('img');
+  const stageSize=stageArt?.offsetWidth||Math.min(stage.offsetWidth,stage.offsetHeight)||1;
+  const dockSize=dockArt?.offsetWidth||target.width||1;
+  if(hidden)dock.hidden=true;
+  const max=Math.max(document.documentElement.scrollHeight-innerHeight,0);
+  const begin=Math.min(24,max*.18), end=Math.min(begin+96,max*.84);
+  measured={
+   x:host.left+stage.offsetLeft+stage.offsetWidth/2,
+   y:host.top+y+stage.offsetTop+stage.offsetHeight/2,
+   dockX:target.left+target.width/2,dockY:target.top+target.height/2,
+   scale:clamp(dockSize/stageSize,.13,.75), begin,end
+  };
+  measuredAgain=false;painted=null;
  }
- function update(){
-  frame=0;if(!stage.isConnected)return;
-  const y=Math.max(window.scrollY,0),max=Math.max(document.documentElement.scrollHeight-window.innerHeight,0);
-  const enter=clamp(max*.30,15,52),leave=clamp(enter*.45,5,23),next=docked?y>leave:y>=enter;
-  const nav=navigation.getBoundingClientRect();
-  dock.style.setProperty('--dock-bottom',Math.max(74,window.innerHeight-nav.top+9)+'px');
-  if(next===docked)return;
-  const hadFocus=document.activeElement===stage||document.activeElement===dock;
-  const from=next&&docked===false?stage.getBoundingClientRect():null;
-  stage.dataset.docked=String(next);stage.parentElement.dataset.docked=String(next);stage.tabIndex=next?-1:0;
-  if(next)stage.setAttribute('aria-hidden','true');else stage.removeAttribute('aria-hidden');
-  dock.hidden=!next;dock.dataset.visible=String(next);
-  if(next&&from)move(from,dock.getBoundingClientRect());else if(!next)flight?.cancel();
-  if(hadFocus)(next?dock:stage).focus({preventScroll:true});
-  docked=next;
+
+ function interactive(next){
+  if(next===active)return;
+  const here=next?dock:stage, other=next?stage:dock;
+  const ownsFocus=document.activeElement===other;
+  here.tabIndex=0; here.removeAttribute('aria-hidden');
+  if(ownsFocus)here.focus({preventScroll:true});
+  other.tabIndex=-1;other.setAttribute('aria-hidden','true');
+  stage.dataset.docked=String(next);
+  dock.dataset.visible=String(next);
+  active=next;
  }
+
+ function paint(p,y,still){
+  // Keep the stationary endpoint out of the animation/compositing layer.
+  const between=p>0&&p<1;
+  const key=between?[p,y]:[p];
+  if(painted&&painted.length===key.length&&painted.every((v,i)=>v===key[i]))return;
+  const wasAtTop=painted?.[0]===0;
+  const fade=ramp(p,.71,.96);
+  if(between){
+   const path=ramp(p,0,1), originY=measured.y-y;
+   const x=(measured.dockX-measured.x)*path;
+   const yOffset=(measured.dockY-originY)*path-14*Math.sin(Math.PI*path);
+   const scale=1+(measured.scale-1)*path;
+   stage.style.setProperty('--loom-stage-transform','translate3d('+px(x)+','+px(yOffset)+',0) scale('+scale.toFixed(4)+')');
+  }else stage.style.removeProperty('--loom-stage-transform');
+
+  stage.style.setProperty('--loom-stage-alpha',String(1-fade));
+  dock.style.setProperty('--loom-dock-alpha',String(fade));
+  if(fade>0&&dock.hidden)dock.hidden=false;
+  // Switch focus and hit targets when the incoming version is more visible.
+  const next=still?p===1:(active?p>.81:p>=.85);
+  interactive(next);
+  if(fade===0)dock.hidden=true;
+  if(p===0&&!wasAtTop)stage.dispatchEvent(new Event('loom:mascot-update'));
+  painted=key;
+ }
+
+ function update(now){
+  frame=0;
+  if(signal.aborted||!stage.isConnected)return;
+  const y=Math.max(0,scrollY);
+  if(measuredAgain)measure(y);
+  const {begin,end}=measured, still=motion.matches||onReduce();
+  const target=end>begin?clamp((y-begin)/(end-begin)):0;
+  if(still)progress=target>=(active?.27:.40)?1:0;
+  else if(!prior)progress=target;
+  else{
+   // A short, time-based follow-through softens touch flings and plays backwards on return.
+   progress+=(target-progress)*(1-Math.exp(-clamp(now-prior,8,55)/47));
+   if(Math.abs(target-progress)<.006)progress=target;
+  }
+  prior=now;
+  paint(progress,y,still);
+  if(!still&&progress!==target)queue();
+ }
+
  function queue(){if(!frame)frame=requestAnimationFrame(update)}
- window.addEventListener('scroll',queue,{passive:true,signal:lifetime.signal});
- window.addEventListener('resize',queue,{passive:true,signal:lifetime.signal});
- window.visualViewport?.addEventListener('resize',queue,{passive:true,signal:lifetime.signal});
- update();
- return ()=>{lifetime.abort();if(frame)cancelAnimationFrame(frame);flight?.cancel()};
+ function remeasure(){measuredAgain=true;queue()}
+ const observer=new ResizeObserver(remeasure);
+ observer.observe(stage);observer.observe(navigation);
+ const main=stage.closest('main');
+ if(main)observer.observe(main);
+ window.addEventListener('scroll',queue,{passive:true,signal});
+ window.addEventListener('resize',remeasure,{passive:true,signal});
+ window.visualViewport?.addEventListener('resize',remeasure,{passive:true,signal});
+ motion.addEventListener('change',queue,{signal});
+ update(performance.now());
+ return ()=>{
+  lifetime.abort();observer.disconnect();
+  if(frame)cancelAnimationFrame(frame);
+ };
 }

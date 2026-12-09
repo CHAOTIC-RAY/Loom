@@ -1,4 +1,4 @@
-import {blank,validDate} from './model.js';
+import {blank,validDate,profileGoals,profileContexts,desireLevels} from './model.js';
 
 export const maxBackupBytes=16*1024*1024;
 const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
@@ -9,6 +9,10 @@ const shape=(v,ks)=>record(v)&&Object.keys(v).every(k=>ks.includes(k));
 const date=v=>validDate(v)&&v>='1900-01-01'&&v<='9998-12-31';
 const url=v=>{try{return str(v,2048)&&new URL(v).protocol==='https:'}catch{return false}};
 
+const uniqueOptions=(v,options)=>arr(v,options.length)&&v.every(x=>options.includes(x))&&new Set(v).size===v.length;
+const validProfile=v=>v==null||(shape(v,['goals','pillTracking','context'])&&uniqueOptions(v.goals,profileGoals)&&
+ (v.pillTracking===null||typeof v.pillTracking==='boolean')&&uniqueOptions(v.context,profileContexts));
+
 export function parseBackup(text){
  ensure(typeof text==='string'&&text.length<=maxBackupBytes,'file exceeds 16 MB');
  let raw;try{raw=JSON.parse(text.replace(/^\uFEFF/,''))}catch{throw Error('This file is not valid JSON. No records were changed.')}
@@ -16,11 +20,12 @@ export function parseBackup(text){
  const {periods,entries,pills,packs,bookmarks,readMessages,goals,settings}=raw;
  const rows=Object.entries;
  ensure(arr(periods,25000)&&periods.every(p=>shape(p,['id','start','end','kind','ongoing'])&&str(p.id,128)&&p.id&&date(p.start)&&date(p.end)&&p.start<=p.end&&['period','bleeding'].includes(p.kind)&&(p.ongoing===undefined||typeof p.ongoing==='boolean')),'period dates');
- ensure(record(entries)&&Object.keys(entries).length<=100000&&rows(entries).every(([d,e])=>date(d)&&shape(e,['mood','flow','energy','symptoms','notes'])&&['mood','flow','energy'].every(k=>e[k]===undefined||str(e[k],80))&&(e.notes===undefined||str(e.notes,1800))&&(e.symptoms===undefined||arr(e.symptoms,40)&&e.symptoms.every(v=>str(v,80)))),'check-ins');
+ ensure(record(entries)&&Object.keys(entries).length<=100000&&rows(entries).every(([d,e])=>date(d)&&shape(e,['mood','flow','energy','symptoms','notes','desire'])&&['mood','flow','energy'].every(k=>e[k]===undefined||str(e[k],80))&&(e.desire===undefined||desireLevels.includes(e.desire))&&(e.notes===undefined||str(e.notes,1800))&&(e.symptoms===undefined||arr(e.symptoms,40)&&e.symptoms.every(v=>str(v,80)))),'check-ins');
  ensure(record(pills)&&Object.keys(pills).length<=100000&&rows(pills).every(([d,s])=>date(d)&&['taken','skipped'].includes(s)),'pill entries');
  ensure(arr(packs,25000)&&packs.every(p=>shape(p,['id','name','start','count','breakDays','leaflet'])&&str(p.id,128)&&p.id&&str(p.name,250)&&p.name.trim()&&date(p.start)&&Number.isInteger(p.count)&&p.count>=1&&p.count<=120&&Number.isInteger(p.breakDays)&&p.breakDays>=0&&p.breakDays<=30&&(p.leaflet===undefined||p.leaflet===''||url(p.leaflet))),'pill packs');
  for(const [name,values] of Object.entries({bookmarks,readMessages,goals}))ensure(arr(values,1000)&&values.every(v=>str(v,180)),name);
- ensure(shape(settings,['reduced','reminder','mode','rtl','demo','discreet','theme','autoCheck'])&&['reduced','rtl','demo','discreet','autoCheck'].every(k=>settings[k]===undefined||typeof settings[k]==='boolean')&&(settings.theme===undefined||['system','light','dark'].includes(settings.theme))&&(settings.mode===undefined||['pill','cycle'].includes(settings.mode))&&(settings.reminder==null||typeof settings.reminder==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminder)),'settings');
+ ensure(shape(settings,['reduced','reminder','mode','rtl','demo','discreet','theme','autoCheck','profile'])&&['reduced','rtl','demo','discreet','autoCheck'].every(k=>settings[k]===undefined||typeof settings[k]==='boolean')&&(settings.theme===undefined||['system','light','dark'].includes(settings.theme))&&(settings.mode===undefined||['pill','cycle'].includes(settings.mode))&&(settings.reminder==null||typeof settings.reminder==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminder)),'settings');
+ ensure(validProfile(settings.profile),'personalization preferences');
  ensure(!settings.demo,'sample journals cannot replace a real journal');
  return {...raw,settings:{...blank().settings,...settings,demo:false}};
 }

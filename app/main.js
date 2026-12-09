@@ -3,7 +3,11 @@ import {animate,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
 import {read,transact,erase,startSample,exitSample,restore,recoverRaw} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
-import {guides,topics,guide} from './guides.js';
+import {topics,guide} from './guides.js';
+import {launchOnboarding} from './onboarding.js';
+import {knowledgeGuide,loadReadings} from './knowledge-library.js';
+import {mountAskLoom} from './ask-loom-ui.js';
+import {mountGuideLibrary} from './guide-library.js';
 import {mountMascot} from './mascot.js';
 import {connectSticker} from './sticker.js';
 import {launchCheckin} from './checkin.js';
@@ -12,7 +16,7 @@ import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
 let disposeSticker=()=>{}, disposeMascot=()=>{};
 const today=M.dateKey, $=id=>document.getElementById(id);
-let data, route='Today', selected=today(), query='', category='', bookmarksOnly=false, journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer, insightExplanation='';
+let data, route='Today', selected=today(), journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer, insightExplanation='';
 const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e};
 const add=(e,...kids)=>{e.append(...kids.filter(Boolean));return e};
 const button=(txt,fn,cls='quiet')=>{const e=node('button',txt,cls);e.type='button';e.addEventListener('click',fn);return e};
@@ -171,6 +175,8 @@ function checkUpdates(manual=false){const native=window.LoomAndroid;if(!native?.
  if(data.settings.demo||!manual&&!opt)return;const start=native.checkForUpdates(manual);if(start==='started'||start==='busy'){nowUpdate={state:'checking',version:''};refreshUpdateUI()}
 }
 window.loomUpdateResult=(state,version)=>{if(!['available','current','no-release','error'].includes(state))return;nowUpdate={state,version:String(version||'').slice(0,32)};refreshUpdateUI();if(state==='available'&&route!=='Settings')toast('Loom update available in Settings')};
+let onboardingShown=false;
+function personalize(editing=false){launchOnboarding({sheet,openSheet,node,add,button,primary,profile:data.settings.profile,editing,onComplete:profile=>save(x=>{x.settings.profile=profile},'Preferences saved')})}
 function showSettings(){
  const demo=data.settings.demo,native=window.LoomAndroid,
  toggle=(name,key,msg)=>{const b=button(name,async()=>{const value=!data.settings[key];if(await save(x=>x.settings[key]=value,msg)){main.querySelector('[data-setting='+key+']')?.focus({preventScroll:true});if(key==='autoCheck')checkUpdates()}});b.dataset.setting=key;b.setAttribute('aria-pressed',String(Boolean(data.settings[key])));return b};
@@ -181,6 +187,7 @@ function showSettings(){
  main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
  appendGroup(prefs,'Appearance','Choose your theme and how much Loom moves.',label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved'));
  appendGroup(prefs,'Tracking','Change what you track without deleting entries.',button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals));
+ appendGroup(prefs,'Personalization','Tailor Insights and Guides. Your answers stay on this device.',button('Edit setup preferences',()=>personalize(true)),data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
  appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on the Today tab. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Shareable summary (manual)',()=>page('Partner')));
  appendGroup(prefs,'Journal & backups','Loom does not sync. Save a backup before clearing app data or switching phones.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'));
@@ -196,7 +203,7 @@ function showSettings(){
 function tracking(){openSheet('TRACKING MODE','How would you like to track?',node('p','Switching changes Today’s display. It does not erase your history.'),add(node('div',null,'toolbar'),primary('Cycle',()=>save(x=>x.settings.mode='cycle','Cycle tracking on',{close:true})),primary('Pills',()=>save(x=>x.settings.mode='pill','Pill tracking on',{close:true}))))}
 function goals(){formSheet('OPTIONAL','What would you like to read about?',(f,err)=>{const c=node('div',null,'chips');for(const g of topics){const i=field('checkbox','topic',g);i.checked=data.goals.includes(g);c.append(add(node('label',null,'choice'),i,node('span',g)))}f.append(node('p','This only changes the order of your guide collections.','muted'),c);submit(f,'Save topics',v=>save(x=>x.goals=v.getAll('topic'),'Topics saved',{close:true}),err)})}
 function exportData(body,name,mime){if(onNative()){if(window.LoomAndroid.saveExport(body,name,mime)!=='ok')toast('Couldn’t open save picker.');return}const u=URL.createObjectURL(new Blob([body],{type:mime})),a=node('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30_000)}
-function exportBackup(){openSheet('LOCAL BACKUP','Export Loom journal',node('p','This JSON file is not encrypted and can include private notes and health records. Save it somewhere you control.','muted'),primary('Save JSON backup',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}
+function exportBackup(){openSheet('LOCAL BACKUP','Export Loom journal',node('p','This JSON file is not encrypted and can include private notes, setup preferences, and health records. Save it somewhere you control.','muted'),primary('Save JSON backup',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}
 let pendingAndroidImport=null,androidImportChunks=[];
 window.loomImportStart=()=>{androidImportChunks=[]};
 window.loomImportChunk=text=>{androidImportChunks.push(text)};
@@ -218,50 +225,62 @@ function sample(){
  if(data.settings.demo){confirmSheet('Exit sample mode?','Your real journal stays untouched. Any changes made to sample records will be discarded.',async()=>{try{data=await exitSample();checkUpdates();selected=today();page('Today');toast('Back to your journal')}catch(e){toast(e.message)}});return}
  confirmSheet('Try with sample records?','Sample records are stored separately. Exit sample mode at any time to return to your journal.',async()=>{try{data=await startSample(x=>{const n=today();x.periods=[{id:'sample',start:M.shift(n,-3),end:n,kind:'period'}];x.settings.mode='cycle';x.entries[n]={mood:'Happy',energy:'Medium',flow:'Light',symptoms:['Cramps'],notes:'Sample entry'}});checkUpdates();selected=today();page('Today');toast('Sample records loaded')}catch(e){toast(e.message)}});
 }
-function article(id,reason){if(reason)insightExplanation=reason;const g=guide(id);if(!g)return;
- const saved=data.bookmarks.includes(id), bookmark=button(saved?'Remove bookmark':'Bookmark guide',async()=>{if(await save(x=>{x.bookmarks=x.bookmarks.includes(id)?x.bookmarks.filter(y=>y!==id):[...x.bookmarks,id]},saved?'Bookmark removed':'Guide bookmarked',{render:false})){insightExplanation='';article(id);sheet.querySelector('.close').focus()}});
- openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...g.body.map(p=>node('p',p)),node('p','Educational · Not clinical advice. '+g.status+' · Source checked '+g.sourceChecked,'muted'),add(node('div',null,'toolbar'),sourceLink('Read the NHS source ↗',g.source),bookmark));
+function article(id,reason){if(reason)insightExplanation=reason;const g=guide(id)||knowledgeGuide(id);if(!g)return;
+ const saved=data.bookmarks.includes(id), bookmark=button(saved?'Remove bookmark':'Bookmark guide',async()=>{if(await save(x=>{x.bookmarks=x.bookmarks.includes(id)?x.bookmarks.filter(y=>y!==id):[...x.bookmarks,id]},saved?'Bookmark removed':'Guide bookmarked',{render:false})){insightExplanation='';article(id);sheet.querySelector('.close').focus();sheet.addEventListener('close',()=>main.querySelector('.guides-library')?.dispatchEvent(new Event('loom:bookmarks')),{once:true})}});
+ openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...g.body.map(p=>node('p',p)),node('p','Educational · Not clinical advice. '+g.status+' · Source checked '+g.sourceChecked,'muted'),add(node('div',null,'toolbar'),sourceLink(g.knowledge?'Read the original source':'Read the NHS source ↗',g.source),bookmark));
  insightExplanation='';
 }
-function insights(){
- const header=title('THE READING ROOM','Form your own picture.','Short guides for the things you want to understand.');
- const srch=field('search','search',query,{placeholder:'Search guides',id:'guide-search'});const groups=node('div',null,'chips');
- const shelves=node('div',null,'shelves');
- const draw=()=>{
- const q=query.toLowerCase().trim(), order=[...new Set([...data.goals,...topics])];shelves.replaceChildren();
- for(const t of order){if(category&&t!==category)continue;const gs=guides.filter(g=>g.topic===t&&(!bookmarksOnly||data.bookmarks.includes(g.id))&&[g.title,g.topic,g.short,...g.body].join(' ').toLowerCase().includes(q));if(!gs.length)continue;
- const grid=node('div',null,'guide-grid');
- for(const g of gs){const b=button('',()=>article(g.id),'guide-card');add(b,node('span',g.art,'guide-art'),node('strong',g.title),node('span',g.short,'detail'),data.bookmarks.includes(g.id)&&node('span','Bookmarked','tag'));b.firstChild.setAttribute('aria-hidden','true');grid.append(b)}
- shelves.append(add(node('section',null,'shelf'),node('h2',t),grid))}
- if(!shelves.childElementCount)shelves.append(node('p',bookmarksOnly?'No matching bookmarks.':'No guides match that search.','empty'))
- };
- const drawFilters=()=>{groups.replaceChildren();for(const t of ['',...topics]){const b=button(t||'All topics',()=>{category=t;drawFilters();draw();groups.querySelector('[aria-pressed=true]')?.focus()},'chip');b.setAttribute('aria-pressed',String(t===category));groups.append(b)}};
- drawFilters();srch.oninput=()=>{query=srch.value;draw()};
- const mark=button(bookmarksOnly?'Show all guides':'Saved guides',()=>{bookmarksOnly=!bookmarksOnly;mark.textContent=bookmarksOnly?'Show all guides':'Saved guides';mark.setAttribute('aria-pressed',String(bookmarksOnly));draw()});mark.setAttribute('aria-pressed',String(bookmarksOnly));
- const paths=node('div',null,'reading-path-grid');
- for(const path of M.messageCards(data,today())){
-  const control=button('',()=>openSheet('READING PATH',path.title,node('p',path.text,'muted'),node('p','Educational · Not clinical advice.','muted'),add(node('div',null,'stack'),...path.guides.map(id=>button(guide(id).title,()=>article(id),'row-button')))),'quiet reading-path');
-  add(control,floralIcon('guides'),add(node('span'),node('strong',path.title),node('span',path.text,'muted')));paths.append(control);
- }
- const reading=section('START HERE','Reading paths',paths);reading.classList.add('reading-paths');
- main.append(header,reading,add(node('div',null,'search-bar'),label('Search guides',srch),mark),groups,shelves);draw();
-}
+function insights(){mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});const guidesView=main.querySelector('.guides-library');if(onNative()&&!data.settings.demo)guidesView.append(sourceLink('Ask Loom pilot (opens browser)','https://loom.chaoticstudio.workers.dev/?ask=1'));if(!onNative()&&!data.settings.demo)mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink});loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings'))) }
 function journal(){
- main.append(title('YOUR ENTRIES','The journal','A running record of the dates and notes you chose to keep.'));
- const filters=node('div',null,'chips');filters.setAttribute('role','group');filters.setAttribute('aria-label','Filter journal');for(const t of ['All','Check-ins','Periods','Pills']){const b=button(t,()=>{journalFilter=t;render();main.querySelector('[aria-pressed=true]')?.focus()},'chip');b.setAttribute('aria-pressed',String(journalFilter===t));filters.append(b)}
- main.append(add(node('div',null,'toolbar'),primary('Check in today',()=>checkin(today()))),filters);
- const cards=[];
- if(['All','Check-ins'].includes(journalFilter))for(const [day,row] of Object.entries(data.entries)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2',row.mood||'Check-in'),node('p',[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',...(row.symptoms||[])].filter(Boolean).join(' · '),'muted'),row.notes&&add(node('details',null,'cal-note'),node('summary','Show private note'),node('p',row.notes)),button('Edit check-in',()=>checkin(day)))])}
- if(['All','Periods'].includes(journalFilter))for(const p of data.periods){cards.push([p.start,add(node('section',null,'journal-entry'),node('p',M.pretty(p.start)+' – '+M.pretty(p.end),'eyebrow'),node('h2',p.kind==='period'?'Period':'Recorded bleeding'),button('Edit dates',()=>periodEditor(p)))])}
- if(['All','Pills'].includes(journalFilter))for(const [day,value] of Object.entries(data.pills)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2','Pill · '+state(value)),button('Correct entry with Loom',()=>checkin(day,'pill')))])}
- main.append(cards.length?add(node('div',null,'journal-grid'),...cards.sort((x,y)=>y[0].localeCompare(x[0])).map(c=>c[1])):node('p','Nothing recorded here yet.','empty'));
+ const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
+ const header=title('MY PRIVATE NOTEBOOK','The journal','A place to keep the little things you want to remember.');header.classList.add('journal-title');
+ const todayStamp=Object.assign(node('time',M.pretty(now,formatDate)),{dateTime:now});
+ const front=add(node('section',null,'journal-front'),add(node('div',null,'journal-front-copy'),node('p','TODAY','eyebrow'),todayStamp,node('p',data.entries[now]?'You have a check-in for today.':'There’s room for a few words whenever you’re ready.','muted')),floralIcon('journal','journal-front-art'));
+ const filters=node('div',null,'chips journal-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Filter journal');
+ for(const t of ['All','Check-ins','Periods','Pills']){
+  const b=button(t,()=>{journalFilter=t;render();main.querySelector('.journal-filters [aria-pressed=true]')?.focus()},'chip');
+  b.setAttribute('aria-pressed',String(journalFilter===t));filters.append(b);
+ }
+ const entries=new Map();
+ const record=(day,content)=>{if(!entries.has(day))entries.set(day,[]);entries.get(day).push(content)};
+ function pageEntry(kind,icon,titleText,...content){
+  const category=add(node('p',null,'journal-category'),floralIcon(icon),node('span',kind));
+  return add(node('article',null,'journal-entry journal-paper'),category,node('h3',titleText),...content);
+ }
+ if(['All','Check-ins'].includes(journalFilter))for(const [day,row] of Object.entries(data.entries)){
+  const metrics=[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',row.desire&&'Sex drive: '+row.desire,...(row.symptoms||[])].filter(Boolean);
+  const meta=metrics.length?add(node('ul',null,'journal-metrics'),...metrics.map(m=>node('li',m))):null;
+  const note=row.notes&&add(node('details',null,'cal-note journal-note-fold'),node('summary','Show private note'),node('p',row.notes));
+  const edit=button('Edit check-in',()=>checkin(day,'journal'));edit.id='journal-edit-'+day;
+  record(day,pageEntry('CHECK-IN','journal',row.mood||(row.notes?'A private note':'Check-in'),meta,note,edit));
+ }
+ if(['All','Periods'].includes(journalFilter))for(const p of data.periods){
+  const range=p.start===p.end?'Recorded for this day.':M.pretty(p.start)+' to '+M.pretty(p.end);
+  record(p.start,pageEntry('CYCLE DATES','cycle',p.kind==='period'?'Period':'Recorded bleeding',node('p',range,'muted'),button('Edit dates',()=>periodEditor(p))));
+ }
+ if(['All','Pills'].includes(journalFilter))for(const [day,value] of Object.entries(data.pills)){
+  record(day,pageEntry('PILL RECORD','pill','Pill · '+state(value),button('Correct entry with Loom',()=>checkin(day,'pill'))));
+ }
+ const list=node('div',null,'journal-feed');
+ for(const day of Array.from(entries.keys()).sort((a,b)=>b.localeCompare(a))){
+  const date=Object.assign(node('time',M.pretty(day,{...formatDate,year:'numeric'})),{dateTime:day});
+  const dateHeading=add(node('h2',null,'journal-date-heading'),date,day===now&&node('span','Today','journal-current'));
+  list.append(add(node('section',null,'journal-day'),dateHeading,...entries.get(day)));
+ }
+ if(!entries.size){
+  const showAll=journalFilter==='All'||journalFilter==='Check-ins';
+  list.append(add(node('section',null,'journal-empty'),floralIcon('journal','journal-empty-icon'),node('h2',showAll?'A fresh page':'Nothing recorded here yet.'),node('p',showAll?'Tap Loom to start a private journal entry. A sentence is enough.':'Records will appear here once you save them.','muted')));
+ }
+ const dock=button('',()=>checkin(now,'journal'),'loom-dock journal-dock');dock.id='journal-dock';dock.setAttribute('aria-label','Check in today');dock.setAttribute('aria-haspopup','dialog');
+ add(dock,Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
+ main.append(header,front,filters,list,dock);
 }
 function render(){if(!data)return;applyTheme();disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>renderDashboard(sec),Guides:insights,Journal:journal,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
-function boot(){read().then(x=>{data=x;reconcileReminder();render();checkUpdates()}).catch(recovery)}
+function boot(){read().then(x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';reconcileReminder();render();checkUpdates();loadReadings({remote:!onNative()});if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;personalize()}}).catch(recovery)}
 window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 boot();
 window.addEventListener('pageshow',e=>{if(e.persisted)read().then(x=>{data=x;render()}).catch(()=>{})});
