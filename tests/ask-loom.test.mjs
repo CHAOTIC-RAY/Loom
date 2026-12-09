@@ -552,4 +552,6 @@ test('only explicitly designated stable revisions can use reviews up to four cal
   assert.equal(await isAvailable({...stable,verifiedOn:date(5)}),false);
   assert.equal(await isAvailable({...stable,revision:2,verifiedOn:date(3)}),false);
   assert.equal(await isAvailable({...stable,id:'pill-basics',topic:'pill',verifiedOn:date(3)}),false);
+  assert.equal(await isAvailable({...stable,topic:'pill',verifiedOn:date(3)}),false);
+  assert.equal(await isAvailable({...stable,id:'unclassified',revision:undefined,verifiedOn:date(3)}),false);
 });
