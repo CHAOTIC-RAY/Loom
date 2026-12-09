@@ -16,7 +16,7 @@ const click=(t,root='body')=>ev('(()=>{const b=[...document.querySelector('+str(
 const set=(name,val)=>ev('(()=>{const e=document.querySelector("[name=\\\"' + name + '\\\"]");if(!e)throw Error("No field");e.value='+str(val)+';e.dispatchEvent(new Event("change",{bubbles:true}));e.dispatchEvent(new Event("input",{bubbles:true}));return e.value})()');
 const check=(name,val)=>ev('(()=>{const e=[...document.querySelectorAll("input")].find(a=>a.name==='+str(name)+'&&a.value==='+str(val)+');e.click();return e.checked})()');
 const sheet=t=>click(t,'#sheet');
-const chat=t=>click(t,'#main[data-page=Checkin]');const endChat=async(t='Close check-in')=>{await chat(t);await wait(()=>ev('document.querySelector("#main").dataset.page!=="Checkin"'));};
+const chat=t=>click(t,'#main[data-page=Checkin]');const endChat=async(t='Close check-in')=>{await wait(()=>ev('Array.from(document.querySelectorAll("#main[data-page=Checkin] button")).some(b=>!b.disabled&&(b.textContent.trim()==='+str(t)+'||b.getAttribute("aria-label")==='+str(t)+'))'));await chat(t);await wait(()=>ev('document.querySelector("#main").dataset.page!=="Checkin"'));};
 const css=async(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
 const snap=async name=>{const r=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(saveDir,name+'.png'),Buffer.from(r.data,'base64'))};
 async function go(url){await send('Page.navigate',{url});await delay(1200)}
