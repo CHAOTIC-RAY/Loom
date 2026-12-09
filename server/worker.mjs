@@ -24,7 +24,7 @@ function json(payload, status, headers = {}) {
 function getTursoEndpoint(databaseUrl) {
   if (typeof databaseUrl !== 'string') return null;
   try {
-    const url = new URL(databaseUrl.replace(/^(?:libsql|turso):/i, 'https:'));
+    const url = new URL(databaseUrl.trim().replace(/^(?:libsql|turso):/i, 'https:'));
     if (url.protocol !== 'https:' || !url.hostname.endsWith('.turso.io')
         || url.port || url.username || url.password || url.pathname !== '/'
         || url.search || url.hash) return null;
@@ -61,8 +61,8 @@ function parseResponse(payload) {
 
 export async function loadKnowledge(env, fetcher = fetch) {
   const endpoint = getTursoEndpoint(env?.TURSO_DATABASE_URL);
-  const token = env?.TURSO_AUTH_TOKEN;
-  if (!endpoint || typeof token !== 'string' || !token || /\s/.test(token)) return null;
+  const token = typeof env?.TURSO_AUTH_TOKEN === 'string' ? env.TURSO_AUTH_TOKEN.trim() : null;
+  if (!endpoint || !token || /\s/.test(token)) { console.warn('Loom catalog unavailable: invalid or missing configuration'); return null; }
   try {
     const response = await fetcher(endpoint, {
       method: 'POST',
@@ -71,11 +71,20 @@ export async function loadKnowledge(env, fetcher = fetch) {
         { type: 'execute', stmt: { sql: SELECT } },
         { type: 'close' },
       ] }),
-      signal: AbortSignal.timeout(3000),
-      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+      redirect: 'manual',
     });
-    return response.ok ? parseResponse(await response.json()) : null;
+    if (response.status >= 300 && response.status < 400) {
+      // Never forward the database token to a redirect destination.
+      console.warn('Loom catalog unavailable: upstream redirect '+response.status);
+      return null;
+    }
+    if (!response.ok) { console.warn('Loom catalog unavailable: upstream HTTP '+response.status); return null; }
+    const result=parseResponse(await response.json());
+    if (!result) console.warn('Loom catalog unavailable: no valid guides in upstream response');
+    return result;
   } catch {
+    console.warn('Loom catalog unavailable: upstream request or response failed');
     return null;
   }
 }

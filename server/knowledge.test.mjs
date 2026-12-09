@@ -39,7 +39,7 @@ test('sends fixed read-only query without forwarding profile inputs, headers, or
     assert.equal(String(endpoint), 'https://loom-mock.turso.io/v2/pipeline');
     assert.equal(init.method, 'POST');
     assert.deepEqual(init.headers, { 'Content-Type': 'application/json', Authorization: 'Bearer synthetic-test-token' });
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual');
     const { requests } = JSON.parse(init.body);
     assert.equal(requests.length, 2);
     assert.match(requests[0].stmt.sql, /^SELECT\b[\s\S]+FROM knowledge_guides[\s\S]+LIMIT 48$/u);
@@ -124,4 +124,15 @@ test('schema and generated seed are importable, idempotent and preserve reviewed
   } finally {
     db.close();
   }
+});
+
+test('never forwards tokens to a redirect destination', async () => {
+  let calls=0;
+  const response=await handleKnowledge(req(),env,async (_url,init)=>{
+    calls++;
+    assert.equal(init.redirect,'manual');
+    return new Response('',{ status:307, headers:{Location:'https://example.net/other'} });
+  });
+  assert.equal(response.status,503);
+  assert.equal(calls,1);
 });
