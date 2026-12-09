@@ -1,0 +1,52 @@
+/* Night garden: shared surfaces for all five tabs and every sheet. */
+:root[data-theme=dark]{
+ color-scheme:dark;--paper:#211a26;--white:#2c2331;--ink:#f7eaf3;--quiet:#d5bfd0;--rule:#604c61;--plum:#efb9da;
+ --rose:#492b3b;--sage:#2d4036;--gold:#473925;--lav:#40314f;--accent:#f4b4cc;
+ --night-raised:#332738;--night-on-accent:#2b1930;--paper-grain:none;
+ background:#17111c;
+}
+:root[data-theme=dark] .eyebrow{color:#d2aeca}
+:root[data-theme=dark] :focus-visible{outline-color:#f3bade}
+:root[data-theme=dark] #tabs{background:#2a2130;border-color:var(--rule);box-shadow:0 5px 23px #130d17a8}
+:root[data-theme=dark] :is(#tabs .tab[aria-current=page],.primary,.chip[aria-pressed=true],#live){color:var(--night-on-accent)}
+:root[data-theme=dark] .primary:hover{background:#ffd0e9}
+:root[data-theme=dark] :is(.quiet,.row-button):hover{background:#423247}
+:root[data-theme=dark] .danger{color:#ffc3d0;border-color:#9e5b72;background:#512837}
+:root[data-theme=dark] :is(.error,.tile-foot,.bento-arrow,.guide-art){color:#f3bace}
+:root[data-theme=dark] :is(.metrics,.share-preview,.calendar-detail){background:var(--night-raised);border-color:var(--rule)}
+:root[data-theme=dark] :is(input,select,textarea){background:#2c2231;border-color:#705871}
+:root[data-theme=dark] input::placeholder,:root[data-theme=dark] textarea::placeholder{color:#c8aec3}
+:root[data-theme=dark] .choice:has(input:checked){color:#ffe1ef;background:#593349;border-color:#b67e9b}
+:root[data-theme=dark] .recorded{background:#512e44!important;color:#f4dae9}
+:root[data-theme=dark] .current{box-shadow:inset 0 0 0 1px #ad7398}
+:root[data-theme=dark] :is(.greeting-cycle,.bento-tile.personal,.reading-path-grid .reading-path:nth-child(4n+1)){background:var(--lav);border-color:#765d82;color:var(--ink)}
+:root[data-theme=dark] .bento-tile.pills{background:var(--sage);border-color:#557361}
+:root[data-theme=dark] .bento-tile.patterns{background:var(--gold);border-color:#796749}
+:root[data-theme=dark] .bento-glyph{color:#f5bfea34}
+:root[data-theme=dark] button.insight-day{background:#332737}
+:root[data-theme=dark] button.insight-day.other-month{background:transparent}
+:root[data-theme=dark] button.insight-day.has-bleed{background:#4d3147}
+:root[data-theme=dark] button.insight-day[aria-pressed=true]{background:var(--plum);border-color:var(--plum);color:var(--night-on-accent)}
+:root[data-theme=dark] .cal-tag{color:#f3b3d5}
+:root[data-theme=dark] .cal-tag.taken{color:#a9e0bb}
+:root[data-theme=dark] .cal-tag.skipped{color:#ffc1ab}
+:root[data-theme=dark] .cal-tag.check{color:#e1c5ff}
+:root[data-theme=dark] [aria-pressed=true] .cal-tag{color:#2b1930}
+:root[data-theme=dark] dialog::backdrop{background:#100a14bf}
+:root[data-theme=dark] dialog.talk-sheet{background-image:radial-gradient(ellipse 76% 46% at 50% 30%,#57374e95,transparent 100%)}
+:root[data-theme=dark] :is(.talk-bubble,.talk-bubble::before,button.talk-tile,.loom-dock){background:var(--white);border-color:var(--rule)}
+:root[data-theme=dark] button.talk-tile:hover{background:#443147}
+:root[data-theme=dark] :is(.talk-reply,.talk-glyph){background:#55384f;color:#fbdcf2}
+:root[data-theme=dark] .talk-topics .pill .talk-glyph{background:var(--sage)}
+:root[data-theme=dark] .talk-saved{color:#b9e4bc}
+:root[data-theme=dark] main[data-page=Today] .garden:not(.bloom-garden){background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--glow),transparent 81%),transparent 77%)}
+
+/* Settings use the same touch targets and type hierarchy as the rest of the journal. */
+.settings-section{margin:0}
+.settings-section h2{font-size:1.43rem}
+.settings-section>.muted{font-size:.9rem}
+.settings-section .field{margin:0}
+.settings-section .field select{width:100%}
+.settings-section .settings-actions{margin-block-start:4px}
+.settings-section .settings-actions>p{font-size:.85rem}
+.settings-section select:focus-visible{outline-offset:2px}

@@ -8,7 +8,7 @@ export function delta(a,b){return validDate(a)&&validDate(b)?(Date.parse(a)-Date
 export function shift(s,n){return new Date(Date.parse(s)+n*86400000).toISOString().slice(0,10)}
 export function pretty(s,options={month:'short',day:'numeric'}){return new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{...options,timeZone:'UTC'})}
 export function week(s){const i=(new Date(s+'T12:00:00Z').getUTCDay()+6)%7;return Array.from({length:7},(_,j)=>shift(s,j-i))}
-export const blank=()=>({version:1,periods:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false}});
+export const blank=()=>({version:1,periods:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false,discreet:false,theme:'system',autoCheck:false}});
 export function migrate(v){if(!v)return blank();if(v.version!==1)throw Error('This data version is not supported.');const d=blank();return {...d,...v,settings:{...d.settings,...v.settings}}}
 export function periodOn(d,s){return d.periods.find(p=>p.start<=s&&s<=p.end)}
 export function cycle(d,s){const p=[...d.periods].filter(p=>p.kind==='period'&&p.start<=s).sort((a,b)=>b.start.localeCompare(a.start))[0];return p?{start:p.start,day:delta(s,p.start)+1,bleeding:!!periodOn(d,s)}:null}

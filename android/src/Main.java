@@ -18,17 +18,26 @@ import org.json.JSONObject;
 public final class Main extends Activity {
  private static final String HOST="loom.local", START="https://"+HOST+"/index.html";
  private WebView web;
+ private FrameLayout root;
+ private String installedVersion="";
+ private LoomUpdates updates;
  private String pendingExport;
  private boolean inside(Uri u){return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPort()==-1;}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-  if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(Color.rgb(249,244,234));getWindow().setNavigationBarColor(Color.rgb(249,244,234));}
-  final FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(249,244,234));
-  if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().getInsetsController().setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+  try{
+   String declared=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+   if(declared!=null)installedVersion=declared;
+  }catch(PackageManager.NameNotFoundException ignored){}
+  updates=new LoomUpdates(this,installedVersion);
+  root=new FrameLayout(this);
+  if(Build.VERSION.SDK_INT>=30){
+   getWindow().setDecorFitsSystemWindows(false);
    root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets k=i.getInsets(WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,Math.max(b.bottom,k.bottom));return i;});
-  }else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-  web=new WebView(this); root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);
+  }
+  web=new WebView(this);root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);
+  applyDarkChrome(getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode()),false);
   WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setBlockNetworkLoads(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   CookieManager.getInstance().setAcceptCookie(false);
   web.addJavascriptInterface(new Bridge(),"LoomAndroid");
@@ -48,9 +57,51 @@ public final class Main extends Activity {
   });
   web.loadUrl(START);
  }
+ private boolean systemDarkMode(){return (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;}
+ private void applyDarkChrome(boolean dark,boolean remember){
+  if(isDestroyed())return;
+  if(remember){
+   SharedPreferences p=getPreferences(MODE_PRIVATE);
+   if(!p.contains("darkChrome")||p.getBoolean("darkChrome",!dark)!=dark)p.edit().putBoolean("darkChrome",dark).apply();
+  }
+  int bg=dark?Color.rgb(33,26,38):Color.rgb(249,244,234);
+  root.setBackgroundColor(bg);
+  web.setBackgroundColor(bg);
+  if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);}
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController c=getWindow().getInsetsController();
+   int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+   if(c!=null)c.setSystemBarsAppearance(dark?0:bars,bars);
+  }else{
+   int light=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+   View decor=getWindow().getDecorView();int flags=decor.getSystemUiVisibility();
+   decor.setSystemUiVisibility(dark?(flags&~light):(flags|light));
+  }
+ }
  private WebResourceResponse deny(){return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
  private void notice(String text){runOnUiThread(()->Toast.makeText(this,text,Toast.LENGTH_SHORT).show());}
  public final class Bridge {
+  @JavascriptInterface public boolean systemDark(){return systemDarkMode();}
+  @JavascriptInterface public void setDarkTheme(boolean dark){runOnUiThread(()->applyDarkChrome(dark,true));}
+  @JavascriptInterface public boolean updatesSupported(){return updates.supported();}
+  @JavascriptInterface public String installedVersion(){return installedVersion;}
+  @JavascriptInterface public String availableVersion(){return updates.availableVersion();}
+  @JavascriptInterface public void setAutomaticUpdateChecks(boolean enabled){updates.setAutomatic(enabled);}
+  @JavascriptInterface public String checkForUpdates(boolean manual){
+   return updates.check(manual,(status,version)->runOnUiThread(()->{
+    if(!isDestroyed())web.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
+   }));
+  }
+  @JavascriptInterface public String openAvailableUpdate(){
+   String url=updates.availableUrl();
+   if(url==null)return "unavailable";
+   runOnUiThread(()->{
+    if(isDestroyed())return;
+    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+    catch(ActivityNotFoundException error){notice("No browser available.");}
+   });
+   return "opened";
+  }
   @JavascriptInterface public String permission(){return Reminder.allowed(Main.this)?"allowed":"required";}
   @JavascriptInterface public String schedule(String time){
    if(time==null||!time.matches("([01][0-9]|2[0-3]):[0-5][0-9]"))return "error";

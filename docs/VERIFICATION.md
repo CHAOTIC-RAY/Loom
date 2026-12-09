@@ -35,3 +35,7 @@ Removed the character-form badge. The greeting shows a recorded period/cycle day
 - Mobile Chrome at 320, 390, and 1050 CSS px: five-tab Settings, mascot clearance, check-in, and calendar selection. At 320 px the selected day clears the tab bar and announces the recorded status.
 - Tested an offline backup round trip with synthetic periods, a pill pack and dose, a check-in note, and preferences. An invalid file did not permit replacement. Sample mode persisted across reload and exited back to the unchanged journal.
 - Tested keyboard and reduced-motion flows, and checked APK build, target API, and debug signature. Android picker, keyboard/insets, Back, notification denial/suppression, and force-stop/reboot still need a physical device pass. No app-lock feature was added; the existing Android secure-screen behavior remains.
+
+### 0.1.7 dashboard and appearance
+- Chrome checks covered the 320 and 390 px phone layouts at device pixel ratio 3, and the integrated offline/browser suite covered 320, 390, and 1050 px. The bottom navigation does not clip the mascot or its separate contact shadow. Dark, light, and device appearance were checked across Settings, Today, Guides, Insights, and the check-in sheet.
+- Theme, local backup, and the update consent UI were exercised with synthetic records. The Android update bridge was simulated in browser tests. Native release policy tests and the APK signature/identity checks run with the build. The real signed APK upgrade and notifications still need a physical Android device test.

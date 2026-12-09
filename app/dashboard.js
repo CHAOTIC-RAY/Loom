@@ -23,9 +23,28 @@ export function renderDashboard(H){
  const patterns=widget('Patterns',counts.length?counts[0][0]:'Your patterns',counts.length?counts[0][1]+' recorded '+(counts[0][1]===1?'day':'days')+' in the last two weeks.':'See what you’ve logged over 14 days.',()=>page('Patterns'),'patterns');
  const personal=widget('For you',g.title,idea.reason+' Educational · Not clinical advice.',()=>article(g.id,idea.reason),'personal');
  widgets.append(...(mode==='pill'?[pillTile,cycleTile]:[cycleTile,pillTile]),patterns,personal);
+ const thisPeriod=M.periodOn(data,now),natural=cycle&&mode!=='pill';
+ const periodLabel=natural?(thisPeriod?.kind==='period'?'Period · Day ':'Cycle day ')+cycle.day:'Your recorded cycle';
+ const measures=node('dl',null,'loom-cycle-stats');
+ for(const [name,value] of [
+  ['Previous cycle',stats.last===null?'Not enough dates':stats.last+' days'],
+  ['Last logged period',stats.length===null?'No dates yet':stats.length+' days'],
+  ['Recorded cycle range',stats.range?stats.range[0]+'–'+stats.range[1]+' days':'Not enough dates']
+ ])measures.append(add(node('div'),node('dt',name),node('dd',value)));
+ const record=section('CYCLE SUMMARY',periodLabel,node('p',natural?'Started '+M.pretty(cycle.start)+'. Based on your recorded dates.':'Add past dates to build your cycle summary. Loom does not predict your next period.','muted'),measures,button('View cycle history',history));
+ record.classList.add('loom-cycle-summary');
+ const rhythm=node('div',null,'loom-pattern-strip');rhythm.setAttribute('role','group');rhythm.setAttribute('aria-label','Check-ins over the last 14 days');
+ for(const day of days){
+  const entry=data.entries[day],symptomCount=entry?.symptoms?.length||0;
+  const dot=button(String(Number(day.slice(-2))),()=>checkin(day),'loom-pattern-dot'+(symptomCount?' with-symptoms':entry?' with-log':''));
+  dot.setAttribute('aria-label',[M.pretty(day,{weekday:'long',day:'numeric',month:'long'}),symptomCount?symptomCount+' logged '+(symptomCount===1?'symptom':'symptoms'):entry?'check-in saved':'no check-in saved'].join(', '));
+  if(day===now)dot.setAttribute('aria-current','date');rhythm.append(dot);
+ }
+ const patternsPanel=section('LAST 14 DAYS','Your check-in rhythm',node('p','Filled dates have a check-in. A ring marks a check-in with symptoms. Tap a day to open it.','muted'),rhythm,button('See symptom patterns',()=>page('Patterns')));
+ patternsPanel.classList.add('loom-pattern-panel');
  const foot=section('WHEN YOU FEEL LIKE IT','A moment with Loom',node('p','Log one thing or a few. Loom will ask one question at a time.','muted'),primary('Check in with Loom',()=>checkin(now)));
  foot.classList.add('bento-foot');
  const calendar=mountInsightCalendar(H);
  const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
- main.append(title('BASED ON YOUR LOGS','Insights','Your cycle, pill history and patterns, all in one place.'),jump,widgets,calendar,foot);
+ main.append(title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),jump,widgets,record,patternsPanel,calendar,foot);
 }

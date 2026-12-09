@@ -20,7 +20,7 @@ export function parseBackup(text){
  ensure(record(pills)&&Object.keys(pills).length<=100000&&rows(pills).every(([d,s])=>date(d)&&['taken','skipped'].includes(s)),'pill entries');
  ensure(arr(packs,25000)&&packs.every(p=>shape(p,['id','name','start','count','breakDays','leaflet'])&&str(p.id,128)&&p.id&&str(p.name,250)&&p.name.trim()&&date(p.start)&&Number.isInteger(p.count)&&p.count>=1&&p.count<=120&&Number.isInteger(p.breakDays)&&p.breakDays>=0&&p.breakDays<=30&&(p.leaflet===undefined||p.leaflet===''||url(p.leaflet))),'pill packs');
  for(const [name,values] of Object.entries({bookmarks,readMessages,goals}))ensure(arr(values,1000)&&values.every(v=>str(v,180)),name);
- ensure(shape(settings,['reduced','reminder','mode','rtl','demo','discreet'])&&['reduced','rtl','demo','discreet'].every(k=>settings[k]===undefined||typeof settings[k]==='boolean')&&(settings.mode===undefined||['pill','cycle'].includes(settings.mode))&&(settings.reminder==null||typeof settings.reminder==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminder)),'settings');
+ ensure(shape(settings,['reduced','reminder','mode','rtl','demo','discreet','theme','autoCheck'])&&['reduced','rtl','demo','discreet','autoCheck'].every(k=>settings[k]===undefined||typeof settings[k]==='boolean')&&(settings.theme===undefined||['system','light','dark'].includes(settings.theme))&&(settings.mode===undefined||['pill','cycle'].includes(settings.mode))&&(settings.reminder==null||typeof settings.reminder==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminder)),'settings');
  ensure(!settings.demo,'sample journals cannot replace a real journal');
  return {...raw,settings:{...blank().settings,...settings,demo:false}};
 }
