@@ -1,0 +1,66 @@
+#app:has(#main[data-page=GuideReader]) {
+ --reading-gutter:clamp(16px,5vw,60px);
+ display:block;width:100%;max-width:none;min-height:100dvh;padding:0;
+}
+#app>#main[data-page=GuideReader] {width:100%;max-width:none;min-height:100dvh;margin:0;padding:0}
+.loom-guide-reader-bar {
+ position:sticky;inset-block-start:0;z-index:4;
+ background:var(--paper);border-block-end:1px solid var(--rule);
+}
+.loom-guide-reader-bar-inner {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ width:min(100%,1200px);margin-inline:auto;
+ padding:calc(8px + env(safe-area-inset-top)) var(--reading-gutter) 8px;
+}
+.loom-guide-reader-brand {display:none}
+.loom-guide-reader-back {display:inline-flex;gap:6px;align-items:center}
+.loom-guide-reader-back svg {width:15px;height:15px;rotate:180deg}
+[dir=rtl] .loom-guide-reader-back svg {rotate:none}
+.loom-guide-reader {
+ display:grid;justify-items:start;gap:clamp(19px,4vw,41px);
+ width:min(100%,1160px);margin-inline:auto;padding:clamp(20px,5vw,54px) var(--reading-gutter) calc(30px + env(safe-area-inset-bottom));
+}
+.loom-guide-reader-hero {display:grid;gap:18px;align-items:center;width:100%}
+.loom-guide-reader-intro {display:grid;gap:8px;min-inline-size:0}
+.loom-guide-reader-title {max-inline-size:18ch;outline:none!important}
+.loom-guide-reader-lead {font:1.1rem/1.37 Georgia,serif;max-inline-size:50ch}
+.loom-guide-reader-reason {font-size:.84rem;max-inline-size:62ch}
+.loom-guide-reader-main,.loom-guide-reader-sources,.loom-guide-reader-end {width:min(100%,72ch);min-inline-size:0}
+.loom-guide-reader-main {display:grid;gap:10px}
+.loom-guide-reader-main h2,.loom-guide-reader-sources h2 {font-size:clamp(1.4rem,4vw,1.76rem)}
+.loom-guide-reader-points {
+ display:grid;gap:0;margin:0;padding:0;list-style:none;
+}
+.loom-guide-reader-point {
+ display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;
+ border-block-start:1px solid var(--rule);padding:13px 0;
+}
+.loom-guide-reader-number {
+ display:grid;place-items:center;width:31px;height:31px;border-radius:10px;
+ background:var(--lav);color:var(--plum);font:600 .7rem Plex,monospace;
+}
+.loom-guide-reader-point-body,.loom-guide-reader-deep-section {display:grid;gap:5px}
+.loom-guide-reader-point-body h3,.loom-guide-reader-deep-section h3 {
+ font-size:clamp(1.16rem,3.7vw,1.39rem);line-height:1.18;
+}
+.loom-guide-reader-point-body p,.loom-guide-reader-depth p,.loom-guide-reader-deep-list {
+ font-size:clamp(.93rem,2.7vw,1.04rem);line-height:1.58;overflow-wrap:anywhere;
+}
+.loom-guide-reader-depth {
+ display:grid;gap:13px;margin-block-start:9px;padding:clamp(13px,3vw,21px);
+ border:1px solid var(--rule);border-radius:18px;background:var(--white);
+}
+.loom-guide-reader-depth h2 {margin-block-end:1px}
+.loom-guide-reader-deep-section+.loom-guide-reader-deep-section {border-block-start:1px solid var(--rule);padding-block-start:11px}
+.loom-guide-reader-deep-list {display:grid;gap:5px;margin:0;padding-inline-start:1.25rem}
+.loom-guide-reader-deep-list li::marker {color:var(--accent)}
+.loom-guide-reader-sources {display:grid;gap:5px;padding-block-start:12px;border-block-start:1px solid var(--rule)}
+.loom-guide-reader-sources .muted {font-size:.83rem}
+.loom-guide-reader-source-links {display:flex;gap:7px;flex-wrap:wrap;margin-block-start:5px}
+.loom-guide-reader-end {display:flex;justify-content:flex-start}
+@media(min-width:750px) {
+ .loom-guide-reader-bar-inner {padding-block:10px}
+ .loom-guide-reader-brand {display:block}
+ .loom-guide-reader-hero.has-diagram {grid-template-columns:minmax(0,1fr) minmax(0,.86fr);gap:clamp(18px,4vw,60px)}
+ .loom-guide-reader-lead {font-size:clamp(1.1rem,2.1vw,1.35rem)}
+}

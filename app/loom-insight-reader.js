@@ -1,8 +1,7 @@
+import {mountReadingDock,readingSearchIcon} from './loom-reading-dock.js';
 import { guide } from './guides.js';
 import { clearGuideReading, getReadingHistory } from './loom-guide-progress.js';
-import { mountAskLoom } from './ask-loom-ui.js';
-
-function readingPanel(H){
+export function readingPanel(H){
  const {node,add,button,getData,article}=H;
  const shelf=node('section',null,'stack insight-reader-history');
  shelf.setAttribute('aria-label','Your reading history');
@@ -74,12 +73,8 @@ function readingPanel(H){
 }
 
 export function mountInsightReader(H){
- const {main,node,add,button,getAvatar}=H;
- const open=mountAskLoom({...H,container:main,showLauncher:false,mode:'insight-reading',online:false,
-  renderReading:()=>readingPanel(H)});
- const dock=button('',()=>open(),'loom-insights-ask');
- dock.id='insights-ask-loom';dock.setAttribute('aria-haspopup','dialog');dock.setAttribute('aria-label','Ask Loom about guides');
- add(dock,Object.assign(node('img'),{src:getAvatar(),alt:'',width:54,height:54}),
-  add(node('span',null,'insight-reader-dock-label'),node('strong','Ask Loom'),node('small','Find a guide')));
- main.append(dock);
+ const {main,node,add,button,getAvatar,openChat}=H;
+ const search=add(button('',event=>openChat({anchor:event.currentTarget,focusSearch:true}),'loom-reading-search-pill'),readingSearchIcon(),node('span','Search guides'));
+ search.id='insights-search-guides';
+ mountReadingDock({mount:main,left:search,node,button,openAsk:anchor=>openChat({anchor}),getAvatar,askId:'insights-ask-loom',askLabel:'Ask Loom about guides'});
 }

@@ -1,5 +1,10 @@
-import {mountInsightReader} from './loom-insight-reader.js';
+import {animateLoomChat,mountLoomChat} from './loom-chat.js';
+import {mountReadingDock} from './loom-reading-dock.js';
+import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
 import {attachGuideReading,clearGuideReading} from './loom-guide-progress.js';
+import {renderGuideReader} from './loom-guide-reader.js';
+import {guideDepth} from './loom-guide-depth.js';
+import {guideDiagram} from './loom-guide-diagrams.js';
 import {floralIcon} from './floral-icons.js';
 import {animate,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
@@ -18,9 +23,10 @@ import {launchCheckin} from './checkin.js';
 import {renderDashboard,renderDailyForYou,renderFeaturedForYou} from './dashboard.js';
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
-let disposeSticker=()=>{}, disposeMascot=()=>{};
+let disposeSticker=()=>{}, disposeMascot=()=>{}, disposeReader=()=>{};
+let reader=null,readerSequence=0;
 const today=M.dateKey, $=id=>document.getElementById(id);
-let data, route='Today', selected=today(), journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer, insightExplanation='';
+let data, route='Today', selected=today(), journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer;
 const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e};
 const add=(e,...kids)=>{e.append(...kids.filter(Boolean));return e};
 const button=(txt,fn,cls='quiet')=>{const e=node('button',txt,cls);e.type='button';e.addEventListener('click',fn);return e};
@@ -45,8 +51,8 @@ function formSheet(k,t,build){const f=node('form'),err=node('p','','error');err.
 function submit(f,text,run,err){const b=node('button',text,'primary');b.type='submit';f.append(err,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;err.textContent='';try{await run(new FormData(f))}catch(ex){err.textContent=ex.message}finally{b.disabled=false}}}
 const tabNames=['Today','Insights','Guides','Journal','Settings'];
 const tabFor=r=>({Pills:'Insights',Patterns:'Insights',Calendar:'Insights',Messages:'Guides',Support:'Guides',Partner:'Settings'})[r]||r;
-function page(next,noFocus=false){const prior=route;route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup')main.focus({preventScroll:true});
- if(prior!==next){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
+function page(next,noFocus=false){const prior=route;if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader')main.focus({preventScroll:true});
+ if(prior!==next&&!['GuideReader','Ask'].includes(prior)&&!['GuideReader','Ask'].includes(next)){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 function renderNav(){
@@ -262,53 +268,112 @@ function sample(){
  if(data.settings.demo){confirmSheet('Exit sample mode?','Your real journal stays untouched. Any changes made to sample records will be discarded.',async()=>{try{data=await exitSample();checkUpdates();selected=today();page('Today');toast('Back to your journal')}catch(e){toast(e.message)}});return}
  confirmSheet('Try with sample records?','Sample records are stored separately. Exit sample mode at any time to return to your journal.',async()=>{try{data=await startSample(x=>{const n=today();x.periods=[{id:'sample',start:M.shift(n,-3),end:n,kind:'period'}];x.settings.mode='cycle';x.entries[n]={mood:'Happy',energy:'Medium',flow:'Light',symptoms:['Cramps'],notes:'Sample entry'}});checkUpdates();selected=today();page('Today');toast('Sample records loaded')}catch(e){toast(e.message)}});
 }
-function article(id,reason,options={}){if(reason)insightExplanation=reason;const localGuide=guide(id),g=localGuide||knowledgeGuide(id)||cachedGuide(id);if(!g)return;
+function article(id,reason,options={}){
+ const localGuide=guide(id),g=localGuide||knowledgeGuide(id)||cachedGuide(id);
+ if(!g||route==='GuideReader')return;
+ const trigger=sheet.open?modalReturn:document.activeElement;
+ reader={from:route,scrollY:window.scrollY,trigger,local:!!localGuide,guide:g,reason,resume:options.resume,token:++readerSequence};
+ try{window.history.pushState({...window.history.state,loomReader:reader.token},'');}catch{}
+ page('GuideReader',true);
+}
+function readerReturn(){
+ const previous=reader;if(route!=='GuideReader'||!previous)return;
+ reader=null;page(previous.from,true);
+ const prior=previous.trigger;
+ const target=prior&&Array.from(main.querySelectorAll('button')).find(el=>
+  (prior.id&&el.id===prior.id)||(prior.dataset.guideId&&el.dataset.guideId===prior.dataset.guideId)||
+  (prior.dataset.featuredGuide&&el.dataset.featuredGuide===prior.dataset.featuredGuide)||
+  (prior.getAttribute('aria-label')&&el.getAttribute('aria-label')===prior.getAttribute('aria-label')));
+ (target||main).focus({preventScroll:true});
+ window.scrollTo(0,previous.scrollY);
+}
+function exitGuideReader(){
+ if(!reader||reader.leaving)return;
+ if(window.history.state?.loomReader===reader.token){reader.leaving=true;window.history.back();}
+ else readerReturn();
+}
+window.addEventListener('popstate',()=>{if(route==='GuideReader'&&window.history.state?.loomReader!==reader?.token)readerReturn()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='GuideReader'&&!sheet.open){e.preventDefault();exitGuideReader()}});
+function showGuideReader(){
+ if(!reader)return;
+ const {guide:g,reason,resume,local}=reader, id=g.id;
+ const canRecord=Boolean(local&&!data.settings.discreet&&!data.settings.demo);
  let saved=data.bookmarks.includes(id);
  const bookmark=button(saved?'Remove bookmark':'Bookmark guide',async()=>{
-  if(await save(x=>{x.bookmarks=x.bookmarks.includes(id)?x.bookmarks.filter(y=>y!==id):[...x.bookmarks,id]},saved?'Bookmark removed':'Guide bookmarked',{render:false})){
-   saved=data.bookmarks.includes(id);bookmark.textContent=saved?'Remove bookmark':'Bookmark guide';
-   main.querySelector('.guides-library')?.dispatchEvent(new Event('loom:bookmarks'));
-  }
- });
- const paragraphs=g.body.map(p=>node('p',p)), canRecord=Boolean(localGuide&&!data.settings.discreet&&!data.settings.demo);
+  if(bookmark.disabled)return;
+  bookmark.disabled=true;
+  try{
+   if(await save(x=>{x.bookmarks=x.bookmarks.includes(id)?x.bookmarks.filter(y=>y!==id):[...x.bookmarks,id]},saved?'Bookmark removed':'Guide bookmarked',{render:false})){
+    saved=data.bookmarks.includes(id);bookmark.textContent=saved?'Remove bookmark':'Bookmark guide';bookmark.setAttribute('aria-pressed',String(saved));
+   }
+  }finally{bookmark.disabled=false}
+ },'quiet loom-guide-reader-bookmark');
+ bookmark.setAttribute('aria-pressed',String(saved));
  const finish=canRecord?button('Mark as finished',()=>{}):null;
- openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...paragraphs,
-  node('p','Educational · Not clinical advice. '+g.status+' · Source checked '+g.sourceChecked,'muted'),
-  add(node('div',null,'toolbar'),sourceLink(g.knowledge?'Read the original source':'Read the NHS source ↗',g.source),bookmark,finish));
- if(localGuide&&(canRecord||options.resume))attachGuideReading({id,sheet,paragraphs,finish,resume:options.resume,onFinish:ok=>toast(ok?'Guide marked as finished':'Reading progress could not be saved on this device')});
- insightExplanation='';
+ const {heading,header,paragraphs}=renderGuideReader({main,node,add,button,sourceLink,guide:g,back:exitGuideReader,bookmark,finish,
+  reason:!data.settings.discreet&&reason?'Why this appeared: '+reason:null,diagram:guideDiagram,depth:guideDepth});
+ heading.focus({preventScroll:true});
+ if(local&&(canRecord||resume))disposeReader=attachGuideReading({id,header,paragraphs,finish,resume,onFinish:ok=>toast(ok?'Guide marked as finished':'Reading progress could not be saved on this device')})||(()=>{});
 }
-function openReflection(){
- const body=node('div',null,'stack');
- const prompts=[
-  ['Name what you’re feeling','What feeling is most present right now? There’s no need to explain or solve it.'],
-  ['Find one small next step','What would make the next hour a little easier? It could be a pause, a quieter place, or asking someone you trust to check in.'],
-  ['Think about support','Is there someone you’d feel comfortable talking to? If it helps, start with: “I’m having a hard time and could use someone to listen.”'],
- ];
- function show(next=null){
-  body.replaceChildren(node('p',next||'You can take this at your own pace. Pick a prompt, sit with it, or write privately in your journal.','lead'),
-   ...(!next?prompts.map(([label,prompt])=>button(label,()=>show(prompt),'quiet row-button')):[
-    primary('Write privately in Journal',()=>checkin(today(),'journal')),
-    button('Pick a different prompt',()=>show(),'quiet row-button')]),
-   node('p','Loom is not a therapist. If you are in immediate danger or need urgent help, contact your local emergency service.','muted'));
- }
- show();openSheet('A MOMENT WITH LOOM','Take a moment',body);
+let chatState=null, chatSequence=0;
+function enterLoomChat(kind='guide',{anchor=document.activeElement,focusSearch=false}={}){
+ const rect=anchor?.getBoundingClientRect();
+ const from=route;
+ chatState={kind,from,source:from==='Ask'?(chatState?.source||'Guides'):from,previous:from==='Ask'?chatState:null,
+  triggerId:anchor?.id,triggerLabel:anchor?.getAttribute('aria-label'),scrollY:window.scrollY,token:++chatSequence,
+  query:'',submitted:false,prompt:null};
+ try{window.history.pushState({...window.history.state,loomChat:chatState.token},'');}catch{}
+ page('Ask',true);
+ const chat=main.querySelector('.loom-chat');
+ animateLoomChat(chat,rect&&rect.width>0&&rect.height>0?rect:null);
+ if(focusSearch)chat?.querySelector('input[name="loom-guide-search"]')?.focus({preventScroll:true});
+ else chat?.querySelector('h1')?.focus({preventScroll:true});
+}
+function returnFromLoomChat(){
+ const state=chatState;if(route!=='Ask'||!state)return;
+ chatState=state.previous;page(state.from,true);
+ const trigger=(state.triggerId&&document.getElementById(state.triggerId))||
+  (state.triggerLabel&&Array.from(main.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')===state.triggerLabel));
+ (trigger||main.querySelector('h1')||main).focus({preventScroll:true});
+ window.scrollTo(0,state.scrollY);
+}
+function exitLoomChat(){
+ if(!chatState||chatState.leaving)return;
+ if(window.history.state?.loomChat===chatState.token){
+  chatState.leaving=true;window.history.back();
+ }else returnFromLoomChat();
+}
+window.addEventListener('popstate',()=>{if(route==='Ask'&&window.history.state?.loomChat!==chatState?.token)returnFromLoomChat()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Ask'&&!sheet.open){e.preventDefault();exitLoomChat()}});
+function openReflection(event){enterLoomChat('reflection',{anchor:event?.currentTarget||document.activeElement})}
+function showLoomChat(){
+ const state=chatState;if(!state)return;
+ const getAvatar=()=>resolveMascotAppearance(data,selected).src;
+ const getPresence=()=>loomPresence(data,new Date(),{date:selected});
+ const {body}=mountLoomChat({main,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,writeJournal:()=>checkin(today(),'journal')});
+ if(state.kind==='reflection')return;
+ const getData=()=>data;
+ const open=mountAskLoom({container:body,present:content=>body.append(content),node,add,button,sourceLink,article,getAvatar,getPresence,getData,
+  getToday:today,saveLocal:(fn,message)=>save(fn,message,{render:false}),openGuided:checkin,openReflection,online:false,showLauncher:false,searchOnOpen:true,chatState:state,
+  mode:state.source==='Insights'?'insight-reading':'default',
+  renderReading:()=>readingPanel({node,add,button,getData,article}),
+  suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])]
+   .map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
+ open();
+ loadReadings({remote:!onNative()}).then(()=>body.dispatchEvent(new Event('loom:readings')));
 }
 function insights(){
- mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});
- const guidesView=main.querySelector('.guides-library');
- mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink,openReflection,article,
-  online:!onNative()&&!data.settings.demo,getPresence:()=>loomPresence(data),getData:()=>data,getToday:today,saveLocal:save,openGuided:checkin,
-  suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])].map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
- guidesView.append(button('Take a moment',openReflection,'guide-library-path'));
+ const {shell:guidesView,search,input}=mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});
+ const getAvatar=()=>resolveMascotAppearance(data,selected).src;
+ const moment=button('Take a moment',openReflection,'guide-library-path');moment.id='guide-take-moment';guidesView.append(moment);
+ mountReadingDock({mount:guidesView,observeRoot:main,left:search,searchInput:input,node,button,
+  openAsk:anchor=>enterLoomChat('guide',{anchor}),getAvatar,askId:'guides-ask-loom'});
  loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings')));
 }
 function showInsightsDashboard(sec){
  renderDashboard(sec);
- mountInsightReader({main,openSheet,node,add,button,sourceLink,article,
-  getAvatar:()=>resolveMascotAppearance(data,selected).src,getPresence:()=>loomPresence(data,new Date(),{date:selected}),
-  getData:()=>data,suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])]
-   .map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
+ mountInsightReader({main,node,add,button,getAvatar:()=>resolveMascotAppearance(data,selected).src,
+  openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch})});
 }
 function journal(){
  const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
@@ -354,13 +419,13 @@ function journal(){
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
  main.append(header,front,filters,list,dock);
 }
-function render(){if(!data)return;applyTheme();if(route==='Setup'&&main.querySelector('.loom-profile-setup'))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=route==='Setup';if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Setup'){showSetup();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token)))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Ask'].includes(route);if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){showLoomChat();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
 function boot(){read().then(x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;route='Setup';}reconcileReminder();render();checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
-window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
+window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 boot();
 window.addEventListener('pageshow',e=>{if(e.persisted)read().then(x=>{data=x;render()}).catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render();checkUpdates()}}).catch(()=>{})}});

@@ -3,7 +3,7 @@ import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from '.
 
 let available;
 export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,
- showLauncher=true,mode='default',renderReading,getAvatar=()=> './assets/peony.webp'}){
+ showLauncher=true,searchOnOpen=false,mode='default',renderReading,present,chatState,getAvatar=()=> './assets/peony.webp'}){
  if(!container)return;
  let refreshOpenSearch;
  container.addEventListener('loom:readings',()=>{syncGuideSearchCache();refreshOpenSearch?.()});
@@ -11,9 +11,10 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
  launch.setAttribute('aria-haspopup','dialog');
  if(showLauncher)container.append(launch);
 
- function open(){
+ function open({focusSearch=false}={}){
   refreshOpenSearch=null;
   const p=getPresence();
+  const display=(eyebrow,content)=>present?present(content):openSheet(eyebrow,'Ask Loom',content);
   syncGuideSearchCache();
   const insight=mode==='insight-reading';
   const shell=node('section',null,'stack loom-ask-shell'+(insight?' loom-insight-reading':''));
@@ -24,7 +25,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   const readings=suggested?.(p.guide)||[];
   const local=node('section',null,'stack loom-local-ask');
   const search=node('section',null,'stack');
-  if(insight)search.append(composeGuideSearch({focus:false}));
+  if(insight||searchOnOpen||focusSearch)search.append(composeGuideSearch({focus:false}));
   else search.append(button('Find a guide',()=>search.replaceChildren(composeGuideSearch()),'primary'));
   local.append(button('Ask or log from my records',()=>local.replaceChildren(composeLocal()),'primary'));
   const suggestions=add(node('div',null,'stack'),
@@ -32,14 +33,16 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
     ...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button')));
   if(insight){
    add(shell,badge,search,renderReading?.(),suggestions);
-   openSheet('YOUR LOOM READING COMPANION','Ask Loom',shell);
+   display('YOUR LOOM READING COMPANION',shell);
+   if(focusSearch)shell.querySelector('.loom-guide-search input')?.focus({preventScroll:true});
    return;
   }
   const options=add(node('div',null,'stack'),
     button('Take a private moment',openReflection,'quiet row-button'),
     suggestions);
   const remote=node('section',null,'stack');
-  add(shell,badge,search,local,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
+  add(shell,badge,search,local,options,remote);display('YOUR LOOM GUIDE',shell);
+  if(focusSearch)shell.querySelector('.loom-guide-search input')?.focus({preventScroll:true});
   if(!online)return;
   available??=fetch('./api/ask',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(2500)}).then(async r=>r.ok&&(await r.json()).available===true).catch(()=>false);
   available.then(ok=>{
@@ -53,6 +56,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   const form=node('form',null,'stack');
   const query=node('input');query.type='search';query.name='loom-guide-search';query.maxLength=160;
   query.required=true;query.autocomplete='off';query.spellcheck=false;query.placeholder='e.g. period pain or cycle-days';
+  if(chatState)query.value=chatState.query||'';
   const output=node('section',null,'stack loom-guide-search-results');output.setAttribute('aria-live','polite');
   const submit=node('button','Search guides','primary');submit.type='submit';
   const picks=add(node('div',null,'loom-local-examples'),...SEARCH_EXAMPLES.map(tag=>
@@ -62,13 +66,16 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   refreshOpenSearch=()=>{if(section.isConnected&&lastQuery&&lastQuery===query.value.trim())run()};
   function run(){
    lastQuery=query.value.trim();
+   if(chatState){chatState.query=lastQuery;chatState.submitted=Boolean(lastQuery)}
+   const said=chatState&&lastQuery?add(node('div',null,'loom-chat-turn is-you'),node('p',lastQuery,'loom-chat-bubble')):null;
+   const replied=text=>chatState?add(node('div',null,'loom-chat-turn is-loom'),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),node('p',text))):node('p',text,'muted');
    if(!lastQuery){output.replaceChildren();return;}
    if(isPrivateGuideQuery(lastQuery)){
     output.replaceChildren(node('p','Guide search looks up general topics, not your records. Try a keyword like “period pain”, or use Ask or log from my records.','muted'));return;
    }
    const matches=searchLoomGuides(lastQuery);
    if(!matches.length){
-    output.replaceChildren(node('p','No guides match that search. Try a shorter keyword, topic tag or an exact guide ID.','muted'));return;
+    output.replaceChildren(...[said,replied('No guides match that search. Try a shorter keyword, topic tag or an exact guide ID.')].filter(Boolean));return;
    }
    const rows=matches.map(g=>{
     const citations=add(node('div',null,'loom-local-source muted'),
@@ -82,13 +89,16 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
     return add(node('article',null,'loom-local-record'),node('p',g.topic,'eyebrow'),
      node('h3',g.title),g.summary&&node('p',g.summary),citations,tags,open);
    });
-   output.replaceChildren(node('p',matches.length+(matches.length===1?' matching guide':' matching guides'),'muted'),...rows);
+   output.replaceChildren(...[said,replied(matches.length+(matches.length===1?' matching guide':' matching guides')),...rows].filter(Boolean));
   }
-  query.addEventListener('input',()=>{lastQuery='';output.replaceChildren()});
+  query.addEventListener('input',()=>{lastQuery='';if(chatState){chatState.query=query.value;chatState.submitted=false}output.replaceChildren()});
   form.addEventListener('submit',event=>{event.preventDefault();run()});
-  add(form,node('p','Search titles, topic tags, or a guide ID. Search stays on this device. These are readings, not personal medical advice.','muted'),
-   add(node('label',null,'field'),node('span','Guide keyword, tag, or ID'),query),submit,picks,output);
+  const hint=node('p','Search titles, topic tags, or a guide ID. Search stays on this device. These are readings, not personal medical advice.','muted');
+  const field=add(node('label',null,'field'),node('span','Guide keyword, tag, or ID'),query);
+  if(chatState)add(form,hint,output,picks,add(node('div',null,'loom-chat-composer'),field,submit));
+  else add(form,hint,field,submit,picks,output);
   section.append(form);
+  if(chatState?.submitted)run();
   if(focus)queueMicrotask(()=>{if(query.isConnected)query.focus()});
   return section;
  }

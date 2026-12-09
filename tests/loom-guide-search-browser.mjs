@@ -45,7 +45,7 @@ try{
  await cdp('Page.enable');await cdp('Network.enable');await metrics(390,740,true);
  await cdp('Page.navigate',{url:base+'?ask=1'});
  await wait(()=>js('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Ask Loom")'));
- await button('Ask Loom');await button('Find a guide');
+ await button('Ask Loom');
  const input='.loom-guide-search input';
  const find=async text=>{
   await js('(()=>{const input=document.querySelector('+JSON.stringify(input)+');input.value='+JSON.stringify(text)+';input.dispatchEvent(new InputEvent("input"));return true})()');
@@ -67,7 +67,7 @@ try{
  await find('id:cycle-days');
  assert.match(await results(),/1 matching guide/);
  await button('Open guide: Counting cycle days');
- await wait(()=>js('document.querySelector("#sheet").innerText.includes("Count the first day")'));
+ await wait(()=>js('document.querySelector("#main[data-page=GuideReader]")?.innerText.includes("Count the first day")'));
  assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('synthetic')||r.url.includes('NCAH')));
  console.log('Guide search browser: keyword, metadata, source links, exact ID, article and zero query network requests passed.');
 }finally{ws?.close();chrome.kill();server.kill()}

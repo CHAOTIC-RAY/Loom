@@ -28,13 +28,13 @@ async function cdp(method,params={}){
  return new Promise((resolve,reject)=>{replies.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
 }
 async function js(expression){
- const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,userGesture:true});
+ const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,userGesture:true,awaitPromise:true});
  if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
  return r.result.value;
 }
 const metrics=(width,height,mobile=false)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
 const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click()');
-const button=text=>js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+').click()');
+const button=text=>js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+'||b.getAttribute("aria-label")==='+JSON.stringify(text)+').click()');
 const rect=selector=>js('document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect().toJSON()');
 const noHorizontal=()=>js('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1');
 async function snap(name){
@@ -55,6 +55,7 @@ try{
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
+ await js('document.fonts.ready.then(()=>true)');
  const q=await rect('.loom-profile-question'),screen=await rect('#main'),art=await rect('.loom-profile-peony'),choice=await rect('.loom-profile-option'),action=await rect('.loom-profile-actions .primary');
  assert.equal(await js('document.documentElement.dataset.theme'),'dark');
  assert.ok(screen.width>=1350&&screen.height>=500&&screen.top===0);
@@ -95,11 +96,12 @@ try{
    assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)'),featuredIds);
    const firstFeatured=await js('document.querySelector(".loom-featured-for-you-card strong").textContent');
    await click('.loom-featured-for-you-card');
-   assert.equal(await js('document.querySelector("#sheet-title").textContent'),firstFeatured);
-   await click('#sheet [aria-label="Close"]');
+   assert.equal(await js('document.querySelector("#loom-guide-title").textContent'),firstFeatured);
+   assert.equal(await js('document.querySelector("#sheet").open'),false);
+   await button('Back from guide');await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
    await click('.loom-daily-for-you-link');
-   assert.ok(await js('document.querySelector("#sheet").open'));
-   await click('#sheet [aria-label="Close"]');
+   assert.ok(await js('document.querySelector("#main").dataset.page==="GuideReader"'));
+   await js('window.loomBack()');await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
   }
   if(route==='Guides'){
    const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
@@ -114,6 +116,22 @@ try{
    assert.equal(await js('document.activeElement.dataset.guideTopic'),'Your pill');
    await click('[data-guide-topic="Hormones"]');
    assert.ok(await js('document.querySelector(".guide-topic-references a[href^=https]")!==null'));
+   await button('All topics');
+   await click('[data-guide-topic="Cycle basics"]');
+   await js('document.querySelector("[data-guide-id=flow]").focus()');
+   await click('[data-guide-id="flow"]');
+   assert.equal(await js('document.querySelector("#main").dataset.page'),'GuideReader');
+   assert.equal(await js('document.activeElement.id'),'loom-guide-title');
+   assert.equal(await js('document.querySelector("#loom-guide-title").textContent'),'Reading your flow');
+   assert.equal(await js('document.querySelector("#sheet").open||!document.querySelector("#tabs").hidden'),false);
+   assert.match(await js('document.querySelector(".loom-guide-reader-depth").innerText'),/Make one useful entry[\s\S]+What a note can look like/);
+   assert.ok(await js('!!document.querySelector(".loom-guide-diagram")'));
+   assert.match(await js('document.querySelector(".loom-guide-reader-sources").innerText'),/Not clinically reviewed/i);
+   assert.ok(await noHorizontal());
+   await snap('Loom full guide - desktop dark');
+   await js('window.history.back()');
+   await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+   assert.equal(await js('document.activeElement.dataset.guideId'),'flow');
    await button('All topics');
   }
  }
@@ -153,6 +171,30 @@ try{
  assert.equal(await js('getComputedStyle(document.querySelector(".guide-topic-grid")).gridTemplateColumns.split(" ").length'),2);
  assert.ok(await noHorizontal());
  await snap('Loom Guides grid - phone light');
+ await click('[data-guide-topic="Cycle basics"]');
+ await click('[data-guide-id="flow"]');
+ assert.ok(await noHorizontal());
+ assert.ok(await js('!!document.querySelector(".loom-guide-diagram")'));
+ await snap('Loom full guide - phone light');
+ await button('Bookmark guide');
+ await wait(()=>js('document.querySelector(".loom-guide-reader-bookmark").getAttribute("aria-pressed")==="true"'));
+ await js('scrollTo(0,document.querySelector(".loom-guide-core-paragraph").getBoundingClientRect().top+scrollY+40)');
+ await wait(()=>js('JSON.parse(localStorage.getItem("loom-reading-progress-v1")).entries.some(e=>e.id==="flow"&&e.offset>0)'));
+ await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+ await click('#tabs [data-tab="Insights"]');
+ await click('#insights-ask-loom');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
+ await button('Continue reading: Reading your flow');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="GuideReader"&&window.scrollY>200'));
+ assert.equal(await js('document.querySelector(".loom-guide-reader-bookmark").getAttribute("aria-pressed")'),'true');
+ await button('Mark as finished');
+ assert.ok(await js('JSON.parse(localStorage.getItem("loom-reading-progress-v1")).entries.some(e=>e.id==="flow"&&e.finished)'));
+ await button('Back from guide');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
+ await button('Back to Insights');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
  await click('#tabs [data-tab="Settings"]');
  assert.equal(await js('document.querySelector(".settings-grid section h2").textContent'),'Personalization');
  assert.ok((await rect('#redo-setup-questionnaire')).y<260);

@@ -1,0 +1,58 @@
+/* Ask Loom and reflection are dedicated full-page conversations. */
+#app:has(>#main[data-page="Ask"]) { display:block; max-width:none; padding:0; }
+#app>#main[data-page="Ask"] { display:block; width:100%; max-width:none; margin:0; padding:0; }
+.loom-chat { min-block-size:100dvh; background:var(--paper); color:var(--ink); }
+.loom-chat-top {
+ position:sticky; inset-block-start:0; z-index:3;
+ padding-block-start:env(safe-area-inset-top); background:var(--white); border-block-end:1px solid var(--rule);
+}
+.loom-chat-top-inner {
+ display:flex; align-items:center; gap:10px; min-block-size:67px; max-inline-size:760px; margin:auto; padding:8px 14px;
+}
+.loom-chat-top img,.loom-chat-turn img { block-size:42px; inline-size:42px; object-fit:contain; flex:none; }
+.loom-chat-back {
+ display:inline-flex; align-items:center; gap:4px; min-block-size:44px; padding-inline:11px;
+ color:var(--ink); border-color:var(--rule); border-radius:14px; background:var(--paper);
+}
+.loom-chat-back span:first-child { font-size:1.35rem; line-height:1; }
+[dir="rtl"] .loom-chat-back span:first-child { transform:scaleX(-1); }
+.loom-chat-title-group { min-inline-size:0; }
+.loom-chat-title-group h1 { font-size:clamp(1.45rem,6vw,1.9rem); overflow-wrap:anywhere; }
+.loom-chat-title-group p { font-size:.72rem; }
+.loom-chat-content {
+ max-inline-size:740px; margin:auto; padding:20px 14px calc(29px + env(safe-area-inset-bottom));
+ display:grid; gap:15px; min-inline-size:0;
+}
+.loom-chat-content .loom-ask-shell { gap:16px; min-inline-size:0; }
+.loom-chat-content .loom-presence { max-inline-size:680px; grid-template-columns:50px minmax(0,1fr); }
+.loom-chat-content .loom-presence img { width:50px;height:50px; }
+.loom-chat-turn { display:flex; gap:7px; align-items:flex-end; min-width:0; }
+.loom-chat-turn.is-you { justify-content:flex-end; }
+.loom-chat-bubble {
+ margin:0; max-inline-size:min(86%,620px); min-width:0; overflow-wrap:anywhere;
+ padding:9px 12px; border-radius:16px; border:1px solid var(--rule); color:var(--ink); background:var(--white);
+}
+.loom-chat-turn.is-loom .loom-chat-bubble { border-end-start-radius:5px; }
+.loom-chat-turn.is-you .loom-chat-bubble { border-end-end-radius:5px; background:var(--lav); }
+.loom-chat-turn .eyebrow { margin-block-end:4px; }
+.loom-chat-reflection-thread { display:grid; gap:12px; }
+.loom-chat-reflection-thread:empty { display:none; }
+.loom-chat-reflection-answer { font:inherit; text-align:start; line-height:1.55; }
+.loom-chat-choices { display:flex; flex-wrap:wrap; gap:6px; }
+.loom-chat-choice { min-block-size:44px; max-inline-size:100%; text-align:start; }
+.loom-chat-caution { font-size:.8rem; padding:9px 11px; border-inline-start:2px solid var(--rule); }
+.loom-chat form { display:grid; gap:8px; }
+.loom-chat-composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; align-items:end; }
+.loom-chat-composer .field { margin:0; min-inline-size:0; }
+.loom-chat-composer input { min-inline-size:0; inline-size:100%; font-size:max(16px,1rem); }
+.loom-chat-composer .primary { min-block-size:44px; white-space:nowrap; }
+.loom-chat .loom-guide-search-results { gap:9px; }
+@media(min-width:900px) {
+ .loom-chat-content {padding-inline:20px;}
+ .loom-chat-top-inner {padding-inline:20px;}
+}
+
+.loom-chat-prompt-tweaks{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:6px}
+.loom-chat-prompt-tweaks .loom-chat-choice{background:color-mix(in srgb,var(--white) 83%,var(--lav));border-color:var(--rule);border-radius:999px;padding-inline:12px;font-size:.82rem}
+.loom-chat-prompt-tweaks .loom-chat-choice:hover{background:var(--lav)}
+.loom-chat-reflection-status:empty{display:none}

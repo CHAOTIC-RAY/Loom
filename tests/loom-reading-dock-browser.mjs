@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const port=39661, debug=39662;
+const base='http://127.0.0.1:'+port+'/';
+const profile=await mkdtemp(join(tmpdir(),'loom-reading-dock-'));
+const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:String(port)},stdio:'ignore'});
+const chrome=spawn(process.env.CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[
+ '--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync',
+ '--remote-debugging-port='+debug,'--user-data-dir='+profile,'about:blank'
+],{stdio:'ignore'});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function wait(fn){
+ let problem;
+ for(let i=0;i<100;i++){
+  try{const result=await fn();if(result)return result}catch(e){problem=e}
+  await delay(80);
+ }
+ throw Error('Timed out: '+fn.toString(),{cause:problem});
+}
+let ws,seq=0;
+const replies=new Map();
+async function cdp(method,params={}){
+ const id=++seq;
+ return new Promise((resolve,reject)=>{replies.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
+}
+async function js(expression){
+ const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,userGesture:true});
+ if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
+ return r.result.value;
+}
+const metrics=(width,height,mobile=false)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click()');
+const button=text=>js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+'||b.getAttribute("aria-label")==='+JSON.stringify(text)+').click()');
+try{
+ await wait(async()=> (await fetch(base)).ok);
+ const tab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
+ ws=new WebSocket(tab.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject});
+ const requests=[];
+ ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(r.method==='Network.requestWillBeSent')requests.push(r.params.request);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
+ await cdp('Page.enable');await cdp('Network.enable');await metrics(320,640,true);
+ await cdp('Page.navigate',{url:base+'?ask=1'});
+ await wait(()=>js('Boolean(document.querySelector(".guides-library .loom-reading-dock"))'));
+ if(process.argv.includes('--capture')){
+  await metrics(390,844,true);
+  await delay(300);
+  const png=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+  await writeFile('deliverables/loom-guides-floating-dock-390.png',Buffer.from(png.data,'base64'));
+  await metrics(320,640,true);
+ }
+ if(process.argv.includes('--capture')){
+  await metrics(390,844,true);await button('Take a moment');
+  await button("Name what you're feeling");
+  await delay(350);
+  const png=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+  await writeFile('deliverables/loom-reflection-chat-390.png',Buffer.from(png.data,'base64'));
+  await button('Back to Guides');
+  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+  await metrics(320,640,true);
+ }
+ const getBounds=(desktop=false)=>js('(()=>{const d=document.querySelector(".loom-reading-dock");const n=document.querySelector("#tabs").getBoundingClientRect();const a=d.firstElementChild.getBoundingClientRect(),b=d.lastElementChild.getBoundingClientRect();return {layout:'+ (desktop?'a.left>n.right':'a.bottom<n.top') +',readingDock:a.left>=0&&a.right<b.left&&b.right<=innerWidth&&b.bottom<innerHeight,input:a.width,round:Math.round(b.width)===Math.round(b.height)}})()');
+ const mobile=await getBounds();
+ assert.ok(mobile.layout&&mobile.readingDock&&mobile.round&&mobile.input>185,JSON.stringify(mobile));
+ assert.equal(await js('document.querySelector(".guide-library-toolbar input")'),null);
+ assert.ok(await js('Boolean(document.querySelector(".loom-reading-search-pill .guide-library-saved"))'));
+ assert.equal(await js('document.querySelector(".guide-library-filters")'),null);
+ await js('document.querySelector(".loom-reading-search-pill label").click();true');
+ assert.equal(await js('document.activeElement.id'),'guide-search');
+ const search=async text=>js('(()=>{const input=document.querySelector("#guide-search");input.value='+JSON.stringify(text)+';input.dispatchEvent(new InputEvent("input",{bubbles:true}));return true})()');
+ await search('cramps');
+ assert.match(await js('document.querySelector("#guide-library-results").innerText'),/When cramps show up/);
+ await js('(()=>{const v=visualViewport;Object.defineProperty(v,"height",{configurable:true,value:innerHeight-200});v.dispatchEvent(new Event("resize"));return true})()');
+ await wait(()=>js('document.querySelector(".loom-reading-dock").hasAttribute("data-keyboard")'));
+ assert.ok(await js('document.querySelector(".loom-reading-dock").getBoundingClientRect().bottom<visualViewport.height'));
+ await js('(()=>{const v=visualViewport;delete v.height;v.dispatchEvent(new Event("resize"));return true})()');
+ await wait(()=>js('!document.querySelector(".loom-reading-dock").hasAttribute("data-keyboard")'));
+ await button('Clear guide search');
+ assert.match(await js('document.querySelector("#guide-library-results").innerText'),/Browse topics/);
+ await button('Saved guides');
+ assert.equal(await js('document.querySelector(".guide-library-saved").getAttribute("aria-pressed")'),'true');
+ assert.match(await js('document.querySelector("#guide-library-results").innerText'),/No saved guides yet/);
+ await button('Saved guides');
+ const topic=await js('document.querySelector("[data-guide-topic]").getAttribute("data-guide-topic")');
+ await click('[data-guide-topic]');
+ assert.equal(await js('document.querySelector("#guide-library-results h2").textContent'),topic);
+ await button('All topics');
+ await button('Take a moment');
+ await wait(()=>js('document.querySelector("#main[data-page=Ask] .loom-chat[data-mode=reflection]")!==null'));
+ assert.equal(await js('document.querySelector("#tabs").hidden&&!document.querySelector("#sheet").open'),true);
+ await button('Find one small next step');
+ assert.match(await js('document.querySelector(".loom-chat-reflection-thread").innerText'),/next hour a little easier/);
+ await js('document.querySelector("input[name=reflection-intent]").value="how I feel";true');
+ await button('Reply');
+ assert.match(await js('document.querySelector(".loom-chat-reflection-thread").innerText'),/feeling is most present/);
+ const replyText=()=>js('Array.from(document.querySelectorAll(".loom-chat-reflection-answer")).at(-1).textContent');
+ const repliesSeen=new Set([await replyText()]);
+ await button('A gentler prompt');repliesSeen.add(await replyText());
+ await js('document.querySelector("input[name=reflection-intent]").value="can I get a gentler prompt";true');
+ await button('Reply');repliesSeen.add(await replyText());
+ assert.equal(repliesSeen.size,3);
+ await button('A gentler prompt');
+ assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/all the gentler prompts/);
+ await button('Something more practical');repliesSeen.add(await replyText());
+ await button('Try another prompt');repliesSeen.add(await replyText());
+ await button('Try another prompt');repliesSeen.add(await replyText());
+ assert.equal(repliesSeen.size,6);
+ const lastReply=await replyText();await button('Try another prompt');
+ assert.notEqual(await replyText(),lastReply);
+ await js('document.querySelector("input[name=reflection-intent]").value="any private note from tester";true');
+ await button('Reply');
+ assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/not interpret private messages/);
+ assert.doesNotMatch(await js('document.querySelector(".loom-chat").innerText'),/any private note from tester/);
+ await button('Back to Guides');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+ assert.equal(await js('document.activeElement.id'),'guide-take-moment');
+ await button('Ask Loom');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
+ await js('document.querySelector(".loom-guide-search input").value="id:cycle-days";true');
+ await button('Search guides');
+ assert.match(await js('document.querySelector(".loom-chat-turn.is-you").innerText'),/id:cycle-days/);
+ await button('Open guide: Counting cycle days');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="GuideReader"'));
+ await button('Back from guide');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
+ assert.equal(await js('document.querySelector(".loom-guide-search input").value'),'id:cycle-days');
+ assert.match(await js('document.querySelector(".loom-guide-search-results").innerText'),/Counting cycle days/);
+ await button('Back to Guides');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+ await button('Ask Loom');
+ await wait(()=>js('Boolean(document.querySelector("#main[data-page=Ask] .loom-guide-search input"))'));
+ assert.ok(await js('Boolean(document.querySelector("#main[data-page=Ask] button.primary"))'));
+ await button('Back to Guides');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+ await metrics(1390,820,false);
+ await wait(async()=>{const d=await getBounds(true);return d.layout&&d.readingDock&&d.round&&d.input>250});
+ await button('Insights');
+ await wait(()=>js('Boolean(document.querySelector("#insights-ask-loom"))'));
+ const desktop=await getBounds(true);assert.ok(desktop.layout&&desktop.readingDock&&desktop.round,JSON.stringify(desktop));
+ await button('Search guides');
+ assert.equal(await js('document.activeElement.name'),'loom-guide-search');
+ await button('Back to Insights');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
+ await button('Ask Loom about guides');
+ assert.ok(await js('Boolean(document.querySelector("#main[data-page=Ask] .insight-reader-history"))'));
+ assert.notEqual(await js('document.activeElement.name'),'loom-guide-search');
+ assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('cramps')));
+ console.log('Guide dock passed 320px and desktop layout, focus, overlay keyboard, local filtering, saved/topics, and distinct Insights Search/Ask actions.');
+}finally{ws?.close();chrome.kill();server.kill()}

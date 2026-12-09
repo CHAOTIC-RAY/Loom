@@ -40,8 +40,13 @@ export function clearGuideReading(storage=fromBrowser()){
  try{storage?.removeItem(KEY);return true}catch{return false}
 }
 
-export function attachGuideReading({id,sheet,paragraphs,finish,resume=null,onFinish=()=>{}}){
- if(!bundledGuide(id)||!sheet||paragraphs.length===0||(!finish&&!resume))return;
+export function attachGuideReading({id,sheet,header,paragraphs,finish,resume=null,onFinish=()=>{}}){
+ if(!bundledGuide(id)||paragraphs.length===0||(!finish&&!resume))return;
+ const scrollHost=sheet||globalThis;
+ const mounted=()=>paragraphs[0].isConnected&&(!sheet||sheet.open);
+ const scrollOffset=()=>sheet?sheet.scrollTop:globalThis.scrollY;
+ const goTo=y=>{if(sheet)sheet.scrollTop=y;else globalThis.scrollTo(0,y);};
+ const readingLine=()=>sheet?sheet.getBoundingClientRect().top+Math.min(72,sheet.clientHeight*.15):(header?.getBoundingClientRect().bottom||0)+12;
  const started=finish?rememberGuideReading(id):null, events=new AbortController(), {signal}=events;
  let pending=null, frame=0, timer=0, restoreFrame=0, restoring=Boolean(resume&&!resume.finished);
  const drawFinished=()=>{
@@ -55,10 +60,9 @@ export function attachGuideReading({id,sheet,paragraphs,finish,resume=null,onFin
   if(pending){rememberGuideReading(id,pending);pending=null}
  }
  function capture(){
-  if(restoring||!sheet.open||!paragraphs[0].isConnected)return;
-  const sheetRect=sheet.getBoundingClientRect();
-  const line=sheetRect.top+Math.min(72,sheet.clientHeight*.15);
-  if(sheet.scrollTop<12){pending={section:0,offset:0};return}
+  if(restoring||!mounted())return;
+  const line=readingLine();
+  if(scrollOffset()<12){pending={section:0,offset:0};return}
   let section=0, rect=paragraphs[0].getBoundingClientRect();
   for(const [i,p] of paragraphs.entries()){
    const candidate=p.getBoundingClientRect();
@@ -79,9 +83,9 @@ export function attachGuideReading({id,sheet,paragraphs,finish,resume=null,onFin
   if(restoreFrame)cancelAnimationFrame(restoreFrame);
   flush();events.abort();
  }
- if(finish)sheet.addEventListener('scroll',onScroll,{passive:true,signal});
- sheet.addEventListener('close',end,{once:true,signal});
- sheet.addEventListener('loom:switch-sheet',end,{once:true,signal});
+ if(finish)scrollHost.addEventListener('scroll',onScroll,{passive:true,signal});
+ sheet?.addEventListener('close',end,{once:true,signal});
+ sheet?.addEventListener('loom:switch-sheet',end,{once:true,signal});
  globalThis.addEventListener('pagehide',end,{once:true,signal});
  finish?.addEventListener('click',()=>{
   flush();
@@ -93,14 +97,14 @@ export function attachGuideReading({id,sheet,paragraphs,finish,resume=null,onFin
   // Restore the reading line rather than a screen pixel so a resized layout
   // or updated text rendering still lands in the saved paragraph.
   restoreFrame=requestAnimationFrame(()=>{
-   if(!sheet.open||!paragraphs[0].isConnected){restoring=false;return}
-   if(!resume.section&&!resume.offset)sheet.scrollTop=0;
+   if(!mounted()){restoring=false;return}
+   if(!resume.section&&!resume.offset)goTo(0);
    else{
     const target=paragraphs[clamp(resume.section,0,paragraphs.length-1)].getBoundingClientRect();
-    const line=sheet.getBoundingClientRect().top+Math.min(72,sheet.clientHeight*.15);
-    sheet.scrollTop=sheet.scrollTop+target.top-line+target.height*resume.offset/1000;
+    goTo(scrollOffset()+target.top-readingLine()+target.height*resume.offset/1000);
    }
    restoreFrame=requestAnimationFrame(()=>{restoring=false;restoreFrame=0});
   });
  }
+ return end;
 }

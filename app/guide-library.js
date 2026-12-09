@@ -1,3 +1,4 @@
+import {readingSearchIcon} from './loom-reading-dock.js';
 import {floralIcon} from './floral-icons.js';
 import {guideTopicArtwork} from './guide-topic-art.js';
 import {guides,topics,guide} from './guides.js';
@@ -10,10 +11,18 @@ let query='',savedOnly=false,activeTopic='';
 export function mountGuideLibrary({main,getData,today,node,add,button,field,article,openSheet}){
  const shell=node('div',null,'guides-library'),head=node('header',null,'guide-library-head');
  const list=node('div',null,'guide-library-list');list.id='guide-library-results';
- const input=field('search','search',query,{placeholder:'Search guides',id:'guide-search',autocomplete:'off'});
+ const input=field('search','search',query,{placeholder:'Search guides',id:'guide-search',autocomplete:'off',dir:'auto',enterKeyHint:'search',maxLength:160});
  input.setAttribute('aria-label','Search guides');input.setAttribute('aria-controls',list.id);
- const saved=button('Saved guides',()=>{savedOnly=!savedOnly;activeTopic='';draw()},'quiet guide-library-saved');
+ const searchIcon=add(node('label'),readingSearchIcon());searchIcon.htmlFor=input.id;
+ const clear=button('×',()=>{input.value='';searchChanged();input.focus({preventScroll:true})},'loom-reading-search-clear');
+ clear.setAttribute('aria-label','Clear guide search');
+ const search=add(node('div',null,'loom-reading-search-pill'),searchIcon,input,clear);
+ search.setAttribute('role','search');search.setAttribute('aria-label','Find in Guides');
+ search.addEventListener('click',event=>{if(event.target===search)input.focus({preventScroll:true})});
+ const saved=add(button('',()=>{savedOnly=!savedOnly;activeTopic='';draw();scrollResults()},'guide-library-saved'),floralIcon('bookmark','guide-library-bookmark-icon'));
+ saved.setAttribute('aria-label','Saved guides');
  saved.setAttribute('aria-controls',list.id);
+ search.append(saved);
  const status=node('span','','guide-library-sr');status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
  const chevron=()=>floralIcon('next','guide-library-chevron');
  const row=g=>{
@@ -49,14 +58,15 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   const q=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const focus=document.activeElement?.dataset?.guideId;
   const focusedTopic=document.activeElement?.dataset?.guideTopic;
+  clear.hidden=!query;
   saved.setAttribute('aria-pressed',String(savedOnly));
-  saved.textContent=savedOnly?'Show all guides':'Saved guides';
+  saved.title=savedOnly?'Show all guides':'Saved guides';
   list.replaceChildren();
   if(q.length||savedOnly){
    const matches=allGuides().filter(g=>(!savedOnly||data.bookmarks.includes(g.id))
     &&q.every(term=>[g.title,g.topic,g.short,...g.body].join(' ').toLowerCase().includes(term)));
    const heading=savedOnly?(q.length?'Search saved guides':'Saved guides'):'Search results';
-   list.append(node('h2',heading,'guide-library-section-title'));
+   list.append(Object.assign(node('h2',heading,'guide-library-section-title'),{tabIndex:-1}));
    if(matches.length)list.append(add(node('div',null,'guide-library-book'),...matches.map(row)));
    else list.append(node('p',q.length?'No matching guides. Try a shorter search.':'No saved guides yet. Open any guide to bookmark it.','guide-library-empty'));
    status.textContent=q.length?matches.length+(matches.length===1?' guide found.':' guides found.'):'';
@@ -94,10 +104,26 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   if(focusedTopic&&!activeTopic)findTopic(focusedTopic)?.focus({preventScroll:true});
  }
  const findTopic=t=>[...list.querySelectorAll('[data-guide-topic]')].find(el=>el.dataset.guideTopic===t);
- input.addEventListener('input',()=>{query=input.value;activeTopic='';draw()});
+ function scrollResults(focus=false){
+  if(focus)list.querySelector('h2')?.focus({preventScroll:true});
+  const top=list.getBoundingClientRect().top;
+  if(top<10||top>(window.visualViewport?.height??window.innerHeight)*.55)
+   list.scrollIntoView({block:'start',behavior:'instant'});
+ }
+ function searchChanged(){
+  const start=!query.trim();
+  query=input.value;activeTopic='';draw();
+  if(start&&query.trim())scrollResults();
+ }
+ input.addEventListener('input',searchChanged);
+ input.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&query.trim()){event.preventDefault();scrollResults(true)}
+  if(event.key==='Escape'&&query){event.preventDefault();event.stopPropagation();input.value='';searchChanged()}
+ });
  shell.addEventListener('loom:bookmarks',()=>{if(savedOnly)draw()});shell.addEventListener('loom:readings',()=>{if(catalogGuides().length)draw()});
  add(head,node('h1','Guides'));
- add(shell,head,add(node('div',null,'guide-library-toolbar'),input,saved),status,list);
+ add(shell,head,status,list);
  main.append(shell);
  draw();
+ return {shell,search,input};
 }

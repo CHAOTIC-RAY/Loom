@@ -1,0 +1,91 @@
+/* Guides and Insights share the above-tabs search-and-companion dock. */
+#main[data-page="Guides"] { padding-block-end:84px; }
+#main[data-page="Insights"] > .loom-reading-dock { margin-block:0; }
+
+.loom-reading-dock {
+ --loom-reading-outer:max(12px, calc((100vw - min(100%,570px)) / 2 + 12px));
+ --loom-reading-bottom:calc(73px + env(safe-area-inset-bottom));
+ position:fixed; z-index:5;
+ direction:ltr;
+ left:max(var(--loom-reading-outer),env(safe-area-inset-left));
+ right:max(var(--loom-reading-outer),env(safe-area-inset-right));
+ bottom:var(--loom-reading-bottom);
+ display:grid;
+ grid-template-columns:minmax(0,1fr) 54px; align-items:stretch; gap:8px;
+ pointer-events:none;
+}
+.loom-reading-dock[data-keyboard] {
+ bottom:calc(var(--loom-reading-keyboard,0px) + 9px);
+}
+.guides-library {
+ padding-block-end:var(--loom-reading-keyboard,0px);
+}
+.loom-reading-search-pill,.loom-reading-dock-mascot {
+ pointer-events:auto;
+ min-block-size:54px; min-inline-size:0; width:100%;
+ border:1px solid var(--rule); border-radius:999px;
+ background:color-mix(in srgb,var(--white) 88%,var(--lav));
+ color:var(--ink);
+ box-shadow:0 4px 15px #392c4325,inset 0 1px 0 #ffffff30;
+}
+.loom-reading-search-pill {
+ display:flex; align-items:center; gap:8px;
+ padding-inline:13px 7px; text-align:start;
+}
+.loom-reading-search-pill > label { display:grid; place-content:center; align-self:stretch; cursor:text; }
+.loom-reading-search-icon { flex:none; display:block; inline-size:20px; block-size:20px; color:var(--accent); }
+.loom-reading-dock input[type="search"] {
+ flex:1 1 0; width:0; min-width:0; align-self:stretch;
+ border:0; border-radius:0; outline:none; box-shadow:none;
+ background:transparent; color:var(--ink); padding:0 2px;
+ font-size:max(16px,1rem); text-align:start;
+}
+.loom-reading-dock .loom-reading-search-pill:focus-within {
+ outline:2px solid var(--accent); outline-offset:2px;
+}
+.loom-reading-search-pill button {
+ flex:none; border:0; background:transparent; color:var(--ink);
+ padding:0; inline-size:44px; min-block-size:44px; border-radius:50%;
+ font-size:1.25rem; line-height:1;
+}
+.loom-reading-dock input[type="search"]::-webkit-search-cancel-button { -webkit-appearance:none; }
+button.loom-reading-search-pill { justify-content:flex-start; font-size:.92rem; }
+.loom-reading-dock-mascot {
+ position:relative; display:grid; place-items:center; padding:0;
+ inline-size:54px; block-size:54px; aspect-ratio:1;
+}
+.loom-reading-dock-mascot img { inline-size:46px; block-size:46px; object-fit:contain; filter:drop-shadow(0 2px 3px #35243724); }
+.loom-reading-dock-mascot:hover,button.loom-reading-search-pill:hover { background:var(--lav); }
+.loom-reading-dock-mascot:focus-visible,button.loom-reading-search-pill:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.loom-reading-search-pill .guide-library-saved { display:grid; place-items:center; color:var(--accent); }
+.loom-reading-search-pill .guide-library-saved:hover { background:var(--lav); }
+.loom-reading-search-pill .guide-library-saved[aria-pressed=true] { color:var(--accent); background:var(--lav); }
+.loom-reading-search-pill .guide-library-bookmark-icon { inline-size:21px; block-size:21px; }
+.loom-reading-search-pill .guide-library-saved[aria-pressed=true] .guide-library-bookmark-icon { fill:currentColor; }
+@media (min-width:900px) {
+ #app>#main[data-page="Guides"] { padding-block-end:92px; }
+ .loom-reading-dock {
+  --loom-reading-end:max(22px,calc((100vw - var(--loom-desktop-rail) - var(--loom-desktop-main))/2 + var(--loom-desktop-gutter)));
+  --loom-reading-bottom:max(18px,env(safe-area-inset-bottom));
+  left:auto; right:var(--loom-reading-end); width:min(415px,calc(100vw - var(--loom-desktop-rail) - 50px));
+ }
+ [dir="rtl"] .loom-reading-dock { left:var(--loom-reading-end); right:auto; }
+}
+
+/* The portrait is the button. Keep its whole hit area and show a ring only for keyboard focus. */
+#main .loom-reading-dock-mascot,
+#main .loom-dock,
+#main[data-page="Journal"] .journal-dock {
+ background:transparent; border-color:transparent; box-shadow:none;
+ overflow:visible;
+}
+#main .loom-reading-dock-mascot img {
+ inline-size:54px; block-size:54px;
+ filter:drop-shadow(0 5px 5px color-mix(in srgb,var(--ink) 29%,transparent));
+}
+#main .loom-dock img {
+ filter:drop-shadow(0 6px 5px color-mix(in srgb,var(--ink) 27%,transparent));
+}
+#main :is(.loom-reading-dock-mascot,.loom-dock):focus-visible {
+ outline:2px solid var(--accent); outline-offset:2px;
+}
