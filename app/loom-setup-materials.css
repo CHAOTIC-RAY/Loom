@@ -1,0 +1,44 @@
+.loom-setup-materials {
+ display:grid;gap:8px;min-inline-size:0;padding:12px;
+ background:color-mix(in srgb,var(--white) 82%,var(--lav));
+ border:1px solid var(--rule);border-radius:14px;
+}
+.loom-setup-materials-title {font-size:1.2rem}
+.loom-setup-materials p {font-size:.83rem;line-height:1.4;overflow-wrap:anywhere}
+.loom-setup-material-topics {display:flex;gap:5px;flex-wrap:wrap}
+.loom-setup-material-topic {border-radius:22px;min-height:44px!important;padding:5px 9px;font-size:.76rem}
+.loom-setup-material-search {display:grid;gap:4px}
+.loom-setup-material-search label {font-size:.81rem;font-weight:650}
+.loom-setup-material-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.loom-setup-material-controls input {min-inline-size:0;width:100%;background:var(--white)}
+.loom-setup-material-status:empty,.loom-setup-material-results:empty {display:none}
+.loom-setup-material-results {display:grid;gap:5px}
+.loom-setup-material {display:grid;justify-items:start;gap:4px;padding:8px 0;border-block-start:1px solid var(--rule)}
+.loom-setup-material h4 {font-size:.98rem;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.loom-setup-material .external {min-height:44px}
+@media(max-width:350px) {
+ .loom-setup-materials {padding:9px}
+ .loom-setup-material-controls {grid-template-columns:minmax(0,1fr)}
+ .loom-setup-material-controls button {justify-self:start}
+}
+
+.loom-setup-material-scroll-tip {display:none}
+.loom-setup-memory {
+ display:grid;gap:6px;padding:12px;min-inline-size:0;
+ border:1px solid var(--rule);border-radius:14px;background:var(--white);
+}
+.loom-setup-memory-title {font:500 1.2rem/1.14 Georgia,serif}
+.loom-setup-memory p {font-size:.83rem;line-height:1.4}
+.loom-setup-memory textarea {width:100%;min-inline-size:0;resize:vertical}
+.loom-setup-memory-actions {display:flex;flex-wrap:wrap;gap:5px}
+.loom-setup-memory-status:empty {display:none}
+@media(max-width:759px) {
+ .loom-setup-material-topics {
+  display:flex;flex-wrap:nowrap;width:100%;min-inline-size:0;
+  overflow-x:auto;scroll-snap-type:inline proximity;scrollbar-width:thin;
+  padding:3px 3px 8px;scroll-padding-inline:3px;
+ }
+ .loom-setup-material-topic {flex:none;scroll-snap-align:start;white-space:nowrap}
+ .loom-setup-material-scroll-tip {display:block}
+ #main[data-page=Setup]:has(.loom-setup-memory textarea:focus,.loom-setup-material-search input:focus) :is(.loom-profile-footer,.loom-profile-header){position:static}
+}

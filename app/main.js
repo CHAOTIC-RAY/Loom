@@ -12,6 +12,7 @@ import {read,transact,erase,startSample,exitSample,restore,recoverRaw} from './s
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
+import {appendSetupMemoryNote} from './loom-setup-memory-note.js';
 import {knowledgeGuide,loadReadings,suggestedGuideIds} from './knowledge-library.js';
 import {cachedGuide} from './loom-guide-search.js';
 import {loomPresence} from './loom-presence.js';
@@ -188,12 +189,17 @@ function personalize(editing=false){onboardingEditing=editing;page('Setup',true)
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
- launchOnboarding({main,node,add,button,primary,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,
-  onComplete:async(profile,topics)=>{
+ launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,
+  onComplete:async(profile,topics,note)=>{
    if(!await save(x=>{
     x.settings.profile=profile;
-    if(topics.length){const memory=M.normalizeMemory(x.settings.memory);memory.topics=[...new Set([...memory.topics,...topics])];x.settings.memory=memory;}
-   },topics.length?'Preferences and Loom memory saved':'Preferences saved',{render:false}))return false;
+    if(topics.length||note){
+     const memory=M.normalizeMemory(x.settings.memory);
+     memory.topics=[...new Set([...memory.topics,...topics])];
+     if(note)memory.notes=appendSetupMemoryNote(memory.notes,note);
+     x.settings.memory=memory;
+    }
+   },topics.length||note?'Preferences and Loom memory saved':'Preferences saved',{render:false}))return false;
    if(route==='Setup')exit();return true;
   }});
 }

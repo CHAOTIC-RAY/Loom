@@ -1,5 +1,7 @@
 import {emptyProfile,normalizeProfile,normalizeMemory} from './model.js';
 import {floralIcon} from './floral-icons.js';
+import {renderSetupMaterials} from './loom-setup-materials.js';
+import {renderSetupMemoryNote} from './loom-setup-memory-note.js';
 
 const steps=[
  {key:'goals',multi:true,question:'What would you like to focus on?',help:'Pick what matters to you.',aside:'Let’s start with what matters.',glyph:'today',options:[
@@ -21,6 +23,16 @@ const steps=[
   ['desire','Sexual wellbeing','today'],['hormones','Hormone education','guides']
  ]}
 ];
+
+// This is Loom's own expression for each topic in the conversation,
+// selected only by the step. It never uses or guesses a person's mood.
+const setupPortrait=Object.freeze({
+ goals:{form:'peony',pose:'welcome',companion:'personal'},
+ pillTracking:{form:'tulip',pose:'focused',companion:'dates'},
+ context:{form:'poppy',pose:'gentle',companion:'notes'},
+ checkinStyle:{form:'cosmos',pose:'reflective',companion:'mood'},
+ memoryTopics:{form:'peony',pose:'celebrate',companion:'journal'},
+});
 
 // Only exact options and deliberately listed synonyms can change the draft.
 const replyAliases={
@@ -56,10 +68,11 @@ export function parseSetupReply(raw,{key,multi,options}){
 }
 
 /** The draft lives in this page only. Finishing is the only operation that saves answers. */
-export function launchOnboarding({main,node,add,button,primary,profile,memory,onComplete,onExit,editing=false}){
+export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
  const redoing=editing&&draft.completed;
- const savedTopics=normalizeMemory(memory).topics;
+ const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
+ const noteDraft={text:'',staged:null};
  const scene=node('section',null,'loom-profile-setup');
  const guide=node('figure',null,'loom-profile-character');
  guide.setAttribute('aria-hidden','true');
@@ -75,15 +88,15 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
  const replyDrafts=new Map();
  const isCurrent=()=>main.dataset.page==='Setup'&&main.contains(scene);
  function lockChoices(busy){
-  for(const control of scene.querySelectorAll('button,input'))control.disabled=busy;
+  for(const control of scene.querySelectorAll('button,input,textarea'))control.disabled=busy;
   exit.disabled=busy;
   scene.setAttribute('aria-busy',String(busy));
  }
- async function complete(nextProfile,topics=[],completed=true){
+ async function complete(nextProfile,topics=[],completed=true,note=null){
   if(pending||!isCurrent())return;
   pending=true;error.textContent='';lockChoices(true);
   try{
-   if(await onComplete({...normalizeProfile(nextProfile),completed},[...topics])===true)return;
+   if(await onComplete({...normalizeProfile(nextProfile),completed},[...topics],note)===true)return;
   }catch{/* Keep the current choices available for a retry. */}
   finally{
    pending=false;
@@ -95,11 +108,15 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
   const {key,multi,question,help,aside,glyph,options}=steps[index];
   const last=index===steps.length-1;
   scene.dataset.step=key;
-  const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:'./assets/peony.webp',width:320,height:320,alt:''});
+  const portrait=setupPortrait[key],portraitSrc='./assets/'+portrait.form+'.webp';
+  guide.dataset.pose=portrait.pose;guide.dataset.form=portrait.form;
+  const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:portraitSrc,width:320,height:320,alt:''});
   const orbit=add(node('div',null,'loom-profile-orbit'),
    add(node('span',null,'loom-profile-petal main-petal'),floralIcon(glyph)),
-   add(node('span',null,'loom-profile-petal side-petal'),floralIcon('today')),node('i',null,'loom-profile-spark'));
+   add(node('span',null,'loom-profile-petal side-petal'),floralIcon(portrait.companion)),node('i',null,'loom-profile-spark'));
+  const celebration=portrait.pose==='celebrate'?add(node('span',null,'loom-profile-celebration'),node('i'),node('i'),node('i')):null;
   guide.replaceChildren(orbit,mascot,node('figcaption',aside));
+  if(celebration)guide.append(celebration);
   const rail=node('div',null,'loom-profile-progress');
   rail.setAttribute('aria-hidden','true');
   for(let i=0;i<steps.length;i++){
@@ -148,7 +165,7 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
     value:replyDrafts.get(key)??'',placeholder:visibleOptions.length?'Type a choice…':'Keep memory as is…'
    });
    reply.setAttribute('autocorrect','off');reply.setAttribute('enterkeyhint','send');
-   const replyLabel=Object.assign(node('label','Or reply to Loom','loom-profile-reply-label'),{htmlFor:reply.id});
+   const replyLabel=Object.assign(node('label',key==='memoryTopics'?'Type topics to remember':'Or reply to Loom','loom-profile-reply-label'),{htmlFor:reply.id});
    const replyHint=Object.assign(node('p',!visibleOptions.length?'You can reply “keep memory as is”.':key==='pillTracking'?'Type yes, no, or a choice above.':multi?'Use the choices above. Separate multiple choices with commas.':'Type one of the choices above.','loom-profile-reply-hint muted'),{id:'loom-profile-reply-hint'});
    reply.setAttribute('aria-describedby',replyHint.id+' '+feedback.id);
    reply.addEventListener('input',()=>{replyDrafts.set(key,reply.value);feedback.textContent=''});
@@ -170,10 +187,10 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
   reflect();
   const advance=()=>{
    if(pending)return;
-   if(last){void complete(draft,draft.memoryTopics);return;}
+   if(last){void complete(draft,draft.memoryTopics,true,noteDraft.staged);return;}
    index++;step();
   };
-  const leaveBlank=()=>{draft[key]=multi?[]:null;advance()};
+  const leaveBlank=()=>{draft[key]=multi?[]:null;if(last)noteDraft.staged=null;advance()};
   const actions=add(node('div',null,'loom-profile-actions'),
    index>0&&button('Back',()=>{if(!pending){index--;step();}}),
    primary(last?(redoing?'Save changes':'Finish setup'):'Continue',advance)
@@ -184,13 +201,16 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
   );
   const memoryNote=last?node('p',savedTopics.length===options.length?
    'All these topics are already in Loom memory. You can change them in Settings.':
-   'Adds topics only. Your saved name and notes stay unchanged.','muted loom-profile-memory-note'):null;
+   'Select any topics you want to add. Previously saved topics stay unchanged.','muted loom-profile-memory-note'):null;
   error.textContent='';
-  const avatar=Object.assign(node('img',null,'loom-profile-sender-avatar'),{src:'./assets/peony.webp',width:38,height:38,alt:''});
+  const avatar=Object.assign(node('img',null,'loom-profile-sender-avatar'),{src:portraitSrc,width:38,height:38,alt:''});
+  avatar.dataset.pose=portrait.pose;avatar.dataset.form=portrait.form;
   const sender=add(node('div',null,'loom-profile-sender'),avatar,node('strong','Loom'),phase);
   const message=add(node('div',null,'loom-profile-message'),heading,hint,privacy,rows.childElementCount&&rows,memoryNote);
   content.replaceChildren(rail,
-   add(node('div',null,'loom-profile-prompt'),sender,message,replyWrap.childElementCount&&replyWrap),
+   add(node('div',null,'loom-profile-prompt'),sender,message,replyWrap.childElementCount&&replyWrap,
+    key==='context'&&renderSetupMaterials({node,add,button,sourceLink}),
+    last&&renderSetupMemoryNote({node,add,button,previous:savedMemory.notes,state:noteDraft})),
    add(node('footer',null,'loom-profile-footer'),error,actions,skips));
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});
