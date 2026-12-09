@@ -24,7 +24,7 @@ import {launchCheckin} from './checkin.js';
 import {renderDashboard,renderDailyForYou,renderFeaturedForYou} from './dashboard.js';
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
-let disposeSticker=()=>{}, disposeMascot=()=>{}, disposeReader=()=>{};
+let disposeSticker=()=>{}, disposeMascot=()=>{}, disposeReader=()=>{}, disposeCheckin=()=>{};
 let reader=null,readerSequence=0;
 const today=M.dateKey, $=id=>document.getElementById(id);
 let data, route='Today', selected=today(), journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer;
@@ -38,7 +38,7 @@ const title=(k,t,p)=>add(node('div',null,'title'),node('p',k,'eyebrow'),node('h1
 const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
-async function save(fn,msg,opts={}){try{data=await transact(fn);reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open&&sheet.querySelector('.error');if(err)err.textContent=e.message;else toast(e.message);return false}}
+async function save(fn,msg,opts={}){try{data=await transact(fn);reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
 function openSheet(k,t,...content){
  const alreadyOpen=sheet.open;
  if(!alreadyOpen)modalReturn=document.activeElement;else sheet.dispatchEvent(new Event('loom:switch-sheet'));
@@ -52,7 +52,7 @@ function formSheet(k,t,build){const f=node('form'),err=node('p','','error');err.
 function submit(f,text,run,err){const b=node('button',text,'primary');b.type='submit';f.append(err,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;err.textContent='';try{await run(new FormData(f))}catch(ex){err.textContent=ex.message}finally{b.disabled=false}}}
 const tabNames=['Today','Insights','Guides','Journal','Settings'];
 const tabFor=r=>({Pills:'Insights',Patterns:'Insights',Calendar:'Insights',Messages:'Guides',Support:'Guides',Partner:'Settings'})[r]||r;
-function page(next,noFocus=false){const prior=route;if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader')main.focus({preventScroll:true});
+function page(next,noFocus=false){const prior=route;if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}if(prior==='Checkin'&&next!==prior){disposeCheckin();disposeCheckin=()=>{};}route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader'&&next!=='Checkin')main.focus({preventScroll:true});
  if(prior!==next&&!['GuideReader','Ask'].includes(prior)&&!['GuideReader','Ask'].includes(next)){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
@@ -128,7 +128,39 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
   submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true}),err);
   if(p)f.append(button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
  })}
-function checkin(date,topic){ launchCheckin(date,{sheet,node,button,primary,add,openSheet,save,field,label,render,getData:()=>data,confirmSheet,packEditor},topic); }
+let checkinState=null,checkinSequence=0;
+function checkin(date,topic){
+ if(route==='Checkin')return;
+ const trigger=sheet.open?modalReturn:document.activeElement;
+ checkinState={date,topic,from:route,trigger,scrollY:window.scrollY,token:++checkinSequence};
+ try{window.history.pushState({...window.history.state,loomCheckin:checkinState.token},'');}catch{}
+ page('Checkin',true);
+}
+function checkinBusy(){return !!main.querySelector('.checkin-page[aria-busy=true]')}
+function returnFromCheckin(){
+ const state=checkinState;if(route!=='Checkin'||!state)return;
+ if(checkinBusy()){state.returnWhenReady=true;return;}
+ checkinState=null;page(state.from,true);
+ window.scrollTo(0,state.scrollY);
+ requestAnimationFrame(()=>{
+  if(route!==state.from)return;
+  const prior=state.trigger, id=prior?.id, label=prior?.getAttribute('aria-label');
+  const target=(id&&document.getElementById(id))||(label&&Array.from(main.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')===label))||
+   (prior?.classList.contains('speech')&&main.querySelector('.speech'))||main;
+  if(!target.hidden&&target.tabIndex!==-1)target.focus({preventScroll:true});else main.focus({preventScroll:true});
+ });
+}
+function exitCheckin(){
+ if(!checkinState||checkinState.leaving||checkinBusy())return;
+ if(window.history.state?.loomCheckin===checkinState.token){checkinState.leaving=true;window.history.back();}else returnFromCheckin();
+}
+window.addEventListener('popstate',()=>{if(route==='Checkin'&&window.history.state?.loomCheckin!==checkinState?.token)returnFromCheckin()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Checkin'&&!sheet.open){e.preventDefault();exitCheckin()}});
+function showCheckin(){
+ const state=checkinState;if(!state)return;
+ disposeCheckin=launchCheckin(state.date,{main,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,
+  onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
+}
 function history(){const s=M.cycleStats(data),summary=add(node('dl',null,'metrics'),node('dt','Last cycle length'),node('dd',s.last===null?'Not enough dates':s.last+' days'),node('dt','Last recorded period'),node('dd',s.length===null?'No dates':s.length+' days'),node('dt','Recorded cycle lengths'),node('dd',s.range?s.range[0]+'–'+s.range[1]+' days':'Not enough dates'));
  const rows=node('div',null,'stack');for(const p of data.periods)rows.append(button(M.pretty(p.start)+' – '+M.pretty(p.end)+' · '+(p.kind==='period'?'Period':'Bleeding'),()=>periodEditor(p),'row-button'));
  openSheet('YOUR CALENDAR','Cycle history',node('p','Based on your saved dates. No medical labels or predictions.','muted'),summary,primary('Log earlier dates',()=>periodEditor(null,selected<=today()?selected:today())),button('Open month calendar',()=>{page('Insights');main.querySelector('.calendar-jump')?.click()}),rows)}
@@ -425,13 +457,13 @@ function journal(){
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
  main.append(header,front,filters,list,dock);
 }
-function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token)))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Ask'].includes(route);if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){showLoomChat();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Ask','Checkin'].includes(route);if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){showLoomChat();return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
 function boot(){read().then(x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;route='Setup';}reconcileReminder();render();checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
-window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
+window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 boot();
 window.addEventListener('pageshow',e=>{if(e.persisted)read().then(x=>{data=x;render()}).catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render();checkUpdates()}}).catch(()=>{})}});
