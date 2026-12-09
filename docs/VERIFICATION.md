@@ -1,0 +1,17 @@
+# Loom verification report
+
+Build: 0.1.0 debug / web cache loom-b30b2c63c7356b6e · 9 December 2026
+
+| Check | Result |
+|---|---|
+| Source kit and design | Read 16 Flo screens and home sketch. Opened both supplied previews in Chrome. Preserved the supplied Loom preview bytes, iframe, and CSP. |
+| `npm test` | 4/4 passed: date parsing, local calendar arithmetic, cycle corrections, distinct recorded bleeding, schedule and pill deduplication, deterministic insight triggers. |
+| `npm run build` | Passed; all web files emitted locally, no runtime CDN or API. |
+| `npm run test:ui` | Passed in Chrome at 320, 390, and 1050 px. Used normal UI buttons to log and correct dates/mood, confirmed the mascot form and journal, verified prior-day pill corrections and undo, searched and bookmarked a guide, reopened offline, closed Chrome and restarted offline with the same records, then erased records and confirmed fresh state on reload. Checked guided Messages, Partner share preview, reduced motion, keyboard focus and accessible names. |
+| Source links | All 10 distinct NHS URLs responded successfully. Tested the source link URL in the actual article view. |
+| `npm run build:android` | Compiled with JDK 17 / Android SDK 35. APK aligned and verified for v2/v3 signatures by Google apksigner. Package com.chaosstudio.loom; min API 26, target 35. Packaged web files matched the production build. |
+| Physical Android | ADB returned no connected device. Installation/first run, local storage after force-stop, permission denial, timing and cancellation of reminders, export picker, TalkBack and gesture-inset behavior are not tested on a phone. |
+| Clinical | Draft educational wording with source links is not clinician-reviewed. No automated missed-pill advice, fertility estimates, safety scores or diagnosis. |
+| Credentials and release | No account or credentials needed for local use. No public release, backend or Play submission. Release signing, optional backup and paired Partner access are not set up. |
+
+The small-screen screenshot uses clearly synthetic records from the browser test; the app starts empty.

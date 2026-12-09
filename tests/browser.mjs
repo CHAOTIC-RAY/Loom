@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
+const chrome=process.env.CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const saveDir='deliverables';await mkdir(saveDir,{recursive:true});
+const prof=await mkdtemp(path.join(os.tmpdir(),'loom-ui-')), port=39261, base='http://127.0.0.1:4173/';
+const launch=()=>spawn(chrome,['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--mute-audio','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore'});
+let bin=launch();
+const delay=n=>new Promise(r=>setTimeout(r,n));
+async function wait(fn){let err;for(let i=0;i<90;i++){try{const r=await fn();if(r)return r}catch(e){err=e}await delay(90)}throw Error('Timed out '+fn.toString()+' '+(err?.message||''))}
+let ws;const events=[],pending=new Map();let j=0;
+async function send(method,params={}){return new Promise((resolve,reject)=>{const id=++j;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))})}
+async function ev(expression){const x=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(x.exceptionDetails)throw Error(x.exceptionDetails.exception?.description||x.exceptionDetails.text);return x.result.value}
+const str=JSON.stringify;
+const has=t=>ev('document.body.innerText.includes('+str(t)+')');
+const waitText=t=>wait(()=>has(t));
+const click=(t,root='body')=>ev('(()=>{const b=[...document.querySelector('+str(root)+').querySelectorAll("button")].find(e=>e.textContent.trim()==='+str(t)+'||e.getAttribute("aria-label")==='+str(t)+');if(!b)throw Error("No such button: "+"");b.click();return 1})()');
+const set=(name,val)=>ev('(()=>{const e=document.querySelector("[name=\\\"' + name + '\\\"]");if(!e)throw Error("No field");e.value='+str(val)+';e.dispatchEvent(new Event("change",{bubbles:true}));e.dispatchEvent(new Event("input",{bubbles:true}));return e.value})()');
+const check=(name,val)=>ev('(()=>{const e=[...document.querySelectorAll("input")].find(a=>a.name==='+str(name)+'&&a.value==='+str(val)+');e.click();return e.checked})()');
+const sheet=t=>click(t,'#sheet');
+const css=async(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
+const snap=async name=>{const r=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(saveDir,name+'.png'),Buffer.from(r.data,'base64'))};
+async function go(url){await send('Page.navigate',{url});await delay(1200)}
+const date=await (async()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')})();
+function shift(n){return new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10)}
+async function connect(){
+const t=await wait(async()=>{const a=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return a.find(x=>x.type==='page')});
+ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.onopen=ok;ws.onerror=no});ws.onmessage=e=>{const x=JSON.parse(e.data);if(x.id){const p=pending.get(x.id);pending.delete(x.id);if(x.error)p?.reject(Error(x.error.message));else p?.resolve(x.result)}else events.push(x)};
+for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibility.enable'])await send(method);
+}
+try{
+await connect();
+await css(390,844);
+if(process.env.LOOM_SKIP_REFERENCE!=='1'){
+ await go('http://127.0.0.1:38137/prototype/loom-bloom-insights.html');await wait(()=>ev('!!document.querySelector("iframe")?.srcdoc'));await snap('Reference Loom preview');
+ await go('http://127.0.0.1:38137/character/Bloom/index.html');await wait(()=>ev('!!document.querySelector("canvas")'));await snap('Reference Bloom preview');
+}
+events.length=0;await go(base);await waitText('Hello, you.');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="peony"'));await snap('Loom Today 390');
+await click('Log period');await set('start',shift(-3));await set('end',date);await sheet('Save dates');await waitText('Period · Day 4');
+await click('Check in with Loom');await check('mood','Tender');await check('energy','Low');await check('symptom','Cramps');await set('notes','Persisted local test');await sheet('Save check-in');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="poppy"'));await waitText('When cramps show up');await snap('Loom check-in result');
+await wait(()=>ev('!!navigator.serviceWorker.controller'));await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});await go(base);await waitText('Period · Day 4');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="poppy"'));
+await click('Journal','#tabs');await waitText('Persisted local test');await click('Edit check-in');await check('mood','Steady');await sheet('Save check-in');await waitText('Steady');
+await click('Edit dates');await set('start',shift(-2));await sheet('Save dates');await click('Today','#tabs');await waitText('Period · Day 3');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="tulip"'));
+await click('Pills','#tabs');await click('Set up a pack');await set('name','Sample Pack');await set('start',shift(-2));await set('count','21');await set('breakDays','7');await check('confirm','yes');await sheet('Save pack');await waitText('PACK OVERVIEW');
+await click('Log taken');await waitText('Pill recorded as taken');await click('Log taken');await wait(()=>ev('document.querySelectorAll(".row-button").length===1'));await click('Undo entry');await waitText('No pill entries yet.');await set('pill-date',shift(-1));await click('Log skipped');await waitText('Pill recorded as skipped');await snap('Loom Pills');
+await go(base);await waitText('Pack day 3');await click('Pills','#tabs');await waitText('Skipped');await click('Reminder');await waitText('does not schedule background reminders');await sheet('Close');
+await click('Insights','#tabs');await set('search','cramps');await waitText('When cramps show up');
+await ev('[...document.querySelectorAll(".guide-card")].find(x=>x.textContent.includes("When cramps show up")).click()');await sheet('Bookmark guide');await waitText('Remove bookmark');assert.equal(await ev('document.querySelector("#sheet a").href'),'https://www.nhs.uk/symptoms/period-pain/');await sheet('Close');await snap('Loom Insights');
+await go(base);await waitText('Hello, you.');await click('Insights','#tabs');await click('Saved guides');await wait(()=>ev('document.querySelectorAll(".guide-card").length===1'));await waitText('When cramps show up');
+await click('Today','#tabs');await click('Messages');await waitText('Period support');await ev('document.querySelector(".message-row button").click()');await waitText('Open guide: Reading your flow');await sheet('Not now');
+await click('Settings');await sheet('Partner');await click('Suggest a note');await click('Preview share');await waitText('I could use a little extra support today.');await sheet('Close');
+await click('Today','#tabs');await click('Settings');await sheet('Reduce motion');await wait(()=>ev('document.documentElement.dataset.reduced==="true"'));await sheet('Close');await css(320,640);await wait(()=>ev('document.querySelector(".bloom-stage canvas")?.dataset.still==="1"'));assert.equal(await ev('document.documentElement.scrollWidth'),320);await delay(3400);await snap('Loom Today 320');
+const ax=await send('Accessibility.getFullAXTree');assert.ok(ax.nodes.some(n=>n.name?.value==='Check in with Loom'&&n.role?.value==='button'));assert.ok(ax.nodes.some(n=>n.name?.value==='Main navigation'));
+await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});assert.ok(await ev('document.activeElement!==document.body'));
+await css(1050,950);assert.equal(await ev('document.documentElement.scrollWidth'),await ev('document.documentElement.clientWidth'));await snap('Loom Today desktop');
+assert.deepEqual(events.filter(e=>e.method==='Runtime.exceptionThrown').map(e=>e.params.exceptionDetails.text),[]);
+const exited=new Promise(ok=>bin.once('exit',ok));
+await Promise.race([send('Browser.close').catch(()=>{}),delay(1000)]);
+await Promise.race([exited,delay(3500)]);
+if(bin.exitCode===null&&bin.signalCode===null){bin.kill();await exited}
+ws.close();bin=launch();await connect();await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+await go(base);await waitText('Pack day 3');await click('Journal','#tabs');await waitText('Persisted local test');await waitText('Pill · Skipped');await click('Insights','#tabs');await click('Saved guides');await waitText('When cramps show up');
+await click('Settings');await sheet('Delete all local data…');await sheet('Confirm');await waitText('No period logged');await go(base);await waitText('No period logged');
+console.log('PASS: original previews; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
+}finally{ws?.close();bin.kill()}

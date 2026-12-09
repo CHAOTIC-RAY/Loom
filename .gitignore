@@ -1,0 +1,13 @@
+/dist/
+/deliverables/
+/android/build/
+/node_modules/
+*.jks
+*.keystore
+/local.properties
+
+/Loom-Android-Web-Handoff.zip
+/character/
+/prototype/
+/references/
+/.wrangler/

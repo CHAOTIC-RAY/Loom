@@ -1,0 +1,10 @@
+{
+  "name": "loom",
+  "compatibility_date": "2026-12-09",
+  "assets": {
+    "directory": "./dist"
+  },
+  "observability": {
+    "enabled": false
+  }
+}
