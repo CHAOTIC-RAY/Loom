@@ -51,7 +51,7 @@
   display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
   align-items:start;gap:14px clamp(18px,3vw,34px);
  }
- #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-greeting,.bloom-week-panel,.home-viewing,.home-notebook,.sample-notice) {
+ #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-greeting,.bloom-week-panel,.home-viewing,.home-notebook,.sample-notice,.loom-featured-for-you) {
   grid-column:1/-1;margin:0;
  }
  #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-summary,.bloom-reading) {grid-column:1;margin:0}
@@ -82,6 +82,6 @@
 
 }
 @media (min-width: 1180px) {
- #main[data-page=Insights] .insight-bento {grid-template-columns:repeat(4,minmax(0,1fr))}
+ #main[data-page=Insights] .insight-bento {grid-template-columns:repeat(3,minmax(0,1fr))}
  #main[data-page=Insights] .bento-tile strong {font-size:clamp(1.45rem,1.85vw,1.75rem)}
 }

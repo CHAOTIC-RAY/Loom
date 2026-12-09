@@ -1,8 +1,8 @@
 import {dateKey,cycle,normalizeMemory,periodOn} from './model.js';
 
 // Expression and prompts only. No phase, hormone level, or feeling is inferred.
-export function loomPresence(data,now=new Date()){
- const h=now.getHours(), day=dateKey(now);
+export function loomPresence(data,now=new Date(),{date=dateKey(now)}={}){
+ const h=now.getHours(), day=date;
  const time=h<5?'night':h<12?'morning':h<18?'day':'evening';
  const greets={night:'Up late?',morning:'Good morning',day:'Good afternoon',evening:'Good evening'};
  const privateMode=!!data?.settings?.discreet;

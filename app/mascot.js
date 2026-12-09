@@ -618,6 +618,15 @@ function createPlushAvatar() {
 }
 
 const map={Happy:'peony',Steady:'tulip',Tender:'poppy','Low energy':'cosmos'};
+const skinFor=mood=>Object.hasOwn(map,mood)?map[mood]:'peony';
+
+// Floating portraits follow the active Today date without exposing hidden mood.
+export function resolveMascotAppearance(data,date){
+ const recorded=data?.settings?.discreet?'':data?.entries?.[date]?.mood;
+ const mood=Object.hasOwn(map,recorded)?recorded:'';
+ const skin=skinFor(mood);
+ return {mood,form:skin[0].toUpperCase()+skin.slice(1),src:sources[skin]};
+}
 // Keep pointer intent separate from the pose; moving to the other side never resets the face.
 export function createMascotGaze(){
  let targetX=0,targetY=0,x=0,y=0,hover=false,focus=0,previous=null;
@@ -643,7 +652,7 @@ export function mountMascot(stage, getMood, getReduced) {
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'), narrow=matchMedia('(max-width:560px)');
  const dialog=document.querySelector('#sheet'), isHome=stage.classList.contains('bloom-stage');
  let inView=false,frame=0,timer=0,active='',nowMood=1,phase=2,dirty=true,waiting=null, measured=null;
- const formFor=()=>map[getMood()]||'peony';
+ const formFor=()=>skinFor(getMood());
  const paused=()=>!stage.isConnected||document.hidden||!inView||stage.dataset.docked==='true'||(isHome&&dialog?.open);
  function stop(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=frame=0}
  function queue(wait=0){if(timer||frame||signal.aborted)return;if(wait)timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(render)},wait);else frame=requestAnimationFrame(render)}

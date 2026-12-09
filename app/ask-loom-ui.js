@@ -2,32 +2,42 @@ import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCach
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
 let available;
-export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided}){
+export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,
+ showLauncher=true,mode='default',renderReading,getAvatar=()=> './assets/peony.webp'}){
  if(!container)return;
  let refreshOpenSearch;
  container.addEventListener('loom:readings',()=>{syncGuideSearchCache();refreshOpenSearch?.()});
  const launch=button('Ask Loom',open,'guide-library-path');
  launch.setAttribute('aria-haspopup','dialog');
- container.append(launch);
+ if(showLauncher)container.append(launch);
 
  function open(){
   refreshOpenSearch=null;
   const p=getPresence();
   syncGuideSearchCache();
-  const shell=node('section',null,'stack loom-ask-shell');
-  const badge=add(node('header',null,'loom-presence'),Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:76,height:76}),
+  const insight=mode==='insight-reading';
+  const shell=node('section',null,'stack loom-ask-shell'+(insight?' loom-insight-reading':''));
+  const badge=add(node('header',null,'loom-presence'),Object.assign(node('img'),{src:getAvatar(),alt:'',width:76,height:76}),
    add(node('div'),node('p',p.label,'eyebrow'),node('h3',p.greet),node('p',p.prompt,'muted'),p.cycleLabel&&node('p',p.cycleLabel,'loom-presence-context')));
   badge.dataset.tone=p.style;
   badge.dataset.daypart=p.time;
   const readings=suggested?.(p.guide)||[];
   const local=node('section',null,'stack loom-local-ask');
   const search=node('section',null,'stack');
-  search.append(button('Find a guide',()=>search.replaceChildren(composeGuideSearch()),'primary'));
+  if(insight)search.append(composeGuideSearch({focus:false}));
+  else search.append(button('Find a guide',()=>search.replaceChildren(composeGuideSearch()),'primary'));
   local.append(button('Ask or log from my records',()=>local.replaceChildren(composeLocal()),'primary'));
-  const options=add(node('div',null,'stack'),
-    button('Take a private moment',openReflection,'quiet row-button'),
+  const suggestions=add(node('div',null,'stack'),
     readings.length&&node('h3','A few things to explore'),
     ...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button')));
+  if(insight){
+   add(shell,badge,search,renderReading?.(),suggestions);
+   openSheet('YOUR LOOM READING COMPANION','Ask Loom',shell);
+   return;
+  }
+  const options=add(node('div',null,'stack'),
+    button('Take a private moment',openReflection,'quiet row-button'),
+    suggestions);
   const remote=node('section',null,'stack');
   add(shell,badge,search,local,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
   if(!online)return;
@@ -38,7 +48,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    else if(new URLSearchParams(location.search).get('ask')==='1')remote.append(node('p','Online questions are not available here. The local guide still works.','muted'));
   });
  }
- function composeGuideSearch(){
+ function composeGuideSearch({focus=true}={}){
   const section=node('section',null,'stack loom-guide-search');
   const form=node('form',null,'stack');
   const query=node('input');query.type='search';query.name='loom-guide-search';query.maxLength=160;
@@ -79,7 +89,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   add(form,node('p','Search titles, topic tags, or a guide ID. Search stays on this device. These are readings, not personal medical advice.','muted'),
    add(node('label',null,'field'),node('span','Guide keyword, tag, or ID'),query),submit,picks,output);
   section.append(form);
-  queueMicrotask(()=>{if(query.isConnected)query.focus()});
+  if(focus)queueMicrotask(()=>{if(query.isConnected)query.focus()});
   return section;
  }
  function composeLocal(){
@@ -164,4 +174,5 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   });
   return form;
  }
+ return open;
 }

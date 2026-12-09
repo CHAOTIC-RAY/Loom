@@ -1,17 +1,70 @@
 import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
 import {guide} from './guides.js';
-import {knowledgeGuide,suggestedGuideIds} from './knowledge-library.js';
+import {suggestedGuideIds} from './knowledge-library.js';
 import {motionAllowed} from './motion.js';
 import {mountInsightCalendar} from './insight-calendar.js';
+
+const preferredGuideIds=data=>suggestedGuideIds(M.memoryGuidePrefs(data));
+export function selectDailyForYou(data,day=M.dateKey()){
+ if(data.settings.discreet)return null;
+ const preferred=preferredGuideIds(data).map(guide).find(Boolean);
+ const today=M.insight(data,day),g=preferred||guide(today.id);
+ return g&&{guide:g,reason:preferred?'Based on the topics you chose.':today.reason};
+}
+
+export function renderDailyForYou({data,node,add,button,article},day=M.dateKey(),home=false){
+ const item=selectDailyForYou(data,day);
+ if(!item)return null;
+ const g=item.guide;
+ const card=node('section',null,'panel loom-daily-for-you'+(home?' bloom-reading':''));
+ card.dataset.dailyGuide=g.id;
+ const heading=Object.assign(node('h2',g.title),{id:'loom-daily-for-you-title'});
+ const mark=floralIcon('guides','loom-daily-for-you-mark');mark.setAttribute('aria-hidden','true');
+ const read=button('Read the guide',()=>article(g.id,item.reason),'quiet loom-daily-for-you-link');
+ const attribution=add(node('div',null,'loom-daily-for-you-attribution'),
+  node('p','Educational · Source: '+g.publisher,'muted'),node('p',g.status,'muted'));
+ card.setAttribute('aria-labelledby',heading.id);
+ return add(card,
+  add(node('header',null,'loom-daily-for-you-head'),add(node('div'),node('p','Today’s For You','eyebrow'),heading),mark),
+  add(node('div',null,'loom-daily-for-you-copy'),...g.body.map(p=>node('p',p))),
+  add(node('footer',null,'loom-daily-for-you-foot'),attribution,read));
+}
+
+const relatedByGuide={
+ 'cycle-days':['flow','changes'],flow:['products','comfort'],cramps:['comfort','questions'],
+ 'pill-record':['bleeding','questions'],journal:['cycle-days','questions'],changes:['cycle-days','questions'],
+ intimacy:['journal','questions']
+};
+export function selectFeaturedForYou(data,day=M.dateKey()){
+ const daily=selectDailyForYou(data,day);
+ if(!daily)return [];
+ const id=daily.guide.id,likely=M.insight(data,day).id,related=relatedByGuide[id]||[];
+ return [...new Set([...preferredGuideIds(data),likely,...related,'cycle-days','journal','questions'])]
+  .filter(candidate=>candidate!==id).map(guide).filter(Boolean).slice(0,2);
+}
+export function renderFeaturedForYou({data,node,add,button,article},day=M.dateKey()){
+ const featured=selectFeaturedForYou(data,day);
+ if(!featured.length)return null;
+ const panel=node('section',null,'loom-featured-for-you');panel.setAttribute('aria-labelledby','loom-featured-for-you-title');
+ const heading=Object.assign(node('h2','Featured for You'),{id:'loom-featured-for-you-title'});
+ const grid=node('div',null,'loom-featured-for-you-grid');
+ for(const g of featured){
+  const b=button('',()=>article(g.id),'loom-featured-for-you-card');
+  b.dataset.featuredGuide=g.id;
+  const mark=floralIcon('guides','loom-featured-for-you-mark');mark.setAttribute('aria-hidden','true');
+  const arrow=floralIcon('next','loom-featured-for-you-arrow');arrow.setAttribute('aria-hidden','true');
+  grid.append(add(b,mark,add(node('span',null,'loom-featured-for-you-text'),node('strong',g.title),node('small','Source: '+g.publisher)),arrow));
+ }
+ return add(panel,heading,grid);
+}
 
 export function renderDashboard(H){
  const {main,data,node,add,button,primary,title,section,page,history,article,checkin}=H,now=M.dateKey();
  const stats=M.cycleStats(data),cycle=M.cycle(data,now),pill=M.packDay(data,now);
  const records=Object.keys(data.pills).sort().reverse(), days=Array.from({length:14},(_,i)=>M.shift(now,i-13));
  const counts=M.symptoms.map(s=>[s,days.filter(d=>data.entries[d]?.symptoms?.includes(s)).length]).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]);
- const pref=M.profilePreferences(data), preferred=suggestedGuideIds(M.memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean);
- const idea=M.insight(data,now), g=preferred||guide(idea.id), reason=preferred?'Based on the topics you chose.':idea.reason, mode=data.settings.mode;
+ const pref=M.profilePreferences(data),mode=data.settings.mode;
  const pillText=pill?(pill.scheduled?({taken:'Taken',skipped:'Skipped'}[data.pills[now]]||'Not logged'):'No pill scheduled'):'No pack for today';
  const widgets=node('div',null,'insight-bento');
  function widget(k,v,p,a,style){const b=button('',a,'bento-tile '+style);
@@ -23,9 +76,8 @@ export function renderDashboard(H){
  const cycleTile=widget('Cycle',cycle&&mode!=='pill'?'Day '+cycle.day:stats.length?stats.length+' days logged':'No dates yet',mode==='pill'?'Natural cycle history only.':cycle?'From the start date you recorded.':'Open your calendar and past dates.',history,'cycle');
  const pillTile=widget('Pills',pill?'Pack day '+pill.day:pillText,pill?pillText:records.length?'View prior doses.':'Set up a pack or see your history.',()=>page('Pills'),'pills');
  const patterns=widget('Patterns',counts.length?counts[0][0]:'Your patterns',counts.length?counts[0][1]+' recorded '+(counts[0][1]===1?'day':'days')+' in the last two weeks.':'See what you’ve logged over 14 days.',()=>page('Patterns'),'patterns');
- const personal=widget('For you',g.title,reason+' Educational · Not clinical advice.',()=>article(g.id,reason),'personal');
- const byGoal={cycle:cycleTile,pills:pillTile,mood:patterns,desire:patterns,hormones:personal};
- widgets.append(...new Set([...(pref.focus||[]).map(k=>byGoal[k]).filter(Boolean),...(mode==='pill'?[pillTile,cycleTile]:[cycleTile,pillTile]),patterns,personal]));
+ const byGoal={cycle:cycleTile,pills:pillTile,mood:patterns,desire:patterns};
+ widgets.append(...new Set([...(pref.focus||[]).map(k=>byGoal[k]).filter(Boolean),...(mode==='pill'?[pillTile,cycleTile]:[cycleTile,pillTile]),patterns]));
  const thisPeriod=M.periodOn(data,now),natural=cycle&&mode!=='pill';
  const periodLabel=natural?(thisPeriod?.kind==='period'?'Period · Day ':'Cycle day ')+cycle.day:'Your recorded cycle';
  const measures=node('dl',null,'loom-cycle-stats');
@@ -53,5 +105,6 @@ export function renderDashboard(H){
  foot.classList.add('bento-foot');
  const calendar=mountInsightCalendar(H);
  const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
- main.append(title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),jump,widgets,record,patternsPanel,calendar,foot);
+ const daily=renderDailyForYou(H,now),featured=renderFeaturedForYou(H,now);
+ add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),daily,featured,jump,widgets,record,patternsPanel,calendar,foot);
 }

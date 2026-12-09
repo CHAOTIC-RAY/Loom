@@ -74,12 +74,33 @@ try{
  const garden=await rect('.bloom-garden'),summary=await rect('.bloom-summary'),notebook=await rect('.home-notebook');
  assert.ok(garden.left>summary.right&&garden.bottom<=notebook.top);
  assert.ok(await noHorizontal());
+ const todayMessage=await js('document.querySelector(".loom-daily-for-you-copy").textContent');
+ assert.ok(todayMessage.length>100);
+ assert.equal(await js('document.querySelector(".loom-daily-for-you .eyebrow").textContent'),'Today’s For You');
+ assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/Source: NHS/);
+ assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/not clinically reviewed/);
+ const featuredIds=await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)');
+ assert.equal(new Set(featuredIds).size,2);
+ assert.ok(!featuredIds.includes(await js('document.querySelector("[data-daily-guide]").dataset.dailyGuide')));
+ assert.equal(await js('document.querySelector("#sheet").open'),false);
  await snap('Loom desktop Today 1440');
  for(const route of ['Insights','Guides','Journal','Settings']){
   await click('#tabs [data-tab="'+route+'"]');
   assert.equal(await js('document.querySelector("#main").dataset.page'),route);
   assert.ok(await noHorizontal(),route+' has horizontal overflow');
-  if(route==='Insights')assert.equal(await js('getComputedStyle(document.querySelector(".insight-bento")).gridTemplateColumns.split(" ").length'),4);
+  if(route==='Insights'){
+   assert.equal(await js('getComputedStyle(document.querySelector(".insight-bento")).gridTemplateColumns.split(" ").length'),3);
+   assert.equal(await js('document.querySelector(".loom-daily-for-you-copy").textContent'),todayMessage);
+   assert.equal(await js('document.querySelector("#sheet").open'),false);
+   assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)'),featuredIds);
+   const firstFeatured=await js('document.querySelector(".loom-featured-for-you-card strong").textContent');
+   await click('.loom-featured-for-you-card');
+   assert.equal(await js('document.querySelector("#sheet-title").textContent'),firstFeatured);
+   await click('#sheet [aria-label="Close"]');
+   await click('.loom-daily-for-you-link');
+   assert.ok(await js('document.querySelector("#sheet").open'));
+   await click('#sheet [aria-label="Close"]');
+  }
   if(route==='Guides'){
    const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
    assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-topic-tile strong"),x=>x.textContent)'),names);
@@ -96,6 +117,15 @@ try{
    await button('All topics');
   }
  }
+ await button('Discreet Home');
+ await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
+ for(const route of ['Today','Insights']){
+  await click('#tabs [data-tab="'+route+'"]');
+  assert.equal(await js('!!document.querySelector(".loom-daily-for-you,.loom-featured-for-you")'),false);
+ }
+ await click('#tabs [data-tab="Settings"]');
+ await button('Discreet Home');
+ await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));
  await button('Right-to-left layout preview');
  await wait(()=>js('document.documentElement.dir==="rtl"'));
  assert.ok((await rect('#tabs')).left>=(await rect('#main')).right);
@@ -109,6 +139,13 @@ try{
  const mobileNav=await rect('#tabs');
  assert.equal(await js('getComputedStyle(document.querySelector("#tabs")).position'),'fixed');
  assert.ok(mobileNav.width>320&&mobileNav.top>630&&await noHorizontal());
+ assert.equal(await js('document.querySelector(".loom-daily-for-you-copy").textContent'),todayMessage);
+ await click('.bloom-week .day[aria-pressed="false"]');
+ assert.equal(await js('document.querySelector(".loom-daily-for-you-copy").textContent'),todayMessage);
+ await click('#tabs [data-tab="Insights"]');
+ assert.equal(await js('document.querySelector(".loom-daily-for-you-copy").textContent'),todayMessage);
+ assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)'),featuredIds);
+ assert.ok(await noHorizontal());
  await metrics(390,844,true);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await wait(()=>js('document.documentElement.dataset.theme==="light"'));

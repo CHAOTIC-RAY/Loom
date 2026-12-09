@@ -79,3 +79,58 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(172px,calc(54dvh - 128px),249px);margin-top:-11px}
  main[data-page=Today] .bloom-garden[data-docked=true] .bloom-stage{height:12px}
 }
+
+/* Today’s For You: the reading itself is visible; its guide remains optional. */
+.loom-daily-for-you {
+ display:grid;gap:10px;min-inline-size:0;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--lav) 71%,var(--white)),var(--white));
+ border-color:color-mix(in srgb,var(--accent) 27%,var(--rule));
+}
+.loom-daily-for-you-head {
+ display:flex;align-items:flex-start;justify-content:space-between;gap:9px;min-inline-size:0;
+}
+.loom-daily-for-you-head .eyebrow {margin-block-end:4px}
+.loom-daily-for-you-head h2 {font-size:clamp(1.32rem,4vw,1.76rem);line-height:1.12}
+.loom-daily-for-you-mark {
+ width:27px;height:27px;flex:none;color:var(--accent);margin-block-start:3px;
+}
+.loom-daily-for-you-copy {display:grid;gap:6px}
+.loom-daily-for-you-copy p {max-inline-size:72ch;font-size:.94rem;line-height:1.49}
+.loom-daily-for-you-foot {
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;
+ border-block-start:1px solid var(--rule);padding-block-start:3px;
+}
+.loom-daily-for-you-foot p {font-size:.77rem}
+.loom-daily-for-you-link {
+ min-height:44px;padding-inline:5px;border-color:transparent;background:transparent;color:var(--plum);
+ text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.19em;
+}
+#main[data-page=Insights]>.loom-daily-for-you {margin-block:12px}
+@media(min-width:600px){
+ #main[data-page=Insights] .insight-bento {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:599px){
+ #main[data-page=Insights] .insight-bento>.bento-tile:last-child:nth-child(odd) {grid-column:1/-1}
+}
+
+.loom-daily-for-you-attribution {padding-block:4px}
+.loom-daily-for-you-attribution p {line-height:1.35}
+.loom-featured-for-you {display:grid;gap:8px;margin:12px 0}
+.loom-featured-for-you h2 {font-size:clamp(1.24rem,4vw,1.54rem);line-height:1.16}
+.loom-featured-for-you-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.loom-featured-for-you-card {
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;
+ text-align:start;min-inline-size:0;min-height:65px;padding:8px 10px;
+ border:1px solid var(--rule);border-radius:14px;background:var(--white);color:var(--ink);
+}
+.loom-featured-for-you-card:hover {border-color:var(--accent);background:color-mix(in srgb,var(--lav) 55%,var(--white))}
+.loom-featured-for-you-mark {width:20px;height:20px;color:var(--accent)}
+.loom-featured-for-you-arrow {width:13px;height:13px;color:var(--quiet)}
+[dir=rtl] .loom-featured-for-you-arrow {scale:-1 1}
+.loom-featured-for-you-text {display:grid;gap:3px;overflow-wrap:anywhere}
+.loom-featured-for-you-text strong {font:500 1.04rem/1.1 Georgia,serif}
+.loom-featured-for-you-text small {font-size:.71rem;color:var(--quiet)}
+@media(max-width:350px){
+ .loom-featured-for-you-card {grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .loom-featured-for-you-mark {display:none}
+}
