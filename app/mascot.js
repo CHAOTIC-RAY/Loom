@@ -526,7 +526,7 @@ function createPlushAvatar() {
   }
 
   return {
-    draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gesture, moodIndex, phaseTints, accentY, homeLighting }) {
+    draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gazeFocus, gesture, moodIndex, phaseTints, accentY, homeLighting }) {
       if (sprites.has(name) && name !== target) {
         previous = target ? mixture(now) : [];
         target = name;
@@ -534,12 +534,13 @@ function createPlushAvatar() {
       }
       if (target === null) return false;
       const breathing = Math.sin(time * 2.05);
-      const yaw = clamp(gazeX * .74 + (gesture?.glance ?? 0) * .48, -1, 1);
-      const pitch = gazeY + (gesture?.lift ?? 0) * .14;
+      const idleGaze = 1 - gazeFocus;
+      const yaw = clamp(gazeX * .74 + (gesture?.glance ?? 0) * .48 * idleGaze, -1, 1);
+      const pitch = gazeY + (gesture?.lift ?? 0) * .14 * idleGaze;
       const bounce = Math.max(0, Math.sin(time * 2.5)) ** 3 * appearance.pose.bounce;
       const float = 3.0 * breathing * mix(.24, 1, strength) + (gesture?.lift ?? 0) * 12
         + bounce * 15 * strength;
-      const tilt = .039 * Math.sin(time * 1.48) * strength + yaw * .043 + (gesture?.lean ?? 0) * .12;
+      const tilt = .039 * Math.sin(time * 1.48) * strength + yaw * .043 + (gesture?.lean ?? 0) * .12 * (1 - gazeFocus * .76);
       const stretch = 1 + breathing * mix(.0025, .015, strength) + (gesture?.spread ?? 0) * .39;
       const blink = Math.max((1 - ease(Math.abs((time * .33) % 1 - .75) / .061)) * strength, gesture?.squint ?? 0);
       const shedding = name === "poppy" ? plushShedStates(gesture?.shed) : [];
@@ -617,21 +618,39 @@ function createPlushAvatar() {
 }
 
 const map={Happy:'peony',Steady:'tulip',Tender:'poppy','Low energy':'cosmos'};
+// Keep pointer intent separate from the pose; moving to the other side never resets the face.
+export function createMascotGaze(){
+ let targetX=0,targetY=0,x=0,y=0,hover=false,focus=0,previous=null;
+ const toward=(value,target,amount)=>Math.abs(target-value)<.002?target:mix(value,target,amount);
+ return {
+  aim(nx,ny){targetX=clamp(nx,-1,1);targetY=clamp(ny,-1,1);hover=true},
+  leave(){targetX=targetY=0;hover=false},
+  reset(){targetX=targetY=x=y=focus=0;hover=false;previous=null},
+  sample(now){
+   const elapsed=previous===null?1000/60:clamp(now-previous,0,56);previous=now;
+   const damping=1-Math.exp(-elapsed/(hover?94:115));
+   x=toward(x,targetX,damping);y=toward(y,targetY,damping);
+   focus=toward(focus,hover?1:0,1-Math.exp(-elapsed/(hover?58:126)));
+   return {x,y,focus,moving:Math.abs(targetX-x)+Math.abs(targetY-y)>.007};
+  },
+ };
+}
+
 export function mountMascot(stage, getMood, getReduced) {
  const canvas=stage.querySelector('canvas'),portrait=stage.querySelector('img'),ctx=canvas.getContext('2d');
  if(!ctx)return ()=>{};
- const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now());
+ const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now()),gaze=createMascotGaze();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'), narrow=matchMedia('(max-width:560px)');
  const dialog=document.querySelector('#sheet'), isHome=stage.classList.contains('bloom-stage');
- let inView=false,frame=0,timer=0,active='',gx=0,gy=0,nowMood=1,phase=2,dirty=true,waiting=null, measured=null;
+ let inView=false,frame=0,timer=0,active='',nowMood=1,phase=2,dirty=true,waiting=null, measured=null;
  const formFor=()=>map[getMood()]||'peony';
  const paused=()=>!stage.isConnected||document.hidden||!inView||stage.dataset.docked==='true'||(isHome&&dialog?.open);
  function stop(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=frame=0}
  function queue(wait=0){if(timer||frame||signal.aborted)return;if(wait)timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(render)},wait);else frame=requestAnimationFrame(render)}
- function wake(){stop();dirty=true;measured=null;if(paused()){stage.dataset.motionState='paused';return}queue()}
+ function wake(){stop();dirty=true;measured=null;if(paused()){gaze.reset();stage.dataset.motionState='paused';return}queue()}
  function render(now){
   frame=0;
-  if(paused()){stage.dataset.motionState='paused';return}
+  if(paused()){gaze.reset();stage.dataset.motionState='paused';return}
   const form=formFor(),still=reduced.matches||getReduced();
   stage.dataset.motionState=still?'still':'playing';
   if(!spriteBank.has(form)){
@@ -650,22 +669,34 @@ export function mountMascot(stage, getMood, getReduced) {
    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   }
 
+  if(still)gaze.reset();
+  const look=gaze.sample(now);
   const gesture=still?null:idle.sample(now,nowMood,phase,1);
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:still?0:gx,gazeY:still?0:gy,gesture,moodIndex:nowMood,accentY:isHome?120:164,homeLighting:isHome})){
+  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:look.x,gazeY:look.y,gazeFocus:look.focus,gesture,moodIndex:nowMood,accentY:isHome?120:164,homeLighting:isHome})){
    if(canvas.hidden){canvas.hidden=false;portrait.hidden=true;measured=null}
    if(stage.dataset.rendered!==form)stage.dataset.rendered=form;
   }
   dirty=false;
-  if(!still)queue(Math.max(0,(narrow.matches?1000/24:1000/30)-(performance.now()-now)-7));
+  if(!still){
+   const fps=narrow.matches?24:look.moving?45:30;
+   queue(Math.max(0,1000/fps-(performance.now()-now)-7));
+  }
  }
  const intersections=new IntersectionObserver(items=>{inView=items[0]?.isIntersecting??false;wake()},{threshold:.04});
  intersections.observe(stage);
  const resized=new ResizeObserver(wake);resized.observe(stage);
  const state=new MutationObserver(wake);state.observe(stage,{attributes:true,attributeFilter:['data-docked']});if(isHome&&dialog)state.observe(dialog,{attributes:true,attributeFilter:['open']});
- for(const name of ['loom:mascot-update','pointerleave'])stage.addEventListener(name,()=>{if(name==='pointerleave')gx=gy=0;wake()},{signal});
+ stage.addEventListener('loom:mascot-update',wake,{signal});
  stage.addEventListener('click',()=>{if(!reduced.matches&&!getReduced()){const t=performance.now();idle.reset(t,phase);idle.trigger(t,nowMood,phase);wake()}},{signal});
- stage.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||reduced.matches||getReduced())return;const r=stage.getBoundingClientRect();if(r.width&&r.height){gx=clamp(2*(e.clientX-r.left)/r.width-1,-1,1);gy=clamp(2*(e.clientY-r.top)/r.height-1,-1,1)}},{passive:true,signal});
+ const canTrack=e=>e.pointerType!=='touch'&&!reduced.matches&&!getReduced();
+ function aim(e){
+  if(!canTrack(e))return;
+  const r=stage.getBoundingClientRect();
+  if(r.width&&r.height)gaze.aim(2*(e.clientX-r.left)/r.width-1,2*(e.clientY-r.top)/r.height-1);
+ }
+ for(const event of ['pointerenter','pointermove'])stage.addEventListener(event,aim,{passive:true,signal});
+ for(const event of ['pointerleave','pointercancel'])stage.addEventListener(event,e=>{if(canTrack(e))gaze.leave()},{passive:true,signal});
  reduced.addEventListener('change',wake,{signal});narrow.addEventListener('change',wake,{signal});window.addEventListener('resize',wake,{passive:true,signal});document.addEventListener('visibilitychange',wake,{signal});
  return ()=>{lifetime.abort();stop();intersections.disconnect();resized.disconnect();state.disconnect()};
 }
