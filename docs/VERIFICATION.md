@@ -15,3 +15,6 @@ Build: 0.1.0 debug / web cache loom-b30b2c63c7356b6e · 9 December 2026
 | Credentials and release | No account or credentials needed for local use. No public release, backend or Play submission. Release signing, optional backup and paired Partner access are not set up. |
 
 The small-screen screenshot uses clearly synthetic records from the browser test; the app starts empty.
+
+## 0.1.1 — Home sticker
+Chrome passed the Home sticker dock, floating button check-in, restoration on return to top, navigation clearance, and reduced-motion checks at phone widths. Existing journal, pills, guides, partner preview, access and offline-restart checks also passed. Android runtime still needs a device.

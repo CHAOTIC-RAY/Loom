@@ -2,8 +2,10 @@ import * as M from './model.js';
 import {read,transact,erase} from './storage.js';
 import {guides,topics,guide} from './guides.js';
 import {mountMascot} from './mascot.js';
+import {connectSticker} from './sticker.js';
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
+let disposeSticker=()=>{};
 const today=M.dateKey, $=id=>document.getElementById(id);
 let data, route='Today', selected=today(), query='', category='', bookmarksOnly=false, journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer, insightExplanation='';
 const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e};
@@ -43,8 +45,14 @@ function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,se
  add(stage,canvas,art);
  add(garden,b,stage,node('span','Loom · '+form,'mascot-name'));
  const dateAction=add(node('div',null,'home-actions'),primary(selected>now?'Log today':p?'Edit recorded dates':pill?'Log bleeding':'Log period',()=>selected>now?periodEditor(null,now):periodEditor(p,selected)),button('Cycle history',history));
- main.append(hero,dayStrip,cards,controls,garden,dateAction);
+ const dock=button('',()=>checkin(now),'loom-dock');
+ dock.hidden=true;dock.setAttribute('aria-label','Quick check-in with Loom');
+ dock.append(Object.assign(node('img'),{src:art.src,alt:'',width:64,height:64}));
+ const notebook=section('YOUR RECORDS','Today’s notebook',node('p',log?'Your check-in is saved in Journal.':'Your dates and check-ins stay on this device.','muted'),dateAction);
+ notebook.classList.add('home-notebook');
+ main.append(hero,dayStrip,cards,controls,garden,notebook,dock);
  mountMascot(stage,()=>mood,()=>data.settings.reduced);
+ disposeSticker=connectSticker({stage,dock,navigation:tabs,onReduce:()=>data.settings.reduced});
 }
 function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'Edit recorded dates':'Log dates',(f,err)=>{
   f.append(node('p','Use the same start and end for a single day.','muted'));
@@ -150,7 +158,7 @@ function journal(){
  if(['All','Pills'].includes(journalFilter))for(const [day,value] of Object.entries(data.pills)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2','Pill · '+state(value)),button('Correct entry',()=>{pillsDay=day;page('Pills')}))])}
  main.append(cards.length?add(node('div',null,'journal-grid'),...cards.sort((x,y)=>y[0].localeCompare(x[0])).map(c=>c[1])):node('p','Nothing recorded here yet.','empty'));
 }
-function render(){if(!data)return;document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;disposeSticker();disposeSticker=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:insights,Journal:journal}[route]||(()=>secondary(route,sec)))()}
 $('home').onclick=()=>page('Today');$('settings').onclick=settings;
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

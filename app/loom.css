@@ -36,3 +36,27 @@ dialog{position:fixed;box-sizing:border-box;margin:auto auto 0;width:min(100%,64
  .bloom-stage{height:clamp(158px,57vw,220px)}
  #live{top:calc(7px + env(safe-area-inset-top));bottom:auto;max-width:78%}
 }
+
+/* Die-cut mascot with a small, reachable dock on scroll. */
+main[data-page=Today] .garden{background:radial-gradient(ellipse 42% 61% at 50% 75%,color-mix(in srgb,var(--glow) 48%,transparent),transparent 100%)}
+main[data-page=Today] .bloom-stage{width:min(100%,440px);height:clamp(213px,64vw,315px);overflow:visible;transition:opacity .22s ease,transform .3s cubic-bezier(.22,.78,.24,1)}
+main[data-page=Today] .bloom-stage canvas,main[data-page=Today] .bloom-stage img{width:clamp(229px,74%,334px);left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(2px 0 0 #fffdf6) drop-shadow(-2px 0 0 #fffdf6) drop-shadow(0 -2px 0 #fffdf6) drop-shadow(0 2px 0 #fffdf6) drop-shadow(0 6px 10px #6e446226)}
+main[data-page=Today] .bloom-stage[data-docked=true]{opacity:0;transform:translateX(8%) scale(.82);pointer-events:none}
+main[data-page=Today] .mascot-name{left:50%;right:auto;inset-inline-start:50%;transform:translateX(-50%);bottom:4px}
+.loom-dock{position:fixed;z-index:5;bottom:var(--dock-bottom,76px);inset-inline-end:max(15px,calc((100vw - var(--max))/2 + 18px));width:64px;height:64px;padding:0;display:grid;place-items:center;border:1px solid #d8bdcd;border-radius:23px;background:#fff8ef;box-shadow:0 6px 24px #38243e2b;touch-action:manipulation;transform-origin:center}
+.loom-dock img{width:63px;height:63px;object-fit:contain;filter:drop-shadow(0 1px 1px #6e44622a);pointer-events:none}
+.loom-dock:active{transform:scale(.94)}
+.home-notebook{margin-top:15px;padding-inline-end:83px;min-height:132px}
+.home-notebook .home-actions{justify-content:flex-start;margin:0;flex-wrap:wrap}
+@media (max-height:700px) and (max-width:480px){
+ main[data-page=Today] .bloom-stage{height:clamp(169px,56vw,235px)}
+ main[data-page=Today] .bloom-stage canvas,main[data-page=Today] .bloom-stage img{width:clamp(190px,64%,270px)}
+ main[data-page=Today] .mascot-name{bottom:1px}
+ .loom-dock{width:58px;height:58px;border-radius:20px}
+ .loom-dock img{width:56px;height:56px}
+}
+
+main[data-page=Today]{min-height:calc(100svh + 20px);overflow-anchor:none}
+main[data-page=Today] .bloom-stage{transition:height .32s cubic-bezier(.22,.78,.24,1),opacity .18s ease,transform .3s cubic-bezier(.22,.78,.24,1)}
+main[data-page=Today] .garden[data-docked=true] .bloom-stage{height:12px;overflow:hidden}
+main[data-page=Today] .garden[data-docked=true] .mascot-name{visibility:hidden}

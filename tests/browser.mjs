@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
 const chrome=process.env.CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const saveDir='deliverables';await mkdir(saveDir,{recursive:true});
-const prof=await mkdtemp(path.join(os.tmpdir(),'loom-ui-')), port=39261, base='http://127.0.0.1:4173/';
+const prof=await mkdtemp(path.join(os.tmpdir(),'loom-ui-')), port=39261, base=process.env.LOOM_TEST_URL||'http://127.0.0.1:4173/';
 const launch=()=>spawn(chrome,['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--mute-audio','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore'});
 let bin=launch();
 const delay=n=>new Promise(r=>setTimeout(r,n));
@@ -34,6 +34,15 @@ if(process.env.LOOM_SKIP_REFERENCE!=='1'){
  await go('http://127.0.0.1:38137/character/Bloom/index.html');await wait(()=>ev('!!document.querySelector("canvas")'));await snap('Reference Bloom preview');
 }
 events.length=0;await go(base);await waitText('Hello, you.');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="peony"'));await snap('Loom Today 390');
+assert.equal(await ev('document.querySelector(".loom-dock").hidden'),true);
+await ev('scrollTo(0,160)');await wait(()=>ev('!document.querySelector(".loom-dock").hidden'));
+await delay(450);
+assert.ok(await ev('document.querySelector(".loom-dock").getBoundingClientRect().bottom < document.querySelector("nav").getBoundingClientRect().top'));
+await snap('Loom Floating Sticker 390');
+await click('Quick check-in with Loom');await waitText('How are you feeling?');await sheet('Close');
+await ev('scrollTo(0,0)');await wait(()=>ev('document.querySelector(".loom-dock").hidden'));
+assert.equal(await ev('document.querySelector(".bloom-stage").tabIndex'),0);
+
 await click('Log period');await set('start',shift(-3));await set('end',date);await sheet('Save dates');await waitText('Period · Day 4');
 await click('Check in with Loom');await check('mood','Tender');await check('energy','Low');await check('symptom','Cramps');await set('notes','Persisted local test');await sheet('Save check-in');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="poppy"'));await waitText('When cramps show up');await snap('Loom check-in result');
 await wait(()=>ev('!!navigator.serviceWorker.controller'));await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});await go(base);await waitText('Period · Day 4');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="poppy"'));
@@ -47,7 +56,7 @@ await ev('[...document.querySelectorAll(".guide-card")].find(x=>x.textContent.in
 await go(base);await waitText('Hello, you.');await click('Insights','#tabs');await click('Saved guides');await wait(()=>ev('document.querySelectorAll(".guide-card").length===1'));await waitText('When cramps show up');
 await click('Today','#tabs');await click('Messages');await waitText('Period support');await ev('document.querySelector(".message-row button").click()');await waitText('Open guide: Reading your flow');await sheet('Not now');
 await click('Settings');await sheet('Partner');await click('Suggest a note');await click('Preview share');await waitText('I could use a little extra support today.');await sheet('Close');
-await click('Today','#tabs');await click('Settings');await sheet('Reduce motion');await wait(()=>ev('document.documentElement.dataset.reduced==="true"'));await sheet('Close');await css(320,640);await wait(()=>ev('document.querySelector(".bloom-stage canvas")?.dataset.still==="1"'));assert.equal(await ev('document.documentElement.scrollWidth'),320);await delay(3400);await snap('Loom Today 320');
+await click('Today','#tabs');await click('Settings');await sheet('Reduce motion');await wait(()=>ev('document.documentElement.dataset.reduced==="true"'));await sheet('Close');await css(320,640);await wait(()=>ev('document.querySelector(".bloom-stage canvas")?.dataset.still==="1"'));assert.equal(await ev('document.documentElement.scrollWidth'),320);await delay(3400);await snap('Loom Today 320');await ev('scrollTo(0,150)');await wait(()=>ev('!document.querySelector(".loom-dock").hidden'));assert.equal(await ev('document.querySelector(".loom-dock").getAnimations().length'),0);await ev('scrollTo(0,0)');await wait(()=>ev('document.querySelector(".loom-dock").hidden'));
 const ax=await send('Accessibility.getFullAXTree');assert.ok(ax.nodes.some(n=>n.name?.value==='Check in with Loom'&&n.role?.value==='button'));assert.ok(ax.nodes.some(n=>n.name?.value==='Main navigation'));
 await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});assert.ok(await ev('document.activeElement!==document.body'));
 await css(1050,950);assert.equal(await ev('document.documentElement.scrollWidth'),await ev('document.documentElement.clientWidth'));await snap('Loom Today desktop');
@@ -59,5 +68,5 @@ if(bin.exitCode===null&&bin.signalCode===null){bin.kill();await exited}
 ws.close();bin=launch();await connect();await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
 await go(base);await waitText('Pack day 3');await click('Journal','#tabs');await waitText('Persisted local test');await waitText('Pill · Skipped');await click('Insights','#tabs');await click('Saved guides');await waitText('When cramps show up');
 await click('Settings');await sheet('Delete all local data…');await sheet('Confirm');await waitText('No period logged');await go(base);await waitText('No period logged');
-console.log('PASS: original previews; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
+console.log('PASS: sticker docks, opens check-in, restores and respects reduced motion; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
 }finally{ws?.close();bin.kill()}
