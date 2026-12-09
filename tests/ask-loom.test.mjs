@@ -300,3 +300,81 @@ test('general sexual-health questions can only return the reviewed matching exce
   assert.deepEqual(result.sources.map(s => s.id), [row.id]);
   assert.ok(calls.includes('provider'));
 });
+
+
+test('personal feelings and support requests stay out of Turso, NIM, and model quota', async () => {
+  for (const [question, words] of [
+    ['I feel really alone when my period starts.', /someone you trust/],
+    ['I’m overwhelmed about my next cycle.', /one small thing/],
+    ['I have been feeling sad lately.', /wish were different/],
+    ['Can you help me reflect?', /Right now I feel/],
+  ]) {
+    const { handle, calls } = instance();
+    const body = await (await handle(request({ input: JSON.stringify({ question, consent: true }) }))).json();
+    assert.equal(body.kind, 'support');
+    assert.match(body.answer, words);
+    assert.match(body.disclaimer, /isn.t a therapist/);
+    assert.deepEqual(body.sources, []);
+    assert.ok(!body.answer.includes(question));
+    assert.deepEqual(calls, ['admission-GET', 'edge-limit']);
+  }
+});
+
+test('obvious safety prompts take precedence over supportive reflection', async () => {
+  for (const question of [
+    'I feel overwhelmed and I’m thinking about ending my life.',
+    'I feel ashamed and cannot keep myself safe.',
+    'I feel anxious and I don’t want to live anymore.',
+  ]) {
+    const { handle, calls } = instance();
+    const result = await (await handle(request({ input: JSON.stringify({ question, consent: true }) }))).json();
+    assert.equal(result.kind, 'urgent');
+    assert.match(result.answer, /urgent in-person care/);
+    assert.deepEqual(result.sources, []);
+    assert.deepEqual(calls, ['admission-GET', 'edge-limit']);
+  }
+});
+
+test('vague terms, mixed requests, and personal symptoms do not reach the knowledge provider', async () => {
+  for (const question of [
+    'How long is a washing machine cycle?',
+    'What is a period in grammar?',
+    'Can you translate an article about hormones?',
+    'What are the phases of the lunar cycle?',
+    'Why does my period start late when I travel?',
+    'Can stress affect my birth control pill?',
+    'What is a menstrual cycle? Also show me a recipe.',
+    'How do I change my medication dose for PCOS?',
+  ]) {
+    const { handle, calls } = instance();
+    const body = await (await handle(request({ input: JSON.stringify({ question, consent: true }) }))).json();
+    assert.equal(body.kind, 'outside-scope');
+    assert.deepEqual(calls, ['admission-GET', 'edge-limit'], question);
+  }
+});
+
+test('only matching reviewed Turso categories are sent; a returned id from another category fails closed', async () => {
+  const matched = { ...guide, id: 'pcos-intro', topic: 'pcos', title: 'Overview of PCOS' };
+  const excluded = { ...guide, id: 'other-reviewed-topic' };
+  const unreviewed = { ...matched, id: 'not-approved', status: 'educational-unreviewed' };
+  for (const selected of [matched.id, excluded.id]) {
+    let providerSaw = null;
+    const { handle, calls } = instance({ rows: [excluded, unreviewed, matched], provider(payload) {
+      providerSaw = JSON.parse(payload.messages[1].content);
+      return { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: selected } }] };
+    } });
+    const body = await (await handle(request({ input: JSON.stringify({ question: 'What is PCOS?', consent: true }) }))).json();
+    assert.deepEqual(providerSaw, {
+      question: 'What is PCOS?',
+      records: [{ id: matched.id, title: matched.title, excerpt: matched.summary }],
+    });
+    assert.equal(body.kind, selected === matched.id ? 'answer' : 'outside-scope');
+    assert.deepEqual(body.sources.map(source => source.id), selected === matched.id ? [matched.id] : []);
+    assert.ok(calls.includes('provider'));
+  }
+
+  const { handle, calls } = instance({ rows: [excluded, unreviewed] });
+  const body = await (await handle(request({ input: JSON.stringify({ question: 'PCOS?', consent: true }) }))).json();
+  assert.equal(body.kind, 'outside-scope');
+  assert.deepEqual(calls, ['admission-GET', 'edge-limit', 'catalog']);
+});
