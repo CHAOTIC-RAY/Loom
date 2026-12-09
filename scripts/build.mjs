@@ -1,9 +1,11 @@
 import path from 'node:path';import {fileURLToPath} from 'node:url';
-import {cp,mkdir,readFile,writeFile,readdir} from 'node:fs/promises';import {createHash} from 'node:crypto';
+import {cp,mkdir,readFile,writeFile,readdir,unlink} from 'node:fs/promises';import {createHash} from 'node:crypto';
 const src=new URL('../app/',import.meta.url), out=new URL('../dist/',import.meta.url);
 const names=(await readdir(src,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>path.relative(fileURLToPath(src),path.join(f.parentPath,f.name)).split(path.sep).join('/')).filter(n=>n!=='sw.js').sort();
 const hash=createHash('sha256');for(const n of names)hash.update(await readFile(new URL(n,src)));const version='loom-'+hash.digest('hex').slice(0,16);
-await mkdir(out,{recursive:true});await cp(src,out,{recursive:true});const keys=['./',...names.map(n=>'./'+n)];
+await mkdir(out,{recursive:true});
+for(const name of ['peony','tulip','poppy','cosmos'])if(!names.includes('assets/'+name+'.png'))await unlink(new URL('assets/'+name+'.png',out)).catch(e=>{if(e.code!=='ENOENT')throw e});
+await cp(src,out,{recursive:true});const keys=['./',...names.map(n=>'./'+n)];
 const sw=`const version=${JSON.stringify(version)},keys=${JSON.stringify(keys)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(keys)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('loom-')&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

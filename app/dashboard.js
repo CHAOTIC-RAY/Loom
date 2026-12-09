@@ -1,3 +1,4 @@
+import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
 import {guide} from './guides.js';
 import {mountInsightCalendar} from './insight-calendar.js';
@@ -11,7 +12,7 @@ export function renderDashboard(H){
  const pillText=pill?(pill.scheduled?({taken:'Taken',skipped:'Skipped'}[data.pills[now]]||'Not logged'):'No pill scheduled'):'No pack for today';
  const widgets=node('div',null,'insight-bento');
  function widget(k,v,p,a,style,glyph){const b=button('',a,'bento-tile '+style);
-  add(b,node('span',k,'bento-label'),node('span',glyph,'bento-glyph'),node('strong',v),node('span',p,'bento-detail'),node('span','↗','bento-arrow'));
+  add(b,node('span',k,'bento-label'),floralIcon(style==='pills'?'pill':style,'bento-glyph'),node('strong',v),node('span',p,'bento-detail'),node('span','↗','bento-arrow'));
   for(const icon of b.querySelectorAll('.bento-glyph,.bento-arrow'))icon.setAttribute('aria-hidden','true');
   return b;
  }

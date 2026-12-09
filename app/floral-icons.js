@@ -1,0 +1,93 @@
+// Loom's garden line icons. Geometry is local, lightweight and inherits text color.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const iconPaths = Object.freeze({
+  today: [
+    'M12 8.8c-2.6-2.5-2.3-5.2 0-5.2s2.6 2.7 0 5.2Z',
+    'M14.9 10.1c.2-3.7 2.7-4.8 4.1-3.1s-.1 3.9-4.1 3.1Z',
+    'M14 13.8c3.4 1.1 3.8 3.9 1.8 4.8s-4-.9-3.8-4.1',
+    'M10 13.8c-3.4 1.1-3.8 3.9-1.8 4.8s4-.9 3.8-4.1',
+    'M9.1 10.1C8.9 6.4 6.4 5.3 5 7s.1 3.9 4.1 3.1Z',
+    'M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z'
+  ],
+  insights: [
+    'M4 19.5h16M6.5 16v-3M10 16v-5M13.5 16V9',
+    'M12.7 10.4c.1-5.1 3.8-6.2 7.3-6.1-.3 4.1-2.4 7-6.8 6.3M13.5 10.1l3.4-3'
+  ],
+  guides: [
+    'M12 8.4C9.3 6.1 6.8 5.8 3.5 6.7v12.1c3.5-.9 6-.6 8.5 1.2 2.5-1.8 5-2.1 8.5-1.2V6.7c-3.3-.9-5.8-.6-8.5 1.7ZM12 8.4V20',
+    'M6.3 10.5c1.5-.1 2.5.3 3.3 1.1m-3.3 2.3c1.5-.1 2.5.3 3.3 1.1M14.7 15.2l2.6-2.6m-2.9 1.9c-.4-2.2.8-3.8 3.6-4.1-.1 2.6-1.5 4-3.6 4.1Z'
+  ],
+  journal: [
+    'M6 3.6h11.5A1.5 1.5 0 0 1 19 5.1v14a1.5 1.5 0 0 1-1.5 1.5H6A2 2 0 0 1 4 18.6v-13a2 2 0 0 1 2-2Zm1.2 0v17',
+    'M12.8 12.5v4.4m0-4.4c-2.8-.5-3.3-2.5-2.2-3.2.8-.5 1.8.1 2.2 1 .4-.9 1.4-1.5 2.2-1 1.1.7.6 2.7-2.2 3.2Z'
+  ],
+  mood: [
+    'M12 19.6C8 16.9 4 13.5 4 9.8c0-2.5 1.7-4.1 4.1-4.1 1.7 0 3 .9 3.9 2.3.9-1.4 2.2-2.3 3.9-2.3 2.4 0 4.1 1.6 4.1 4.1 0 3.7-4 7.1-8 9.8Z',
+    'M9.6 12.1c.6 1.5 1.4 2.2 2.4 2.2s1.8-.7 2.4-2.2'
+  ],
+  energy: [
+    'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4',
+    'M12.9 7.1 8.4 13h3.2l-.5 3.9 4.5-5.9h-3.2l.5-3.9Z'
+  ],
+  symptoms: [
+    'M9 14.9v4.8m0-4.8C5.7 15.2 4 12.8 4 9.5c3.6.1 5.3 1.8 5 5.4Zm0 2.1c.9-3.5 3.1-4.7 6.1-4.7-.3 3.1-2.4 5.2-6.1 4.7Z',
+    'M15.5 4.2v5.6m-2.8-2.8h5.6M19.5 12v.1M6 5.6v.1'
+  ],
+  flow: [
+    'M12 3.7C10.1 7.4 6.4 11.2 6.4 15a5.6 5.6 0 1 0 11.2 0c0-3.8-3.7-7.6-5.6-11.3Z',
+    'M9.1 15.1c0 1.4.8 2.5 2 2.9'
+  ],
+  notes: [
+    'M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5M7.5 16.5h5',
+    'm10.6 11.9 6.6-6.6c.5-.5 1.3-.5 1.8 0l.7.7c.5.5.5 1.3 0 1.8l-6.6 6.6-3.1.6.6-3.1Zm5.6-5.6 2.5 2.5'
+  ],
+  pill: [
+    'M6.3 17.7a4.2 4.2 0 0 1 0-6l5.4-5.4a4.2 4.2 0 0 1 6 6l-5.4 5.4a4.2 4.2 0 0 1-6 0Zm2.7-8.7 6 6',
+    'm14.4 7.5-1.3 1.3'
+  ],
+  dates: [
+    'M7 3.8v3.2m10-3.2v3.2M4 9.6h16M6 5.5h12a2 2 0 0 1 2 2v11.2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2Z',
+    'M12 17.7v-1.9m0 0c-2.9-.1-3.7-1.9-3.7-3.3 1.6-.2 2.8.3 3.7 1.7.9-1.4 2.1-1.9 3.7-1.7 0 1.4-.8 3.2-3.7 3.3Z'
+  ],
+  cycle: [
+    'M20 10.5a8.1 8.1 0 0 0-13.8-4.6L4 8.3m0 0h4.2M4 8.3V4m0 9.5a8.1 8.1 0 0 0 13.8 4.6l2.2-2.4m0 0h-4.2m4.2 0V20',
+    'M12 7.8c-.9 1.7-2.7 3.4-2.7 5.1a2.7 2.7 0 1 0 5.4 0c0-1.7-1.8-3.4-2.7-5.1Z'
+  ],
+  patterns: [
+    'M4 18h16M5 15l4-4 3.4 2.6L18.5 7M15.5 7h3v3',
+    'M5 7.7v.1M8 5.1v.1M11 7.7v.1'
+  ],
+  personal: [
+    'M12 18.8c-3.2-2.1-6.3-4.8-6.3-7.5a3.3 3.3 0 0 1 6.3-1.4 3.3 3.3 0 0 1 6.3 1.4c0 2.7-3.1 5.4-6.3 7.5Z',
+    'M12 3v3m-1.5-1.5h3M4 15.4v2m-1-1h2m15-1v2m-1-1h2'
+  ],
+  close: ['m6.7 6.7 10.6 10.6m0-10.6L6.7 17.3'],
+  previous: ['m14.3 5.8-6.2 6.2 6.2 6.2'],
+  next: ['m9.7 5.8 6.2 6.2-6.2 6.2'],
+  settings: [
+    'M12 7.5V4.3m0 15.4v-3.2m4.5-4.5h3.2m-15.4 0h3.2m7.7-3.2 2.3-2.3m-11 11 2.3-2.3m0-6.4L6.5 6.5m11 11-2.3-2.3',
+    'M15.8 12a3.8 3.8 0 1 1-7.6 0 3.8 3.8 0 0 1 7.6 0Z'
+  ]
+});
+
+export function floralIcon(name, extraClass = '') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '1em');
+  svg.setAttribute('height', '1em');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.65');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', extraClass ? 'floral-icon ' + extraClass : 'floral-icon');
+  const key = typeof name === 'string' ? name.toLowerCase() : '';
+  for (const d of Object.hasOwn(iconPaths, key) ? iconPaths[key] : iconPaths.today) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}

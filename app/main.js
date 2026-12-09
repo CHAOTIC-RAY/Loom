@@ -1,3 +1,5 @@
+import {floralIcon} from './floral-icons.js';
+import {animate,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
 import {read,transact,erase} from './storage.js';
 import {guides,topics,guide} from './guides.js';
@@ -7,7 +9,7 @@ import {launchCheckin} from './checkin.js';
 import {renderDashboard} from './dashboard.js';
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
-let disposeSticker=()=>{};
+let disposeSticker=()=>{}, disposeMascot=()=>{};
 const today=M.dateKey, $=id=>document.getElementById(id);
 let data, route='Today', selected=today(), query='', category='', bookmarksOnly=false, journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer, insightExplanation='';
 const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e};
@@ -21,14 +23,34 @@ const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
 async function save(fn,msg,opts={}){try{data=await transact(fn);if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open&&sheet.querySelector('.error');if(err)err.textContent=e.message;else toast(e.message);return false}}
-function openSheet(k,t,...content){if(!sheet.open)modalReturn=document.activeElement;sheet.replaceChildren(add(node('header',null,'sheet-head'),add(node('div'),node('p',k,'eyebrow'),Object.assign(node('h2',t),{id:'sheet-title'})),button('×',()=>sheet.close(),'quiet close')),...content);sheet.querySelector('.close').setAttribute('aria-label','Close');if(!sheet.open)sheet.showModal();sheet.scrollTop=0}
+function openSheet(k,t,...content){
+ const alreadyOpen=sheet.open;
+ if(!alreadyOpen)modalReturn=document.activeElement;else sheet.dispatchEvent(new Event('loom:switch-sheet'));
+ const x=button('',()=>sheet.close(),'quiet close');
+ add(x,floralIcon('close'));x.setAttribute('aria-label','Close');
+ sheet.replaceChildren(add(node('header',null,'sheet-head'),add(node('div'),node('p',k,'eyebrow'),Object.assign(node('h2',t),{id:'sheet-title'})),x),...content);
+ if(!alreadyOpen)sheet.showModal();sheet.scrollTop=0;openMotion(sheet,alreadyOpen);
+}
 sheet.addEventListener('close',()=>{if(modalReturn?.isConnected)modalReturn.focus()});
 function formSheet(k,t,build){const f=node('form'),err=node('p','','error');err.setAttribute('role','alert');openSheet(k,t,f);build(f,err)}
 function submit(f,text,run,err){const b=node('button',text,'primary');b.type='submit';f.append(err,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;err.textContent='';try{await run(new FormData(f))}catch(ex){err.textContent=ex.message}finally{b.disabled=false}}}
-function page(next,noFocus=false){route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus)main.focus({preventScroll:true})}
+const tabNames=['Today','Insights','Guides','Journal'];
+const tabFor=r=>['Pills','Patterns'].includes(r)?'Insights':r;
+function page(next,noFocus=false){const prior=route;route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus)main.focus({preventScroll:true});
+ if(prior!==next){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
+}
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 function tile(k,t,desc,foot,act,style){const b=button('',act,'tile '+style);return add(b,node('span',k,'eyebrow'),node('strong',t),node('span',desc,'detail'),foot&&node('span',foot,'tile-foot'))}
-function renderNav(){tabs.replaceChildren();for(const [name,icon] of [['Today','✿'],['Insights','◈'],['Guides','▣'],['Journal','▤']]){const b=button('',()=>page(name),'tab');b.setAttribute('aria-current',(route===name||name==='Insights'&&['Pills','Patterns'].includes(route))?'page':'false');b.setAttribute('aria-label',name);add(b,node('span',icon,'tab-glyph'),node('span',name));b.firstChild.setAttribute('aria-hidden','true');tabs.append(b)}}
+function renderNav(){
+ if(!tabs.childElementCount){
+  const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');tabs.append(rail);
+  for(const name of tabNames){const b=button('',()=>{if(name!==route)page(name)},'tab');b.setAttribute('aria-label',name);b.dataset.tab=name;add(b,floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));tabs.append(b)}
+ }
+ const current=tabFor(route), ix=tabNames.indexOf(current);
+ tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*Math.max(0,ix)));
+ tabs.querySelector('.tab-track').hidden=ix<0;
+ for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
+}
 function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,selected), pack=M.packDay(data,selected), p=M.periodOn(data,selected), pill=data.settings.mode==='pill', why=M.insight(data,selected), g=guide(why.id);
  const dayStrip=node('div',null,'week');dayStrip.setAttribute('aria-label','Week · choose a date');for(const date of M.week(selected)){const mark=M.periodOn(data,date),b=button('',()=>{selected=date;render();main.querySelector('[aria-pressed=true]')?.focus()},'day'+(mark?' recorded':'')+(date===now?' current':''));b.setAttribute('aria-pressed',String(date===selected));b.setAttribute('aria-label',M.pretty(date,{weekday:'long',month:'long',day:'numeric'})+(date===now?', today':'')+(mark?', '+(mark.kind==='period'?'period logged':'bleeding logged'):''));add(b,node('span',M.pretty(date,{weekday:'short'})),node('b',String(Number(date.slice(-2)))),node('i',''));dayStrip.append(b)}
  const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),'Hello, you.',null);hero.classList.add('greeting');
@@ -43,7 +65,7 @@ function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,se
  const b=button(speech,()=>checkin(now),'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
  const stage=button('',()=>checkin(now),'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
  const canvas=Object.assign(node('canvas'),{width:480,height:480,hidden:true});canvas.setAttribute('aria-hidden','true');
- const art=Object.assign(node('img'),{src:'./assets/'+form.toLowerCase()+'.png',alt:''});
+ const art=Object.assign(node('img'),{src:'./assets/'+form.toLowerCase()+'.webp',alt:''});
  add(stage,canvas,art);
  add(garden,b,stage,node('span','Loom · '+form,'mascot-name'));
  const dateAction=add(node('div',null,'home-actions'),primary(selected>now?'Log today':p?'Edit recorded dates':pill?'Log bleeding':'Log period',()=>selected>now?periodEditor(null,now):periodEditor(p,selected)),button('Cycle history',history));
@@ -53,7 +75,7 @@ function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,se
  const notebook=section('YOUR RECORDS','Today’s notebook',node('p',log?'Your check-in is saved in Journal.':'Your dates and check-ins stay on this device.','muted'),dateAction);
  notebook.classList.add('home-notebook');
  main.append(hero,dayStrip,cards,controls,garden,notebook,dock);
- mountMascot(stage,()=>mood,()=>data.settings.reduced);
+ disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
  disposeSticker=connectSticker({stage,dock,navigation:tabs,onReduce:()=>data.settings.reduced});
 }
 function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'Edit recorded dates':'Log dates',(f,err)=>{
@@ -152,7 +174,7 @@ function journal(){
  if(['All','Pills'].includes(journalFilter))for(const [day,value] of Object.entries(data.pills)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2','Pill · '+state(value)),button('Correct entry',()=>{pillsDay=day;page('Pills')}))])}
  main.append(cards.length?add(node('div',null,'journal-grid'),...cards.sort((x,y)=>y[0].localeCompare(x[0])).map(c=>c[1])):node('p','Nothing recorded here yet.','empty'));
 }
-function render(){if(!data)return;disposeSticker();disposeSticker=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>renderDashboard(sec),Guides:insights,Journal:journal}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

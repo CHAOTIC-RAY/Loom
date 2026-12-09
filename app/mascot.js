@@ -1,7 +1,7 @@
 const TAU=2*Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),mix=(a,b,t)=>a+(b-a)*t;
 function ease(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
 const tintBloomArtwork=source=>source;
-const sources=Object.fromEntries(['peony','tulip','poppy','cosmos'].map(form=>[form,new URL('./assets/'+form+'.png',import.meta.url).href]));
+const sources=Object.fromEntries(['peony','tulip','poppy','cosmos'].map(form=>[form,new URL('./assets/'+form+'.webp',import.meta.url).href]));
 const basePose = { pace: 1, bounce: 0, droop: 0, sway: 0.045, eye: 1, blush: 0.78, spread: 0 };
 
 const moods = [
@@ -501,8 +501,14 @@ function paintPlushMouth(surface, x, y, kind, amount) {
   surface.restore();
 }
 
-function createPlushAvatar(stage, canvas) {
-  const sprites = new Map();
+const spriteBank=new Map(),spriteLoads=new Map();
+function requestSprite(name){
+ if(spriteBank.has(name))return Promise.resolve(spriteBank.get(name));
+ if(!spriteLoads.has(name))spriteLoads.set(name,loadPlushSprite(name).then(sprite=>{spriteBank.set(name,sprite);return sprite}));
+ return spriteLoads.get(name);
+}
+function createPlushAvatar() {
+  const sprites=spriteBank;
   const rig = createPlushSurface();
   const warped = createPlushSurface();
   const blend = createPlushSurface();
@@ -510,12 +516,6 @@ function createPlushAvatar(stage, canvas) {
   let previous = [];
   let changeAt = 0;
   let fallingDye = null;
-
-  for (const name of Object.keys(plushSprites)) {
-    loadPlushSprite(name).then(sprite => sprites.set(name, sprite), () => {
-      // The live renderer supplies a fallback if an image fails to load.
-    });
-  }
 
   function mixture(now) {
     const progress = ease((now - changeAt) / 440);
@@ -526,7 +526,7 @@ function createPlushAvatar(stage, canvas) {
   }
 
   return {
-    draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gesture, moodIndex, phaseTints }) {
+    draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gesture, moodIndex, phaseTints, accentY }) {
       if (sprites.has(name) && name !== target) {
         previous = target ? mixture(now) : [];
         target = name;
@@ -577,8 +577,7 @@ function createPlushAvatar(stage, canvas) {
           const [anchorX, anchorY] = asset.info.accent;
           // The close-up crops the underlying canvas. Anchor the floating artwork
           // inside the visible upper-right corner of the character stage.
-          const visibleTop = 640 * (stage.clientHeight * .08 + 37) / (canvas.clientWidth || stage.clientWidth * 1.20 || 480);
-          const targetY = Math.max(200, visibleTop + 62);
+          const targetY=accentY;
           warped.drawImage(asset.accent,
             508 - anchorX * accentWidth - yaw * 5,
             targetY - anchorY * accentWidth + Math.sin(time * 2.2 + .8) * mix(1.1, 6, strength),
@@ -617,27 +616,47 @@ function createPlushAvatar(stage, canvas) {
 
 const map={Happy:'peony',Steady:'tulip',Tender:'poppy','Low energy':'cosmos'};
 export function mountMascot(stage, getMood, getReduced) {
- const canvas=stage.querySelector('canvas'), portrait=stage.querySelector('img'), ctx=canvas.getContext('2d');
- const avatar=createPlushAvatar(stage,canvas), idle=createPlushIdle(performance.now());
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let active='',gx=0,gy=0,last=0,nowMood=1,phase=2;
+ const canvas=stage.querySelector('canvas'),portrait=stage.querySelector('img'),ctx=canvas.getContext('2d');
+ if(!ctx)return ()=>{};
+ const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now());
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)'), narrow=matchMedia('(max-width:560px)');
+ const dialog=document.querySelector('#sheet'), isHome=stage.classList.contains('bloom-stage');
+ let inView=false,frame=0,timer=0,active='',gx=0,gy=0,nowMood=1,phase=2,dirty=true,waiting=null, geometry=null;
  const formFor=()=>map[getMood()]||'peony';
+ const paused=()=>!stage.isConnected||document.hidden||!inView||stage.dataset.docked==='true'||(isHome&&dialog?.open);
+ function stop(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=frame=0}
+ function queue(wait=0){if(timer||frame||signal.aborted)return;if(wait)timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(render)},wait);else frame=requestAnimationFrame(render)}
+ function wake(){stop();dirty=true;geometry=null;if(paused()){stage.dataset.motionState='paused';return}queue()}
  function render(now){
-  if(!stage.isConnected)return;
-  requestAnimationFrame(render);
-  if(document.hidden || now-last<32)return;
-  last=now;
-  const form=formFor(), changed=form!==active;
+  frame=0;
+  if(paused()){stage.dataset.motionState='paused';return}
+  const form=formFor(),still=reduced.matches||getReduced();
+  stage.dataset.motionState=still?'still':'playing';
+  if(!spriteBank.has(form)){
+   if(waiting!==form){waiting=form;requestSprite(form).then(()=>{if(waiting===form)waiting=null;wake()},()=>{waiting=null;portrait.hidden=false})}
+   return;
+  }
+  const changed=form!==active;
+  if(still&&!changed&&!dirty)return;
   if(changed){active=form;nowMood=plushSprites[form].mood;phase=['poppy','tulip','peony','cosmos'].indexOf(form);idle.reset(now,phase);if(getMood())idle.trigger(now,nowMood,phase)}
-  const still=reduced.matches||getReduced();
-  if(still&&!changed&&!canvas.hidden&&canvas.dataset.still==='1')return;
   canvas.dataset.still=still?'1':'0';
+  if(geometry===null)geometry=Math.max(200,640*(stage.clientHeight*.08+37)/(canvas.clientWidth||stage.clientWidth*1.2||480)+62);
   const gesture=still?null:idle.sample(now,nowMood,phase,1);
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:still?0:gx,gazeY:still?0:gy,gesture,moodIndex:nowMood})){canvas.hidden=false;portrait.hidden=true;stage.dataset.rendered=form}
+  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:still?0:gx,gazeY:still?0:gy,gesture,moodIndex:nowMood,accentY:geometry})){
+   if(canvas.hidden){canvas.hidden=false;portrait.hidden=true;geometry=null}
+   if(stage.dataset.rendered!==form)stage.dataset.rendered=form;
+  }
+  dirty=false;
+  if(!still)queue(Math.max(0,(narrow.matches?1000/24:1000/30)-(performance.now()-now)-7));
  }
- stage.addEventListener('click',()=>{const t=performance.now();idle.reset(t,phase);idle.trigger(t,nowMood,phase)});
- stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect();gx=clamp(2*(e.clientX-r.left)/r.width-1,-1,1);gy=clamp(2*(e.clientY-r.top)/r.height-1,-1,1)});
- stage.addEventListener('pointerleave',()=>{gx=gy=0});
- requestAnimationFrame(render);
+ const intersections=new IntersectionObserver(items=>{inView=items[0]?.isIntersecting??false;wake()},{threshold:.04});
+ intersections.observe(stage);
+ const resized=new ResizeObserver(wake);resized.observe(stage);
+ const state=new MutationObserver(wake);state.observe(stage,{attributes:true,attributeFilter:['data-docked']});if(isHome&&dialog)state.observe(dialog,{attributes:true,attributeFilter:['open']});
+ for(const name of ['loom:mascot-update','pointerleave'])stage.addEventListener(name,()=>{if(name==='pointerleave')gx=gy=0;wake()},{signal});
+ stage.addEventListener('click',()=>{if(!reduced.matches&&!getReduced()){const t=performance.now();idle.reset(t,phase);idle.trigger(t,nowMood,phase);wake()}},{signal});
+ stage.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||reduced.matches||getReduced())return;const r=stage.getBoundingClientRect();if(r.width&&r.height){gx=clamp(2*(e.clientX-r.left)/r.width-1,-1,1);gy=clamp(2*(e.clientY-r.top)/r.height-1,-1,1)}},{passive:true,signal});
+ reduced.addEventListener('change',wake,{signal});narrow.addEventListener('change',wake,{signal});document.addEventListener('visibilitychange',wake,{signal});
+ return ()=>{lifetime.abort();stop();intersections.disconnect();resized.disconnect();state.disconnect()};
 }

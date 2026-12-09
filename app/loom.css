@@ -109,7 +109,7 @@ main[data-page=Insights]{padding-block-start:19px}
 .bento-arrow{position:absolute;inset-inline-end:10px;bottom:8px;color:#65445d}
 @media(min-width:550px){.bento-tile{min-height:161px;padding:17px}.bento-tile.personal{grid-column:auto}}
 
-:root{--paper-grain:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'136'%20height%3D'136'%3E%3Cfilter%20id%3D'grain'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'.86'%20numOctaves%3D'3'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20type%3D'matrix'%20values%3D'0%200%200%200%20.29%200%200%200%200%20.21%200%200%200%200%20.24%200%20.22%200%200%20-.08'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23grain)'%2F%3E%3C%2Fsvg%3E")}
+:root{--paper-grain:url('./assets/paper-grain.png')}
 #app{background-image:var(--paper-grain)}
 dialog.talk-sheet{background-image:var(--paper-grain),radial-gradient(ellipse 76% 46% at 50% 31%,#f4dce4aa,transparent 100%)}
 main[data-page=Today] .bloom-stage{height:clamp(222px,39dvh,369px)}
@@ -151,3 +151,19 @@ button.insight-day:focus-visible{outline-offset:1px}
 .cal-note{font-size:.81rem}.cal-note summary{cursor:pointer;color:var(--plum);min-height:36px;display:list-item;padding-block:8px}.cal-note p{white-space:pre-wrap;overflow-wrap:anywhere}
 .calendar-jump{justify-self:start;margin-bottom:7px}
 @media(max-width:359px){.insight-calendar{padding:10px}.calendar-grid{gap:2px}}
+
+/* Botanical marks and motion share one small, local SVG vocabulary. */
+#tabs{backdrop-filter:none;background:#fffaf3f8;isolation:isolate}
+#tabs .tab-track{position:absolute;z-index:-1;inset-block:4px;inset-inline-start:4px;width:calc((100% - 17px)/4);border-radius:22px;background:var(--plum);transform:translateX(calc(var(--tab-step,0)*(100% + 3px)));transition:transform 245ms cubic-bezier(.18,.67,.25,1);pointer-events:none}
+#tabs .tab[aria-current=page]{background:transparent}
+#tabs .tab{transition:color 180ms ease}
+.tab .tab-glyph{width:20px;height:20px}
+.bento-tile .bento-glyph{width:40px;height:40px;inset-inline-end:11px;top:11px}
+button.talk-tile .talk-glyph{box-sizing:content-box;width:16px;height:16px;flex:none;padding:4px}
+.sheet-head .close{display:grid;place-items:center}
+.sheet-head .close .floral-icon,.calendar-month .floral-icon{width:18px;height:18px}
+.quiet,.primary,.talk-tile,.bento-tile{transition:background-color 145ms ease,border-color 145ms ease,transform 150ms ease}
+.quiet:active,.primary:active,button.talk-tile:active{transform:scale(.975)}
+dialog::backdrop{background:#30213b65}
+@starting-style{dialog[open]::backdrop{background:#30213b00}}
+@media(prefers-reduced-motion:no-preference){:root:not([data-reduced=true]) dialog::backdrop{transition:background-color 200ms ease}}

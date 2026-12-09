@@ -36,7 +36,7 @@ public final class Main extends Activity {
     Uri u=request.getUrl();String path=u.getPath();
     if(!inside(u)||path==null||path.contains("..")||path.contains("\\")||!"GET".equals(request.getMethod()))return deny();
     if(path.equals("/"))path="/index.html";if(!path.matches("/[A-Za-z0-9_. /\\-]+")||(!path.startsWith("/assets/")&&path.indexOf('/',1)!=-1))return deny();
-    try{String type=path.endsWith(".html")?"text/html":path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".svg")?"image/svg+xml":path.endsWith(".png")?"image/png":path.endsWith(".webmanifest")?"application/manifest+json":path.endsWith(".woff2")?"font/woff2":"text/plain";
+    try{String type=path.endsWith(".html")?"text/html":path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".svg")?"image/svg+xml":path.endsWith(".png")?"image/png":path.endsWith(".webp")?"image/webp":path.endsWith(".webmanifest")?"application/manifest+json":path.endsWith(".woff2")?"font/woff2":"text/plain";
      return new WebResourceResponse(type,type.startsWith("text/")?"UTF-8":null,200,"OK",Collections.singletonMap("X-Content-Type-Options","nosniff"),getAssets().open("web"+path));
     }catch(IOException error){return deny();}
    }

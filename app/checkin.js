@@ -1,3 +1,5 @@
+import {floralIcon} from './floral-icons.js';
+import {choiceMotion} from './motion.js';
 import * as M from './model.js';
 import {mountMascot} from './mascot.js';
 
@@ -22,7 +24,7 @@ export function launchCheckin(date,H,startTopic){
  let current=getData().entries[date]||{}, mood=current.mood||'', changed=false, dateStart=initial?.start||date,dateEnd=initial?.end||date, pillDate=date, pending=false;
  const scene=node('section',null,'loom-talk'),stage=node('div',null,'talk-mascot'),body=node('div',null,'talk-body');
  const canvas=Object.assign(node('canvas'),{width:360,height:360,hidden:true});
- const art=Object.assign(node('img'),{src:'./assets/'+(M.forms[mood]||'Peony').toLowerCase()+'.png',alt:''});
+ const art=Object.assign(node('img'),{src:'./assets/'+(M.forms[mood]||'Peony').toLowerCase()+'.webp',alt:''});
  stage.setAttribute('aria-hidden','true');add(stage,canvas,art);
  const question=node('h3',null,'talk-bubble');question.id='talk-question';question.tabIndex=-1;question.setAttribute('aria-live','polite');
  const meta=node('p',M.pretty(date,{weekday:'long',day:'numeric',month:'long'}),'talk-date');
@@ -38,7 +40,7 @@ export function launchCheckin(date,H,startTopic){
   for(const [id,title,glyph] of topics){
    const t=title==='Period dates'&&openMode==='pill'?'Bleeding dates':title;
    const b=button('',()=>ask(id),'talk-tile '+id);b.setAttribute('aria-label',t);
-   add(b,node('span',glyph,'talk-glyph'),node('span',t));b.firstChild.setAttribute('aria-hidden','true');tiles.append(b);
+   add(b,floralIcon(id,'talk-glyph'),node('span',t));b.firstChild.setAttribute('aria-hidden','true');tiles.append(b);
   }
   answers.append(tiles);
   footer.append(button(changed?'Done':'Not now',close,'quiet'));
@@ -51,7 +53,7 @@ export function launchCheckin(date,H,startTopic){
  function display(prompt){
   question.textContent=prompt;answers.replaceChildren();footer.replaceChildren();error.textContent='';
   answers.className='talk-answers';
-  if(sheet.open){sheet.scrollTop=0;question.focus({preventScroll:true})}
+  if(sheet.open&&scene.isConnected){sheet.scrollTop=0;question.focus({preventScroll:true});choiceMotion(body);stage.dispatchEvent(new Event('loom:mascot-update'));}
  }
  function completed(summary){
   changed=true;current=getData().entries[date]||{};mood=current.mood||'';initial=M.periodOn(getData(),dateStart)||initial;
@@ -121,7 +123,7 @@ export function launchCheckin(date,H,startTopic){
    for(const value of !multiple&&current[key]?[...vals,'']:vals){
     const i=field(multiple?'checkbox':'radio',multiple?'symptom':key,value);
     i.checked=multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
-    if(key==='mood')i.onchange=()=>{if(i.checked)mood=i.value};
+    if(key==='mood')i.onchange=()=>{if(i.checked){mood=i.value;stage.dispatchEvent(new Event('loom:mascot-update'))}};
     add(fieldset,add(node('label',null,'choice'),i,node('span',value||'Clear entry')));
    }
    form.append(fieldset);
@@ -157,5 +159,5 @@ export function launchCheckin(date,H,startTopic){
   const scale=Math.max(.3,Math.min(1.25,Math.min(from.width,from.height)/Math.min(to.width,to.height)));
   stage.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+scale+')',opacity:.45},{transform:'translate(0,0) scale(1)',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.75,.24,1)'});
  }
- mountMascot(stage,()=>mood,reduce);
+ const release=mountMascot(stage,()=>mood,reduce);const clean=()=>{release();sheet.removeEventListener('close',clean);sheet.removeEventListener('loom:switch-sheet',clean)};sheet.addEventListener('close',clean);sheet.addEventListener('loom:switch-sheet',clean);
 }

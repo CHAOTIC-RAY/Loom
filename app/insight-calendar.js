@@ -1,3 +1,4 @@
+import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
 
 let insightDay=null;
@@ -19,8 +20,8 @@ export function mountInsightCalendar(H){
  const titleBar=add(node('div',null,'calendar-heading'),add(node('div'),node('p','YOUR TIMELINE','eyebrow'),header),button('Today',()=>select(now,true),'quiet'));
  const summary=node('p','Tap a date to see your record.','muted calendar-lead');
  const bar=node('div',null,'calendar-month');
- const prev=button('‹',()=>moveMonth(-1,prev),'quiet');prev.setAttribute('aria-label','Previous month');
- const next=button('›',()=>moveMonth(1,next),'quiet');next.setAttribute('aria-label','Next month');
+ const prev=button('',()=>moveMonth(-1,prev),'quiet');prev.append(floralIcon('previous'));prev.setAttribute('aria-label','Previous month');
+ const next=button('',()=>moveMonth(1,next),'quiet');next.append(floralIcon('next'));next.setAttribute('aria-label','Next month');
  const month=node('strong',null,'cal-month-name');month.setAttribute('aria-live','polite');
  add(bar,prev,month,next);
  const grid=node('div',null,'calendar-grid');

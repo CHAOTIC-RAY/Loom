@@ -24,3 +24,6 @@ Verified mascot and dock entry, one question at a time, sequential dates, single
 
 ## 0.1.3: Insights calendar
 Verified month navigation, Today, tap and keyboard date selection, saved bleeding/pill/check-in details, private note reveal, and opening the guided log for the date. Verified no horizontal overflow at 320 px; existing offline and storage tests passed. Android runtime still requires a device.
+
+## 0.1.4: motion and mobile performance
+Added botanical SVG icons, tab rail and page/popup motion. The four mascot images decreased from 1,480,352 to 263,002 bytes (82%). Vision and browser checks passed at 320/390/1050 px. Browser probes verified no hidden Home canvas draws. Reduced motion, logging and offline restart passed. Physical Android runtime still needs device review.

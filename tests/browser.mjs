@@ -28,18 +28,19 @@ for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibil
 }
 try{
 await connect();
+await send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__loomCanvas={};const c=CanvasRenderingContext2D.prototype.clearRect;CanvasRenderingContext2D.prototype.clearRect=function(...a){const k=this.canvas.parentElement?.className;if(k==='bloom-stage'||k==='talk-mascot')window.__loomCanvas[k]=(window.__loomCanvas[k]||0)+1;return c.apply(this,a)};"});
 await css(390,844);
 if(process.env.LOOM_SKIP_REFERENCE!=='1'){
  await go('http://127.0.0.1:38137/prototype/loom-bloom-insights.html');await wait(()=>ev('!!document.querySelector("iframe")?.srcdoc'));await snap('Reference Loom preview');
  await go('http://127.0.0.1:38137/character/Bloom/index.html');await wait(()=>ev('!!document.querySelector("canvas")'));await snap('Reference Bloom preview');
 }
-events.length=0;await go(base);await waitText('Hello, you.');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="peony"'));await snap('Loom Today 390');
+events.length=0;await go(base);await waitText('Hello, you.');await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="peony"'));await snap('Loom Today 390');assert.equal(await ev('document.querySelectorAll("#tabs .tab svg").length'),4);await wait(()=>ev('window.__loomCanvas["bloom-stage"]>2'));
 assert.equal(await ev('document.querySelector(".loom-dock").hidden'),true);
 await ev('scrollTo(0,160)');await wait(()=>ev('!document.querySelector(".loom-dock").hidden'));
 await delay(450);
 assert.ok(await ev('document.querySelector(".loom-dock").getBoundingClientRect().bottom < document.querySelector("nav").getBoundingClientRect().top'));
 await snap('Loom Floating Sticker 390');
-await click('Quick check-in with Loom');await waitText('What would you like to log right now?');await sheet('Close');
+await click('Quick check-in with Loom');await waitText('What would you like to log right now?');await wait(()=>ev('document.querySelector(".bloom-stage").dataset.motionState==="paused"'));const pausedFrames=await ev('window.__loomCanvas["bloom-stage"]');await delay(260);assert.equal(await ev('window.__loomCanvas["bloom-stage"]'),pausedFrames);await wait(()=>ev('window.__loomCanvas["talk-mascot"]>2'));await sheet('Close');
 await ev('scrollTo(0,0)');await wait(()=>ev('document.querySelector(".loom-dock").hidden'));
 assert.equal(await ev('document.querySelector(".bloom-stage").tabIndex'),0);
 
@@ -91,5 +92,5 @@ if(bin.exitCode===null&&bin.signalCode===null){bin.kill();await exited}
 ws.close();bin=launch();await connect();await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
 await go(base);await waitText('Pack day 3');await click('Journal','#tabs');await waitText('Persisted local test');await waitText('Pill · Skipped');await click('Guides','#tabs');await click('Saved guides');await waitText('When cramps show up');
 await click('Journal','#tabs');await click('Settings');await sheet('Delete all local data…');await sheet('Confirm');await waitText('No period logged');await go(base);await waitText('No period logged');
-console.log('PASS: Insights calendar month navigation, keyboard/tap dates, daily records and guided logging; bar-free layout, tappable bento and mascot-only pill logging; guided entry from mascot/dock, one question at a time, sequential dates and private notes, mood edit preserves other fields; sticker docks, opens check-in, restores and respects reduced motion; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
+console.log('PASS: botanical SVG tabs, animated sheets, no hidden Home canvas draws; Insights calendar month navigation, keyboard/tap dates, daily records and guided logging; bar-free layout, tappable bento and mascot-only pill logging; guided entry from mascot/dock, one question at a time, sequential dates and private notes, mood edit preserves other fields; sticker docks, opens check-in, restores and respects reduced motion; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
 }finally{ws?.close();bin.kill()}
