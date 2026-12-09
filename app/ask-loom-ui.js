@@ -3,6 +3,20 @@ import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCach
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
 let available;
+const localTopicCues=[
+ ['period dates',/\b(?:periods?|cycle dates?|bleeding)\b/iu],['pill',/\b(?:pills?|dose|tablet)\b/iu],
+ ['mood',/\b(?:mood|feel|felt|feelings?)\b/iu],['energy',/\benergy\b/iu],
+ ['symptoms',/\bsymptoms?\b/iu],['flow',/\bflow\b/iu],['journal note',/\b(?:journal|diary|notes?)\b/iu],
+ ['sexual desire',/\b(?:libido|sex drive|sexual desire)\b/iu]
+];
+const followUpDate=/^(?:(?:and|what about|how about)\s+)?(today|yesterday|this week|last week|(?:last|past)\s+\d{1,2}\s+days?|\d{4}-\d{2}-\d{2})[?.!]?$/iu;
+function localTopic(question){
+ if(/\b(?:preferences?|settings|memory|setup)\b/iu.test(question))return '';
+ const named=localTopicCues.filter(([,test])=>test.test(question)).map(([key])=>key);
+ // Feel/felt can describe energy or flow, not just mood.
+ if(named.includes('mood')&&named.length>1&&!/\bmoods?\b/iu.test(question))named.splice(named.indexOf('mood'),1);
+ return named.length===1?named[0]:'';
+}
 export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,
  showLauncher=true,searchOnOpen=false,mode='default',renderReading,present,chatState,getAvatar=()=> './assets/peony.webp'}){
  if(!container)return;
@@ -18,6 +32,12 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   const display=(eyebrow,content)=>present?present(content):openSheet(eyebrow,'Ask Loom',content);
   syncGuideSearchCache();
   const insight=mode==='insight-reading';
+  if(chatState&&present){
+   const conversation=composeGuideConversation(p,insight);
+   display('YOUR LOOM GUIDE',conversation);
+   if(focusSearch)conversation.querySelector('input')?.focus({preventScroll:true});
+   return;
+  }
   const shell=node('section',null,'stack loom-ask-shell'+(insight?' loom-insight-reading':''));
   const badge=add(node('header',null,'loom-presence'),Object.assign(node('img'),{src:getAvatar(),alt:'',width:76,height:76}),
    add(node('div'),node('p',p.label,'eyebrow'),node('h3',p.greet),node('p',p.prompt,'muted'),p.cycleLabel&&node('p',p.cycleLabel,'loom-presence-context')));
@@ -51,6 +71,239 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    if(ok)remote.append(button('Ask an educational question',()=>remote.replaceChildren(compose()),'primary'));
    else if(new URLSearchParams(location.search).get('ask')==='1')remote.append(node('p','Online questions are not available here. The local guide still works.','muted'));
   });
+ }
+ function composeGuideConversation(p,insight){
+  const personal=Boolean(insight&&getData&&getToday);
+  const personalAnswers=new Map();
+  let revealed=false,lastRecordTopic='';
+  let findingGuides=!personal||Boolean(chatState.askGuideMode);
+  const shell=node('section',null,'loom-ask-shell loom-guide-chat loom-guide-search'+(insight?' loom-insight-reading':''));
+  const form=node('form',null,'loom-guide-chat-form');
+  const output=node('div',null,'loom-guide-search-results');
+  output.setAttribute('role','log');output.setAttribute('aria-label','Guide search conversation');output.setAttribute('aria-live','off');
+  const status=node('p',null,'loom-chat-sr');status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
+  const query=Object.assign(node('input'),{
+   type:'search',id:'loom-guide-chat-input',name:'loom-guide-search',required:true,maxLength:160,autocomplete:'off',spellcheck:false,
+   placeholder:'Message Loom',value:chatState.submitted?chatState.query||'':''
+  });
+  query.setAttribute('enterkeyhint','send');query.setAttribute('autocorrect','off');query.setAttribute('aria-describedby','loom-guide-chat-privacy');
+  const label=Object.assign(node('label','Guide keyword, tag, or ID','loom-chat-sr'),{htmlFor:query.id});
+  const submit=Object.assign(node('button','Send','primary'),{type:'submit'});
+  submit.setAttribute('aria-label','Search guides');
+  const advisory=node('p','Guide search stays on this device.','loom-guide-chat-privacy muted');
+  advisory.id='loom-guide-chat-privacy';
+  const composer=add(node('div',null,'loom-guide-chat-dock'),advisory,add(node('div',null,'loom-chat-composer'),add(node('div',null,'field'),label,query),submit));
+  const avatar=()=>Object.assign(node('img'),{src:getAvatar(),alt:'',width:42,height:42});
+  const loomMessage=(text,extra,className='')=>add(
+   node('div',null,'loom-chat-turn is-loom'+(className?' '+className:'')),avatar(),
+   add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),node('p',text),extra)
+  );
+  const quick=(label,controls)=>{
+   const group=add(node('div',null,'loom-chat-choices loom-guide-chat-quick'),...controls);
+   group.setAttribute('role','group');group.setAttribute('aria-label',label);return group;
+  };
+  const chip=(text,onClick)=>button(text,onClick,'quiet loom-chat-choice');
+  const guideQuick=()=>quick('Search guide topics',[
+   ...SEARCH_EXAMPLES.map(tag=>chip(tag,()=>sendGuide(tag))),
+   personal&&chip('Back to my records',()=>switchMode(false))
+  ]);
+  const recordQuick=()=>quick('Personal insights',[
+   ...[
+    ['Mood today','What was my mood today?'],['Cycle dates','When was my last period?'],
+    ['Pill log','Did I log my pill today?'],['Energy today','What was my energy today?']
+   ].map(([name,text])=>chip(name,()=>sendPersonal(text,name))),
+   chip('Find a guide',()=>switchMode(true))
+  ]);
+  function revealControl(){
+   if(!getData()?.settings?.discreet||revealed)return null;
+   return add(node('div',null,'loom-guide-chat-reveal'),
+    node('p','Discreet Home is on. Reveal your saved records only if you want to.', 'muted'),
+    chip('Show records for this session',()=>{
+     revealed=true;
+     shell.querySelectorAll('.loom-guide-chat-reveal').forEach(n=>n.hidden=true);
+     status.textContent='Saved records can be shown in this chat session. Pick a topic or send a question.';
+    }));
+  }
+  const introActions=personal?add(node('div'),node('p','I can look up check-ins and dates you saved on this device.','muted'),
+   recordQuick(),revealControl()):guideQuick();
+  const opening=loomMessage(personal?'What would you like to know about yourself today?':
+   'What would you like to read about? Pick a topic or send me a keyword.',introActions,'loom-presence loom-guide-chat-opening');
+  opening.dataset.tone=p.style;opening.dataset.daypart=p.time;
+  const info=node('div',null,'loom-guide-chat-tools');
+  const shelf=renderReading?.();
+  if(shelf){
+   const folding=add(node('details',null,'loom-guide-chat-fold loom-guide-chat-shelf'),node('summary','Your reading shelf'),shelf);
+   folding.open=Boolean(insight||shelf.querySelector('[aria-label^="Continue reading:"]'));
+   const shelfHeading=shelf.querySelector('h3');
+   if(insight&&shelfHeading?.textContent==='Your reading shelf'){
+    shelfHeading.classList.add('loom-chat-sr');
+    const note=shelf.querySelector('p');
+    if(note)note.textContent='Open a guide to pick up where you left off later.';
+   }
+   info.append(folding);
+  }
+  const extras=node('div',null,'stack loom-guide-chat-extras');
+  if(getData&&getToday&&saveLocal){
+   const local=node('div',null,'stack loom-local-ask');
+   local.append(button('Ask or log from my records',()=>local.replaceChildren(composeLocal()),'quiet row-button'));
+   extras.append(local);
+  }
+  if(openReflection)extras.append(button('Take a private moment',openReflection,'quiet row-button'));
+  for(const guide of (suggested?.(p.guide)||[]))extras.append(button(guide.title,()=>article(guide.id),'quiet row-button'));
+  if(extras.childElementCount)info.append(add(node('details',null,'loom-guide-chat-fold'),node('summary','More from Loom'),extras));
+  const turns=chatState.guideTurns??=[];
+  if(!turns.length&&chatState.submitted&&chatState.query&&!isPrivateGuideQuery(chatState.query)){
+   turns.push({id:1,query:chatState.query});chatState.guideTurnSequence=1;
+  }
+  const nextID=()=>chatState.guideTurnSequence=(chatState.guideTurnSequence||0)+1;
+
+  function itemCard(guide,turn){
+   const citations=add(node('div',null,'loom-local-source muted'),
+    node('span','Source: '+guide.sourceLabel),node('span',guide.reviewLabel));
+   if(guide.savedOffline)citations.append(node('span','Saved offline'+(guide.savedDate?' on '+guide.savedDate:'')+'; see publisher for updates.'));
+   const tags=add(node('div',null,'loom-chat-choices loom-guide-chat-tags'),...guide.tags.map(tag=>
+    button(tag,()=>sendGuide(tag),'quiet loom-chat-choice')));
+   tags.setAttribute('role','group');tags.setAttribute('aria-label','Topics for '+guide.title);
+   const reference=guide.type==='reference';
+   const open=reference?sourceLink('Open book reference',guide.source):button('Open guide',()=>article(guide.id),'quiet row-button');
+   open.id='loom-guide-chat-'+turn.id+'-'+guide.id;
+   open.setAttribute('aria-label',(reference?'Open book reference: ':'Open guide: ')+guide.title);
+   return add(node('article',null,'loom-local-record loom-guide-chat-card'),node('p',guide.topic,'eyebrow'),
+    node('h3',guide.title),guide.summary&&node('p',guide.summary),citations,open,tags.childElementCount&&tags);
+  }
+  function buildTurn(turn){
+   const wrapper=node('section',null,'loom-guide-chat-exchange');
+   wrapper.dataset.turn=String(turn.id);
+   let message='';
+   if(turn.mode==='guide-switch'||turn.mode==='record-switch'){
+    const guide=turn.mode==='guide-switch';
+    message=guide?'What topic would you like a guide about?':'What would you like to look up in your saved records?';
+    wrapper.append(loomMessage(message,guide?guideQuick():recordQuick()));
+   }else if(turn.mode==='personal'){
+    const result=personalAnswers.get(turn.id);
+    message=result?.message||'That private result stays in the view where you asked. Ask again to look it up.';
+    const extras=result?.locked?revealControl():result?.suggestions?.length?quick('Try a record question',result.suggestions.slice(0,2).map(text=>chip(text,()=>sendPersonal(text)))):null;
+    wrapper.append(add(node('div',null,'loom-chat-turn is-you'),add(node('p',null,'loom-chat-bubble'),
+     node('span','You: ','loom-chat-sr'),node('span',turn.label))),loomMessage(message,extras));
+    if(result?.items?.length){
+     const cards=result.items.map(item=>add(node('article',null,'loom-local-record loom-guide-chat-card'),
+      node('h3',item.label),node('p',item.text,'loom-local-text'),add(node('div',null,'loom-local-source muted'),
+      node('span',item.source),item.date&&Object.assign(node('time',item.date),{dateTime:item.date}))));
+     wrapper.append(add(node('div',null,'loom-guide-chat-materials'),...cards));
+    }
+   }else if(turn.blocked){
+    message='Guide search is for general topics, not your records. Try a topic like period pain, or use Ask or log from my records under More from Loom.';
+    wrapper.append(loomMessage(message,quick('Try a general topic',[chip('Period pain',()=>sendGuide('Period pain'))])));
+   }else{
+    const matches=searchLoomGuides(turn.query);
+    message=matches.length?'I found '+matches.length+(matches.length===1?' matching guide.':' matching guides.'):
+     'I did not find a match. Try a shorter keyword, a topic, or an exact guide ID.';
+    wrapper.append(add(node('div',null,'loom-chat-turn is-you'),add(node('p',null,'loom-chat-bubble'),
+     node('span','You: ','loom-chat-sr'),node('span',turn.query))),loomMessage(message,matches.length?null:quick('Try another guide topic',[
+     chip('Period pain',()=>sendGuide('Period pain')),chip('Cycle basics',()=>sendGuide('Cycle basics'))
+    ])));
+    if(matches.length)wrapper.append(add(node('div',null,'loom-guide-chat-materials'),...matches.map(g=>itemCard(g,turn))));
+   }
+   return {wrapper,message};
+  }
+  function push(turn){
+   turns.push(turn);
+   if(turns.length>6){personalAnswers.delete(turns.shift().id);output.firstElementChild?.remove();}
+   const {wrapper,message}=buildTurn(turn);
+   output.append(wrapper);
+   status.textContent=message;
+   requestAnimationFrame(()=>{if(wrapper.isConnected)wrapper.scrollIntoView({block:'start',behavior:'instant'})});
+  }
+  function setMode(guide){
+   findingGuides=guide;
+   if(guide)lastRecordTopic='';
+   chatState.askGuideMode=guide;
+   query.placeholder=guide?'Message Loom':'Ask about your records';
+   label.textContent=guide?'Guide keyword, tag, or ID':'Question about your saved records';
+   advisory.textContent=guide?'Guide search stays on this device.':'Record lookups stay on this device.';
+  }
+  function switchMode(guide){
+   setMode(guide);
+   query.value='';
+   push({id:nextID(),mode:guide?'guide-switch':'record-switch'});
+  }
+  function sendGuide(value){
+   const text=value.trim().slice(0,160);
+   if(!text)return;
+   setMode(true);
+   const blocked=isPrivateGuideQuery(text);
+   const turn=blocked?{id:nextID(),blocked:true}:{id:nextID(),query:text};
+   chatState.query=blocked?'':text;chatState.submitted=!blocked;
+   query.value='';
+   push(turn);
+  }
+  function readPersonal(text){
+   const follow=text.match(followUpDate);
+   if(follow&&!lastRecordTopic)return {
+    message:'Which saved topic should I check for that date? Choose mood, cycle dates, pill log or energy.',
+    suggestions:['What was my mood today?','What was my energy yesterday?']
+   };
+   const lookup=follow?'Show my '+lastRecordTopic+' '+follow[1]:text;
+   const result=answerLocalQuestion(lookup,getData(),{now:getToday(),revealed});
+   // Only a local category is remembered in this view, never a raw question.
+   if(!result.locked&&!follow){
+    lastRecordTopic=result.items?.length||/^Which date should I check\?|^No matching records/iu.test(result.message)?
+     localTopic(lookup):'';
+   }
+   return result;
+  }
+  function sendPersonal(value,suggestedLabel){
+   const text=value.trim().slice(0,160);
+   if(!text)return;
+   setMode(false);
+   const turn={id:nextID(),mode:'personal',label:suggestedLabel||'Look up my records'};
+   const answer=/^(?:please\s+)?(?:log|record|save|add)\s/iu.test(text)?
+    {message:'I did not change your journal. Use Ask or log from my records under More from Loom to save an entry.'}:
+    readPersonal(text);
+
+   // Only the neutral turn label can survive this mounted view, not the typed
+   // question or the sensitive saved result.
+   personalAnswers.set(turn.id,answer);
+   chatState.query='';chatState.submitted=false;
+   query.value='';
+   push(turn);
+  }
+
+  refreshOpenSearch=()=>{
+   if(!shell.isConnected||!turns.at(-1)?.query)return;
+   const current=output.lastElementChild;
+   if(current?.contains(document.activeElement))return;
+   const turn=buildTurn(turns.at(-1)).wrapper;
+   current?.replaceWith(turn);
+  };
+  setMode(findingGuides);
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   const text=query.value.trim();
+   if(personal&&/^find (?:a )?guide(?:s)?[.!]?$/iu.test(text)){switchMode(true);return}
+   if(personal&&/^(?:back to )?my records[.!]?$/iu.test(text)){switchMode(false);return}
+   if(findingGuides||/^(?:id\s*:|#|guide\s*:)/iu.test(text)){sendGuide(text.replace(/^guide\s*:\s*/iu,''));return}
+   sendPersonal(text);
+  });
+  for(const turn of turns)output.append(buildTurn(turn).wrapper);
+  queueMicrotask(()=>{
+   const viewport=window.visualViewport,root=shell.closest('main');
+   if(!viewport||!root||!shell.isConnected)return;
+   const controller=new AbortController(),signal=controller.signal;
+   const watch=new MutationObserver(()=>{if(!shell.isConnected){watch.disconnect();controller.abort()}});
+   watch.observe(root,{childList:true});
+   const update=()=>{
+    if(!shell.isConnected)return;
+    const inset=document.activeElement===query?Math.max(0,innerHeight-viewport.height-viewport.offsetTop):0;
+    shell.style.setProperty('--loom-guide-keyboard',inset+'px');
+   };
+   viewport.addEventListener('resize',update,{passive:true,signal});
+   viewport.addEventListener('scroll',update,{passive:true,signal});
+   query.addEventListener('focus',update,{signal});query.addEventListener('blur',update,{signal});
+   update();
+  });
+  add(shell,add(node('section',null,'loom-guide-chat-thread'),opening,info,output,status),add(form,composer));
+  return shell;
  }
  function composeGuideSearch({focus=true}={}){
   const section=node('section',null,'stack loom-guide-search');

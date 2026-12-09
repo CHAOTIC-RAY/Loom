@@ -131,8 +131,19 @@ try{
  assert.notEqual(await replyText(),lastReply);
  await js('document.querySelector("input[name=reflection-intent]").value="any private note from tester";true');
  await button('Reply');
- assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/not interpret private messages/);
+ assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/not sure where you.d like to start/);
  assert.doesNotMatch(await js('document.querySelector(".loom-chat").innerText'),/any private note from tester/);
+ await js('document.querySelector("input[name=reflection-intent]").value="I am really stressed and cannot focus today, privateCanaryFicus.";true');
+ await button('Reply');
+ assert.match(await js('document.querySelector(".loom-chat-reflection-thread .is-loom:last-child").innerText'),/starting point when everything|next hour a little easier/);
+ assert.doesNotMatch(await js('document.querySelector(".loom-chat").innerText'),/privateCanaryFicus/);
+ assert.equal(await js('document.querySelector("input[name=reflection-intent]").value'),'');
+ assert.equal(await js('JSON.stringify(localStorage).includes("privateCanaryFicus")'),false);
+ const answerBeforeUrgent=await replyText();
+ await js('document.querySelector("input[name=reflection-intent]").value="I am overwhelmed and I can’t keep myself safe tonight.";true');
+ await button('Reply');
+ assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/local emergency service/);
+ assert.equal(await replyText(),answerBeforeUrgent);
  await button('Back to Guides');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
  assert.equal(await js('document.activeElement.id'),'guide-take-moment');
@@ -163,6 +174,6 @@ try{
  await button('Ask Loom about guides');
  assert.ok(await js('Boolean(document.querySelector("#main[data-page=Ask] .insight-reader-history"))'));
  assert.notEqual(await js('document.activeElement.name'),'loom-guide-search');
- assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('cramps')));
+ assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('cramps')||r.url.includes('privateCanaryFicus')));
  console.log('Guide dock passed 320px and desktop layout, focus, overlay keyboard, local filtering, saved/topics, distinct guide art, restored shelf position, and the single Insights Ask action.');
 }finally{ws?.close();chrome.kill();server.kill()}

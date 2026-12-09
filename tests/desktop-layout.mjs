@@ -107,7 +107,7 @@ try{
    const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
    assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-shelf h3"),x=>x.textContent)'),names);
    assert.equal(await js('getComputedStyle(document.querySelector(".guide-shelf-track")).overflowX'), 'auto');
-   assert.equal(await js('document.querySelectorAll(".guide-shelf-art .guide-topic-illustration[aria-hidden=true]").length'),6);
+   assert.equal(await js('document.querySelectorAll(".guide-shelf-head .guide-topic-illustration").length'),0);
    await snap('Loom Guides shelves - desktop dark');
    await click('[data-guide-topic="Your pill"]');
    assert.equal(await js('document.activeElement.textContent'),'Your pill');

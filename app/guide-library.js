@@ -117,7 +117,6 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  }
  function shelf(topic,entries,refs){
   const slug=topicSlug(topic),section=node('section',null,'guide-shelf');section.id='guide-shelf-'+slug;
-  const {svg,category}=guideTopicArtwork(topic);section.dataset.category=category;
   const heading=node('h3',topic);heading.id=section.id+'-title';heading.tabIndex=-1;
   section.setAttribute('aria-labelledby',heading.id);
   const track=node('div',null,'guide-shelf-track');track.id=section.id+'-track';track.dataset.guideShelf=topic;track.tabIndex=0;
@@ -127,10 +126,10 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   first.setAttribute('aria-label','Previous '+topic+' cards');last.setAttribute('aria-label','Next '+topic+' cards');
   first.setAttribute('aria-controls',track.id);last.setAttribute('aria-controls',track.id);
   const buttons=add(node('div',null,'guide-shelf-steps'),first,last);
-  const art=add(node('span',null,'guide-shelf-art guide-topic-tile'),add(node('span',null,'guide-topic-art'),svg));art.dataset.category=category;
   const description=[entries.length?entries.length+(entries.length===1?' guide':' guides'):null,
    refs.length?refs.length+(refs.length===1?' source reference':' source references'):null].filter(Boolean).join(' · ');
-  add(section,add(node('div',null,'guide-shelf-head'),art,
+  buttons.setAttribute('role','group');buttons.setAttribute('aria-label',topic+' card navigation');
+  add(section,add(node('div',null,'guide-shelf-head'),
    add(node('div',null,'guide-shelf-intro'),heading,node('p',description,'muted')),buttons),track);
   add(track,...entries.map((g,i)=>shelfCard(g,track,i)),...refs.map((ref,i)=>referenceCard(ref,entries.length+i)));
 

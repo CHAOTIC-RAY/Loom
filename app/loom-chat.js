@@ -36,16 +36,63 @@ const typedChoices=[
  ['next step','a small next step','one small next step','find one small next step','one thing i can do'],
  ['support','think about support','who can i talk to','someone to talk to','ask for support'],
 ];
-function localIntent(value){
- const text=String(value).normalize('NFKC').toLowerCase().replace(/['’]/gu,'').replace(/[^a-z]+/gu,' ').trim();
- if(/\b(?:suicid\w*|self harm|kill myself|hurt myself|want to die|end my life|dont want to live)\b/u.test(text))return 'urgent';
- if(['journal','write in journal','write privately in journal','open journal'].includes(text))return 'journal';
- const action=toneActions.find(({aliases})=>aliases.includes(text));
- if(action)return action.key;
- const index=typedChoices.findIndex(phrases=>phrases.includes(text));
- return index<0?null:index;
-}
 
+const acknowledgments=Object.freeze({
+ pressure:["That sounds like a lot to hold at once.","We don't have to untangle the whole thing right now.","Let's make the next bit smaller."],
+ focus:["It's hard to find a starting point when everything's competing for your attention.","You don't need to solve the whole thing before you take one step.","We can start with what’s in front of you, not the whole list."],
+ next:["Let's keep the next step small enough to actually try.","You don't have to have the whole plan yet.","One doable thing is enough for now."],
+ worry:["That sounds unsettling. We can take a moment before trying to solve it.","It’s okay if the worry doesn’t have a neat explanation.","We can slow down and start with what feels clearest."],
+ low:["I'm sorry it's been heavy.","You don't have to put a good spin on it here.","No need to make it sound better than it feels."],
+ frustrated:["That sounds frustrating. We can give it a bit of room.","You don't have to explain it perfectly.","Let's pause before deciding what to do with that feeling."],
+ positive:["That's a moment worth noticing.","We can make a little room for what's going well, too.","If you want, we can linger on the good bit for a minute."],
+ support:["You don't have to find the perfect words to reach out.","It's okay to ask someone to listen before you know what you need.","We can think about one person or one small way to ask."],
+ alone:["That can feel lonely. You can start with a small connection.","You don't have to share everything to ask for company.","Maybe we can think of someone you'd feel okay reaching out to."],
+ feelings:["You don't have to name it perfectly.","We can stay with that for a moment without rushing to fix it.","A rough description is enough to get started."],
+});
+
+// These are local cue categories, not an AI model, diagnosis or crisis
+// assessment. Only the selected category reaches the reflection transcript.
+export function reflectionIntent(value){
+ const text=String(value??'').normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f\u2060'’]/gu,'')
+  .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const has=pattern=>pattern.test(text);
+ if(!text)return null;
+ if(has(/\b(?:suicid\w*|self harm|self injur\w*|overdos\w*|(?:kill|killing|hurt|hurting|harm|harming|cut|cutting) myself|(?:kill|hurt|harm) (?:someone|another person)|(?:end|ending|take|taking) my (?:own )?life|(?:want|wish|going|plan|hope) to die|want to be dead|(?:wish i (?:was|were)|better off) dead|(?:dont|do not) want to (?:live|be alive|wake up)|not worth living|dont want to be here anymore|(?:cant|cannot) (?:go on living|keep myself safe|stop myself from|trust myself to be alone)|im not safe|not safe at home|(?:scared|afraid) (?:ill|i will|i might) (?:hurt|harm|kill)|(?:cant|cannot) breathe|chest pain|bleeding heavily|passed out|lost consciousness|in immediate danger|(?:threatened|threatening) to (?:kill|hurt) me)\b/u))
+  return 'urgent';
+
+ const change=toneActions.find(({aliases})=>aliases.includes(text));
+ if(change)return change.key;
+ if(has(/\b(?:make|keep|try|can you|could you|give me|need|prefer|want|something|be a bit)\b.*\b(?:gentler|more gentle|softer|more reassuring|a softer prompt)\b/u))return 'gentle';
+ if(has(/\b(?:make|keep|try|can you|could you|give me|need|prefer|want|something)\b.*\b(?:more practical|more concrete|more actionable|less abstract)\b/u))return 'practical';
+ if(has(/^(?:(?:no|maybe|yes|please|could you|can you|id like|i would like|i want|lets)\s+)*(?:(?:try|give me|show me|hear|have)\s+)?(?:one more|another(?: (?:reflection|prompt|question|one))?|(?:a )?different (?:reflection|prompt|question|one)|something different)(?: please)?$/u))
+  return 'another';
+
+ if(has(/^(?:(?:please|can you|could you|i want to|id like to|i would like to|i need to|let me|lets|i think ill|maybe ill|i want|id like)\s+)*(?:open (?:my|the) journal|open journal|journal|go to (?:my|the) journal|start (?:a|my) journal(?: entry)?|write(?:(?: this| it| my thoughts) down| a journal entry)?(?: privately)?(?: (?:in|into) (?:my |the )?journal)?)(?: please| today| now)?$/u))
+  return 'journal';
+ if(has(/\b(?:diagnos\w* me|what do i have|do i have (?:adhd|depression|anxiety|ocd|ptsd|bipolar\w*|a disorder)|am i (?:clinically depressed|bipolar)|which (?:medication|medicine|pill)|what (?:medication|medicine|dose|drug)|(?:should|can) i (?:stop|start|switch|take|change) (?:taking |my )?(?:medication|medicine|antidepressants?|a dose|a sedative))\b/u))
+  return 'clinical';
+ const index=typedChoices.findIndex(phrases=>phrases.includes(text));
+ if(index>=0)return index;
+ if(has(/^(?:(?:ok|okay|yeah|yes|sure)(?: please| that would help| i guess| i think so)?|that would help|lets try that|go on|keep going)$/u))return 'another';
+ if(has(/^(?:thanks|thank you|thank you loom|thats helpful|that helped|im good for now|thats enough(?: for now)?|i think thats enough|got it)$/u))return 'enough';
+
+ if(has(/\b(?:someone to talk to|someone to listen|someone who will listen|who (?:can|should) i talk to|no one to talk to|nobody (?:to talk to|to turn to|understands|gets it)|reach out|ask (?:someone|a friend|for help)|find someone to talk to|tell (?:a friend|my friend|my partner|my family)|(?:talk|chat|text) (?:with|to) (?:someone|a friend|my friend|my partner|my family)|need (?:some )?support|looking for support|need company)\b/u))
+  return {focus:2,cue:'support'};
+ if(has(/\b(?:lonely|isolated|feel(?:ing)? (?:(?:so|really|very|completely|quite) )?alone|all on my own|no one around|miss having someone|nobody cares)\b/u))
+  return {focus:2,cue:'alone'};
+ if(has(/\b(?:focus|concentrat\w*|distract\w*|putting it off|procrastinat\w*|cant (?:get anything done|think straight|make up my mind|work out where to start)|cannot (?:get anything done|think straight)|dont know where to (?:start|begin)|mind keeps wandering|keep getting sidetracked|all over the place)\b/u))
+  return {focus:1,cue:'focus'};
+ if(has(/\b(?:overwhelm\w*|piling up|too much (?:to do|going on|at once|on my plate)|drowning in (?:work|things|my thoughts)|juggling too much|cant keep up|cannot keep up|swamped|under a lot of pressure|everythings too much|everything feels like too much)\b/u))
+  return {focus:1,cue:'pressure'};
+ if(has(/\b(?:what (?:can|could|should|do) i do(?: now| next| first)?|where (?:do|should|can) i start|something i can do|next (?:small )?step|make a plan|first move|need to get started|help me get started|feeling stuck|i feel stuck|im stuck)\b/u))
+  return {focus:1,cue:'next'};
+ if(has(/\b(?:stress(?:ed|ing(?: out)?|ful)?|anxious|anxiety|worri\w*|on edge|panick\w*|panic|scared|afraid|nervous|tense|uneasy)\b/u))return {focus:0,cue:'worry'};
+ if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
+ if(has(/\b(?:angry|anger|frustrat\w*|irritat\w*|annoyed|embarrass\w*|ashamed|guilty|resent\w*|fed up)\b/u))return {focus:0,cue:'frustrated'};
+ if(has(/\b(?:happy|grateful|relieved|great day|good day|feel(?:ing)? good|feel(?:ing)? calm|im proud|feel(?:ing)? proud|excited|good news)\b/u))return {focus:0,cue:'positive'};
+ if(has(/\b(?:feel(?:ing|ings)?|emotions?|mixed up|needed to vent|want to vent|let it out|reflect on|wanna talk about (?:something|it)|not sure what i feel)\b/u))return {focus:0,cue:'feelings'};
+ return null;
+}
 // Curated IDs only, held in the current conversation. A tone may run out before
 // the other tone; do not repeat it until the full topic has been explored.
 function usePrompt(session,focus,tone){
@@ -73,24 +120,26 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
  const body=node('div',null,'loom-chat-content');shell.append(heading,body);main.append(shell);
  if(isReflection){
   const presence=getPresence();
-  const session=state.reflection??={focus:null,decks:{},turns:[]};
+  const session=state.reflection??={focus:null,decks:{},turns:[],ackCounts:{}};
+  session.ackCounts??={};
   const opening=node('div',null,'loom-chat-turn is-loom');
   add(opening,avatar(),add(node('div',null,'loom-chat-bubble'),
-   node('p','Loom','eyebrow'),node('p',presence.greet+" We can take a minute here. Want to name what you're feeling, find one next step, or think about who might help?")));
+   node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind? A sentence is enough. We can talk through a feeling, find one small next step, or think about who might help.")));
   const thread=node('div',null,'loom-chat-reflection-thread');
   thread.setAttribute('aria-live','polite');
   const choices=node('div',null,'loom-chat-choices');choices.setAttribute('aria-label','Reflection prompts');
   const caution=node('p','Loom is not a therapist. If you are in immediate danger or need urgent help, contact your local emergency service.','loom-chat-caution muted');
   const composer=node('form',null,'loom-chat-composer loom-reflection-compose');
-  const field=Object.assign(node('input'),{type:'text',name:'reflection-intent',autocomplete:'off',spellcheck:false,maxLength:120,
-   placeholder:'e.g. a gentler prompt',required:true});
+  const field=Object.assign(node('input'),{type:'text',name:'reflection-intent',autocomplete:'off',spellcheck:false,maxLength:350,
+   placeholder:'Tell Loom what’s on your mind',required:true});
   const send=Object.assign(node('button','Reply','primary'),{type:'submit'});
-  const typedStatus=node('p','','loom-chat-reflection-status muted');typedStatus.setAttribute('role','status');
-  add(composer,add(node('label',null,'field'),node('span','Or reply in your own words'),field),send);
+  const typedStatus=node('p','','loom-chat-reflection-status loom-chat-bubble muted');typedStatus.setAttribute('role','status');
+  add(composer,add(node('label',null,'field'),node('span','Reply in your own words'),field),send);
   function choose(kind){
    typedStatus.textContent='';
-   const isTopic=Number.isInteger(kind);
-   const focus=isTopic?kind:(session.focus??0);
+   const inferred=kind&&typeof kind=== 'object'?kind:null;
+   const isTopic=Number.isInteger(kind)||Boolean(inferred);
+   const focus=inferred?.focus??(isTopic?kind:(session.focus??0));
    const action=isTopic?null:toneActions.find(item=>item.key===kind);
    const tone=action&&action.key!=='another'?action.key:null;
    const id=usePrompt(session,focus,tone);
@@ -101,7 +150,13 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     return;
    }
    session.focus=focus;
-   session.turns.push({focus,id,action:action?.key??null});
+   const cue=inferred?.cue;
+   let ack=null;
+   if(cue&&Object.hasOwn(acknowledgments,cue)){
+    const lines=acknowledgments[cue],index=session.ackCounts[cue]??0;
+    ack=lines[index%lines.length];session.ackCounts[cue]=index+1;
+   }
+   session.turns.push({focus,id,action:action?.key??null,inferred:Boolean(inferred),ack});
    if(session.turns.length>3)session.turns.shift();
    draw();
    const latest=thread.querySelector('.is-loom:last-child h2');
@@ -111,10 +166,10 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    thread.replaceChildren();choices.replaceChildren();
    for(const turn of session.turns){
     const prompt=prompts[turn.focus];
-    const label=toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
+    const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
     add(thread,add(node('div',null,'loom-chat-turn is-you'),node('p',label,'loom-chat-bubble')),
-     add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),answer)));
+     add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),turn.ack&&node('p',turn.ack,'loom-chat-reflection-ack'),answer)));
    }
    if(session.focus===null){
     for(const [i,{label}] of prompts.entries()){
@@ -132,17 +187,42 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   }
   composer.addEventListener('submit',event=>{
    event.preventDefault();
-   const picked=localIntent(field.value);
+   const picked=reflectionIntent(field.value);
    field.value='';
    if(picked==='journal'){typedStatus.textContent='';writeJournal();return}
    if(picked==='urgent'){
     typedStatus.textContent='If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.';
     return;
    }
+   if(picked==='clinical'){
+    typedStatus.textContent="I can't tell you whether you have a condition or what medication to use. A healthcare professional can help with that. If you'd like, we can still reflect on what feels hardest right now.";
+    return;
+   }
+   if(picked==='enough'){
+    typedStatus.textContent="We can leave it there for now. You can come back whenever you want.";
+    return;
+   }
    if(picked!==null){choose(picked);return}
-   typedStatus.textContent='I can help pick a prompt, but not interpret private messages. Try “a gentler prompt”, “something more practical”, or “support”. If you want to write more, your Journal is private.';
+   typedStatus.textContent="I'm not sure where you'd like to start. Is it more about what you're feeling, what to do next, or who you could talk to? You can tell me in a sentence or pick a prompt.";
   });
-  add(body,opening,thread,choices,composer,typedStatus,caution);draw();
+  const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
+  const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,composer);
+  add(body,opening,thread,typedStatus,choices,caution,composerDock);draw();
+  // Keep the input within the visual viewport when a mobile overlay keyboard
+  // does not resize the layout viewport. It is scoped to this conversation.
+  if(window.visualViewport){
+   const viewport=window.visualViewport;
+   const lifetime=new AbortController(),{signal}=lifetime;
+   const adjust=()=>{
+    if(!shell.isConnected){lifetime.abort();removed.disconnect();return}
+    const inset=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop);
+    composerDock.style.setProperty('--loom-reflection-keyboard',document.activeElement===field&&viewport.scale<1.08&&inset>=70?Math.round(inset)+'px':'0px');
+   };
+   const removed=new MutationObserver(()=>{if(!shell.isConnected){lifetime.abort();removed.disconnect()}});
+   removed.observe(main,{childList:true});
+   for(const event of ['resize','scroll'])viewport.addEventListener(event,adjust,{passive:true,signal});
+   for(const event of ['focus','blur'])field.addEventListener(event,adjust,{signal});
+  }
  }
  return {shell,body,title};
 }
