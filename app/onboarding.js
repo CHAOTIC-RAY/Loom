@@ -1,21 +1,22 @@
 import {emptyProfile,normalizeProfile} from './model.js';
+import {floralIcon} from './floral-icons.js';
 
 const steps=[
- {key:'goals',question:'What would you like to focus on?',help:'Pick any. Loom brings those tools and guides forward.',options:[
-  ['cycle','Periods and cycle'],
-  ['pills','Pill routines'],
-  ['mood','Mood and energy'],
-  ['desire','Sexual desire'],
-  ['hormones','Learning about hormones']
+ {key:'goals',question:'What would you like to focus on?',help:'Pick what matters to you.',options:[
+  ['cycle','Periods and cycle','cycle'],
+  ['pills','Pill routines','pill'],
+  ['mood','Mood and energy','mood'],
+  ['desire','Sexual desire','today'],
+  ['hormones','Learning about hormones','guides']
  ]},
- {key:'pillTracking',question:'Would you like to track a pill schedule?',help:'You can add a schedule later from your own pack. Loom will not recommend a dose.',options:[
-  [true,'Show pill tracking'],
-  [false,'Not right now']
+ {key:'pillTracking',question:'Would you like to track a pill schedule?',help:'Use the schedule from your own pack.',options:[
+  [true,'Show pill tracking','pill'],
+  [false,'Not right now','today']
  ]},
- {key:'context',question:'Would any of this make your guides more useful?',help:'Pick any that apply, or leave this blank. Loom does not use these answers to estimate hormone levels or diagnose conditions.',options:[
-  ['pcos','A clinician has diagnosed me with PCOS'],
-  ['hormonal-bc','I use hormonal contraception'],
-  ['clinician-care','I get care for another hormone-related condition']
+ {key:'context',question:'Would any of this make your guides more useful?',help:'This only helps choose guides, not diagnose or measure hormones.',options:[
+  ['pcos','I have a clinician’s diagnosis of PCOS','insights'],
+  ['hormonal-bc','I use hormonal contraception','pill'],
+  ['clinician-care','I get care for another hormone-related condition','mood']
  ]}
 ];
 
@@ -65,8 +66,9 @@ export function launchOnboarding({sheet,openSheet,node,add,button,primary,profil
   const hint=Object.assign(node('p',help,'muted'),{id:'loom-profile-hint'});
   const rows=node('fieldset',null,'loom-profile-choices');
   rows.setAttribute('aria-labelledby',heading.id);
-  rows.setAttribute('aria-describedby',hint.id);
-  for(const [value,name] of options){
+  rows.setAttribute('aria-describedby',hint.id+' loom-profile-privacy');
+  rows.dataset.question=key;
+  for(const [value,name,glyph] of options){
    const input=Object.assign(node('input'),{
     type:multi?'checkbox':'radio',name:'loom-profile-'+key,value:String(value),
     checked:multi?current.includes(value):current===value
@@ -76,7 +78,8 @@ export function launchOnboarding({sheet,openSheet,node,add,button,primary,profil
      draft[key]=input.checked?[...draft[key],value]:draft[key].filter(x=>x!==value);
     }else if(input.checked)draft.pillTracking=value;
    });
-   rows.append(add(node('label',null,'loom-profile-option'),input,node('span',name)));
+   rows.append(add(node('label',null,'loom-profile-option'),
+    add(node('span',null,'loom-profile-symbol'),floralIcon(glyph)),node('span',name),input));
   }
   const advance=()=>{
    if(pending)return;
@@ -96,7 +99,7 @@ export function launchOnboarding({sheet,openSheet,node,add,button,primary,profil
    button(index===0?'Skip question':'Prefer not to answer',leaveBlank,'quiet loom-profile-text'),
    !editing&&button('Skip setup',()=>void complete(emptyProfile()),'quiet loom-profile-text')
   );
-  const privacy=node('p','Private to this device. Answers are included in backups you export and can be cleared in Settings.','loom-profile-privacy muted');
+  const privacy=Object.assign(node('p','On this device only, unless you export a backup.','loom-profile-privacy muted'),{id:'loom-profile-privacy'});
   error.textContent='';
   scene.replaceChildren(rail,phase,heading,hint,privacy,rows,error,actions,skips);
   if(headingFocus){

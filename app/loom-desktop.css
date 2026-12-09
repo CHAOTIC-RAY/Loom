@@ -1,0 +1,94 @@
+/* Wider viewports use a navigation rail and reading-width workspaces. */
+@media (min-width: 900px) {
+ :root {
+  --loom-desktop-rail:clamp(166px,16vw,222px);
+  --loom-desktop-main:1200px;
+  --loom-desktop-gutter:clamp(26px,3.5vw,54px);
+  --loom-desktop-top:clamp(27px,3.5vw,47px);
+ }
+ #app {
+  display:grid;grid-template-columns:var(--loom-desktop-rail) minmax(0,1fr);
+  width:100%;max-width:none;align-items:start;padding:0;
+ }
+ #tabs {
+  grid-area:1/1;position:sticky;inset:auto;inset-block-start:0;transform:none;
+  width:100%;height:100dvh;max-height:100dvh;max-width:none;
+  display:flex;flex-direction:column;align-items:stretch;gap:6px;
+  padding:var(--loom-desktop-top) clamp(12px,1.4vw,20px) 18px;
+  border:0;border-inline-end:1px solid var(--rule);border-radius:0;
+  background:color-mix(in srgb,var(--white) 82%,var(--lav));
+  overflow:auto;box-shadow:none;
+ }
+ :root[data-theme=dark] #tabs {
+  background:color-mix(in srgb,var(--paper) 72%,var(--lav));box-shadow:none;
+ }
+ #tabs .tab-track {display:none}
+ #tabs .tab {
+  flex:none;flex-direction:row;justify-content:flex-start;gap:11px;
+  min-height:46px;text-align:start;padding:9px 13px;border-radius:13px;
+  font-size:.91rem;
+ }
+ #tabs .tab .tab-glyph {flex:none;width:22px;height:22px}
+ #tabs .tab:hover {background:var(--lav)}
+ #tabs .tab[aria-current=page] {background:var(--plum);color:var(--white)}
+ :root[data-theme=dark] #tabs .tab[aria-current=page] {color:var(--night-on-accent)}
+ #app>#main {
+  grid-area:1/2;width:100%;min-width:0;max-width:var(--loom-desktop-main);
+  margin:0 auto;padding:var(--loom-desktop-top) var(--loom-desktop-gutter) 58px;
+ }
+ #main>.title {margin-block:0 24px}
+ #main>.title>p:last-child:not(.eyebrow) {max-inline-size:65ch}
+ #main>.sample-notice {margin-block:0 14px}
+ #main .panel:not(.journal-paper) {padding:19px 21px}
+ #main .quiet,#main .primary {min-height:44px}
+ .loom-dock {
+  bottom:max(18px,env(safe-area-inset-bottom));
+  inset-inline-end:max(var(--loom-desktop-gutter),calc((100vw - var(--loom-desktop-rail) - var(--loom-desktop-main))/2 + var(--loom-desktop-gutter)));
+ }
+ #live {bottom:max(18px,env(safe-area-inset-bottom));left:calc(50% + var(--loom-desktop-rail)/2)}
+ :root[dir=rtl] #live {left:calc(50% - var(--loom-desktop-rail)/2)}
+ #app>#main[data-page=Today]:has(.bloom-summary) {
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+  align-items:start;gap:14px clamp(18px,3vw,34px);
+ }
+ #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-greeting,.bloom-week-panel,.home-viewing,.home-notebook,.sample-notice) {
+  grid-column:1/-1;margin:0;
+ }
+ #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-summary,.bloom-reading) {grid-column:1;margin:0}
+ #main[data-page=Today]:has(.bloom-summary)>.bloom-garden {
+  grid-column:2;grid-row:span 2;align-self:center;margin:0;
+ }
+ #main[data-page=Today] .bloom-garden .speech {font-size:.9rem}
+ #main[data-page=Today] .bloom-garden .bloom-stage {height:clamp(222px,29vw,390px)}
+ #main[data-page=Today]:not(:has(.bloom-summary)) .home-notebook {max-inline-size:70ch}
+ #main[data-page=Insights] {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;gap:15px 18px;
+ }
+ #main[data-page=Insights]>:not(.loom-cycle-summary,.loom-pattern-panel) {grid-column:1/-1;margin-block:0}
+ #main[data-page=Insights]>.calendar-jump {justify-self:start}
+ #main[data-page=Insights]>.insight-bento {gap:12px}
+ #main[data-page=Insights] :is(.loom-cycle-summary,.loom-pattern-panel) {margin:0;height:100%}
+ #main[data-page=Insights] .insight-calendar {scroll-margin-block-start:18px}
+ #main[data-page=Insights] button.insight-day {min-height:62px}
+ #main[data-page=Guides] .guides-library {max-inline-size:850px}
+ #main[data-page=Guides] .guide-library-head h1 {margin-block-start:0}
+ #main[data-page=Journal] :is(.journal-front,.journal-filters,.journal-feed,.journal-empty) {max-inline-size:850px}
+ #main[data-page=Journal] .journal-feed {gap:24px}
+ #main[data-page=Journal] .journal-note-fold p {max-inline-size:72ch}
+ #main[data-page=Settings] .settings-grid {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px;
+ }
+ #sheet:has(.loom-profile-setup) {
+  gap:15px;width:min(calc(100% - 40px),680px);max-height:calc(100dvh - 36px);
+  padding:clamp(17px,3vw,26px);overscroll-behavior:contain;scrollbar-gutter:stable;
+ }
+ .loom-profile-setup {grid-template-columns:minmax(0,1fr) auto}
+ .loom-profile-setup>* {grid-column:1/-1}
+ .loom-profile-setup .loom-profile-actions {grid-area:8/2;align-items:center}
+ .loom-profile-setup .loom-profile-skips {grid-area:8/1;justify-content:flex-start;align-items:center}
+}
+@media (min-width: 1180px) {
+ #main[data-page=Insights] .insight-bento {grid-template-columns:repeat(4,minmax(0,1fr))}
+ #main[data-page=Insights] .bento-tile strong {font-size:clamp(1.45rem,1.85vw,1.75rem)}
+}
