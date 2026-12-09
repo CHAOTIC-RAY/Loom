@@ -1,4 +1,5 @@
 import {animate} from './motion.js';
+import {casualConsent,casualReflection,casualTopic,casualUnlocked,lockCasual,setCasualConsent,unlockCasual} from './loom-casual-client.js';
 
 const prompts=[
  {label:"Name what you're feeling", lines:[
@@ -106,7 +107,7 @@ function usePrompt(session,focus,tone){
  deck.used.push(id);deck.last=id;
  return id;
 }
-export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls}){
+export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,casualSupported=false}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
  const exit=button('',back,'loom-chat-back quiet');exit.id='loom-chat-back';
@@ -122,6 +123,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const presence=getPresence();
   const session=state.reflection??={focus:null,decks:{},turns:[],ackCounts:{}};
   session.ackCounts??={};
+  let waiting=false;
   const opening=node('div',null,'loom-chat-turn is-loom');
   add(opening,avatar(),add(node('div',null,'loom-chat-bubble'),
    node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind? A sentence is enough. We can talk through a feeling, find one small next step, or think about who might help.")));
@@ -165,6 +167,8 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   function draw(){
    thread.replaceChildren();choices.replaceChildren();
    for(const turn of session.turns){
+    if(turn.ai){const answer=node('h2',turn.ai,'loom-chat-reflection-answer');answer.tabIndex=-1;
+     add(thread,add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom AI preview','eyebrow'),answer)));continue;}
     const prompt=prompts[turn.focus];
     const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
@@ -183,31 +187,67 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
      session.focus=null;typedStatus.textContent='';draw();choices.querySelector('button')?.focus();
     },'quiet loom-chat-choice'));
    }
+   if(session.clinical&&openHealthGuides)choices.append(button('Browse source-linked health guides',openHealthGuides,'quiet loom-chat-choice'));
    choices.append(button('Write privately in Journal',writeJournal,'quiet loom-chat-choice'));
   }
-  composer.addEventListener('submit',event=>{
-   event.preventDefault();
-   const picked=reflectionIntent(field.value);
-   field.value='';
+  composer.addEventListener('submit',async event=>{
+   event.preventDefault();if(waiting)return;
+   const message=field.value.trim();if(!message)return;
+   const picked=reflectionIntent(message);
+   field.value='';session.clinical=false;
    if(picked==='journal'){typedStatus.textContent='';writeJournal();return}
    if(picked==='urgent'){
     typedStatus.textContent='If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.';
     return;
    }
    if(picked==='clinical'){
-    typedStatus.textContent="I can't tell you whether you have a condition or what medication to use. A healthcare professional can help with that. If you'd like, we can still reflect on what feels hardest right now.";
-    return;
+    medicalNotice();return;
    }
    if(picked==='enough'){
     typedStatus.textContent="We can leave it there for now. You can come back whenever you want.";
     return;
    }
+   if(casualSupported&&casualUnlocked()){
+    waiting=true;send.disabled=true;typedStatus.textContent='Writing a fresh reflection…';
+    let result;try{result=await casualReflection(casualTopic(picked))}catch{}finally{waiting=false;send.disabled=false;}
+    if(!shell.isConnected)return;
+    if(result?.reply&&casualUnlocked()){
+     typedStatus.textContent='';session.turns.push({ai:result.reply});if(session.turns.length>4)session.turns.shift();draw();
+     thread.querySelector('.is-loom:last-child')?.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});return;
+    }
+    drawPreview();
+    if(picked!==null)choose(picked);
+    typedStatus.textContent=result?.limited?'AI preview has reached its daily limit. Local reflection still works.':'AI preview couldn’t reply. You can still use local reflection.';
+    return;
+   }
    if(picked!==null){choose(picked);return}
    typedStatus.textContent="I'm not sure where you'd like to start. Is it more about what you're feeling, what to do next, or who you could talk to? You can tell me in a sentence or pick a prompt.";
   });
+  function medicalNotice(){session.clinical=true;draw();typedStatus.textContent='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';}
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
   const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,composer);
-  add(body,opening,thread,typedStatus,choices,caution,composerDock);draw();
+  const preview=node('details',null,'loom-casual-preview');
+  function drawPreview(){
+   privacy.textContent=casualSupported&&casualUnlocked()?'AI preview shares only a broad topic. Your words and saved records are not sent.':"Your words stay on this device. They aren't saved or sent.";
+   if(!casualSupported)return;
+   preview.replaceChildren(node('summary',casualUnlocked()?'AI reflection preview is on':'Optional AI reflection preview'));
+   preview.append(node('p','NVIDIA can write a fresh reflection question for a broad topic. Your actual words, journal, and health logs stay on this device. This is a private test, not therapy.','muted'));
+   if(!casualConsent()){
+    preview.append(button('Allow AI preview',()=>{if(setCasualConsent(true))drawPreview();else typedStatus.textContent='This device could not save your preference.'},'quiet'));return;
+   }
+   if(casualUnlocked()){
+    preview.append(button('Lock AI preview',()=>{lockCasual();session.turns=session.turns.filter(turn=>!turn.ai);draw();drawPreview();},'quiet'));return;
+   }
+   const key=Object.assign(node('input'),{type:'password',placeholder:'Private access code',autocomplete:'off',spellcheck:false,maxLength:43,required:true});key.setAttribute('aria-label','Private access code');
+   const unlock=Object.assign(node('button','Unlock AI preview','quiet'),{type:'submit'});
+   const error=node('p','','muted');error.setAttribute('role','status');
+   const form=add(node('form'),key,unlock,error);
+   form.addEventListener('submit',async e=>{e.preventDefault();unlock.disabled=true;const code=key.value;key.value='';try{
+    if(await unlockCasual(code)){if(shell.isConnected){preview.open=false;drawPreview();field.focus({preventScroll:true});}return}
+   }catch{}finally{unlock.disabled=false;}error.textContent='The code was not accepted or the preview is offline.';});
+   preview.append(form);
+  }
+  add(body,opening,casualSupported&&preview,thread,typedStatus,choices,caution,composerDock);drawPreview();draw();
   // Keep the input within the visual viewport when a mobile overlay keyboard
   // does not resize the layout viewport. It is scoped to this conversation.
   if(window.visualViewport){

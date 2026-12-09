@@ -117,7 +117,7 @@ function control(label, handler, primary = false) {
 
 // The caller owns private storage; keep answers inside this controller only.
 // onSave receives only the completed draft, and must merge it into the current day.
-export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdit } = {}) {
+export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdit, cancelLabel = 'Cancel' } = {}) {
   const session = createJournalSession();
   const uid = 'guided-journal-' + (++id);
   const mode = clean(existingNote) ? 'append' : 'new';
@@ -206,7 +206,7 @@ export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdi
       const privacy = 'This runs on this device, not through cloud AI. Your replies aren’t added to chat history. If you cancel before finishing, nothing is saved.';
       section.append(make('p', 'guided-journal-hint', description), make('p', 'guided-journal-hint', privacy));
       if (mode === 'append') section.append(make('p', 'guided-journal-hint', 'Your new summary will be added after today’s existing note.'));
-      row(control('Start writing', () => { session.start(); draw(); }, true), control('Cancel', close));
+      row(control('Start writing', () => { session.start(); draw(); }, true), control(cancelLabel, close));
       focus(heading);
       return;
     }

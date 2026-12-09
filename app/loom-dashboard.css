@@ -134,3 +134,35 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  .loom-featured-for-you-card {grid-template-columns:minmax(0,1fr) auto;gap:6px}
  .loom-featured-for-you-mark {display:none}
 }
+
+/* Today ambient lighting: texture is static; only opacity and translation move. */
+#app:has(>#main[data-page=Today]) {position:relative}
+#app:has(>#main[data-page=Today])::before,
+#app:has(>#main[data-page=Today])::after {
+ content:"";position:absolute;z-index:-1;pointer-events:none;inset-block-start:0;
+}
+#app:has(>#main[data-page=Today])::before {
+ inset-inline:6%;block-size:min(920px,120dvh);
+ background:radial-gradient(ellipse at 69% 23%,#efaccb83,transparent 61%),
+  radial-gradient(ellipse at 20% 42%,#cdbee98c,transparent 70%),
+  radial-gradient(ellipse at 79% 75%,#f7dfab70,transparent 67%);
+ opacity:.78;animation:loom-today-glow 22s ease-in-out infinite alternate;
+}
+#app:has(>#main[data-page=Today])::after {
+ inset-inline:0;block-size:min(1000px,136dvh);
+ background-image:var(--paper-grain);opacity:.55;
+ mask-image:linear-gradient(#000 70%,transparent 100%);
+}
+:root[data-theme=dark] #app:has(>#main[data-page=Today])::before {
+ background:radial-gradient(ellipse at 69% 23%,#a94b865d,transparent 61%),
+  radial-gradient(ellipse at 20% 42%,#8051b552,transparent 70%),
+  radial-gradient(ellipse at 79% 75%,#b2756f39,transparent 67%);
+}
+@keyframes loom-today-glow {
+ from {transform:translate(-2%,0);opacity:.68}
+ to {transform:translate(2%,4%);opacity:.91}
+}
+@media(prefers-reduced-motion:reduce){
+ #app:has(>#main[data-page=Today])::before {animation:none}
+}
+:root[data-reduced=true] #app:has(>#main[data-page=Today])::before {animation:none}

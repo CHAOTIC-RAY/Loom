@@ -69,6 +69,8 @@ try{
  await button('Skip setup');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  await metrics(1440,900);
+ assert.match(await js('getComputedStyle(document.querySelector("#app"),"::before").backgroundImage'),/radial-gradient/);
+ assert.equal(await js('getComputedStyle(document.querySelector("#app"),"::before").animationName'),'none');
  const desktopNav=await rect('#tabs'), desktopMain=await rect('#main');
  assert.ok(desktopNav.left<2&&desktopNav.width>=165&&desktopMain.left>=desktopNav.right&&desktopMain.width>=1000);
  assert.equal(await js('getComputedStyle(document.querySelector("#tabs")).position'),'sticky');
@@ -218,6 +220,7 @@ try{
  await button('Complete questionnaire');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  assert.ok((await rect('#main')).width>=385&&await noHorizontal());
+ assert.equal(await js('document.querySelector("#loom-setup-first-name").value'),'Seed name');
  assert.ok((await rect('.loom-profile-actions .primary')).bottom<=600);
  await snap('Loom mobile setup 390');
  await click('[name=loom-profile-goals][value=desire]');await button('Continue');

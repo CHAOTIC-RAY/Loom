@@ -1,5 +1,5 @@
 /* Journal: paper pages, date groupings and one-tap private writing. */
-main[data-page=Journal]{
+:is(main[data-page=Journal],.loom-checkin-background[data-source=Journal]){
  --journal-ink:var(--ink);
  --journal-paper:color-mix(in srgb,var(--white) 95%,var(--rose));
  --journal-wash:color-mix(in srgb,var(--white) 68%,var(--rose));
@@ -7,7 +7,7 @@ main[data-page=Journal]{
  --journal-lining:color-mix(in srgb,var(--rule) 55%,transparent);
  padding-block-end:114px;
 }
-main[data-page=Journal] .journal-title{margin-block:7px 16px;gap:6px}
+:is(main[data-page=Journal],.loom-checkin-background[data-source=Journal]) .journal-title{margin-block:7px 16px;gap:6px}
 .journal-title h1{font-style:italic}
 .journal-front{
  position:relative;isolation:isolate;display:grid;min-height:122px;align-items:center;
@@ -61,7 +61,7 @@ main[data-page=Journal] .journal-title{margin-block:7px 16px;gap:6px}
 .journal-empty .journal-empty-icon{width:31px;height:31px;color:var(--plum)}
 .journal-empty h2{font-style:italic;font-size:1.61rem}
 .journal-empty .muted{font-size:.88rem;line-height:1.45;max-width:28ch;background:var(--journal-paper);border-radius:8px;padding-inline:3px}
-main[data-page=Journal] .journal-dock{bottom:calc(78px + env(safe-area-inset-bottom,0px));background:var(--white);border-color:var(--journal-edge)}
+:is(main[data-page=Journal],.loom-checkin-background[data-source=Journal]) .journal-dock{bottom:calc(78px + env(safe-area-inset-bottom,0px));background:var(--white);border-color:var(--journal-edge)}
 .journal-dock-label{
  position:absolute;inset-inline-end:calc(100% + 7px);bottom:50%;transform:translateY(50%);
  padding:7px 11px;border:1px solid var(--journal-edge);border-radius:100px;background:var(--white);color:var(--ink);

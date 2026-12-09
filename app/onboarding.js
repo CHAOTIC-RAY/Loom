@@ -68,11 +68,14 @@ export function parseSetupReply(raw,{key,multi,options}){
 }
 
 /** The draft lives in this page only. Finishing is the only operation that saves answers. */
-export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false}){
+export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
  const redoing=editing&&draft.completed;
  const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
+ let firstNameDraft=savedMemory.name;
+ const normalizedFirstName=()=>normalizeMemory({name:firstNameDraft}).name;
  const noteDraft={text:'',staged:null};
+ let reflectionOptIn=casualReflectionConsent===true;
  const scene=node('section',null,'loom-profile-setup');
  const guide=node('figure',null,'loom-profile-character');
  guide.setAttribute('aria-hidden','true');
@@ -96,7 +99,10 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   if(pending||!isCurrent())return;
   pending=true;error.textContent='';lockChoices(true);
   try{
-   if(await onComplete({...normalizeProfile(nextProfile),completed},[...topics],note)===true)return;
+   const options={};
+   if(completed&&casualReflectionSupported)options.casualReflectionConsent=reflectionOptIn;
+   if(completed&&normalizedFirstName()!==savedMemory.name)options.firstName=normalizedFirstName();
+   if(await onComplete({...normalizeProfile(nextProfile),completed},[...topics],note,Object.keys(options).length?options:undefined)===true)return;
   }catch{/* Keep the current choices available for a retry. */}
   finally{
    pending=false;
@@ -104,9 +110,43 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   }
   if(isCurrent())error.textContent='Could not save your preferences. Please try again.';
  }
+ function askFirstName(){
+  const input=Object.assign(node('input'),{
+   id:'loom-setup-first-name',name:'loom-setup-first-name',type:'text',autocomplete:'given-name',maxLength:28,
+   value:firstNameDraft,required:true,placeholder:'First name',dir:'auto'
+  });
+  input.setAttribute('autocapitalize','words');
+  input.setAttribute('aria-describedby','loom-setup-name-privacy loom-setup-name-error');
+  const hint=Object.assign(node('p','First name only. It stays on this device unless you export a backup.','muted'),{id:'loom-setup-name-privacy'});
+  const warning=Object.assign(node('p','','error'),{id:'loom-setup-name-error'});warning.setAttribute('role','alert');
+  input.addEventListener('input',()=>{
+   firstNameDraft=input.value;warning.textContent='';input.removeAttribute('aria-invalid');
+  });
+  const content=add(node('div',null,'loom-profile-name'),
+   add(node('div'),Object.assign(node('label','What’s your first name?'),{htmlFor:input.id}),hint),input,warning);
+  function validate(){
+   // Read the control here, too: some browsers autofill without an input event.
+   firstNameDraft=input.value;
+   if(normalizedFirstName())return true;
+   warning.textContent='Enter your first name to continue.';
+   input.setAttribute('aria-invalid','true');input.focus();
+   return false;
+  }
+  return {content,validate};
+ }
+ function reflectionChoice(){
+  const checkbox=Object.assign(node('input'),{type:'checkbox',id:'loom-setup-cloud-reflection',checked:reflectionOptIn});
+  const title=Object.assign(node('strong','Use NVIDIA for optional cloud reflection'),{id:'loom-setup-cloud-title'});
+  const details=Object.assign(node('span','Private access code required. NVIDIA receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
+  checkbox.setAttribute('aria-labelledby',title.id);
+  checkbox.setAttribute('aria-describedby',details.id);
+  checkbox.addEventListener('change',()=>{if(!pending)reflectionOptIn=checkbox.checked});
+  return add(node('label',null,'loom-profile-cloud-reflection'),checkbox,add(node('span'),title,details));
+ }
  function step(){
   const {key,multi,question,help,aside,glyph,options}=steps[index];
   const last=index===steps.length-1;
+  const nameQuestion=index===0?askFirstName():null;
   scene.dataset.step=key;
   const portrait=setupPortrait[key],portraitSrc='./assets/'+portrait.form+'.webp';
   guide.dataset.pose=portrait.pose;guide.dataset.form=portrait.form;
@@ -186,11 +226,11 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   }
   reflect();
   const advance=()=>{
-   if(pending)return;
+   if(pending||nameQuestion&&!nameQuestion.validate())return;
    if(last){void complete(draft,draft.memoryTopics,true,noteDraft.staged);return;}
    index++;step();
   };
-  const leaveBlank=()=>{draft[key]=multi?[]:null;if(last)noteDraft.staged=null;advance()};
+  const leaveBlank=()=>{if(pending||nameQuestion&&!nameQuestion.validate())return;draft[key]=multi?[]:null;if(last)noteDraft.staged=null;advance()};
   const actions=add(node('div',null,'loom-profile-actions'),
    index>0&&button('Back',()=>{if(!pending){index--;step();}}),
    primary(last?(redoing?'Save changes':'Finish setup'):'Continue',advance)
@@ -208,9 +248,10 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   const sender=add(node('div',null,'loom-profile-sender'),avatar,node('strong','Loom'),phase);
   const message=add(node('div',null,'loom-profile-message'),heading,hint,privacy,rows.childElementCount&&rows,memoryNote);
   content.replaceChildren(rail,
-   add(node('div',null,'loom-profile-prompt'),sender,message,replyWrap.childElementCount&&replyWrap,
+   add(node('div',null,'loom-profile-prompt'),sender,nameQuestion?.content,message,replyWrap.childElementCount&&replyWrap,
     key==='context'&&renderSetupMaterials({node,add,button,sourceLink}),
-    last&&renderSetupMemoryNote({node,add,button,previous:savedMemory.notes,state:noteDraft})),
+    last&&renderSetupMemoryNote({node,add,button,previous:savedMemory.notes,state:noteDraft}),
+    last&&casualReflectionSupported&&reflectionChoice()),
    add(node('footer',null,'loom-profile-footer'),error,actions,skips));
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});

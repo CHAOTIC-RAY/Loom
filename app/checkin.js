@@ -53,8 +53,8 @@ export function parseCheckinReply(input,key,allowDesire=false){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,openReflection,onExit,onSettled=()=>{}}=H;
- const journalMode=startTopic==='journal';
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,openReflection,onExit,controls,onSettled=()=>{}}=H;
+ const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
@@ -68,7 +68,7 @@ export function launchCheckin(date,H,startTopic){
  const heading=node('h1',journalMode?'Write with Loom':'With Loom');heading.id='loom-checkin-title';
  const meta=node('p',M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device','talk-date');
  const header=add(node('header',null,'checkin-header'),
-  add(node('div',null,'checkin-header-inner'),closeButton,stage,add(node('div',null,'checkin-header-copy'),heading,meta)));
+  add(node('div',null,'checkin-header-inner'),closeButton,stage,add(node('div',null,'checkin-header-copy'),heading,meta),controls));
  const question=node('h2',null,'talk-bubble');question.id='talk-question';question.tabIndex=-1;question.setAttribute('aria-live','polite');
  const transcript=node('div',null,'checkin-transcript');transcript.setAttribute('aria-label','Messages in this session');
  const answers=node('div',null,'talk-answers');answers.setAttribute('aria-labelledby','talk-question');
@@ -148,7 +148,7 @@ export function launchCheckin(date,H,startTopic){
     });
   },'talk-plain'));
  }
- async function openGuidedJournal(trigger,goBack,edit){
+ async function openGuidedJournal(trigger,goBack,edit,cancelLabel){
   if(pending||trigger.disabled)return;
   trigger.disabled=true;
   let revision=screenRevision;
@@ -177,7 +177,7 @@ export function launchCheckin(date,H,startTopic){
      pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');onSettled();
     }
    };
-   guidedJournal=createGuidedJournal({existingNote:current.notes||'',onSave,onCancel:goBack,onEdit:edit});
+   guidedJournal=createGuidedJournal({existingNote:current.notes||'',onSave,onCancel:goBack,onEdit:edit,cancelLabel});
    guidedJournal.mount(mount);
    requestAnimationFrame(()=>{if(mount.isConnected)mount.scrollIntoView({block:'nearest'})});
   }catch{
@@ -196,7 +196,7 @@ export function launchCheckin(date,H,startTopic){
   answers.append(node('p','Anything on your mind? Tell me in your own words, or choose a quick reply.','checkin-choice-intro'));
   const tiles=node('div',null,'talk-topics talk-menu checkin-quick-replies');
   tiles.setAttribute('role','group');tiles.setAttribute('aria-label','Quick replies');
-  const talk=button('Just talk',()=>{echo('Just talk');casual()},'talk-tile checkin-just-talk');
+  const talk=button('Just talk',event=>{if(openReflection)openReflection(event);else casual()},'talk-tile checkin-just-talk');
   talk.prepend(floralIcon('journal','talk-glyph'));tiles.append(talk);
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Boolean(current.symptoms?.length),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
@@ -228,7 +228,7 @@ export function launchCheckin(date,H,startTopic){
    replyNotice.textContent=replyExamples[replyTopic]||'Try “I feel happy,” “log cramps,” or “just talk.” You can also pick a quick reply.';
    replyInput.focus({preventScroll:true});return;
   }
-  if(next.key==='talk'){echo('Just talk');casual();return}
+  if(next.key==='talk'){if(openReflection)openReflection();else casual();return}
   if(next.key==='home'){choose();return}
   const topic=next.key==='desire'?desireTopic:topics.find(t=>t[0]===next.key);
   if(replyTopic==='pill'&&next.key==='pill'){
@@ -352,6 +352,10 @@ export function launchCheckin(date,H,startTopic){
  const events=new AbortController();
  if(journalMode)journalComposer();else if(startTopic)ask(startTopic);else choose();
  main.append(scene);
+ if(startTopic==='journal-guided'){
+  const trigger=scene.querySelector('.journal-guided-link');
+  if(trigger)openGuidedJournal(trigger,()=>journalComposer(),()=>journalComposer(undefined,true),'Write on my own');
+ }
  const release=mountMascot(stage,()=>mood,reduce);
  const viewport=window.visualViewport;
  if(viewport){

@@ -1,0 +1,114 @@
+/* Settings: native controls in calm, readable groups. */
+#main[data-page=Settings] {
+ --settings-line:var(--rule);
+ --settings-card:color-mix(in srgb,var(--white) 88%,var(--paper));
+ --settings-row-hover:color-mix(in srgb,var(--lav) 47%,var(--white));
+ --settings-focus:var(--plum);
+}
+#main[data-page=Settings] > .title {
+ position:relative;isolation:isolate;overflow:hidden;
+ display:grid;align-content:center;gap:5px;padding:17px 18px 18px;
+ margin:0 0 17px;border:1px solid var(--settings-line);border-radius:19px;
+ background:radial-gradient(ellipse at 98% 4%,var(--rose),transparent 78%),var(--settings-card);
+}
+#main[data-page=Settings] > .title h1 {
+ margin:0;font-size:clamp(2rem,4vw,3rem);line-height:1;letter-spacing:-.045em;
+}
+#main[data-page=Settings] > .title .eyebrow {margin:0;color:var(--settings-focus);letter-spacing:.13em}
+#main[data-page=Settings] > .title > p:last-child {margin:2px 0 0;font-size:.87rem;color:var(--quiet)}
+#main[data-page=Settings] .settings-grid {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:11px;align-items:stretch;
+}
+#main[data-page=Settings] .settings-section.panel {
+ --settings-wash:var(--lav);
+ min-width:0;display:flex;flex-direction:column;
+ gap:6px;margin:0;padding:13px 15px 10px;
+ border:1px solid var(--settings-line);border-radius:17px;
+ background:var(--settings-card);box-shadow:none;
+}
+#main[data-page=Settings] .settings-section:nth-child(3n+1) {--settings-wash:var(--rose)}
+#main[data-page=Settings] .settings-section:nth-child(3n+2) {--settings-wash:var(--sage)}
+#main[data-page=Settings] .settings-section h2 {
+ display:flex;align-items:center;gap:8px;color:var(--ink);margin:0;
+ font:500 1.27rem/1.15 Georgia,serif;letter-spacing:-.022em;
+}
+#main[data-page=Settings] .settings-section h2::before {
+ content:"";flex:none;inline-size:10px;block-size:10px;
+ border-radius:55% 52% 50% 8%;rotate:-45deg;
+ background:color-mix(in srgb,var(--settings-wash) 69%,var(--settings-focus));
+}
+#main[data-page=Settings] .settings-section > .muted {
+ color:var(--quiet);max-inline-size:44ch;margin:0;font-size:.82rem;line-height:1.45;
+}
+#main[data-page=Settings] .settings-actions {
+ display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
+ gap:0;margin:4px 0 0;border-block-start:1px solid var(--settings-line);
+}
+#main[data-page=Settings] .settings-actions > :not([hidden]) {min-width:0}
+#main[data-page=Settings] .settings-actions > :not([hidden]) ~ :not([hidden]) {border-block-start:1px solid var(--settings-line)}
+#main[data-page=Settings] .settings-actions > p {
+ margin:0;padding:9px 6px;font-size:.78rem;line-height:1.45;color:var(--quiet);
+}
+#main[data-page=Settings] .settings-actions > p:empty {display:none}
+#main[data-page=Settings] .settings-actions > button:not([hidden]) {
+ position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;
+ min-height:46px;max-width:100%;padding:8px 6px;
+ border-radius:0;border-inline:0;border-block:0;background:none;
+ color:var(--ink);box-shadow:none;text-align:start;overflow-wrap:anywhere;
+ font-size:.85rem;font-weight:650;line-height:1.35;
+}
+#main[data-page=Settings] .settings-actions > button:last-child:not([hidden]) {border-end-start-radius:8px;border-end-end-radius:8px}
+#main[data-page=Settings] .settings-actions > button:not([hidden]):hover {background:var(--settings-row-hover)}
+#main[data-page=Settings] .settings-actions > button:focus-visible,
+#main[data-page=Settings] .settings-actions select:focus-visible {
+ z-index:1;outline:2px solid var(--settings-focus);outline-offset:-2px;
+}
+#main[data-page=Settings] .settings-actions > button:not([aria-pressed])::after {
+ content:"";flex:none;inline-size:7px;block-size:7px;
+ margin-inline-end:5px;border-inline-end:1.6px solid currentColor;border-block-start:1.6px solid currentColor;
+ rotate:45deg;opacity:.68;
+}
+[dir=rtl] #main[data-page=Settings] .settings-actions > button:not([aria-pressed])::after {rotate:-45deg}
+#main[data-page=Settings] .settings-actions > button[aria-pressed] {padding-inline-end:50px}
+#main[data-page=Settings] .settings-actions > button[aria-pressed]::before,
+#main[data-page=Settings] .settings-actions > button[aria-pressed]::after {
+ content:"";position:absolute;inset-block-start:50%;transform:translateY(-50%);pointer-events:none;border-radius:20px;
+}
+#main[data-page=Settings] .settings-actions > button[aria-pressed]::before {
+ inset-inline-end:6px;inline-size:35px;block-size:20px;
+ border:1px solid var(--settings-line);background:var(--paper);
+}
+#main[data-page=Settings] .settings-actions > button[aria-pressed]::after {
+ inset-inline-end:26px;inline-size:11px;block-size:11px;background:var(--quiet);
+}
+#main[data-page=Settings] .settings-actions > button[aria-pressed=true]::before {
+ border-color:var(--settings-focus);background:var(--settings-focus);
+}
+#main[data-page=Settings] .settings-actions > button[aria-pressed=true]::after {
+ inset-inline-end:11px;background:var(--white);
+}
+:root[data-theme=dark] #main[data-page=Settings] .settings-actions > button[aria-pressed=true]::after {background:var(--night-on-accent)}
+#main[data-page=Settings] .settings-actions > button.primary:not([hidden]) {color:var(--settings-focus);font-weight:750}
+#main[data-page=Settings] .settings-actions > button.danger:not([hidden]) {color:#962d45;background:color-mix(in srgb,#f6b5be 24%,var(--settings-card))}
+:root[data-theme=dark] #main[data-page=Settings] .settings-actions > button.danger:not([hidden]) {color:#ffc5d0;background:color-mix(in srgb,#512837 70%,var(--settings-card))}
+#main[data-page=Settings] .settings-actions > button.danger:not([hidden]):hover {text-decoration:underline}
+#main[data-page=Settings] .settings-actions > .field {
+ display:flex;justify-content:space-between;align-items:center;gap:8px;
+ padding:7px 6px;margin:0;font-size:.85rem;
+}
+#main[data-page=Settings] .settings-actions select {min-height:42px;inline-size:min(66%,220px);padding:7px;border-radius:10px;font-size:max(16px,.85rem)}
+@media (min-width:700px) {
+ #main[data-page=Settings] .settings-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ #main[data-page=Settings] > .title {padding-inline:22px;margin-block-end:19px}
+ #main[data-page=Settings] .settings-section.panel {padding:16px 17px 11px}
+}
+@media (min-width:1360px) {
+ #app>#main[data-page=Settings] {--loom-desktop-main:1450px}
+ #main[data-page=Settings] > .title {padding-block:10px 11px}
+ #main[data-page=Settings] > .title h1 {font-size:2.7rem}
+ #main[data-page=Settings] .settings-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (forced-colors:active) {
+ #main[data-page=Settings] .settings-actions > button[aria-pressed=true]::after {background:Highlight}
+ #main[data-page=Settings] .settings-actions > button[aria-pressed]::after {border:1px solid ButtonText}
+}

@@ -1,5 +1,10 @@
 import path from 'node:path';import {fileURLToPath} from 'node:url';
 import {cp,mkdir,readFile,writeFile,readdir,unlink} from 'node:fs/promises';import {createHash} from 'node:crypto';
+const voice=(await readFile(new URL('../reflection-style/SKILL.md',import.meta.url),'utf8')).split('## Cloud generic voice')[1]?.trim().replace(/\s+/g,' ');
+if(!voice||voice.length>900)throw Error('Missing or oversized generic NVIDIA style');
+const voiceFile=new URL('../server/loom-nvidia-voice.mjs',import.meta.url);
+const voiceModule='// Generated from reflection-style/SKILL.md; excludes private chat instructions.\nexport const nvidiaVoice = '+JSON.stringify(voice)+';\n';
+if((await readFile(voiceFile,'utf8')).replace(/\r\n/g,'\n')!==voiceModule)await writeFile(voiceFile,voiceModule);
 const src=new URL('../app/',import.meta.url), out=new URL('../dist/',import.meta.url);
 const names=(await readdir(src,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>path.relative(fileURLToPath(src),path.join(f.parentPath,f.name)).split(path.sep).join('/')).filter(n=>n!=='sw.js').sort();
 const hash=createHash('sha256');for(const n of names)hash.update(await readFile(new URL(n,src)));const catalog=await readFile(new URL('../knowledge/catalog.json',import.meta.url));hash.update(catalog);const version='loom-'+hash.digest('hex').slice(0,16);

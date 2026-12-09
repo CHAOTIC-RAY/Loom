@@ -1,4 +1,5 @@
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
+import {casualConsent,casualGreetingDeck,setCasualConsent} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -39,6 +40,7 @@ const primary=(txt,fn)=>button(txt,fn,'primary');
 const title=(k,t,p)=>add(node('div',null,'title'),node('p',k,'eyebrow'),node('h1',t),p&&node('p',p,'muted'));
 const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
+const loomDesktop=matchMedia('(min-width:900px)');
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
 async function save(fn,msg,opts={}){try{data=await transact(fn);reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
 function openSheet(k,t,...content){
@@ -55,7 +57,7 @@ function submit(f,text,run,err){const b=node('button',text,'primary');b.type='su
 const tabNames=['Today','Insights','Guides','Journal','Settings'];
 const tabFor=r=>({Pills:'Insights',Patterns:'Insights',Calendar:'Insights',Messages:'Guides',Support:'Guides',Partner:'Settings'})[r]||r;
 function page(next,noFocus=false){const prior=route;if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}if(prior==='Checkin'&&next!==prior){disposeCheckin();disposeCheckin=()=>{};}route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader'&&next!=='Checkin')main.focus({preventScroll:true});
- if(prior!==next&&!['GuideReader','Ask'].includes(prior)&&!['GuideReader','Ask'].includes(next)){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
+ if(prior!==next&&!['GuideReader','Ask','Checkin'].includes(prior)&&!['GuideReader','Ask','Checkin'].includes(next)){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 function renderNav(){
@@ -63,7 +65,7 @@ function renderNav(){
   const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');tabs.append(rail);
   for(const name of tabNames){const b=button('',()=>{if(name!==route)page(name)},'tab');b.setAttribute('aria-label',name);b.dataset.tab=name;add(b,floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));tabs.append(b)}
  }
- const current=tabFor(isLoomChatPanel()?(chatState?.source||'Guides'):route), ix=tabNames.indexOf(current);
+ const current=tabFor(route==='Checkin'?(checkinState?.from==='Ask'?chatState?.source:checkinState?.from)||'Today':isLoomChatPanel()?(chatState?.source||'Guides'):route), ix=tabNames.indexOf(current);
  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*Math.max(0,ix)));
  tabs.querySelector('.tab-track').hidden=ix<0;
  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
@@ -85,10 +87,17 @@ function showToday(){
  }
  const weekHeader=add(node('div',null,'bloom-week-head'),node('span','YOUR WEEK','eyebrow'),node('span',selected===now?'Today · '+M.pretty(now):M.pretty(selected),'bloom-week-state'));
  const weekPanel=add(node('section',null,'bloom-week-panel'),weekHeader,dayStrip);
- const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),'Hello, you.',null);hero.classList.add('greeting','bloom-greeting');
+ const when=new Date(),welcome=loomPresence(data,when),entryMood=discreet||data.settings.demo?null:data.entries[now]?.mood;
+ const anonymous={...data,settings:{...data.settings,memory:{...data.settings.memory,name:''}}};
+ const note=!discreet&&!data.settings.demo&&(entryMood||welcome.cycleLabel)?loomPresence(anonymous,when,{greetingIndex:entryMood?1:2}).greet:null;
+ const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),welcome.greet,note);hero.classList.add('greeting','bloom-greeting');
  const cycleChip=!discreet&&!pill&&d?(p?.kind==='period'?'Period day ':'Cycle day ')+d.day:null;
  const line=node('div',null,'greeting-line'),h=hero.querySelector('h1');h.replaceWith(line);
  add(line,h,cycleChip&&add(node('span',null,'greeting-cycle'),floralIcon('cycle'),node('span',cycleChip)));
+ if(!onNative()&&!discreet&&!data.settings.demo)casualGreetingDeck(now).then(deck=>{
+  if(!deck||!h.isConnected||route!=='Today'||data.settings.discreet||data.settings.demo||today()!==now)return;
+  h.textContent=loomPresence(data,new Date(),{generated:deck}).greet;
+ }).catch(()=>{});
  const viewing=selected!==now?add(node('p',null,'home-viewing'),node('span','Viewing '+selectedLabel),button('Back to today',()=>visit(now),'quiet')):null;
  const dose=data.pills[selected];
  const status=pill?(pack?'Pack day '+pack.day:'No pack yet'):(d?(p&&p.kind==='period'?'Period · Day ':'Cycle day ')+d.day:'No period logged');
@@ -132,11 +141,18 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
  })}
 let checkinState=null,checkinSequence=0;
 function checkin(date,topic){
- if(route==='Checkin')return;
+ if(route==='Checkin'){
+  if(checkinState?.minimized){
+   if(checkinState.date===date&&checkinState.topic===topic){checkinState.minimized=false;layoutCheckin();main.querySelector('#talk-question')?.focus({preventScroll:true});}
+   else{checkinState.date=date;checkinState.topic=topic;checkinState.minimized=false;disposeCheckin();main.querySelector('.loom-checkin-window')?.remove();showCheckin();}
+  }
+  return;
+ }
  const trigger=sheet.open?modalReturn:document.activeElement;
  checkinState={date,topic,from:route,trigger,scrollY:window.scrollY,token:++checkinSequence};
  try{window.history.pushState({...window.history.state,loomCheckin:checkinState.token},'');}catch{}
  page('Checkin',true);
+ if(loomDesktop.matches)window.scrollTo(0,checkinState.scrollY);
 }
 function checkinBusy(){return !!main.querySelector('.checkin-page[aria-busy=true]')}
 function returnFromCheckin(){
@@ -157,12 +173,75 @@ function exitCheckin(){
  if(window.history.state?.loomCheckin===checkinState.token){checkinState.leaving=true;window.history.back();}else returnFromCheckin();
 }
 window.addEventListener('popstate',()=>{if(route==='Checkin'&&window.history.state?.loomCheckin!==checkinState?.token)returnFromCheckin()});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Checkin'&&!sheet.open){e.preventDefault();exitCheckin()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Checkin'&&!sheet.open){e.preventDefault();if(main.dataset.checkinLayout==='panel')checkinState?.minimize?.();else exitCheckin()}});
+function chatIcon(label,kind,handler){
+ const icons={expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',restore:'M3 8h5V3m13 5h-5V3M3 16h5v5m13-5h-5v5',history:'M3.5 11a8.5 8.5 0 1 1 2.1 6M3.5 5v6h6m3-3v4l2.8 1.7'};
+ const ns='http://www.w3.org/2000/svg',ico=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ ico.setAttribute('viewBox','0 0 24 24');ico.setAttribute('aria-hidden','true');ico.append(path);path.setAttribute('d',icons[kind]);
+ const b=add(button('',handler,'quiet loom-chat-icon'),ico);b.title=label;b.setAttribute('aria-label',label);
+ b.updateIcon=(name,label)=>{path.setAttribute('d',icons[name]);b.title=label;b.setAttribute('aria-label',label);};return b;
+}
+function chatVeil(close){const v=node('div',null,'loom-chat-veil');v.setAttribute('aria-hidden','true');v.onclick=close;return v;}
+function layoutCheckin(){
+ const state=checkinState;if(!state||route!=='Checkin')return;
+ const desktop=loomDesktop.matches;
+ if(!desktop)state.minimized=false;
+ const mode=desktop?(state.expanded?'expanded':state.minimized?'minimized':'panel'):'page';
+ main.dataset.checkinLayout=mode;
+ const background=main.querySelector('.loom-checkin-background'),panel=main.querySelector('.loom-checkin-window');
+ tabs.hidden=!desktop||mode==='expanded';tabs.inert=mode==='panel';
+ if(!tabs.hidden)renderNav();
+ if(background){background.hidden=mode==='page'||mode==='expanded';background.inert=mode==='panel';}
+ if(panel){panel.hidden=mode==='minimized';panel.toggleAttribute('aria-modal',mode==='panel');if(mode==='panel')panel.setAttribute('aria-modal','true');}
+ const size=main.querySelector('.loom-checkin-size');if(size)size.updateIcon(state.expanded?'restore':'expand',state.expanded?'Restore check-in window':'Expand check-in');
+ const veil=main.querySelector('.loom-chat-veil');if(veil)veil.hidden=mode!=='panel';
+}
 function showCheckin(){
  const state=checkinState;if(!state)return;
- disposeCheckin=launchCheckin(state.date,{main,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,openReflection,
+ let background=main.querySelector('.loom-checkin-background');
+ if(!background&&loomDesktop.matches){
+  const source=state.from==='Ask'?(chatState?.source||'Guides'):tabFor(state.from);
+  const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,history,openSheet,save,toast,sourceLink,exportData,goals};
+  ({Journal:journal,Guides:insights,Insights:()=>showInsightsDashboard(sec),Today:showToday,Pills:pills}[state.from]||{Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal}[source]||showToday)();
+  background=node('section',null,'loom-checkin-background');background.dataset.source=source;
+  background.append(...main.childNodes);main.append(background);
+ }
+ const panel=node('div',null,'loom-checkin-window');panel.setAttribute('role','dialog');panel.setAttribute('aria-labelledby','loom-checkin-title');main.append(panel);
+ const minimize=()=>{
+  background??=main.querySelector('.loom-checkin-background');
+  if(checkinBusy()||!background)return;
+  state.expanded=false;state.minimized=true;layoutCheckin();
+  const id=state.trigger?.id,label=state.trigger?.getAttribute('aria-label');
+  const anchor=(id&&document.getElementById(id))||(label&&[...background.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===label))||background.querySelector('.loom-dock,.bloom-stage')||background;
+  window.scrollTo(0,state.scrollY);anchor.focus({preventScroll:true});
+ };state.minimize=minimize;
+ const oldVeil=main.querySelector('.loom-chat-veil');if(oldVeil)oldVeil.remove();
+ main.insertBefore(chatVeil(minimize),panel);
+ const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
+ const controls=add(node('div',null,'loom-checkin-controls'),expand);
+ layoutCheckin();
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,openReflection,controls,
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
+ layoutCheckin();
+ panel.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||main.dataset.checkinLayout!=='panel'||sheet.open)return;
+  const stops=[...panel.querySelectorAll('button,input,textarea,a[href],summary')].filter(el=>!el.disabled&&el.getClientRects().length);
+  if(e.shiftKey&&document.activeElement===stops[0]){e.preventDefault();stops.at(-1)?.focus()}
+  else if(!e.shiftKey&&document.activeElement===stops.at(-1)){e.preventDefault();stops[0]?.focus()}
+ });
 }
+loomDesktop.addEventListener('change',()=>{
+ if(route!=='Checkin'||!checkinState)return;
+ if(loomDesktop.matches&&!main.querySelector('.loom-checkin-background')){
+  const panel=main.querySelector('.loom-checkin-window');if(!panel)return;
+  const state=checkinState,focus=document.activeElement,veil=main.querySelector('.loom-chat-veil');panel.remove();veil?.remove();
+  const source=tabFor(state.from==='Ask'?(chatState?.source||'Guides'):state.from);
+  const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,history,openSheet,save,toast,sourceLink,exportData,goals};
+  ({Journal:journal,Guides:insights,Insights:()=>showInsightsDashboard(sec),Today:showToday}[source]||showToday)();
+  const b=node('section',null,'loom-checkin-background');b.dataset.source=source;b.append(...main.childNodes);main.append(...[b,veil,panel].filter(Boolean));focus?.focus({preventScroll:true});
+ }
+ layoutCheckin();
+});
 function history(){const s=M.cycleStats(data),summary=add(node('dl',null,'metrics'),node('dt','Last cycle length'),node('dd',s.last===null?'Not enough dates':s.last+' days'),node('dt','Last recorded period'),node('dd',s.length===null?'No dates':s.length+' days'),node('dt','Recorded cycle lengths'),node('dd',s.range?s.range[0]+'–'+s.range[1]+' days':'Not enough dates'));
  const rows=node('div',null,'stack');for(const p of data.periods)rows.append(button(M.pretty(p.start)+' – '+M.pretty(p.end)+' · '+(p.kind==='period'?'Period':'Bleeding'),()=>periodEditor(p),'row-button'));
  openSheet('YOUR CALENDAR','Cycle history',node('p','Based on your saved dates. No medical labels or predictions.','muted'),summary,primary('Log earlier dates',()=>periodEditor(null,selected<=today()?selected:today())),button('Open month calendar',()=>{page('Insights');main.querySelector('.calendar-jump')?.click()}),rows)}
@@ -227,17 +306,19 @@ function personalize(editing=false){onboardingEditing=editing;page('Setup',true)
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
- launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,
-  onComplete:async(profile,topics,note)=>{
+ launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,casualReflectionSupported:!onNative()&&!data.settings.demo,casualReflectionConsent:casualConsent(),
+  onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
     x.settings.profile=profile;
-    if(topics.length||note){
+    if(topics.length||note||typeof options?.firstName==='string'){
      const memory=M.normalizeMemory(x.settings.memory);
+     if(typeof options?.firstName==='string')memory.name=M.normalizeMemory({name:options.firstName}).name;
      memory.topics=[...new Set([...memory.topics,...topics])];
      if(note)memory.notes=appendSetupMemoryNote(memory.notes,note);
      x.settings.memory=memory;
     }
    },topics.length||note?'Preferences and Loom memory saved':'Preferences saved',{render:false}))return false;
+   if(typeof options?.casualReflectionConsent==='boolean')setCasualConsent(options.casualReflectionConsent);
    if(route==='Setup')exit();return true;
   }});
 }
@@ -247,7 +328,7 @@ function showSettings(){
  const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h2',name),detail&&node('p',detail,'muted'),rows.some(Boolean)&&add(node('div',null,'stack settings-actions'),...rows));where.append(panel);return panel};
  const prefs=node('div',null,'settings-grid');
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
- const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading();const chatHistoryCleared=clearLoomConversationHistory();minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&chatHistoryCleared?'Local data deleted':'Journal cleared. Some local history could not be cleared.')}catch(e){toast(e.message)}});
+ const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading();const chatHistoryCleared=clearLoomConversationHistory();setCasualConsent(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&chatHistoryCleared?'Local data deleted':'Journal cleared. Some local history could not be cleared.')}catch(e){toast(e.message)}});
  main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
@@ -262,6 +343,13 @@ function showSettings(){
   !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));
  appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on Today and pauses reading history. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Shareable summary (manual)',()=>page('Partner')));
+ if(!native&&!demo){
+  const consent=button(casualConsent()?'Turn off AI reflection preview':'Allow AI reflection preview',()=>{
+   if(casualConsent()){setCasualConsent(false);render();main.querySelector('#casual-preview-setting')?.focus();}
+   else openSheet('OPTIONAL AI PREVIEW','Try AI reflection',node('p','Only a broad reflection topic goes to NVIDIA. Your words, journal, health logs and profile are not sent. A private access code is required.'),primary('Allow preview',()=>{if(setCasualConsent(true)){sheet.close();render();main.querySelector('#casual-preview-setting')?.focus();}else toast('This device could not save your preference.')}));
+  });consent.id='casual-preview-setting';consent.setAttribute('aria-pressed',String(casualConsent()));
+  appendGroup(prefs,'AI reflection preview','Optional private testing. Take a moment stays on-device unless you enable and unlock the preview.',consent);
+ }
  appendGroup(prefs,'Journal & backups','Loom does not sync. Save a backup before clearing app data or switching phones.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'));
  if(native?.checkForUpdates&&native.updatesSupported?.()!==false&&!demo){
   const cached=native.availableVersion?.();if(cached&&nowUpdate.state==='idle')nowUpdate={state:'available',version:cached};
@@ -360,7 +448,6 @@ function showGuideReader(){
  if(local&&(canRecord||resume))disposeReader=attachGuideReading({id,header,paragraphs,finish,resume,onFinish:ok=>toast(ok?'Guide marked as finished':'Reading progress could not be saved on this device')})||(()=>{});
 }
 let chatState=null, minimizedChat=null, chatSequence=0;
-const loomDesktop=matchMedia('(min-width:900px)');
 const isLoomChatPanel=()=>route==='Ask'&&loomDesktop.matches&&!chatState?.expanded;
 const chatRoot=state=>{while(state?.previous)state=state.previous;return state};
 const newConversationId=()=>globalThis.crypto?.randomUUID?.()||('loom-'+Date.now()+'-'+chatSequence);
@@ -384,7 +471,7 @@ function enterLoomChat(kind='guide',{anchor=document.activeElement,focusSearch=f
  if(minimizedChat&&minimizedChat.privacyMode!==privacyMode)minimizedChat=null;
  const stored=desktop&&from!=='Ask'&&minimizedChat?.source===from&&(resume||minimizedChat.kind===kind)?minimizedChat:null;
  if(stored)minimizedChat=null;
- chatState={query:'',submitted:false,prompt:null, ...stored, kind:stored?.kind||kind,from,source:from==='Ask'?(chatState?.source||'Guides'):from,
+ chatState={query:'',submitted:false,prompt:null, ...stored, kind:stored?.kind||kind,from,source:from==='Ask'?(chatState?.source||'Guides'):from==='Checkin'?(tabFor(checkinState?.from)||'Today'):from,
   previous:from==='Ask'?chatState:null,triggerId:anchor?.id,triggerLabel:anchor?.getAttribute('aria-label'),
   scrollY:window.scrollY,token:++chatSequence,conversationId:stored?.conversationId||newConversationId(),expanded:false,
   leaving:false,minimizing:false,historyOpen:false,historyRevealed:false,privacyMode};
@@ -443,7 +530,7 @@ function newLoomConversation(){
  openLoomHistoryEntry(entry);
 }
 window.addEventListener('popstate',()=>{if(route==='Ask'&&window.history.state?.loomChat!==chatState?.token)returnFromLoomChat()});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Ask'&&!sheet.open){e.preventDefault();exitLoomChat()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Ask'&&!sheet.open){e.preventDefault();exitLoomChat(isLoomChatPanel())}});
 loomDesktop.addEventListener('change',()=>{
  if(route==='Ask'&&chatState){keepLoomChatDraft(chatState);resetLoomChatView()}
 });
@@ -460,25 +547,24 @@ function showLoomChat(sec){
    const source=tabFor(state.source)==='Insights'?'Insights':state.source==='Today'?'Today':'Guides';
    ({Insights:()=>showInsightsDashboard(sec),Today:showToday,Guides:insights}[source])();
    const background=node('section',null,'loom-desktop-chat-background');background.dataset.source=source;background.inert=true;
-   background.append(...main.childNodes);main.append(background);
+   background.append(...main.childNodes);main.append(background,chatVeil(()=>exitLoomChat(true)));
   }
   host=node('div',null,panel?'loom-desktop-chat-window':'loom-desktop-chat-expanded');
   if(panel){host.setAttribute('role','dialog');host.setAttribute('aria-modal','true');host.setAttribute('aria-labelledby','loom-chat-title')}
   main.append(host);
-  const minimize=button('Minimize',()=>exitLoomChat(true),'quiet');minimize.setAttribute('aria-label','Minimize Loom chat');
-  const size=button(panel?'Expand':'Restore',()=>{
+  const size=chatIcon(panel?'Expand Loom chat':'Restore Loom window',panel?'expand':'restore',()=>{
    keepLoomChatDraft(state);state.expanded=panel;resetLoomChatView('loom-chat-size');
-  },'quiet');size.id='loom-chat-size';size.setAttribute('aria-label',panel?'Expand Loom chat':'Restore Loom window');
-  controls=add(node('div',null,'loom-desktop-chat-toolbar'),minimize,size);
+  });size.id='loom-chat-size';
+  controls=add(node('div',null,'loom-desktop-chat-toolbar'),size);
   conversations=mountConversationHistory({node,add,button,state,getData,reopen:openLoomHistoryEntry,
    startNew:newLoomConversation,onClear:()=>{minimizedChat=null},expanded:!panel});
   if(panel){
-   const toggle=button('History',()=>{
+   const toggle=chatIcon('Conversation history','history',()=>{
     state.historyOpen=!state.historyOpen;conversations.hidden=!state.historyOpen;
     toggle.setAttribute('aria-expanded',String(state.historyOpen));
-   },'quiet');
+   });
    toggle.setAttribute('aria-controls',conversations.id);toggle.setAttribute('aria-expanded',String(state.historyOpen));
-   controls.append(toggle);
+   controls.prepend(toggle);
    host.addEventListener('keydown',e=>{
     if(e.key!=='Tab'||sheet.open)return;
     const focusable=[...host.querySelectorAll('button,input,textarea,a[href],summary')].filter(el=>!el.disabled&&el.getClientRects().length);
@@ -488,7 +574,8 @@ function showLoomChat(sec){
    });
   }
  }
- const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,
+ const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,casualSupported:!onNative()&&!data.settings.demo&&!data.settings.discreet,
+  openHealthGuides:()=>enterLoomChat('guide',{focusSearch:true}),
   writeJournal:()=>{keepLoomChatDraft(state);checkin(today(),'journal')}});
  if(conversations)host.append(conversations);
  if(state.kind==='reflection'){fillLoomChatDraft(shell,state);return}
@@ -556,11 +643,11 @@ function journal(){
   const showAll=journalFilter==='All'||journalFilter==='Check-ins';
   list.append(add(node('section',null,'journal-empty'),floralIcon('journal','journal-empty-icon'),node('h2',showAll?'A fresh page':'Nothing recorded here yet.'),node('p',showAll?'Tap Loom to start a private journal entry. A sentence is enough.':'Records will appear here once you save them.','muted')));
  }
- const dock=button('',()=>checkin(now,'journal'),'loom-dock journal-dock');dock.id='journal-dock';dock.setAttribute('aria-label','Check in today');dock.setAttribute('aria-haspopup','dialog');
+ const dock=button('',event=>{event.currentTarget.focus({preventScroll:true});checkin(now,loomDesktop.matches?'journal-guided':'journal')},'loom-dock journal-dock');dock.id='journal-dock';dock.setAttribute('aria-label','Check in today');dock.setAttribute('aria-haspopup','dialog');
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
  main.append(header,front,filters,list,dock);
 }
-function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Checkin'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Checkin'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route!=='Checkin')delete main.dataset.checkinLayout;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

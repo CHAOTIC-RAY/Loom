@@ -96,3 +96,28 @@
 .checkin-page .journal-guided-link {border:1px solid var(--rule);border-radius:14px;background:var(--lav);color:var(--ink);padding:6px 12px;min-height:44px}
 .checkin-page.is-guided-journal .checkin-composer {border:0;background:none;padding:0}
 .checkin-page.is-guided-journal .checkin-guided-journal {min-width:0}
+
+.loom-checkin-controls {display:none}
+.loom-checkin-window[hidden],.loom-checkin-background[hidden] {display:none!important}
+@media(min-width:900px){
+ #app:has(>#main[data-page=Checkin]:is([data-checkin-layout=panel],[data-checkin-layout=minimized])) {display:grid;grid-template-columns:var(--loom-desktop-rail) minmax(0,1fr)}
+ #app>#main[data-page=Checkin]:is([data-checkin-layout=panel],[data-checkin-layout=minimized]) {grid-area:1/2;max-inline-size:var(--loom-desktop-main);margin-inline:auto;padding:var(--loom-desktop-top) var(--loom-desktop-gutter) 58px}
+ #app>#main[data-page=Checkin]:has(.loom-checkin-background[data-source=Journal]) {--loom-desktop-main:1600px}
+ body:has(#main[data-page=Checkin][data-checkin-layout=panel]) {overflow:hidden}
+ .loom-checkin-background[data-source=Journal] .journal-front {margin-top:12px}
+ .loom-checkin-background[data-source=Insights] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 18px}
+ .loom-checkin-background[data-source=Insights]>:not(.loom-cycle-summary,.loom-pattern-panel) {grid-column:1/-1}
+ #main[data-checkin-layout=panel] .loom-checkin-background :is(.loom-dock,.loom-reading-dock) {visibility:hidden}
+ #main[data-checkin-layout=panel] .loom-checkin-window {position:fixed;display:block;z-index:7;inset-inline-end:max(20px,var(--loom-desktop-gutter));inset-block-end:20px;inline-size:min(clamp(465px,43vw,650px),calc(100vw - 55px));block-size:min(760px,calc(100dvh - 40px));overflow:auto;overscroll-behavior:contain;scrollbar-width:none;border:1px solid var(--rule);border-radius:20px;background:var(--paper);box-shadow:0 12px 48px color-mix(in srgb,var(--ink) 25%,transparent)}
+ #main[data-checkin-layout=panel] .loom-checkin-window::-webkit-scrollbar {display:none}
+ #main[data-checkin-layout=panel] .checkin-page {min-block-size:100%}
+ #main[data-checkin-layout=panel] .checkin-page .talk-body {padding-inline:14px}
+ #main[data-checkin-layout=panel] .checkin-page .talk-mascot {width:35px;height:35px;flex-basis:35px}
+ #main[data-checkin-layout=panel] .checkin-header-inner {min-height:55px;padding:6px 10px;gap:6px}
+ #main[data-checkin-layout=panel] .checkin-header-copy h1 {font-size:1.32rem}
+ #main[data-checkin-layout=panel] .checkin-header-copy .talk-date {font-size:.65rem}
+ .loom-checkin-controls {display:flex;margin-inline-start:auto;gap:5px}
+ .loom-checkin-controls button {white-space:nowrap;font-size:.76rem;padding-inline:8px}
+}
+
+@media(min-width:900px){ .loom-checkin-background[data-source=Journal] .journal-dock {bottom:max(18px,env(safe-area-inset-bottom))} .loom-checkin-background[data-source=Journal] .journal-feed {gap:24px} }

@@ -11,7 +11,8 @@
     ]
   },
   "vars": {
-    "LOOM_ASK_MODEL": "nvidia/nemotron-3.5-bolt-e4b"
+    "LOOM_ASK_MODEL": "nvidia/nemotron-3.5-bolt-e4b",
+    "LOOM_CASUAL_REFLECTION_ENABLED": "true"
   },
   "keep_vars": true,
   "observability": {
@@ -22,6 +23,10 @@
       {
         "name": "LOOM_ASK_PILOT_BUDGET",
         "class_name": "AskLoomPilotBudget"
+      },
+      {
+        "name": "LOOM_CASUAL_REFLECTION_BUDGET",
+        "class_name": "CasualReflectionBudget"
       }
     ]
   },
@@ -31,6 +36,10 @@
       "new_sqlite_classes": [
         "AskLoomPilotBudget"
       ]
+    },
+    {
+      "tag": "loom_casual_reflection_v1",
+      "new_sqlite_classes": ["CasualReflectionBudget"]
     }
   ]
 }
