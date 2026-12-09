@@ -76,6 +76,7 @@ function instance({ rows = [guide], select = guide.id, provider, rate = true, de
       const payload = JSON.parse(init.body);
       assert.equal(payload.model, env.LOOM_ASK_MODEL);
       assert.equal(payload.stream, false);
+      assert.deepEqual(payload.chat_template_kwargs, env.LOOM_ASK_MODEL === 'nvidia/nemotron-3.5-bolt-e4b' ? { enable_thinking: false } : undefined);
       assert.equal(payload.max_tokens,64);
       assert.deepEqual(payload.messages.map(m=>m.role),['system','user']);
       const input=payload.messages[1].content;
@@ -247,4 +248,10 @@ test('refusals, altered output/envelope, failed selection and provider errors fa
     assert.deepEqual(body.sources, []);
     assert.doesNotMatch(JSON.stringify(body), /private mock|mock-provider/);
   }
+});
+
+test('Bolt uses its fast mode and still only returns the catalog excerpt', async () => {
+  const { handle, calls } = instance({ config: { LOOM_ASK_MODEL: 'nvidia/nemotron-3.5-bolt-e4b' } });
+  assert.equal((await (await handle()).json()).answer, guide.summary);
+  assert.equal(calls.filter(x => x === 'provider').length, 1);
 });

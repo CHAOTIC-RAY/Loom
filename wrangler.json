@@ -10,6 +10,10 @@
       "/api/*"
     ]
   },
+  "vars": {
+    "LOOM_ASK_MODEL": "nvidia/nemotron-3.5-bolt-e4b"
+  },
+  "keep_vars": true,
   "observability": {
     "enabled": false
   }

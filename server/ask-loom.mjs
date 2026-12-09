@@ -186,6 +186,9 @@ async function classify(question, records, env, fetchImpl) {
       max_tokens: 64,
       temperature: 0,
       stream: false,
+      ...(env.LOOM_ASK_MODEL === 'nvidia/nemotron-3.5-bolt-e4b' ? {
+        chat_template_kwargs: { enable_thinking: false },
+      } : {}),
       messages: [
         {role:'system',content:ROUTING_RULES},
         {role:'user',content:JSON.stringify({
