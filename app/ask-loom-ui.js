@@ -1,5 +1,7 @@
+import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
+
 let available;
-export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true}){
+export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided}){
  if(!container)return;
  const launch=button('Ask Loom',open,'guide-library-path');
  launch.setAttribute('aria-haspopup','dialog');
@@ -13,12 +15,14 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   badge.dataset.tone=p.style;
   badge.dataset.daypart=p.time;
   const readings=suggested?.(p.guide)||[];
+  const local=node('section',null,'stack loom-local-ask');
+  local.append(button('Ask or log from my records',()=>local.replaceChildren(composeLocal()),'primary'));
   const options=add(node('div',null,'stack'),
     button('Take a private moment',openReflection,'quiet row-button'),
     readings.length&&node('h3','A few things to explore'),
     ...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button')));
   const remote=node('section',null,'stack');
-  add(shell,badge,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
+  add(shell,badge,local,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
   if(!online)return;
   available??=fetch('./api/ask',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(2500)}).then(async r=>r.ok&&(await r.json()).available===true).catch(()=>false);
   available.then(ok=>{
@@ -26,6 +30,58 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    if(ok)remote.append(button('Ask an educational question',()=>remote.replaceChildren(compose()),'primary'));
    else if(new URLSearchParams(location.search).get('ask')==='1')remote.append(node('p','Online questions are not available here. The local guide still works.','muted'));
   });
+ }
+ function composeLocal(){
+  const local=node('section',null,'stack');
+  let revealed=false;
+  function show(){
+   const question=node('textarea');question.rows=2;question.maxLength=500;question.required=true;
+   question.autocomplete='off';question.spellcheck=false;
+   const result=node('section',null,'stack loom-local-result');result.setAttribute('aria-live','polite');
+   const form=node('form');
+   const ask=Object.assign(node('button','Check on this device','primary'),{type:'submit'});
+   const examples=['Did I log my pill yesterday?','What are my saved preferences?','Log mood today: Happy'];
+   const pick=text=>button(text,()=>{question.value=text;result.replaceChildren();question.focus()},'quiet');
+   const examplesRow=add(node('div',null,'loom-local-examples'),...examples.map(pick));
+   examplesRow.setAttribute('role','group');examplesRow.setAttribute('aria-label','Example questions and commands');
+   add(form,node('p','Look up a saved record or tell Loom what to log. Nothing you type here leaves this device.','muted'),
+    add(node('label',null,'field'),node('span','Private question or log command'),question),ask,examplesRow,result);
+   question.addEventListener('input',()=>result.replaceChildren());
+   form.addEventListener('submit',e=>{
+    e.preventDefault();if(!question.value.trim())return;
+    const data=getData(),now=getToday();
+    const preview=previewLocalLog(question.value,data,{now,revealed});
+    if(preview.kind==='guided'){
+     result.replaceChildren(node('p',preview.message),button('Open guided logger',()=>openGuided(preview.date,preview.topic),'quiet'));return;
+    }
+    if(preview.kind==='preview'){
+     const error=node('p','','error');error.setAttribute('role','alert');
+     const card=add(node('section',null,'loom-local-record'),node('p','REVIEW BEFORE SAVING','eyebrow'),node('h3',preview.label),
+      preview.end&&preview.end!==preview.date?node('p',preview.value):add(node('p'),Object.assign(node('time',preview.date),{dateTime:preview.date}),node('span',' · '+preview.value)),
+      preview.replace&&node('p','This will replace the saved '+preview.label.toLowerCase()+' for this date.','muted'));
+     const confirm=button('Save to my journal',async()=>{
+      if(confirm.disabled||!card.isConnected)return;
+      confirm.disabled=true;question.disabled=true;
+      try{
+       if(await saveLocal(x=>applyLocalLog(x,preview,{now:getToday()}),'Loom record saved')){
+        result.replaceChildren(node('p',preview.label+' saved for '+preview.date+'.'));question.value='';
+       }
+      }finally{confirm.disabled=false;question.disabled=false}
+     },'primary');
+     result.replaceChildren(add(card,error,confirm,button('Cancel',()=>{result.replaceChildren();question.focus()},'quiet')));return;
+    }
+    const answer=answerLocalQuestion(question.value,data,{now,revealed});
+    const rows=answer.items.map(entry=>add(node('article',null,'loom-local-record'),
+     node('h3',entry.label),node('p',entry.text,'loom-local-text'),
+     add(node('div',null,'loom-local-source muted'),node('span',entry.source),entry.date&&Object.assign(node('time',entry.date),{dateTime:entry.date}))));
+    result.replaceChildren(node('p',answer.message),...rows,...answer.suggestions.map(pick));
+   });
+   local.replaceChildren(form);question.focus();
+  }
+  if(getData().settings.discreet)local.append(node('p','Discreet Home is on. Reveal private records just for this Ask Loom session.','muted'),
+   button('Show records for this session',()=>{revealed=true;show()},'primary'));
+  else queueMicrotask(show);
+  return local;
  }
  function compose(){
   const question=node('textarea');question.rows=3;question.maxLength=350;question.required=true;question.autocomplete='off';
@@ -38,6 +94,9 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   form.addEventListener('submit',async e=>{
    e.preventDefault();
    if(!consent.checked||!question.value.trim()||send.disabled)return;
+   if(isPersonalAsk(question.value)||/^\s*(?:log|record|save|add)\b/i.test(question.value)){
+    response.replaceChildren(node('p','That looks like a private question or log. It was not sent. Use Ask or log from my records instead.','muted'));return;
+   }
    send.disabled=true;response.replaceChildren(node('p','Looking for a relevant reading…','muted'));
    try{
     const r=await fetch('./api/ask',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:question.value.trim(),consent:true}),signal:AbortSignal.timeout(15_000)});

@@ -39,3 +39,11 @@
 .loom-presence .loom-presence-context{font-size:.75rem;margin-top:6px;color:var(--quiet)}
 .loom-presence[data-tone="quiet"]{background:color-mix(in srgb,var(--accent),transparent 94%)}
 .loom-presence[data-tone="bright"]{background:color-mix(in srgb,var(--rose),transparent 28%)}
+
+.loom-local-ask textarea {width:100%;resize:vertical}
+.loom-local-examples,.loom-local-source {display:flex;flex-wrap:wrap;gap:6px}
+.loom-local-examples .quiet {text-align:start}
+.loom-local-record {padding:12px;display:grid;gap:6px;min-width:0;border:1px solid var(--rule);background:var(--white);border-radius:13px}
+.loom-local-record :is(h3,p) {overflow-wrap:anywhere}
+.loom-local-text {white-space:pre-wrap}
+.loom-local-source {font-size:.78rem;justify-content:space-between}

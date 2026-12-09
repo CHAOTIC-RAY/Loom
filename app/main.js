@@ -269,8 +269,8 @@ function insights(){
  mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});
  const guidesView=main.querySelector('.guides-library');
  mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink,openReflection,article,
-  online:!onNative()&&!data.settings.demo,getPresence:()=>loomPresence(data),
-  suggested:lead=>[...new Set([lead,...suggestedGuideIds(M.memoryGuidePrefs(data)),'cycle-days','journal'])].map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
+  online:!onNative()&&!data.settings.demo,getPresence:()=>loomPresence(data),getData:()=>data,getToday:today,saveLocal:save,openGuided:checkin,
+  suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])].map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
  guidesView.append(button('Take a moment',openReflection,'guide-library-path'));
  loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings')));
 }
