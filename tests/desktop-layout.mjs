@@ -39,6 +39,7 @@ const rect=selector=>js('document.querySelector('+JSON.stringify(selector)+').ge
 const noHorizontal=()=>js('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1');
 async function snap(name){
  if(process.env.LOOM_DESKTOP_TEST_SHOTS){
+  if(name.startsWith('Loom Guides grid'))await wait(()=>js('!document.querySelector("#live")?.classList.contains("shown")'));
   const r=await cdp('Page.captureScreenshot',{format:'png'});
   await writeFile(join(process.env.LOOM_DESKTOP_TEST_SHOTS,name+'.png'),Buffer.from(r.data,'base64'));
  }
@@ -79,6 +80,21 @@ try{
   assert.equal(await js('document.querySelector("#main").dataset.page'),route);
   assert.ok(await noHorizontal(),route+' has horizontal overflow');
   if(route==='Insights')assert.equal(await js('getComputedStyle(document.querySelector(".insight-bento")).gridTemplateColumns.split(" ").length'),4);
+  if(route==='Guides'){
+   const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
+   assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-topic-tile strong"),x=>x.textContent)'),names);
+   assert.equal(await js('getComputedStyle(document.querySelector(".guide-topic-grid")).gridTemplateColumns.split(" ").length'),3);
+   assert.equal(await js('document.querySelectorAll(".guide-topic-illustration[aria-hidden=true]").length'),6);
+   await snap('Loom Guides grid - desktop dark');
+   await click('[data-guide-topic="Your pill"]');
+   assert.equal(await js('document.activeElement.textContent'),'Your pill');
+   assert.ok(await js('document.querySelectorAll(".guide-library-row").length>0'));
+   await button('All topics');
+   assert.equal(await js('document.activeElement.dataset.guideTopic'),'Your pill');
+   await click('[data-guide-topic="Hormones"]');
+   assert.ok(await js('document.querySelector(".guide-topic-references a[href^=https]")!==null'));
+   await button('All topics');
+  }
  }
  await button('Right-to-left layout preview');
  await wait(()=>js('document.documentElement.dir==="rtl"'));
@@ -93,6 +109,13 @@ try{
  const mobileNav=await rect('#tabs');
  assert.equal(await js('getComputedStyle(document.querySelector("#tabs")).position'),'fixed');
  assert.ok(mobileNav.width>320&&mobileNav.top>630&&await noHorizontal());
+ await metrics(390,844,true);
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
+ await wait(()=>js('document.documentElement.dataset.theme==="light"'));
+ await click('#tabs [data-tab="Guides"]');
+ assert.equal(await js('getComputedStyle(document.querySelector(".guide-topic-grid")).gridTemplateColumns.split(" ").length'),2);
+ assert.ok(await noHorizontal());
+ await snap('Loom Guides grid - phone light');
  await click('#tabs [data-tab="Settings"]');
  assert.equal(await js('document.querySelector(".settings-grid section h2").textContent'),'Personalization');
  assert.ok((await rect('#redo-setup-questionnaire')).y<260);

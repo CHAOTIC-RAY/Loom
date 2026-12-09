@@ -13,19 +13,13 @@
 .guide-feature-copy{display:grid;gap:2px;min-width:0}
 .guide-feature-copy strong{font:500 1.14rem/1.18 Georgia,serif;overflow-wrap:anywhere}
 .guide-library-book{background:var(--white);border:1px solid var(--rule);border-radius:16px}
-.guide-topic:not(:last-child),.guide-library-book>.guide-library-row:not(:last-child){border-bottom:1px solid var(--rule)}
-.guide-topic-summary,.guide-library-path{display:flex;align-items:center;gap:8px;min-height:49px;padding:9px 14px;color:var(--ink);font-size:.91rem;font-weight:640;text-align:start}
-.guide-topic-summary,.guide-library-path{cursor:pointer}
-.guide-topic-summary{list-style:none}
-.guide-topic-summary::-webkit-details-marker{display:none}
+.guide-library-book>.guide-library-row:not(:last-child){border-bottom:1px solid var(--rule)}
+.guide-library-path{display:flex;align-items:center;gap:8px;min-height:49px;padding:9px 14px;color:var(--ink);font-size:.91rem;font-weight:640;text-align:start}
 .guide-library-chevron{margin-inline-start:auto;width:16px;height:16px;flex:none;color:var(--quiet)}
-.guide-topic[open] .guide-topic-summary .guide-library-chevron{transform:rotate(90deg)}
 [dir=rtl] .guide-library-chevron{scale:-1 1}
-.guide-topic-guides{padding:0 0 3px;border-top:1px solid var(--rule)}
 .guides-library .guide-library-row{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;gap:9px;padding:8px 14px;font-size:.87rem;line-height:1.3;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:start}
 .guides-library .guide-library-row .guide-row-title{font:inherit;overflow-wrap:anywhere}
-.guides-library .guide-topic-guides .guide-library-row{padding-inline-start:26px}
-.guide-topic-summary:hover,.guides-library .guide-library-row:hover,.guide-library-path:hover{background:color-mix(in srgb,var(--rose),transparent 46%)}
+.guides-library .guide-library-row:hover,.guide-library-path:hover{background:color-mix(in srgb,var(--rose),transparent 46%)}
 .guide-library-feature:hover{border-color:var(--accent)}
 .guide-library-path{border:1px solid var(--rule);border-radius:13px;background:transparent;justify-content:flex-start;margin-top:2px}
 .guide-library-path>svg:first-child{width:17px;height:17px;color:var(--accent)}
@@ -47,3 +41,94 @@
 .loom-local-record :is(h3,p) {overflow-wrap:anywhere}
 .loom-local-text {white-space:pre-wrap}
 .loom-local-source {font-size:.78rem;justify-content:space-between}
+
+/* Topic covers are fully local vector art; titles stay live and selectable by assistive tech. */
+.guide-topic-grid {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:clamp(8px,2.5vw,15px);
+}
+.guide-topic-tile {
+ --topic-fill:#f2d8dd;--topic-spot:#fff2e9;--topic-paper:#fff9ee;
+ --topic-tint:#f3c7d4;--topic-accent:#cf7f9e;--topic-stroke:#684057;
+ min-inline-size:0;display:grid;grid-template-rows:1fr auto;overflow:hidden;
+ border:1px solid var(--rule);border-radius:clamp(14px,3vw,22px);
+ color:var(--ink);background:var(--white);padding:0;text-align:start;
+ transition:border-color 180ms ease,box-shadow 180ms ease;
+}
+.guide-topic-tile[data-category=comfort] {
+ --topic-fill:#f4dfd3;--topic-spot:#fff1de;--topic-tint:#ebc3b6;--topic-accent:#c67b88;
+}
+.guide-topic-tile[data-category=pill] {
+ --topic-fill:#e9dfef;--topic-spot:#f9ebee;--topic-tint:#e3c9e7;--topic-accent:#b790bf;--topic-stroke:#61446d;
+}
+.guide-topic-tile[data-category=journal] {
+ --topic-fill:#f3e3ce;--topic-spot:#fff4de;--topic-tint:#ead5bf;--topic-accent:#c88487;
+}
+.guide-topic-tile[data-category=intimacy] {
+ --topic-fill:#edd8e3;--topic-spot:#fff0ee;--topic-tint:#e8c2d4;--topic-accent:#cb86a9;
+}
+.guide-topic-tile[data-category=hormones] {
+ --topic-fill:#e6dff2;--topic-spot:#f9eef6;--topic-tint:#dcc9eb;--topic-accent:#b487bf;--topic-stroke:#65446c;
+}
+.guide-topic-art {
+ display:grid;place-items:center;position:relative;min-inline-size:0;
+ min-height:76px;aspect-ratio:1.72;max-height:180px;
+ overflow:hidden;
+ background:radial-gradient(ellipse at 46% 47%,var(--topic-spot),var(--topic-fill) 79%);
+}
+.guide-topic-illustration {
+ position:relative;width:92%;height:100%; max-width:264px;max-height:100%;
+ overflow:visible;transition:transform 260ms cubic-bezier(.2,.7,.35,1);
+}
+.guide-topic-tile:hover {border-color:var(--accent);box-shadow:0 5px 18px color-mix(in srgb,var(--plum) 14%,transparent)}
+.guide-topic-tile:hover .guide-topic-illustration {transform:scale(1.045) rotate(-2deg)}
+.guide-topic-illustration .wash {fill:var(--topic-tint);opacity:.78}
+.guide-topic-illustration .paper,.guide-topic-illustration .bordered {stroke:var(--topic-stroke);stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+.guide-topic-illustration .paper {fill:var(--topic-paper)}
+.guide-topic-illustration .accent {fill:var(--topic-accent)}
+.guide-topic-illustration .line,.guide-topic-illustration .soft-line {
+ fill:none;stroke:var(--topic-stroke);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;
+}
+.guide-topic-illustration .soft-line {opacity:.62}
+.guide-topic-illustration .seam {stroke-dasharray:2 3.4;opacity:.76}
+.guide-topic-illustration .solid {fill:var(--topic-stroke)}
+.guide-topic-illustration .dose {fill:var(--topic-tint);stroke:var(--topic-stroke);stroke-width:1.2}
+.guide-topic-label {
+ display:flex;justify-content:space-between;align-items:center;
+ min-height:50px;padding:8px clamp(8px,2vw,14px);gap:5px;
+}
+.guide-topic-label strong {
+ font:500 clamp(.94rem,3.4vw,1.22rem)/1.1 Georgia,serif;overflow-wrap:anywhere;
+}
+.guide-topic-label .guide-library-chevron {width:14px;height:14px}
+.guide-topic-back {justify-self:start}
+.guide-library-section-title[tabindex="-1"]:focus {outline:none}
+:root[data-theme=dark] .guide-topic-tile {
+ --topic-fill:#493748;--topic-spot:#74525e;--topic-paper:#f7dddc;--topic-tint:#916274;
+ --topic-accent:#cd8da9;--topic-stroke:#59394f;
+}
+:root[data-theme=dark] .guide-topic-tile[data-category=comfort] {
+ --topic-fill:#533c40;--topic-spot:#80555b;--topic-tint:#a26a70;--topic-paper:#f9e0d3;
+}
+:root[data-theme=dark] .guide-topic-tile:is([data-category=pill],[data-category=hormones]) {
+ --topic-fill:#443752;--topic-spot:#705681;--topic-tint:#86659c;--topic-paper:#efdcef;--topic-accent:#c998d1;
+}
+:root[data-theme=dark] .guide-topic-tile[data-category=journal] {
+ --topic-fill:#563e41;--topic-spot:#825d66;--topic-tint:#a9777f;--topic-paper:#fae3d3;
+}
+:root[data-theme=dark] .guide-topic-tile[data-category=intimacy] {
+ --topic-fill:#51394d;--topic-spot:#80576f;--topic-tint:#a36c98;--topic-paper:#f8dce9;
+}
+@media (min-width:800px) {
+ .guide-topic-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:294px) {
+ .guide-topic-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce) {
+ .guide-topic-tile:hover .guide-topic-illustration {transform:none}
+}
+:root[data-reduced=true] .guide-topic-tile:hover .guide-topic-illustration {transform:none}
+
+.guide-topic-references>p {padding:10px 14px 5px;font-size:.8rem}
+.guide-topic-reference {text-decoration:none}
