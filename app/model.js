@@ -23,11 +23,15 @@ export function memoryGuidePrefs(data){
  const profile=profilePreferences(data), memory=normalizeMemory(data?.settings?.memory);
  return {...profile,focus:[...new Set([...memory.topics,...profile.focus])]};
 }
-export const emptyProfile=()=>({goals:[],pillTracking:null,context:[],checkinStyle:null});
+export const emptyProfile=()=>({goals:[],pillTracking:null,context:[],checkinStyle:null,completed:false});
 const knownOptions=(input,allowed)=>Array.isArray(input)?[...new Set(input.filter(x=>allowed.includes(x)))]:[];
 export function normalizeProfile(value){
  const v=value&&typeof value==='object'?value:{};
- return {goals:knownOptions(v.goals,profileGoals),pillTracking:typeof v.pillTracking==='boolean'?v.pillTracking:null,context:knownOptions(v.context,profileContexts),checkinStyle:['brief','reflective'].includes(v.checkinStyle)?v.checkinStyle:null};
+ const goals=knownOptions(v.goals,profileGoals),pillTracking=typeof v.pillTracking==='boolean'?v.pillTracking:null;
+ const context=knownOptions(v.context,profileContexts),checkinStyle=['brief','reflective'].includes(v.checkinStyle)?v.checkinStyle:null;
+ // Legacy builds did not mark completion: meaningful saved choices indicate the flow was finished.
+ const completed=typeof v.completed==='boolean'?v.completed:Boolean(goals.length||context.length||pillTracking!==null||checkinStyle);
+ return {goals,pillTracking,context,checkinStyle,completed};
 }
 const goalGuideIds={cycle:['cycle-days','flow'],pills:['pill-record','bleeding'],mood:['journal'],desire:['intimacy'],hormones:['changes','questions']};
 const contextGuideIds={pcos:['pcos','questions'],'hormonal-bc':['pill-record','bleeding'],'clinician-care':['questions']};

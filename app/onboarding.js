@@ -25,6 +25,7 @@ const steps=[
 /** The draft lives in this page only. Finishing is the only operation that saves answers. */
 export function launchOnboarding({main,node,add,button,primary,profile,memory,onComplete,onExit,editing=false}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
+ const redoing=editing&&draft.completed;
  const savedTopics=normalizeMemory(memory).topics;
  const scene=node('section',null,'loom-profile-setup');
  const guide=node('figure',null,'loom-profile-character');
@@ -34,7 +35,7 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
  const exit=button('',()=>{if(!pending)onExit();},'quiet close');
  exit.setAttribute('aria-label',editing?'Cancel setup changes':'Exit setup');
  add(exit,floralIcon('close'));
- add(header,add(node('div'),node('p','YOUR PREFERENCES','eyebrow'),node('h1',editing?'Make it yours':'Make Loom yours')),exit);
+ add(header,add(node('div'),node('p','YOUR PREFERENCES','eyebrow'),node('h1',redoing?'Make it yours':'Make Loom yours')),exit);
  const error=node('p','','error');
  error.setAttribute('role','alert');
  let index=0,pending=false;
@@ -44,11 +45,11 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
   exit.disabled=busy;
   scene.setAttribute('aria-busy',String(busy));
  }
- async function complete(nextProfile,topics=[]){
+ async function complete(nextProfile,topics=[],completed=true){
   if(pending||!isCurrent())return;
   pending=true;error.textContent='';lockChoices(true);
   try{
-   if(await onComplete(normalizeProfile(nextProfile),[...topics])===true)return;
+   if(await onComplete({...normalizeProfile(nextProfile),completed},[...topics])===true)return;
   }catch{/* Keep the current choices available for a retry. */}
   finally{
    pending=false;
@@ -101,11 +102,11 @@ export function launchOnboarding({main,node,add,button,primary,profile,memory,on
   const leaveBlank=()=>{draft[key]=multi?[]:null;advance()};
   const actions=add(node('div',null,'loom-profile-actions'),
    index>0&&button('Back',()=>{if(!pending){index--;step();}}),
-   primary(last?(editing?'Save changes':'Finish setup'):'Continue',advance)
+   primary(last?(redoing?'Save changes':'Finish setup'):'Continue',advance)
   );
   const skips=add(node('div',null,'loom-profile-skips'),
    button(index===0?'Skip question':last?'Keep memory as is':'Prefer not to answer',leaveBlank,'quiet loom-profile-text'),
-   !editing&&button('Skip setup',()=>void complete(emptyProfile()),'quiet loom-profile-text')
+   !editing&&button('Skip setup',()=>void complete(emptyProfile(),[],false),'quiet loom-profile-text')
   );
   const memoryNote=last?node('p',savedTopics.length===options.length?
    'All these topics are already in Loom memory. You can change them in Settings.':

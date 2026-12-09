@@ -179,7 +179,7 @@ function checkUpdates(manual=false){const native=window.LoomAndroid;if(!native?.
 window.loomUpdateResult=(state,version)=>{if(!['available','current','no-release','error'].includes(state))return;nowUpdate={state,version:String(version||'').slice(0,32)};refreshUpdateUI();if(state==='available'&&route!=='Settings')toast('Loom update available in Settings')};
 let onboardingShown=false,onboardingEditing=false;
 function personalize(editing=false){onboardingEditing=editing;page('Setup',true)}
-function exitOnboarding(){page(onboardingEditing?'Settings':'Today')}
+function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
  launchOnboarding({main,node,add,button,primary,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,
@@ -199,9 +199,14 @@ function showSettings(){
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
  const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast('Local data deleted')}catch(e){toast(e.message)}});
  main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
+ const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
+ const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
+ const styleText={brief:'Today check-ins: Keep it short.',reflective:'Today check-ins: Make space to reflect.'}[checkinStyle];
+ appendGroup(prefs,'Personalization',completed?'Review your answers without clearing your journal or Loom memory.':'Answer at your own pace. Every question is optional.',redo,
+  styleText&&node('p',styleText,'muted'),
+  data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
  appendGroup(prefs,'Appearance','Choose your theme and how much Loom moves.',label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved'));
  appendGroup(prefs,'Tracking','Change what you track without deleting entries.',button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals));
- appendGroup(prefs,'Personalization',M.normalizeProfile(data.settings.profile).checkinStyle==='brief'?'Your Today check-ins are set to Keep it short. Answers stay on this device.':M.normalizeProfile(data.settings.profile).checkinStyle==='reflective'?'Your Today check-ins are set to Make space to reflect. Answers stay on this device.':'Tailor Insights and Guides. Your answers stay on this device.',button('Edit setup preferences',()=>personalize(true)),data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
  const memory=M.normalizeMemory(data.settings.memory), hasMemory=Boolean(memory.name||memory.notes||memory.topics.length);
  appendGroup(prefs,'Loom memory','Choose what Loom remembers on this device. Personal notes are for you; only the topics you choose shape suggestions.',!demo&&button('View or edit Loom memory',editLoomMemory),
   !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));

@@ -43,3 +43,20 @@ test('Ask Loom adapts to time, logged mood and cycle, and respects privacy',asyn
  assert.equal(loomPresence(data,morning).style,'curious');
  assert.equal(loomPresence(data,morning).cycleLabel,null);
 });
+
+test('questionnaire distinguishes skipped, finished without answers and legacy profiles',()=>{
+ const data=m.blank();
+ assert.equal(m.normalizeProfile(data.settings.profile).completed,false);
+ const skipped=m.emptyProfile();
+ assert.equal(m.normalizeProfile(skipped).completed,false);
+ const {completed,...legacy}=skipped;
+ assert.equal(m.normalizeProfile(legacy).completed,false);
+ assert.equal(m.normalizeProfile({...legacy,goals:['cycle']}).completed,true);
+ assert.equal(m.normalizeProfile({...legacy,pillTracking:false}).completed,true);
+ data.settings.profile={...skipped,completed:true};
+ assert.equal(m.normalizeProfile(parseBackup(JSON.stringify(data)).settings.profile).completed,true);
+ data.settings.profile=legacy;
+ assert.deepEqual(parseBackup(JSON.stringify(data)).settings.profile,legacy);
+ data.settings.profile={...skipped,completed:'yes'};
+ assert.throws(()=>parseBackup(JSON.stringify(data)),/personalization preferences/);
+});
