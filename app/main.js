@@ -1,5 +1,5 @@
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
-import {casualConsent,casualGreetingDeck,setCasualConsent} from './loom-casual-client.js';
+import {casualConsent,casualGreetingDeck,casualSupported as cloudPreviewSupported,setCasualConsent} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -306,7 +306,7 @@ function personalize(editing=false){onboardingEditing=editing;page('Setup',true)
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
- launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,casualReflectionSupported:!onNative()&&!data.settings.demo,casualReflectionConsent:casualConsent(),
+ launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,casualReflectionSupported:cloudPreviewSupported()&&!data.settings.demo,casualReflectionConsent:casualConsent(),
   onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
     x.settings.profile=profile;
@@ -343,10 +343,10 @@ function showSettings(){
   !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));
  appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on Today and pauses reading history. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Shareable summary (manual)',()=>page('Partner')));
- if(!native&&!demo){
+ if(cloudPreviewSupported()&&!demo){
   const consent=button(casualConsent()?'Turn off AI reflection preview':'Allow AI reflection preview',()=>{
    if(casualConsent()){setCasualConsent(false);render();main.querySelector('#casual-preview-setting')?.focus();}
-   else openSheet('OPTIONAL AI PREVIEW','Try AI reflection',node('p','Only a broad reflection topic goes to NVIDIA. Your words, journal, health logs and profile are not sent. A private access code is required.'),primary('Allow preview',()=>{if(setCasualConsent(true)){sheet.close();render();main.querySelector('#casual-preview-setting')?.focus();}else toast('This device could not save your preference.')}));
+   else openSheet('OPTIONAL AI PREVIEW','Try AI reflection',node('p','An AI provider may receive a broad topic only. Your words, journal, health logs and profile are not sent. A private access code is required.'),primary('Allow preview',()=>{if(setCasualConsent(true)){sheet.close();render();main.querySelector('#casual-preview-setting')?.focus();}else toast('This device could not save your preference.')}));
   });consent.id='casual-preview-setting';consent.setAttribute('aria-pressed',String(casualConsent()));
   appendGroup(prefs,'AI reflection preview','Optional private testing. Take a moment stays on-device unless you enable and unlock the preview.',consent);
  }
@@ -574,7 +574,7 @@ function showLoomChat(sec){
    });
   }
  }
- const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,casualSupported:!onNative()&&!data.settings.demo&&!data.settings.discreet,
+ const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,casualSupported:cloudPreviewSupported()&&!data.settings.demo&&!data.settings.discreet,
   openHealthGuides:()=>enterLoomChat('guide',{focusSearch:true}),
   writeJournal:()=>{keepLoomChatDraft(state);checkin(today(),'journal')}});
  if(conversations)host.append(conversations);

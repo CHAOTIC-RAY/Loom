@@ -1,4 +1,5 @@
 import {createLoomLoader} from './loom-loader.js';
+import {openRouterGuide,openRouterGuideTopic,openRouterUnlocked} from './loom-casual-client.js';
 import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCache} from './loom-guide-search.js';
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
@@ -203,6 +204,20 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
      chip('Period pain',()=>sendGuide('Period pain')),chip('Cycle basics',()=>sendGuide('Cycle basics'))
     ])));
     if(matches.length)wrapper.append(add(node('div',null,'loom-guide-chat-materials'),...matches.map(g=>itemCard(g,turn))));
+    const topic=!getData().settings.demo&&!getData().settings.discreet&&openRouterUnlocked()?openRouterGuideTopic(turn.query):null;
+    if(topic){
+     const result=node('div',null,'stack');result.setAttribute('aria-live','polite');
+     const ask=button('Ask AI to pick a source-linked guide',async()=>{
+      if(ask.disabled)return;ask.disabled=true;result.textContent='Looking for a guide…';
+      try{
+       const id=await openRouterGuide(topic);if(!wrapper.isConnected)return;
+       const selected=id&&searchLoomGuides('id:'+id).find(g=>g.id===id&&g.type==='guide');
+       if(!selected){result.textContent='AI guide selection is unavailable. You can still use the local results above.';return;}
+       result.replaceChildren(node('p','AI selection from Loom’s source-linked library. Not a diagnosis or treatment recommendation.','muted'),itemCard(selected,{id:turn.id+'-ai'}));
+      }catch{result.textContent='AI guide selection is unavailable. You can still use the local results above.';}
+      finally{ask.disabled=false;}
+     },'quiet');wrapper.append(ask,result);
+    }
    }
    return {wrapper,message};
   }

@@ -17,7 +17,9 @@ import android.widget.Toast;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 public final class Main extends Activity {
  private WebView web;
@@ -25,6 +27,7 @@ public final class Main extends Activity {
  private View loadFailure;
  private String installedVersion="";
  private LoomUpdates updates;
+ private final AtomicBoolean previewPending=new AtomicBoolean();
  private String pendingExport;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -63,7 +66,7 @@ public final class Main extends Activity {
   workers.setServiceWorkerClient(new ServiceWorkerClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return offlineResponse(request);}
   });
-  web.addJavascriptInterface(new Bridge(),"LoomAndroid");
+  web.addJavascriptInterface(new Bridge(web),"LoomAndroid");
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
     return offlineResponse(request);
@@ -182,6 +185,31 @@ public final class Main extends Activity {
  }
  private void notice(String text){runOnUiThread(()->Toast.makeText(this,text,Toast.LENGTH_SHORT).show());}
  public final class Bridge {
+  private final WebView previewView;
+  Bridge(WebView previewView){this.previewView=previewView;}
+  @JavascriptInterface public boolean requestAiPreview(String id,String ownerCode,String mode,String topic){
+   if(!LoomAiPreviewTransport.requestId(id)||!LoomAiPreviewTransport.allowed(ownerCode,mode,topic))return false;
+   if(!previewPending.compareAndSet(false,true))return false;
+   try{
+    new Thread(()->{
+     LoomAiPreviewTransport.Result r;
+     try{
+      r=LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
+      if(r.status!=0){
+       JSONTokener parsed=new JSONTokener(r.json);
+       if(!(parsed.nextValue() instanceof JSONObject)||parsed.nextClean()!=0)r=LoomAiPreviewTransport.failed();
+      }
+     }catch(Exception ignored){r=LoomAiPreviewTransport.failed();}
+     finally{previewPending.set(false);}
+     final LoomAiPreviewTransport.Result result=r;
+     runOnUiThread(()->{
+      if(isDestroyed()||previewView!=web||loadFailure!=null||!LoomWebAssets.isHome(previewView.getUrl()))return;
+      previewView.evaluateJavascript("window.loomAiPreviewResult?.("+quote(id)+","+result.status+","+quote(result.json)+")",null);
+     });
+    },"Loom AI preview").start();
+    return true;
+   }catch(RuntimeException ignored){previewPending.set(false);return false;}
+  }
   @JavascriptInterface public boolean systemDark(){return systemDarkMode();}
   @JavascriptInterface public void setDarkTheme(boolean dark){runOnUiThread(()->applyDarkChrome(dark,true));}
   @JavascriptInterface public boolean updatesSupported(){return updates.supported();}

@@ -2,12 +2,42 @@ const key='loom-casual-preview-consent-v1';
 const codePattern=/^[A-Za-z0-9_-]{43}$/u;
 const topics=new Set(['pressure','focus','next','worry','low','frustrated','positive','support','alone','feelings','general']);
 let ownerCode='';
+
+const nativeBridge=()=>globalThis.LoomAndroid?.requestAiPreview;
+export const casualSupported=()=>!globalThis.LoomAndroid||typeof nativeBridge()==='function';
+let provider='';
+let reqSequence=0;
+const waitingForNative=new Map();
+function nativeRequest(code,mode,topic=''){
+ return new Promise((resolve,reject)=>{
+  const id='ai-'+(++reqSequence);
+  const timeout=setTimeout(()=>{waitingForNative.delete(id);reject(new Error('AI preview network timeout'));},19000);
+  waitingForNative.set(id,(status,raw)=>{
+   clearTimeout(timeout);
+   try{resolve(new Response(raw,{status,headers:{'Content-Type':'application/json'}}));}
+   catch(e){reject(e)}
+  });
+  try{if(globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic))return;}catch{}
+  clearTimeout(timeout);waitingForNative.delete(id);reject(new Error('AI preview unavailable'));
+ });
+}
+if(typeof window!=='undefined')window.loomAiPreviewResult=(id,status,body)=>{
+ const fn=waitingForNative.get(String(id));if(!fn)return;
+ waitingForNative.delete(String(id));fn(Number(status),String(body));
+};
+function openrouterRequest(method,code,body){
+ if(globalThis.LoomAndroid)return nativeRequest(code,body?.mode||'capability',body?.topic||'');
+ return fetch('/api/openrouter-loom',{method,cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(16000),
+  headers:{Authorization:'Bearer '+code,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+}
+export const openRouterUnlocked=()=>casualUnlocked()&&provider==='openrouter';
+
 export const casualConsent=()=>{try{return localStorage.getItem(key)==='1'}catch{return false}};
 export function setCasualConsent(value){
- if(!value)ownerCode='';
+ if(!value)lockCasual();
  try{if(value)localStorage.setItem(key,'1');else{localStorage.removeItem(key);localStorage.removeItem('loom-generic-greetings-v1');}return true}catch{return false}
 }
-export const lockCasual=()=>{ownerCode=''};
+export const lockCasual=()=>{ownerCode='';provider='';};
 export const casualUnlocked=()=>Boolean(ownerCode)&&casualConsent();
 export function casualTopic(intent){
  if(intent&&typeof intent==='object'&&topics.has(intent.cue))return intent.cue;
@@ -21,14 +51,21 @@ const request=(method,code,body)=>fetch('/api/casual-reflection',{
 export async function unlockCasual(value){
  const code=String(value).trim();
  if(!casualConsent()||!codePattern.test(code))return false;
+ try{
+  const candidate=await openrouterRequest('GET',code);
+  if(candidate.ok&&(await candidate.json()).available===true&&casualConsent()){
+   ownerCode=code;provider='openrouter';return true;
+  }
+ }catch{}
+ if(globalThis.LoomAndroid)return false;
  const r=await request('GET',code);
  if(!r.ok||!(await r.json()).available||!casualConsent())return false;
- ownerCode=code;
+ ownerCode=code;provider='nvidia';
  return true;
 }
 export async function casualReflection(topic){
  if(!casualUnlocked()||!topics.has(topic))return null;
- const r=await request('POST',ownerCode,{topic,consent:true});
+ const r=openRouterUnlocked()?await openrouterRequest('POST',ownerCode,{mode:'reflection',topic,consent:true}):await request('POST',ownerCode,{topic,consent:true});
  if(r.status===429)return {limited:true};
  if(r.status===404){lockCasual();return null}
  if(!r.ok||!casualUnlocked())return null;
@@ -42,7 +79,7 @@ const slots=['night','morning','afternoon','evening'];
 const toDeck=(day,lines)=>({kind:'greetings',day,greetings:Object.fromEntries(slots.map((slot,index)=>[slot,lines[index]]))});
 const safeDeck=lines=>Array.isArray(lines)&&lines.length===4&&new Set(lines.map(x=>String(x).toLowerCase())).size===4&&lines.every(x=>typeof x==='string'&&x.length>=5&&x.length<=80&&/^[\p{L}\p{M} .,!?'-]+$/u.test(x));
 export async function casualGreetingDeck(day){
- if(!casualConsent()||typeof day!=='string'||!/^[0-9-]{10}$/u.test(day))return null;
+ if(globalThis.LoomAndroid||!casualConsent()||typeof day!=='string'||!/^[0-9-]{10}$/u.test(day))return null;
  try{
   const cached=JSON.parse(localStorage.getItem(GREETINGS_CACHE)||'null');
   if(cached?.day===day&&safeDeck(cached.greetings))return toDeck(day,cached.greetings);
@@ -63,4 +100,26 @@ export async function casualGreetingDeck(day){
  })();
  greetingPending=pending;
  const deck=await pending.promise;if(greetingPending===pending)greetingPending=null;return deck;
+}
+
+const guideAliases=new Map(Object.entries({
+ 'cycle':'cycles','cycles':'cycles','cycle basics':'cycles','cycle length':'cycles','ovulation':'cycles',
+ 'mood':'mood','pms':'mood','pmdd':'mood','period mood':'mood','premenstrual syndrome':'mood',
+ 'pill':'pill','combined pill':'pill','contraception':'pill','birth control':'pill','mini pill':'pill',
+ 'pcos':'pcos','pmos':'pcos','polycystic ovary syndrome':'pcos','polyendocrine metabolic ovarian syndrome':'pcos',
+ 'libido':'libido','sex drive':'libido','sexual desire':'libido',
+ 'symptoms':'symptoms','period pain':'symptoms','cramps':'symptoms','period symptoms':'symptoms','heavy periods':'symptoms',
+}));
+const knownGuides=new Set(['cycle-basics','mood-and-cycle','combined-pill-basics','pcos-pmos-basics','changes-in-sex-drive','recording-period-symptoms']);
+export function openRouterGuideTopic(query){
+ if(typeof query!=='string'||query.length>75)return null;
+ const t=query.toLowerCase().trim().replace(/\s+/gu,' ');
+ return guideAliases.get(t)||null;
+}
+export async function openRouterGuide(topic){
+ if(!openRouterUnlocked()||![...guideAliases.values()].includes(topic))return null;
+ const r=await openrouterRequest('POST',ownerCode,{mode:'guide',topic,consent:true});
+ if(!r.ok||!openRouterUnlocked())return null;
+ const body=await r.json();
+ return body.kind==='guide'&&knownGuides.has(body.guide?.id)?body.guide.id:null;
 }

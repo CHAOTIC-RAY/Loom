@@ -136,8 +136,8 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  }
  function reflectionChoice(){
   const checkbox=Object.assign(node('input'),{type:'checkbox',id:'loom-setup-cloud-reflection',checked:reflectionOptIn});
-  const title=Object.assign(node('strong','Use NVIDIA for optional cloud reflection'),{id:'loom-setup-cloud-title'});
-  const details=Object.assign(node('span','Private access code required. NVIDIA receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
+  const title=Object.assign(node('strong','Use optional cloud reflection'),{id:'loom-setup-cloud-title'});
+  const details=Object.assign(node('span','Private access code required. The AI provider receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
   checkbox.setAttribute('aria-labelledby',title.id);
   checkbox.setAttribute('aria-describedby',details.id);
   checkbox.addEventListener('change',()=>{if(!pending)reflectionOptIn=checkbox.checked});

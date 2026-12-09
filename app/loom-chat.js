@@ -168,7 +168,8 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    thread.replaceChildren();choices.replaceChildren();
    for(const turn of session.turns){
     if(turn.ai){const answer=node('h2',turn.ai,'loom-chat-reflection-answer');answer.tabIndex=-1;
-     add(thread,add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom AI preview','eyebrow'),answer)));continue;}
+     add(thread,turn.user&&add(node('div',null,'loom-chat-turn is-you'),add(node('div',null,'loom-chat-bubble'),node('p','You','eyebrow'),node('p',turn.user))),
+      add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom AI preview','eyebrow'),turn.localAck&&node('p',turn.localAck,'loom-chat-reflection-ack'),answer)));continue;}
     const prompt=prompts[turn.focus];
     const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
@@ -209,10 +210,14 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    }
    if(casualSupported&&casualUnlocked()){
     waiting=true;send.disabled=true;typedStatus.textContent='Writing a fresh reflection…';
-    let result;try{result=await casualReflection(casualTopic(picked))}catch{}finally{waiting=false;send.disabled=false;}
+    const topic=picked!==null&&picked!=='another'?casualTopic(picked):session.lastAiTopic||'general';
+    let result;try{result=await casualReflection(topic)}catch{}finally{waiting=false;send.disabled=false;}
     if(!shell.isConnected)return;
     if(result?.reply&&casualUnlocked()){
-     typedStatus.textContent='';session.turns.push({ai:result.reply});if(session.turns.length>4)session.turns.shift();draw();
+     const cues=acknowledgments[topic];
+     const localAck=topic!==session.lastAiTopic&&cues?.[0];
+     session.lastAiTopic=topic;
+     typedStatus.textContent='';session.turns.push({ai:result.reply,user:message,localAck});if(session.turns.length>4)session.turns.shift();draw();
      thread.querySelector('.is-loom:last-child')?.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});return;
     }
     drawPreview();
@@ -228,15 +233,15 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,composer);
   const preview=node('details',null,'loom-casual-preview');
   function drawPreview(){
-   privacy.textContent=casualSupported&&casualUnlocked()?'AI preview shares only a broad topic. Your words and saved records are not sent.':"Your words stay on this device. They aren't saved or sent.";
+   privacy.textContent=casualSupported&&casualUnlocked()?'AI preview shares only a broad topic. This chat stays in this session and isn’t saved.':"Your words stay on this device. They aren't saved or sent.";
    if(!casualSupported)return;
    preview.replaceChildren(node('summary',casualUnlocked()?'AI reflection preview is on':'Optional AI reflection preview'));
-   preview.append(node('p','NVIDIA can write a fresh reflection question for a broad topic. Your actual words, journal, and health logs stay on this device. This is a private test, not therapy.','muted'));
+   preview.append(node('p','AI can write a fresh reflection question for a broad topic. Your actual words, journal, and health logs stay on this device. This is a private test, not therapy.','muted'));
    if(!casualConsent()){
     preview.append(button('Allow AI preview',()=>{if(setCasualConsent(true))drawPreview();else typedStatus.textContent='This device could not save your preference.'},'quiet'));return;
    }
    if(casualUnlocked()){
-    preview.append(button('Lock AI preview',()=>{lockCasual();session.turns=session.turns.filter(turn=>!turn.ai);draw();drawPreview();},'quiet'));return;
+    preview.append(button('Lock AI preview',()=>{lockCasual();session.turns=session.turns.filter(turn=>!turn.ai);delete session.lastAiTopic;draw();drawPreview();},'quiet'));return;
    }
    const key=Object.assign(node('input'),{type:'password',placeholder:'Private access code',autocomplete:'off',spellcheck:false,maxLength:43,required:true});key.setAttribute('aria-label','Private access code');
    const unlock=Object.assign(node('button','Unlock AI preview','quiet'),{type:'submit'});

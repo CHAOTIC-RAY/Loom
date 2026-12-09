@@ -135,7 +135,8 @@ try{
  await type('reflection-intent','I am overwhelmed by the synthetic PineDesk 91');await button('Reply');
  await wait(()=>js('document.querySelector(".loom-chat-reflection-thread").textContent.includes("manageable")'));
  assert.deepEqual(await js('window.syntheticReflection'),[{topic:'pressure',consent:true}]);
- assert.equal(await js('document.querySelector(".loom-chat-reflection-thread").textContent.includes("PineDesk")'),false);
+ assert.equal(await js('document.querySelector(".loom-chat-reflection-thread").textContent.includes("PineDesk")'),true);
+ assert.doesNotMatch(await raw(),/PineDesk/);
  await type('reflection-intent','Which medication should I take?');await button('Reply');
  assert.equal((await js('window.syntheticReflection')).length,1);
  await click('.loom-casual-preview summary');await button('Lock AI preview');

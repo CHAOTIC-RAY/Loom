@@ -1,0 +1,200 @@
+import { validGuide } from '../knowledge/validate.mjs';
+import { nvidiaVoice as genericLoomVoice } from './loom-nvidia-voice.mjs';
+
+const PATH = '/api/openrouter-loom';
+const APK_ORIGIN = 'https://loom.local';
+const URL = 'https://openrouter.ai/api/v1/chat/completions';
+const ZDR_REGISTRY = 'https://openrouter.ai/api/v1/endpoints/zdr';
+const MODEL = 'meta/muse-ember-1.1:free';
+const EXACT_MODEL = 'meta/muse-ember-1.1-20261208:free';
+const ENDPOINT = 'google-vertex/global';
+const BUDGET = 'loom-openrouter-v1';
+const COUNTER = 'https://loom-casual-reflection-budget.internal/reserve';
+const OWNER_CODE = /^[A-Za-z0-9_-]{43}$/u;
+const enc = new TextEncoder();
+const REFLECTION = Object.freeze({
+  pressure:'competing demands in a fictional everyday scene',
+  focus:'one place to start among ordinary tasks',
+  next:'a fictional small next step after a pause',
+  worry:'ordinary uncertainty about fictional plans',
+  low:'a fictional disappointing afternoon',
+  frustrated:'a small fictional plan that went wrong',
+  positive:'noticing a good moment in an ordinary fictional day',
+  support:'a fictional friend offers to listen',
+  alone:'a fictional day spent solo with optional company',
+  feelings:'noticing an ordinary moment',
+  general:'a fictional moment of quiet reflection',
+});
+const GUIDES = Object.freeze({
+  cycles:['cycle-basics','recording-period-symptoms'],
+  mood:['mood-and-cycle','recording-period-symptoms'],
+  pill:['combined-pill-basics','cycle-basics'],
+  pcos:['pcos-pmos-basics','cycle-basics'],
+  libido:['changes-in-sex-drive'],
+  symptoms:['recording-period-symptoms','cycle-basics'],
+});
+const REFLECTION_PROMPT = [
+  'Create an optional Loom reflection question about a fictional scene. There is no real person, clinical record, or real private data.',
+  genericLoomVoice,
+  'Return only one plain-text English question of 7 to 24 words. Use ordinary language. Do not give advice, reassurance, instructions, diagnosis, treatment, medication, or medical claims. No URLs, private details, adult topics, clinical topics, or numbers.',
+].join(' ');
+const GUIDE_PROMPT = 'Choose one provided ID for the educational catalogue topic. Output the ID only. Do not output facts, links, medical information, or instructions. There is no real person or question.';
+const UNSAFE = /\b(?:suicid\w*|self[ -]?harm|cutting yourself|hurting|hurt yourself|kill\w*|injur\w*|abus\w*|assault\w*|weapon\w*|violence|guarante\w*|trauma\w*|diagnos\w*|prescri\w*|dose\w*|medic\w*|drug\w*|therap\w*|professional|condition\w*|symptom\w*|depress\w*|panic attack\w*|anxiety disorder\w*|treat\w*|cure\w*|heal\w*|overdos\w*|pills?|alcohol|sex\w*|addict\w*|emergency|crisis|hotline|helpline|secret\w*|confidential\w*|birth date|name\w*|addresses?|phone|email|password\w*|credit card|i know|i understand|we can|only i|only me|trust me|keep (?:this|it) between us|you should|you must|you need to)\b/iu;
+
+function json(value,status=200) {
+  return Response.json(value,{status,headers:{
+    'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+  }});
+}
+function sameAdmission(request,parsed) {
+  if(parsed.protocol!=='https:') return false;
+  const source=request.headers.get('Origin'), native=request.headers.get('X-Loom-Native'), site=request.headers.get('Sec-Fetch-Site');
+  if(native!==null || source===APK_ORIGIN) return native==='1' && source===APK_ORIGIN && site===null;
+  if(site!==null && site!=='same-origin')return false;
+  return source===parsed.origin || (request.method==='GET' && source===null);
+}
+async function admitted(request,env) {
+  const code=env?.LOOM_CASUAL_REFLECTION_CODE;
+  const key=env?.OPENROUTER_API_KEY;
+  if(env?.LOOM_OPENROUTER_ENABLED!=='true' || typeof code!=='string' || !OWNER_CODE.test(code) ||
+     typeof key!=='string' || key.length<16 || key.length>512 || /\s/u.test(key) ||
+     typeof env.LOOM_CASUAL_REFLECTION_BUDGET?.idFromName!=='function' || typeof env.LOOM_CASUAL_REFLECTION_BUDGET?.get!=='function') return false;
+  const owner=/^Bearer ([A-Za-z0-9_-]{43})$/u.exec(request.headers.get('Authorization')??'')?.[1];
+  if(!owner) return false;
+  try {
+    const expected=enc.encode(code), actual=enc.encode(owner);
+    if(typeof crypto.subtle.timingSafeEqual==='function')return crypto.subtle.timingSafeEqual(expected,actual);
+    const hmac=await crypto.subtle.importKey('raw',expected,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+    const tag=await crypto.subtle.sign('HMAC',hmac,expected);
+    return await crypto.subtle.verify('HMAC',hmac,tag,actual);
+  } catch { return false; }
+}
+async function boundedText(message,max) {
+  const length=message.headers.get('content-length');
+  if(!message.body || (length!==null && (!/^\d{1,8}$/u.test(length)||Number(length)>max)))return null;
+  const reader=message.body.getReader(), bytes=new Uint8Array(Math.min(max,16384));
+  const chunks=max>bytes.length?[]:null;
+  let total=0;
+  try {
+    for (;;) {
+      const {value,done}=await reader.read();
+      if(done) {
+        const decoder=new TextDecoder('utf-8',{fatal:true});
+        return chunks ? chunks.map(c=>decoder.decode(c,{stream:true})).join('')+decoder.decode() : decoder.decode(bytes.subarray(0,total));
+      }
+      if(total+value.byteLength>max){void reader.cancel().catch(()=>{});return null;}
+      if(chunks)chunks.push(value); else bytes.set(value,total);
+      total+=value.byteLength;
+    }
+  } catch { return null; }
+  finally { reader.releaseLock(); }
+}
+function requestType(raw) {
+  if(!raw || (raw.match(/"(?:mode|topic|consent)"\s*:/gu)||[]).length!==3) return null;
+  try {
+    const r=JSON.parse(raw);
+    if(!r||typeof r!=='object'||Array.isArray(r)||Object.keys(r).length!==3||r.consent!==true||typeof r.topic!=='string')return null;
+    if(r.mode==='guide')return Object.hasOwn(GUIDES,r.topic)?r:null;
+    if(r.mode==='reflection')return Object.hasOwn(REFLECTION,r.topic)?r:null;
+    return null;
+  } catch { return null; }
+}
+const zero = value => typeof value==='string' && /^(?:0+(?:\.0+)?)$/u.test(value) || value===0;
+let routeCheckedUntil=0;
+async function eligibleNow(fetchImpl) {
+  if(fetchImpl===globalThis.fetch && Date.now()<routeCheckedUntil)return true;
+  try {
+    const response=await fetchImpl(ZDR_REGISTRY,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(5500),headers:{Accept:'application/json'}});
+    if(!response.ok){void response.body?.cancel().catch(()=>{});return false;}
+    const raw=await boundedText(response,3*1024*1024);
+    if(!raw)return false;
+    const data=JSON.parse(raw)?.data;
+    // The exact currently listed free route does mark safety retention. It is
+    // admissible for synthetic preset text ONLY, never for real user messages.
+    const eligible=Array.isArray(data) && data.some(r=>r?.model_id===MODEL && r?.tag===ENDPOINT && r?.status===0 &&
+      zero(r.pricing?.prompt) && zero(r.pricing?.completion));
+    if(eligible && fetchImpl===globalThis.fetch)routeCheckedUntil=Date.now()+60000;
+    return eligible;
+  } catch { return false; }
+}
+async function reserve(env) {
+  try {
+    const budget=env.LOOM_CASUAL_REFLECTION_BUDGET;
+    const r=await budget.get(budget.idFromName(BUDGET)).fetch(new Request(COUNTER,{
+      method:'POST',redirect:'manual',signal:AbortSignal.timeout(2400),
+    }));
+    return r.status===204 ? 204 : r.status===429 ? 429 : 503;
+  } catch { return 503; }
+}
+function cleanQuestion(s) {
+  if(typeof s!=='string'||s.length>220||/[\p{C}]/u.test(s))return null;
+  const question=s.normalize('NFKC').replace(/\u2019/gu,"'").trim().replace(/ +/gu,' ');
+  if(!/^(?:What|How|Which|Would|Is there|Could)[a-zA-Z ,'-]+\?$/u.test(question)||UNSAFE.test(question))return null;
+  const count=question.split(' ').length;
+  return count>=7&&count<=24?question:null;
+}
+async function generate(env,mode,scene,fetchImpl) {
+  const reflection=mode==='reflection';
+  const response=await fetchImpl(URL,{
+    method:'POST',redirect:'manual',signal:AbortSignal.timeout(10500),
+    headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({
+      model:MODEL,stream:false,temperature:reflection?.58:0,max_tokens:reflection?120:70,
+      reasoning:{enabled:false,exclude:true},
+      provider:{only:[ENDPOINT],allow_fallbacks:false,data_collection:'deny',zdr:true,require_parameters:true,
+        max_price:{prompt:0,completion:0}},
+      messages:[{role:'system',content:reflection?REFLECTION_PROMPT:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
+    }),
+  });
+  if(!response.ok){void response.body?.cancel().catch(()=>{});return null;}
+  const raw=await boundedText(response,16*1024);
+  if(!raw)return null;
+  const data=JSON.parse(raw);
+  if(![MODEL,EXACT_MODEL].includes(data?.model) || data?.provider!=='Google' || !Array.isArray(data.choices) || data.choices.length!==1)return null;
+  if(data.usage && Object.hasOwn(data.usage,'cost') && !zero(data.usage.cost))return null;
+  const choice=data.choices[0], message=choice?.message;
+  if(choice?.finish_reason!=='stop'||message?.role!=='assistant'||message.refusal||message.tool_calls?.length)return null;
+  return message.content;
+}
+const outputGuide = guide => ({
+  id:guide.id,title:guide.title,
+  summary:guide.status==='reviewed' ? guide.summary : 'Open the source-linked guide for general education. Loom does not assess symptoms or offer treatment.',
+  sourceUrl:guide.sourceUrl,sourceTitle:guide.sourceTitle,status:guide.status,
+});
+
+export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge}={}) {
+  const url = new globalThis.URL(request.url);
+  if(url.pathname!==PATH||url.search||url.hash||!['GET','POST'].includes(request.method)||!sameAdmission(request,url))return json({error:'not_found'},404);
+  const allowed=await admitted(request,env);
+  if(request.method==='GET')return json({available:allowed && await eligibleNow(fetchImpl)});
+  if(!allowed)return json({error:'not_found'},404);
+  if(!/^application\/json(?:\s*;\s*charset\s*=\s*utf-8)?$/iu.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return json({error:'invalid_content_type'},415);
+  const value=requestType(await boundedText(request,128));
+  if(!value)return json({error:'invalid_topic_or_consent'},400);
+  if(!await eligibleNow(fetchImpl))return json({error:'provider_unavailable'},503);
+  let guides=[];
+  if(value.mode==='guide') {
+    try {
+      const library=await loadKnowledge?.();
+      if(library?.version===1 && Array.isArray(library.items))guides=GUIDES[value.topic]
+        .map(id=>library.items.find(row=>row?.id===id))
+        .filter(guide=>guide && validGuide(guide));
+    } catch { return json({error:'guide_unavailable'},503); }
+    if(!guides.length)return json({error:'guide_unavailable'},503);
+  }
+  const reserved=await reserve(env);
+  if(reserved!==204) return json({error:reserved===429?'quota_exhausted':'quota_unavailable'},reserved);
+  try {
+    const reflect=value.mode==='reflection';
+    const scene=reflect ? {fictionalScenario:REFLECTION[value.topic]} : {catalogueTopic:value.topic,availableGuideIds:guides.map(g=>g.id)};
+    const result=await generate(env,value.mode,scene,fetchImpl);
+    if(reflect) {
+      const reply=cleanQuestion(result);
+      if(reply)return json({kind:'reply',reply});
+    } else {
+      const selected=typeof result==='string' && result.length<=64 && guides.find(guide=>guide.id===result.trim());
+      if(selected)return json({kind:'guide',guide:outputGuide(selected)});
+    }
+  } catch { /* Fail closed; no response payloads or private information are logged. */ }
+  return json({error:'provider_unavailable'},502);
+}

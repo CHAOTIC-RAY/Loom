@@ -1,0 +1,98 @@
+package com.chaosstudio.loom;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.CookieHandler;
+import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Narrow native relay. It accepts neither user prose nor any URL supplied at runtime. */
+final class LoomAiPreviewTransport {
+ static final String ENDPOINT="https://loom.chaoticstudio.workers.dev/api/openrouter-loom";
+ static final int MAX_RESPONSE_BYTES=4096;
+ private static final int CONNECT_MS=4000, READ_MS=12000;
+ private LoomAiPreviewTransport(){}
+ interface ConnectionFactory {HttpsURLConnection open(URL url)throws IOException;}
+ static final class Result {
+  final int status;
+  final String json;
+  Result(int status,String json){this.status=status;this.json=json;}
+ }
+ static Result failed(){return new Result(0,"{}");}
+ static boolean requestId(String id){return id!=null&&id.matches("[A-Za-z0-9_-]{1,64}");}
+ static boolean allowed(String code,String mode,String topic){
+  if(code==null||!code.matches("[A-Za-z0-9_-]{43}")||mode==null||topic==null)return false;
+  switch(mode){
+   case "capability":return topic.isEmpty();
+   case "reflection":
+    switch(topic){
+     case "pressure":case "focus":case "next":case "worry":case "low":case "frustrated":
+     case "positive":case "support":case "alone":case "feelings":case "general":return true;
+     default:return false;
+    }
+   case "guide":
+    switch(topic){
+     case "cycles":case "mood":case "pill":case "pcos":case "libido":case "symptoms":return true;
+     default:return false;
+    }
+   default:return false;
+  }
+ }
+ static Result exchange(String code,String mode,String topic){
+  return exchange(code,mode,topic,url->(HttpsURLConnection)url.openConnection());
+ }
+ static Result exchange(String code,String mode,String topic,ConnectionFactory connections){
+  if(!allowed(code,mode,topic))return failed();
+  HttpsURLConnection conn=null;
+  final long cutoff=System.nanoTime()+17000000000L;
+  try{
+   // A WebView's CookieManager isn't used here. Do not use a process-wide CookieHandler
+   // either: if another component installs one, fail closed rather than exchanging cookies.
+   if(CookieHandler.getDefault()!=null)return failed();
+   conn=connections.open(new URL(ENDPOINT));
+   conn.setInstanceFollowRedirects(false);
+   conn.setUseCaches(false);
+   conn.setConnectTimeout(CONNECT_MS);conn.setReadTimeout(READ_MS);
+   conn.setRequestProperty("Authorization","Bearer "+code);
+   conn.setRequestProperty("Origin","https://loom.local");
+   conn.setRequestProperty("X-Loom-Native","1");
+   conn.setRequestProperty("Accept","application/json");
+   conn.setRequestProperty("Accept-Encoding","identity");
+   conn.setRequestProperty("Cache-Control","no-store");
+   boolean get="capability".equals(mode);
+   conn.setRequestMethod(get?"GET":"POST");
+   if(!get){
+    // Both interpolated strings are exact enum members. No other input is serialized.
+    byte[] bytes=("{\"mode\":\""+mode+"\",\"topic\":\""+topic+"\",\"consent\":true}").getBytes(StandardCharsets.UTF_8);
+    conn.setDoOutput(true);conn.setFixedLengthStreamingMode(bytes.length);
+    conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+    try(OutputStream out=conn.getOutputStream()){out.write(bytes);}
+   }
+   int status=conn.getResponseCode();
+   if(status<200||status>=600||(status>=300&&status<400)||conn.getContentLengthLong()>MAX_RESPONSE_BYTES)return failed();
+   String type=conn.getContentType();
+   if(type==null||!"application/json".equals(type.split(";",2)[0].trim().toLowerCase(Locale.ROOT)))return failed();
+   InputStream response=status>=400?conn.getErrorStream():conn.getInputStream();
+   if(response==null)return failed();
+   try(InputStream in=response){
+    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+    byte[] buffer=new byte[1024];int n;
+    while((n=in.read(buffer))!=-1){
+     if(System.nanoTime()>cutoff||bytes.size()+n>MAX_RESPONSE_BYTES)return failed();
+     bytes.write(buffer,0,n);
+    }
+    String json=StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString().trim();
+    if(json.length()<2||json.charAt(0)!='{'||json.charAt(json.length()-1)!='}')return failed();
+    return new Result(status,json);
+   }
+  }catch(IOException|RuntimeException ignored){
+   // No logging of headers, body, transport exceptions, or the owner code.
+   return failed();
+  }finally{if(conn!=null)conn.disconnect();}
+ }
+}

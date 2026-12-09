@@ -12,7 +12,8 @@
   },
   "vars": {
     "LOOM_ASK_MODEL": "nvidia/nemotron-3.5-bolt-e4b",
-    "LOOM_CASUAL_REFLECTION_ENABLED": "true"
+    "LOOM_CASUAL_REFLECTION_ENABLED": "true",
+    "LOOM_OPENROUTER_ENABLED": "true"
   },
   "keep_vars": true,
   "observability": {
