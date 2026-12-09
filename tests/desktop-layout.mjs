@@ -105,18 +105,16 @@ try{
   }
   if(route==='Guides'){
    const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
-   assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-topic-tile strong"),x=>x.textContent)'),names);
-   assert.equal(await js('getComputedStyle(document.querySelector(".guide-topic-grid")).gridTemplateColumns.split(" ").length'),3);
-   assert.equal(await js('document.querySelectorAll(".guide-topic-illustration[aria-hidden=true]").length'),6);
-   await snap('Loom Guides grid - desktop dark');
+   assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-shelf h3"),x=>x.textContent)'),names);
+   assert.equal(await js('getComputedStyle(document.querySelector(".guide-shelf-track")).overflowX'), 'auto');
+   assert.equal(await js('document.querySelectorAll(".guide-shelf-art .guide-topic-illustration[aria-hidden=true]").length'),6);
+   await snap('Loom Guides shelves - desktop dark');
    await click('[data-guide-topic="Your pill"]');
    assert.equal(await js('document.activeElement.textContent'),'Your pill');
-   assert.ok(await js('document.querySelectorAll(".guide-library-row").length>0'));
-   await button('All topics');
-   assert.equal(await js('document.activeElement.dataset.guideTopic'),'Your pill');
+   assert.ok(await js('document.querySelectorAll("#guide-shelf-your-pill .guide-shelf-card").length>0'));
+   assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),6);
    await click('[data-guide-topic="Hormones"]');
-   assert.ok(await js('document.querySelector(".guide-topic-references a[href^=https]")!==null'));
-   await button('All topics');
+   assert.ok(await js('document.querySelector("#guide-shelf-hormones a.guide-shelf-reference[href^=https]")!==null'));
    await click('[data-guide-topic="Cycle basics"]');
    await js('document.querySelector("[data-guide-id=flow]").focus()');
    await click('[data-guide-id="flow"]');
@@ -132,7 +130,6 @@ try{
    await js('window.history.back()');
    await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
    assert.equal(await js('document.activeElement.dataset.guideId'),'flow');
-   await button('All topics');
   }
  }
  await button('Discreet Home');
@@ -168,9 +165,9 @@ try{
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await wait(()=>js('document.documentElement.dataset.theme==="light"'));
  await click('#tabs [data-tab="Guides"]');
- assert.equal(await js('getComputedStyle(document.querySelector(".guide-topic-grid")).gridTemplateColumns.split(" ").length'),2);
+ assert.ok(await js('document.querySelector("#guide-shelf-cycle-basics-track").scrollWidth>document.querySelector("#guide-shelf-cycle-basics-track").clientWidth'));
  assert.ok(await noHorizontal());
- await snap('Loom Guides grid - phone light');
+ await snap('Loom Guides shelves - phone light');
  await click('[data-guide-topic="Cycle basics"]');
  await click('[data-guide-id="flow"]');
  assert.ok(await noHorizontal());

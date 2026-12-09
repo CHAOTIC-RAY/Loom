@@ -1,4 +1,4 @@
-import {mountReadingDock,readingSearchIcon} from './loom-reading-dock.js';
+import {mountReadingDock} from './loom-reading-dock.js';
 import { guide } from './guides.js';
 import { clearGuideReading, getReadingHistory } from './loom-guide-progress.js';
 export function readingPanel(H){
@@ -73,8 +73,6 @@ export function readingPanel(H){
 }
 
 export function mountInsightReader(H){
- const {main,node,add,button,getAvatar,openChat}=H;
- const search=add(button('',event=>openChat({anchor:event.currentTarget,focusSearch:true}),'loom-reading-search-pill'),readingSearchIcon(),node('span','Search guides'));
- search.id='insights-search-guides';
- mountReadingDock({mount:main,left:search,node,button,openAsk:anchor=>openChat({anchor}),getAvatar,askId:'insights-ask-loom',askLabel:'Ask Loom about guides'});
+ const {main,node,button,getAvatar,openChat}=H;
+ mountReadingDock({mount:main,node,button,openAsk:anchor=>openChat({anchor}),getAvatar,askId:'insights-ask-loom',askLabel:'Ask Loom about guides'});
 }

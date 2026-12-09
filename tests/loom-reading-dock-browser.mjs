@@ -49,7 +49,7 @@ try{
   await metrics(390,844,true);
   await delay(300);
   const png=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
-  await writeFile('deliverables/loom-guides-floating-dock-390.png',Buffer.from(png.data,'base64'));
+  await writeFile('deliverables/loom-guides-expanded-shelves-390.png',Buffer.from(png.data,'base64'));
   await metrics(320,640,true);
  }
  if(process.argv.includes('--capture')){
@@ -84,10 +84,29 @@ try{
  assert.equal(await js('document.querySelector(".guide-library-saved").getAttribute("aria-pressed")'),'true');
  assert.match(await js('document.querySelector("#guide-library-results").innerText'),/No saved guides yet/);
  await button('Saved guides');
- const topic=await js('document.querySelector("[data-guide-topic]").getAttribute("data-guide-topic")');
- await click('[data-guide-topic]');
- assert.equal(await js('document.querySelector("#guide-library-results h2").textContent'),topic);
- await button('All topics');
+ const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
+ assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-shelf h3"),h=>h.textContent)'),names);
+ assert.equal(await js('document.documentElement.scrollWidth'),320);
+ assert.equal(await js('Boolean(document.querySelector("#guide-shelf-hormones .guide-shelf-reference[href^=https]"))'),true);
+ assert.equal(await js('document.querySelectorAll(".guide-shelf-card .guide-shelf-cover .guide-topic-illustration").length'),await js('document.querySelectorAll(".guide-shelf-card").length'));
+ assert.deepEqual(await js('["cycle-days","flow","products","cramps","comfort"].map(id=>document.querySelector("[data-guide-id="+id+"] .guide-shelf-cover").dataset.art)'),['cycle','hormones','products','cramps','comfort']);
+ await click('[data-guide-topic="Cycle basics"]');
+ assert.equal(await js('document.activeElement.textContent'),'Cycle basics');
+ const pos=()=>js('document.querySelector("#guide-shelf-cycle-basics-track").scrollLeft');
+ await js('(()=>{const t=document.querySelector("#guide-shelf-cycle-basics-track");t.focus();t.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));return true})()');
+ await wait(async()=>await pos()>65);
+ await button('Next Cycle basics cards');
+ await wait(async()=>await pos()>140);
+ await delay(350);
+ const before=await js('({horizontal:document.querySelector("#guide-shelf-cycle-basics-track").scrollLeft,vertical:window.scrollY})');
+ await click('[data-guide-id="products"]');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="GuideReader"'));
+ await button('Back from guide');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+ assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),6);
+ assert.equal(await js('document.activeElement.dataset.guideId'),'products');
+ assert.ok(Math.abs((await pos())-before.horizontal)<5);
+ assert.ok(Math.abs((await js('window.scrollY'))-before.vertical)<5);
  await button('Take a moment');
  await wait(()=>js('document.querySelector("#main[data-page=Ask] .loom-chat[data-mode=reflection]")!==null'));
  assert.equal(await js('document.querySelector("#tabs").hidden&&!document.querySelector("#sheet").open'),true);
@@ -139,14 +158,11 @@ try{
  await wait(async()=>{const d=await getBounds(true);return d.layout&&d.readingDock&&d.round&&d.input>250});
  await button('Insights');
  await wait(()=>js('Boolean(document.querySelector("#insights-ask-loom"))'));
- const desktop=await getBounds(true);assert.ok(desktop.layout&&desktop.readingDock&&desktop.round,JSON.stringify(desktop));
- await button('Search guides');
- assert.equal(await js('document.activeElement.name'),'loom-guide-search');
- await button('Back to Insights');
- await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
+ assert.equal(await js('Boolean(document.querySelector("#insights-search-guides,#main[data-page=Insights] .loom-reading-search-pill"))'),false);
+ assert.ok(await js('(()=>{const d=document.querySelector("#insights-ask-loom").getBoundingClientRect(),n=document.querySelector("#tabs").getBoundingClientRect();return d.left>n.right&&d.right<=innerWidth&&Math.round(d.width)===Math.round(d.height)})()'));
  await button('Ask Loom about guides');
  assert.ok(await js('Boolean(document.querySelector("#main[data-page=Ask] .insight-reader-history"))'));
  assert.notEqual(await js('document.activeElement.name'),'loom-guide-search');
  assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('cramps')));
- console.log('Guide dock passed 320px and desktop layout, focus, overlay keyboard, local filtering, saved/topics, and distinct Insights Search/Ask actions.');
+ console.log('Guide dock passed 320px and desktop layout, focus, overlay keyboard, local filtering, saved/topics, distinct guide art, restored shelf position, and the single Insights Ask action.');
 }finally{ws?.close();chrome.kill();server.kill()}

@@ -24,7 +24,8 @@ export function mountReadingDock({mount,observeRoot=mount,left,node,button,openA
 
  mascot.append(Object.assign(node('img'),{src:getAvatar(),alt:'',width:46,height:46}),
   node('span','Ask Loom','guide-library-sr'));
- dock.append(left,mascot);
+ if(left)dock.append(left);else dock.dataset.single='';
+ dock.append(mascot);
  mount.append(dock);
  if(!searchInput||!window.visualViewport)return dock;
 

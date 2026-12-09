@@ -5,6 +5,30 @@ const round=(x,y,rx,ry,tone='cream')=>'<ellipse class="plush-edge" cx="'+x+'" cy
 const glint=(x,y,r)=>'<path class="plush-glint" d="M'+x+' '+(y-r)+'q0 '+r+' '+r+' '+r+'q-'+r+' 0 -'+r+' '+r+'q0 -'+r+' -'+r+' -'+r+'q'+r+' 0 '+r+' -'+r+'Z"/>';
 const ground=(x,y,rx)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="9" fill="url(#@-ground)"/>';
 const scenes=Object.freeze({
+ cramps:ground(80,85,51)+
+  '<path class="plush-thread" d="M37 25c-10 5-15 12-17 19m105-18c11 4 17 10 20 20"/>'+
+  '<g transform="rotate(-8 81 51)">'+
+  toy('M41 38q0-14 15-15h49q15 0 16 15v26q0 15-15 16H56q-15 0-15-14Z','soft')+
+  '<path class="plush-piping" d="M47 39q0-10 10-10h47q11 0 11 10v25q0 10-10 10H57q-10 0-10-10Z"/>'+
+  toy('M86 35 67 53h13l-5 17 19-21H81Z','petal')+
+  '<path class="plush-shine" d="m84 39-10 10m-17-11 5-3m40 26 5-2"/></g>'+
+  glint(32,53,4)+glint(128,59,5)+glint(113,19,3),
+ products:ground(80,86,51)+
+  '<g transform="rotate(-21 67 52)">'+
+  toy('M56 23q11-7 21 1l4 18 12 5v12l-13 5-3 14q-11 10-22 0l-3-15-12-5V47l13-5Z','soft')+
+  toy('M59 28q8-5 15 0l3 20-3 26q-8 6-15 0l-3-26Z','cream')+
+  '<path class="plush-piping" d="M61 34q6-5 11 0m-13 9h15m-15 7h15m-14 8h13m-12 7h11"/></g>'+
+  '<g transform="rotate(19 105 49)">'+
+  toy('M99 28q0-8 6-8 7 0 7 8v39q-6 7-13 0Z','petal')+
+  '<path class="plush-thread" d="M105 69c12 6 16 8 13 13"/><path class="plush-shine" d="M102 32v20"/></g>'+
+  glint(33,31,4)+glint(130,54,5),
+ capsule:ground(80,84,54)+
+  '<g transform="rotate(-24 81 48)">'+
+  toy('M54 30h51q19 0 19 19t-19 19H54q-19 0-19-19t19-19Z','soft')+
+  toy('M54 30h25v38H54q-19 0-19-19t19-19Z','petal')+
+  '<path class="plush-loop" d="M79 32v34"/><path class="plush-loop-shine" d="M79 34v30"/>'+
+  '<path class="plush-piping" d="M50 37q-9 3-9 12t9 12h54q13 0 13-12t-13-12Z"/><path class="plush-shine" d="M48 42l4-2m45 0h8"/></g>'+
+  glint(40,20,4)+glint(133,58,5),
  cycle:ground(80,84,50)+
   '<path class="plush-thread" d="M44 80C20 68 19 36 41 22m78-1c23 13 25 45 4 59"/><path class="plush-arrow" d="m35 21 11-2-3 11m87 46-11 7 1-11"/>'+
   '<g transform="rotate(-9 80 48)">'+
@@ -66,13 +90,13 @@ const defs='<defs>'+
  '<radialGradient id="@-ground"><stop class="plush-shadow"/><stop class="plush-shadow" offset="1" stop-opacity="0"/></radialGradient>'+
  '<pattern id="@-fibre" width="13" height="11" patternUnits="userSpaceOnUse"><path class="fibre-lit" d="M2 3l.6-.2m6 2l.4-.5m2.1 4.4.5-.3m-6.7.3.4-.5"/><path class="fibre-dark" d="M4.4 2l.5.3m6.1-.2.5.3m-9 5.2.5.4m5.4-1.4.4-.3"/></pattern>'+
  '</defs>';
-export function guideTopicArtwork(topic){
+export function guideTopicArtwork(topic,artwork){
  const category=Object.hasOwn(topics,topic)?topics[topic]:'journal';
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  svg.setAttribute('viewBox','0 0 160 96');
  svg.setAttribute('aria-hidden','true');
  svg.setAttribute('focusable','false');
  svg.classList.add('guide-topic-illustration');
- svg.innerHTML=(defs+scenes[category]).replaceAll('@','loom-felt-'+(++sequence));
+ svg.innerHTML=(defs+scenes[Object.hasOwn(scenes,artwork)?artwork:category]).replaceAll('@','loom-felt-'+(++sequence));
  return {svg,category};
 }

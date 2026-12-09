@@ -89,3 +89,5 @@ button.loom-reading-search-pill { justify-content:flex-start; font-size:.92rem; 
 #main :is(.loom-reading-dock-mascot,.loom-dock):focus-visible {
  outline:2px solid var(--accent); outline-offset:2px;
 }
+
+.loom-reading-dock[data-single] { grid-template-columns:54px; justify-content:end; }
