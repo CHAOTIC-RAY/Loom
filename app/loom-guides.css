@@ -31,3 +31,11 @@
 .guide-library-path>svg:first-child{width:17px;height:17px;color:var(--accent)}
 .guide-library-empty{padding:20px 13px;color:var(--quiet);font-size:.91rem;border:1px dashed var(--rule);border-radius:13px}
 .guide-library-sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.loom-presence{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:center;border:1px solid var(--rule);border-radius:18px;padding:12px;background:color-mix(in srgb,var(--rose),transparent 64%)}
+.loom-presence img{width:76px;height:76px;object-fit:contain}
+.loom-presence h3,.loom-presence p{margin:0;overflow-wrap:anywhere}
+.loom-presence h3{font-size:1.16rem;margin:3px 0}
+.loom-presence .loom-presence-context{font-size:.75rem;margin-top:6px;color:var(--quiet)}
+.loom-presence[data-tone="quiet"]{background:color-mix(in srgb,var(--accent),transparent 94%)}
+.loom-presence[data-tone="bright"]{background:color-mix(in srgb,var(--rose),transparent 28%)}

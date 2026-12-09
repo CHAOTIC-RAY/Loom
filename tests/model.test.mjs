@@ -20,3 +20,26 @@ test('Loom memory restores old backups, rejects unsupported options, and round t
  data.settings.memory.topics.push('unsupported');
  assert.throws(()=>parseBackup(JSON.stringify(data)),/Loom memory/);
 });
+
+test('Ask Loom adapts to time, logged mood and cycle, and respects privacy',async()=>{
+ const {loomPresence}=await import('../app/loom-presence.js');
+ const m=await import('../app/model.js'), data=m.blank();
+ const morning=new Date(2026,11,9,8), evening=new Date(2026,11,9,22), day=m.dateKey(morning);
+ assert.match(loomPresence(data,morning).greet,/Good morning/);
+ assert.equal(loomPresence(data,evening).style,'quiet');
+ data.settings.memory.name='Sample';
+ data.entries[day]={mood:'Happy'};
+ assert.match(loomPresence(data,morning).greet,/Sample/);
+ assert.equal(loomPresence(data,morning).style,'bright');
+ data.entries[day].mood='Tender';
+ assert.equal(loomPresence(data,evening).style,'gentle');
+ data.periods=[{id:'p',start:day,end:day,kind:'period'}];
+ assert.equal(loomPresence(data,morning).cycleLabel,'Recorded period');
+ assert.equal(loomPresence(data,morning).guide,'comfort');
+ data.settings.mode='pill';
+ assert.equal(loomPresence(data,morning).cycleLabel,null);
+ data.settings.discreet=true;
+ assert.equal(loomPresence(data,morning).greet,'Good morning.');
+ assert.equal(loomPresence(data,morning).style,'curious');
+ assert.equal(loomPresence(data,morning).cycleLabel,null);
+});

@@ -6,6 +6,7 @@ import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
 import {knowledgeGuide,loadReadings,suggestedGuideIds} from './knowledge-library.js';
+import {loomPresence} from './loom-presence.js';
 import {mountAskLoom} from './ask-loom-ui.js';
 import {mountGuideLibrary} from './guide-library.js';
 import {mountMascot} from './mascot.js';
@@ -264,7 +265,15 @@ function openReflection(){
  }
  show();openSheet('A MOMENT WITH LOOM','Take a moment',body);
 }
-function insights(){mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});const guidesView=main.querySelector('.guides-library');guidesView.append(button('Take a moment',openReflection,'guide-library-path'));if(onNative()&&!data.settings.demo)guidesView.append(sourceLink('Ask Loom pilot (opens browser)','https://loom.chaoticstudio.workers.dev/?ask=1'));if(!onNative()&&!data.settings.demo)mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink,getMemory:()=>M.normalizeMemory(data.settings.memory),article,suggested:()=>suggestedGuideIds(M.memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings'))) }
+function insights(){
+ mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});
+ const guidesView=main.querySelector('.guides-library');
+ mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink,openReflection,article,
+  online:!onNative()&&!data.settings.demo,getPresence:()=>loomPresence(data),
+  suggested:lead=>[...new Set([lead,...suggestedGuideIds(M.memoryGuidePrefs(data)),'cycle-days','journal'])].map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
+ guidesView.append(button('Take a moment',openReflection,'guide-library-path'));
+ loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings')));
+}
 function journal(){
  const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
  const header=title('MY PRIVATE NOTEBOOK','The journal','A place to keep the little things you want to remember.');header.classList.add('journal-title');

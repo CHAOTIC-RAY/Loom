@@ -1,20 +1,40 @@
 let available;
-export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getMemory,suggested,article}){
+export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true}){
  if(!container)return;
- available??=fetch('./api/ask',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(2500)}).then(async r=>r.ok&&(await r.json()).available===true).catch(()=>false);
- available.then(ok=>{if(!container.isConnected)return;if(ok)container.append(button('Ask Loom',open,'guide-library-path'));else if(new URLSearchParams(location.search).get('ask')==='1')container.append(node('p','The Ask Loom pilot is not available here. You can still read the guides above.','muted'))});
+ const launch=button('Ask Loom',open,'guide-library-path');
+ launch.setAttribute('aria-haspopup','dialog');
+ container.append(launch);
+
  function open(){
+  const p=getPresence();
+  const shell=node('section',null,'stack loom-ask-shell');
+  const badge=add(node('header',null,'loom-presence'),Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:76,height:76}),
+   add(node('div'),node('p',p.label,'eyebrow'),node('h3',p.greet),node('p',p.prompt,'muted'),p.cycleLabel&&node('p',p.cycleLabel,'loom-presence-context')));
+  badge.dataset.tone=p.style;
+  badge.dataset.daypart=p.time;
+  const readings=suggested?.(p.guide)||[];
+  const options=add(node('div',null,'stack'),
+    button('Take a private moment',openReflection,'quiet row-button'),
+    readings.length&&node('h3','A few things to explore'),
+    ...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button')));
+  const remote=node('section',null,'stack');
+  add(shell,badge,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
+  if(!online)return;
+  available??=fetch('./api/ask',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(2500)}).then(async r=>r.ok&&(await r.json()).available===true).catch(()=>false);
+  available.then(ok=>{
+   if(!remote.isConnected)return;
+   if(ok)remote.append(button('Ask an educational question',()=>remote.replaceChildren(compose()),'primary'));
+   else if(new URLSearchParams(location.search).get('ask')==='1')remote.append(node('p','Online questions are not available here. The local guide still works.','muted'));
+  });
+ }
+ function compose(){
   const question=node('textarea');question.rows=3;question.maxLength=350;question.required=true;question.autocomplete='off';
   const consent=node('input');consent.type='checkbox';consent.required=true;
   const form=node('form'),response=node('section',null,'stack');response.setAttribute('aria-live','polite');
   const send=node('button','Find a sourced answer','primary');send.type='submit';
-  const name=getMemory?.().name;
-  const readings=suggested?.()||[];
-  const savedTopics=readings.length?add(node('div',null,'stack'),node('h3','From your saved topics'),...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button'))):null;
-  add(form,node('p',name?"Hi, "+name+". I'm Loom.":"Hi, I'm Loom.",'lead'),savedTopics,node('p','Ask about cycles, moods, sexual health, or how to use Loom. For a private reflection, use Take a moment instead. If you need urgent help, contact local emergency services.','muted'),
+  add(form,node('p','Ask a general question about cycles, moods, sexual health, or using Loom. For private reflection, use Take a private moment instead.','muted'),
    add(node('label',null,'field'),node('span','Your question'),question),
-   add(node('label',null,'choice'),consent,node('span','I agree to send this question to NVIDIA. My memory, setup answers, and journal stay on this device. I won’t include names or other private details.')),send,response);
-  openSheet('EDUCATIONAL PREVIEW','Ask Loom',form);
+   add(node('label',null,'choice'),consent,node('span','I agree to send this question to NVIDIA if needed. My memory, setup answers, and journal are not attached. I won’t include names or other private details.')),send,response);
   form.addEventListener('submit',async e=>{
    e.preventDefault();
    if(!consent.checked||!question.value.trim()||send.disabled)return;
@@ -32,5 +52,6 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    }catch{response.replaceChildren(node('p','Ask Loom didn’t return an answer. You can still browse Guides.','muted'))}
    finally{send.disabled=false}
   });
+  return form;
  }
 }
