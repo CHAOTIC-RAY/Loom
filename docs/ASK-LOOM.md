@@ -42,3 +42,7 @@ Remove-Variable headers
 ~~~
 
 An authenticated 200 gives the selected case ID and its maintained navigation text. A 429 indicates the daily slot has already been used. An authenticated 502 distinguishes upstream-unavailable (network/timeout), upstream-redirect-refused (redirect was not followed), upstream-auth-rejected (401 or 403), upstream-model-not-found (404), upstream-rate-limited (429), upstream-http-error (other non-success), invalid-model-response (provider returned a response outside the expected format), or unexpected-selection (valid catalog ID, wrong synthetic case). No provider response body is echoed. Missing configuration or authorization is intentionally indistinguishable from a missing route. This proves the private connection only; do not describe Ask Loom as publicly live based on it. After verification, disable LOOM_ASK_PILOT_ENABLED and remove or rotate the operator secret as appropriate.
+
+## Review freshness
+
+An AI-eligible guide must have clinician-reviewed status and an opaque-source-verified UTC date no more than 180 days old. When recording reviewed status, the editor sets the verified date to the day the exact revision and current source guidance were signed off. Do not advance the date just because an automated source link check succeeded. Expired entries are not sent to the model; the weekly MedlinePlus queue only proposes links for a human to check.

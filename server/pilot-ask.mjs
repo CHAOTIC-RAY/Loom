@@ -73,7 +73,7 @@ async function boundedText(message, limit) {
 async function reserve(env) {
   const budget = env.LOOM_ASK_PILOT_BUDGET;
   const stub = budget.get(budget.idFromName(BUDGET_NAME));
-  const response = await stub.fetch(BUDGET_URL, { method: 'POST', redirect: 'error' });
+  const response = await stub.fetch(new Request(BUDGET_URL, { method: 'POST', redirect: 'manual' }));
   return response.status;
 }
 
@@ -84,7 +84,7 @@ async function syntheticMatch(caseId, env, fetchImpl) {
       method: 'POST',
       redirect: 'manual',
       signal: AbortSignal.timeout(8000),
-      headers: { Authorization: 'Bearer ' + env.NVIDIA_NIM_API_KEY, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + env.NVIDIA_NIM_API_KEY.trim(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: env.LOOM_ASK_MODEL, temperature: 0, max_tokens: 64, stream: false,
         ...(env.LOOM_ASK_MODEL === 'nvidia/nemotron-3.5-bolt-e4b' ? {
@@ -132,15 +132,16 @@ export async function handleAskLoomPilot(request, env, { fetchImpl = globalThis.
   if (url.pathname !== '/api/ask/pilot' || url.search || url.hash ||
       request.method !== 'POST' || request.headers.has('Origin') ||
       request.headers.has('Sec-Fetch-Site')) return notFound();
-  if (env?.LOOM_ASK_PILOT_ENABLED !== 'true' ||
-      typeof env.LOOM_ASK_PILOT_TOKEN !== 'string' || !TOKEN.test(env.LOOM_ASK_PILOT_TOKEN) ||
+  const operator=typeof env?.LOOM_ASK_PILOT_TOKEN==='string'?env.LOOM_ASK_PILOT_TOKEN.trim():'';
+  if (typeof env?.LOOM_ASK_PILOT_ENABLED!=='string'||env.LOOM_ASK_PILOT_ENABLED.trim() !== 'true' ||
+      !TOKEN.test(operator) ||
       typeof env.NVIDIA_NIM_API_KEY !== 'string' || !env.NVIDIA_NIM_API_KEY.trim() ||
       typeof env.LOOM_ASK_MODEL !== 'string' || !MODEL.test(env.LOOM_ASK_MODEL) ||
       typeof env.LOOM_ASK_PILOT_BUDGET?.idFromName !== 'function' ||
       typeof env.LOOM_ASK_PILOT_BUDGET?.get !== 'function') return notFound();
   const presented = /^Bearer ([A-Za-z0-9_-]{43})$/u.exec(request.headers.get('Authorization') ?? '')?.[1];
   try {
-    if (!presented || !await sameToken(env.LOOM_ASK_PILOT_TOKEN, presented)) return notFound();
+    if (!presented || !await sameToken(operator, presented)) return notFound();
   } catch {
     return notFound();
   }
@@ -153,8 +154,10 @@ export async function handleAskLoomPilot(request, env, { fetchImpl = globalThis.
   try {
     const status = await reserve(env);
     if (status === 429) return error('daily-pilot-budget-exhausted', 429);
-    if (status !== 204) return error('budget-unavailable', 503);
-  } catch {
+    if (status !== 204) { console.warn('Loom pilot quota rejected request',status); return error('budget-unavailable', 503); }
+  } catch (errorFromBudget) {
+    const reason=String(errorFromBudget?.message??'').match(/redirect|sqlite|not a function|method|cannot|not found|not permitted|unexpected|unavailable|storage|illegal invocation/iu)?.[0]??'other';
+    console.warn('Loom pilot quota failed', errorFromBudget?.name, reason);
     return error('budget-unavailable', 503);
   }
   return syntheticMatch(preset, env, fetchImpl);
@@ -170,7 +173,7 @@ export class AskLoomPilotBudget {
 
   fetch(request) {
     const url = new URL(request.url);
-    if (request.method !== 'POST' || url.pathname !== '/reserve' || url.search || request.body !== null) {
+    if (request.method !== 'POST' || url.pathname !== '/reserve' || url.search) {
       return new Response(null, { status: 404 });
     }
     const day = new Date().toISOString().slice(0, 10);

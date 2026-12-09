@@ -1,0 +1,39 @@
+name: MedlinePlus review queue
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/medlineplus-review.yml']
+  schedule:
+    - cron: '17 4 * * 1'
+permissions:
+  contents: read
+concurrency:
+  group: medlineplus-review-queue
+  cancel-in-progress: false
+jobs:
+  candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check out Loom's maintained branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: local-first
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Collect public guide links for review
+        run: |
+          mkdir -p review
+          node scripts/medlineplus-review.mjs --format markdown > review/medlineplus-candidates.md
+          test -s review/medlineplus-candidates.md
+      - name: Save review queue
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: loom-medlineplus-review-queue
+          path: review/medlineplus-candidates.md
+          if-no-files-found: error
+          retention-days: 21

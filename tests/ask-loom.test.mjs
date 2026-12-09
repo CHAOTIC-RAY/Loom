@@ -14,7 +14,7 @@ const guide = {
   body: 'This separate field should never reach the provider.',
   sourceTitle: 'NHS: Periods',
   sourceUrl: 'https://www.nhs.uk/conditions/periods/',
-  verifiedOn: '2025-01-01',
+  verifiedOn: new Date().toISOString().slice(0,10),
 };
 const example = { consent: true, question: 'What is a menstrual cycle?' };
 const headers = {
@@ -404,11 +404,13 @@ function pilot({ override = {}, provider = () => pickCase('calendar'), status = 
       idFromName(name) { assert.equal(name, 'loom-ask-pilot-global'); return 'only-one-object'; },
       get(id) {
         assert.equal(id, 'only-one-object');
-        return { async fetch(url, options) {
-          assert.equal(url, 'https://loom-ask-pilot-budget.internal/reserve');
-          assert.equal(options.method, 'POST');
-          assert.equal(options.headers, undefined);
-          assert.equal(options.body, undefined);
+        return { async fetch(request) {
+          assert.ok(request instanceof Request);
+          assert.equal(request.url, 'https://loom-ask-pilot-budget.internal/reserve');
+          assert.equal(request.method, 'POST');
+          assert.equal(request.redirect, 'manual');
+          assert.equal(request.headers.has('Authorization'), false);
+          assert.equal(request.body, null);
           calls.push('budget');
           return new Response(null, { status });
         } };
@@ -528,4 +530,14 @@ test('pilot hard quota is atomic and persisted by SQLite, including concurrent a
   } finally {
     db.close();
   }
+});
+
+test('expired reviews never enable Ask Loom or reach the model', async () => {
+  const old=new Date(Date.now()-181*86_400_000).toISOString().slice(0,10);
+  const { handle, calls } = instance({ rows: [{...guide,verifiedOn:old}] });
+  const get=await handle(request({ method:'GET' }));
+  assert.deepEqual(await get.json(),{available:false});
+  const r=await handle();
+  assert.equal((await r.json()).kind,'outside-scope');
+  assert.equal(calls.includes('provider'),false);
 });
