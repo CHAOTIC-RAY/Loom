@@ -24,3 +24,21 @@ Leave `LOOM_ASK_ENABLED` unset unless running a limited private test. Launch onl
 5. The consent screen names NVIDIA, and shares only the typed question plus curated excerpts; Loom does not persist the question. Review provider data handling before enabling; do not claim zero retention. Do not capture request bodies in edge logging, analytics, tracing, or app storage. The app should handle recognizable feelings and urgent prompts on-device; the server classification is an additional fallback and does not send those prompts to Turso or NVIDIA. The APK opens the Cloudflare-hosted page in the external browser so verified Access can be used without any embedded credentials or cross-origin bridge.
 
 Run local mock-only tests with `node --test tests/ask-loom.test.mjs` (on a restricted Windows runner, use `node --test --test-isolation=none tests/ask-loom.test.mjs`). Before any real rollout, test against an authorized sandbox with an approved example catalog and non-sensitive synthetic questions. Do not enable the endpoint solely by adding an API key.
+
+
+## Operator-only synthetic NIM proof
+
+The optional /api/ask/pilot route is separate from /api/ask. It can verify NIM's connection and routing for fixed app-navigation examples without activating public AI or marking any health guide as reviewed. It cannot accept a typed question, discuss health, fetch Turso, access Loom data, or return NIM-written prose. The only cases are calendar, backup, and theme.
+
+- Leave LOOM_ASK_ENABLED unchanged. The pilot needs LOOM_ASK_PILOT_ENABLED=true, the existing NVIDIA_NIM_API_KEY and LOOM_ASK_MODEL, and a separate operator-held LOOM_ASK_PILOT_TOKEN. Generate the token with a cryptographic random generator: 32 random bytes encoded as Base64URL with no padding (43 characters). Use a distinct per-environment secret. Put it into the Cloudflare Worker via a secure secret-entry method. Do not send it in chat, print it, put it in a tracked local file or command history, or bundle it into the web app or APK.
+- Bind LOOM_ASK_PILOT_BUDGET to the exported AskLoomPilotBudget class using a unique SQLite Durable Object migration tag. The single global Durable Object holds only the last used UTC day; an atomic SQLite update permits one provider attempt per UTC day across all operators and PoPs, including simultaneous calls. A failed provider call still consumes the slot. Do not reset the object or increase the budget to bypass this protection.
+- From an operator-only terminal, send POST to the exact pilot path (no query, Origin or browser context). Provide the token in an Authorization Bearer header, the Content-Type application/json, and only {"caseId":"calendar"}. Use the token securely supplied to the process, not a literal on the command line. PowerShell 7 example, assuming $env:LOOM_ASK_PILOT_TOKEN has been securely loaded into this private terminal session:
+
+~~~powershell
+$uri = 'https://your-loom-worker.example/api/ask/pilot'
+$headers = @{ Authorization = 'Bearer ' + $env:LOOM_ASK_PILOT_TOKEN }
+Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -Headers $headers -Body '{"caseId":"calendar"}'
+Remove-Variable headers
+~~~
+
+An authenticated 200 gives the selected case ID and its maintained navigation text. A 429 indicates the daily slot has already been used. An authenticated 502 distinguishes upstream-unavailable (network/timeout), upstream-redirect-refused (redirect was not followed), upstream-auth-rejected (401 or 403), upstream-model-not-found (404), upstream-rate-limited (429), upstream-http-error (other non-success), invalid-model-response (provider returned a response outside the expected format), or unexpected-selection (valid catalog ID, wrong synthetic case). No provider response body is echoed. Missing configuration or authorization is intentionally indistinguishable from a missing route. This proves the private connection only; do not describe Ask Loom as publicly live based on it. After verification, disable LOOM_ASK_PILOT_ENABLED and remove or rotate the operator secret as appropriate.

@@ -378,3 +378,154 @@ test('only matching reviewed Turso categories are sent; a returned id from anoth
   assert.equal(body.kind, 'outside-scope');
   assert.deepEqual(calls, ['admission-GET', 'edge-limit', 'catalog']);
 });
+
+
+import { DatabaseSync } from 'node:sqlite';
+import { AskLoomPilotBudget, handleAskLoomPilot } from '../server/pilot-ask.mjs';
+
+const pilotUrl = 'https://loom.example/api/ask/pilot';
+const dummyPilotToken = 'a'.repeat(43); // Mock only, never an environment credential.
+const pilotRequest = (body = '{"caseId":"calendar"}', extra = {}) => new Request(pilotUrl, {
+  method: 'POST', body, duplex: 'half', ...extra,
+  headers: {
+    Authorization: 'Bearer ' + dummyPilotToken, 'Content-Type': 'application/json', ...extra.headers,
+  },
+});
+const pickCase = id => Response.json({
+  choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: id } }],
+});
+
+function pilot({ override = {}, provider = () => pickCase('calendar'), status = 204 } = {}) {
+  const calls = [];
+  const env = {
+    LOOM_ASK_PILOT_ENABLED: 'true', LOOM_ASK_PILOT_TOKEN: dummyPilotToken,
+    NVIDIA_NIM_API_KEY: 'mock-provider-only', LOOM_ASK_MODEL: 'nvidia/nemotron-3.5-bolt-e4b',
+    LOOM_ASK_PILOT_BUDGET: {
+      idFromName(name) { assert.equal(name, 'loom-ask-pilot-global'); return 'only-one-object'; },
+      get(id) {
+        assert.equal(id, 'only-one-object');
+        return { async fetch(url, options) {
+          assert.equal(url, 'https://loom-ask-pilot-budget.internal/reserve');
+          assert.equal(options.method, 'POST');
+          assert.equal(options.headers, undefined);
+          assert.equal(options.body, undefined);
+          calls.push('budget');
+          return new Response(null, { status });
+        } };
+      },
+    },
+    ...override,
+  };
+  return {
+    calls,
+    handle(req = pilotRequest()) {
+      return handleAskLoomPilot(req, env, {
+        async fetchImpl(url, init) {
+          calls.push('provider');
+          assert.equal(url, 'https://integrate.api.nvidia.com/v1/chat/completions');
+          assert.equal(init.redirect, 'manual');
+          assert.deepEqual(init.headers, { Authorization: 'Bearer mock-provider-only', 'Content-Type': 'application/json' });
+          const payload = JSON.parse(init.body);
+          assert.equal(payload.model, env.LOOM_ASK_MODEL);
+          assert.equal(payload.stream, false);
+          assert.equal(payload.max_tokens, 64);
+          assert.deepEqual(payload.chat_template_kwargs, { enable_thinking: false });
+          assert.deepEqual(payload.messages.map(message => message.role), ['system', 'user']);
+          const synthetic = JSON.parse(payload.messages[1].content);
+          assert.deepEqual(synthetic.choices.map(choice => choice.id), ['calendar', 'backup', 'theme']);
+          assert.ok(!init.body.includes(dummyPilotToken));
+          return provider(synthetic);
+        },
+      });
+    },
+  };
+}
+
+test('synthetic pilot privately fails closed without credentials, budget, correct method, and no browser origin', async () => {
+  for (const [override, req] of [
+    [{ LOOM_ASK_PILOT_ENABLED: 'false' }, pilotRequest()],
+    [{ LOOM_ASK_PILOT_TOKEN: undefined }, pilotRequest()],
+    [{ LOOM_ASK_PILOT_BUDGET: undefined }, pilotRequest()],
+    [{ NVIDIA_NIM_API_KEY: undefined }, pilotRequest()],
+    [{}, pilotRequest(undefined, { headers: { Authorization: 'Bearer ' + 'b'.repeat(43) } })],
+    [{}, pilotRequest(undefined, { headers: { Origin: 'https://loom.example' } })],
+    [{}, new Request(pilotUrl, { method: 'GET' })],
+    [{}, new Request(pilotUrl + '?caseId=calendar', { method: 'POST' })],
+  ]) {
+    const { handle, calls } = pilot({ override });
+    const response = await handle(req);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'not_found' });
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.has('Access-Control-Allow-Origin'), false);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('the only successful synthetic response is fixed app copy, with no real input sent upstream', async () => {
+  const { handle, calls } = pilot({ provider(input) {
+    assert.equal(input.question, 'How do I export a Loom backup?');
+    return pickCase('backup');
+  } });
+  const response = await handle(pilotRequest('{"caseId":"backup"}', { headers: { Cookie: 'test-should-not-leave-worker' } }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    pilot: 'synthetic-app-help', caseId: 'backup',
+    answer: 'Open Settings, choose Journal & backups, and select Export my data (JSON).',
+  });
+  assert.deepEqual(calls, ['budget', 'provider']);
+});
+
+test('synthetic pilot refuses arbitrary or oversized input before any quota or NIM call', async () => {
+  const { handle, calls } = pilot();
+  for (const [req, status] of [
+    [pilotRequest('{"caseId":"custom","question":"mock sensitive input"}'), 400],
+    [pilotRequest('{"caseId":"calendar","caseId":"theme"}'), 400],
+    [pilotRequest('{"caseId":"calendar"}' + ' '.repeat(129)), 400],
+    [pilotRequest(undefined, { headers: { 'Content-Type': 'text/plain' } }), 415],
+    [pilotRequest(undefined, { headers: { 'Content-Encoding': 'gzip' } }), 415],
+  ]) assert.equal((await handle(req)).status, status);
+  assert.deepEqual(calls, []);
+});
+
+test('pilot separates provider transport, HTTP, malformed output and wrong valid selection without echoing model content', async () => {
+  for (const [options, err, expectedStatus, callsExpected] of [
+    [{ status: 429 }, 'daily-pilot-budget-exhausted', 429, ['budget']],
+    [{ status: 500 }, 'budget-unavailable', 503, ['budget']],
+    [{ provider: () => { throw new Error('private-provider-address'); } }, 'upstream-unavailable', 502, ['budget', 'provider']],
+    [{ provider: () => new Response('private diagnostic', { status: 401 }) }, 'upstream-auth-rejected', 502, ['budget', 'provider']],
+    [{ provider: () => pickCase('this private fake model response') }, 'invalid-model-response', 502, ['budget', 'provider']],
+    [{ provider: () => pickCase('theme') }, 'unexpected-selection', 502, ['budget', 'provider']],
+    [{ provider: () => new Response(null, { status: 302, headers: { Location: 'https://redirect.invalid' } }) }, 'upstream-redirect-refused', 502, ['budget', 'provider']],
+    [{ provider: () => new Response(null, { status: 404 }) }, 'upstream-model-not-found', 502, ['budget', 'provider']],
+    [{ provider: () => new Response(null, { status: 429 }) }, 'upstream-rate-limited', 502, ['budget', 'provider']],
+  ]) {
+    const { handle, calls } = pilot(options);
+    const response = await handle();
+    assert.equal(response.status, expectedStatus);
+    assert.deepEqual(await response.json(), { pilot: 'synthetic-app-help', error: err });
+    assert.deepEqual(calls, callsExpected);
+  }
+});
+
+test('pilot hard quota is atomic and persisted by SQLite, including concurrent and post-restart attempts', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const storage = { sql: { exec(sql, ...args) {
+      return { rows: db.prepare(sql).all(...args), toArray() { return this.rows; } };
+    } } };
+    const first = new AskLoomPilotBudget({ storage });
+    const attempt = (target = first, method = 'POST') => target.fetch(new Request('https://pilot.internal/reserve', { method }));
+    assert.equal(attempt(first, 'GET').status, 404);
+    const concurrent = await Promise.all(Array.from({ length: 16 }, async () => attempt()));
+    assert.equal(concurrent.filter(res => res.status === 204).length, 1);
+    assert.equal(concurrent.filter(res => res.status === 429).length, 15);
+    const restarted = new AskLoomPilotBudget({ storage });
+    assert.equal(attempt(restarted).status, 429);
+    db.prepare('UPDATE pilot_quota SET utc_day = ? WHERE singleton = 1').run('2000-01-01');
+    assert.equal(attempt(restarted).status, 204);
+    assert.equal(attempt(first).status, 429);
+  } finally {
+    db.close();
+  }
+});

@@ -16,5 +16,21 @@
   "keep_vars": true,
   "observability": {
     "enabled": false
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LOOM_ASK_PILOT_BUDGET",
+        "class_name": "AskLoomPilotBudget"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "loom_ask_pilot_v1",
+      "new_sqlite_classes": [
+        "AskLoomPilotBudget"
+      ]
+    }
+  ]
 }
