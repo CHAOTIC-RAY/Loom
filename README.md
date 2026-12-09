@@ -1,37 +1,45 @@
 # Loom
 
-Loom is a local-first cycle and pill journal for web and Android, with Loom as the animated companion. It starts empty and does not require an account.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/loom-banner-still.webp">
+  <img src="docs/media/loom-banner.gif" alt="Loom: a private cycle and pill journal for web and Android, with a pink peony companion" width="960">
+</picture>
 
-## Quick start
+Loom is a local-first journal for cycle dates, pills, and daily check-ins. It starts empty, needs no account, and keeps your journal on the device where you use it.
 
-Requires Node.js 22 or newer. No npm dependencies or credentials are required.
+[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download for Android](https://github.com/CHAOTIC-RAY/Loom/releases) · [Maintained source](https://github.com/CHAOTIC-RAY/Loom/tree/local-first)
 
-    npm run build
-    npm run serve
+## A look inside
 
-Open http://127.0.0.1:4173. Keep the same browser profile and origin to find the same journal. Visit once while connected; after the service worker finishes installing, the app shell and its guides can reopen offline. Production hosting, if you choose it later, requires HTTPS for offline support. The source package includes `app/`, the build scripts, tests, the Android wrapper and read-only previews. The separate production zip opens through any static HTTP server; do not open its HTML via `file://`.
+<p>
+  <img src="docs/media/loom-today.webp" alt="Today tab with a weekly date strip, the recorded period day, and the animated peony mascot" width="240">
+  <img src="docs/media/loom-check-in.webp" alt="Guided check-in sheet with the Loom companion and four mood choices" width="240">
+  <img src="docs/media/loom-insights.webp" alt="Dark-mode Insights showing cycle history, pill tracking, and recorded symptom patterns" width="240">
+</p>
 
-    npm test
-    npm run test:ui
+_Screenshots show example records, not personal data._
 
-Browser tests use Google Chrome at its Windows default location unless `CHROME` is supplied. Keep the production server running at port 4173. To also verify the two original previews, serve the project root at port 38137. Use `LOOM_SKIP_REFERENCE=1` to skip those two reference checks if they are not served.
+## What you can do
 
-## Android
+- **Track what happened.** Record periods and other bleeding, review your journal and calendar, and see patterns based on saved dates, not predictions.
+- **Check in with Loom.** Tap the peony companion to log mood, energy, flow, symptoms, or a private note, one question at a time.
+- **Keep a pill record.** Enter the schedule you confirmed from your own pack, log taken or skipped pills, and correct an entry. Android offers optional local reminders; the web app does not schedule background alerts.
+- **Read at your own pace.** Browse and bookmark educational guides with links to their sources. Loom does not diagnose, predict ovulation, or recommend doses.
+- **Make it yours.** Try an isolated sample journal and choose light or dark mode, reduced motion, or Discreet Home to hide sensitive details on the Today screen.
 
-The debug APK is intended for local installation on Android 8 (API 26) or newer. It is not a Play Store or release build. Android may ask to allow installation from the app you use to open it. Device policies may prevent sideloading. The APK does not request Internet access. Linked sources open separately in your browser by choice.
+## Privacy and offline use
 
-    npm run build:android
+The app does not sync or upload journal entries. After the web app first loads online and finishes caching, its screens and bundled guides can reopen offline. External articles and Android update checks need a connection. Web and Android journals are separate, and browser or app data can be cleared; **export a JSON backup in Settings** before switching devices or clearing storage. Backups are not encrypted, so store them somewhere private. Settings lets you preview a backup before restoring it.
 
-Use a JDK 17 via `LOOM_JAVA_HOME` and Android SDK Platform 35 and Build Tools 35.0.0 via `ANDROID_SDK_ROOT`. Windows also supports the isolated “Loom Android SDK” install used for this build. The script creates a debug keystore outside the project, compiles the Java wrapper, bundles the production web files, aligns, signs and verifies the APK. It does not upload or publish anything. Debug signatures are not a substitute for a release signing key.
+## Run Loom locally
 
-## What works
+Requires **Node.js 22+**. The web build has no npm dependencies.
 
-- Today: responsive week strip, cycle or pill status, explainable daily guide, and a Loom check-in available from either the mascot or the bubble. Mood-selected Peony, Tulip, Poppy and Cosmos use the supplied artwork, original motion and independently moving accent.
-- Journal: add, edit and remove period ranges, bleeding, mood, energy, flow, symptoms and notes. Calendar and symptom patterns show only recorded dates. A recorded bleed in pill mode is not a natural cycle start.
-- Pills: confirmed manual pack schedules, taken/skipped history, same-date corrections and undo, and an official-leaflet/pharmacist handoff. Placebo tablets can be included as tablet days for logging, but there is no medical distinction or dosing logic. Android includes optional discreet local reminders; web does not schedule background notifications.
-- Insights: 15 draft guides, topic filters, search, persisted bookmarks, source links and why-this-appeared text. Drafts have source dates; they are not marked clinically reviewed.
-- Messages: private on-device guide prompts, symptom-support navigation, and a choice to stop. No chat service or unsolicited intimate alerts.
-- Partner: optional user-written or suggested note, deliberate preview, then device share or copy. No paired account, automatic sync, or background sharing.
-- No analytics, log uploads or accounts. Records use an IndexedDB transaction store with a schema version. Export is plaintext by choice. The Android app turns off backups and capture in the OS, but neither app adds app-level data encryption or a PIN yet. Browser and Android data are separate. Clearing site/app data deletes your local copy.
+```sh
+git clone --branch local-first https://github.com/CHAOTIC-RAY/Loom.git
+cd Loom
+npm run build
+npm run serve
+```
 
-See `docs/FLO-REVIEW.md` for the design decisions and remaining feature scope. The files within `prototype/` are reference-only; their original wording (“Bloom”), iframe, and CSP have not been rewritten. The app uses Loom for the mascot. The full editable character project is preserved in the original Loom workspace/kit, not shipped inside the app.
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Run `npm test` for model tests. See the [Android build and release guide](docs/ANDROID-RELEASE.md) for APK signing, previews, and how updates work.
