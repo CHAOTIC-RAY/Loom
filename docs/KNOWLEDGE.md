@@ -4,17 +4,18 @@
 
 ## Provision a dedicated catalog database
 
-Use a Turso account/organization you are authorized to manage. The database name `loom-knowledge` below is an example. Do not add user tables to this database. Start with the reviewed schema and starter records in `knowledge/`; there is no automatic ingestion.
+Sign in to the [Turso dashboard](https://app.turso.tech/) with the existing account that will own Loom. Confirm that that organization is on the Free plan and has a database slot. Create or select a dedicated database named `loom-knowledge`. Do not add any user tables. No signup, plan change, or checkout is required if you already have an eligible organization.
+
+If an authenticated [Turso CLI](https://docs.turso.tech/cli/installation) is available (on Windows it uses WSL), use the guarded setup helper:
 
 ```sh
-turso db create loom-knowledge
-node knowledge/seed-sql.mjs > loom-knowledge.seed.sql
-turso db shell loom-knowledge < loom-knowledge.seed.sql
-turso db show loom-knowledge --http-url
-turso db shell loom-knowledge "SELECT topic, revision, status FROM knowledge_guides ORDER BY display_order;"
+node scripts/provision-turso.mjs <free-org-slug>
+node scripts/provision-turso.mjs <free-org-slug> --apply-free
 ```
 
-Under PowerShell, use `node knowledge/seed-sql.mjs | turso db shell loom-knowledge` instead of `>` and `<`, or run the block under a Bash shell. The seed also applies `knowledge/schema.sql`. Re-running it does not demote, restore or overwrite manually reviewed or withdrawn records, and only updates draft records when their revision increases.
+The first command is offline and shows the expected target. Run the second only after confirming that this is the correct Free organization. If the database already exists, verify that it is Loom's dedicated catalog and add `--reuse-existing` to the apply command. The helper seeds and verifies the public rows without creating credentials. Alternatively, create the database in the dashboard and run the supplied `knowledge/catalog.seed.sql` via the available SQL editor or `turso db shell loom-knowledge < knowledge/catalog.seed.sql`.
+
+The SQL artifact applies `knowledge/schema.sql` and can be refreshed with `node knowledge/seed-sql.mjs > knowledge/catalog.seed.sql` under Bash. Re-importing does not demote, restore or overwrite manually reviewed or withdrawn records, and only updates other records when their revision increases.
 
 Configure `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) for the **loom** Worker. Use a new, dedicated database-level [read-only token](https://docs.turso.tech/cli/db/tokens/create), not a Turso admin or platform token. For example, run `turso db tokens create loom-knowledge --read-only --expiration 30d` in a private shell, set an appropriate rotation reminder, and enter it at the `npx wrangler secret put TURSO_AUTH_TOKEN` prompt (not in the command itself). Enter the hosted `.turso.io` origin from `db show` using `npx wrangler secret put TURSO_DATABASE_URL`. Do not paste credentials into chat, or put them into GitHub-source files, frontend variables, the web build, or the APK. For local development, add them only to an ignored `.dev.vars` or use the offline fallback; leave production credentials off development machines.
 

@@ -18,8 +18,14 @@ const w=fs.mkdtempSync(path.join(base,'debug-'));
 const make=(...p)=>{const q=path.join(w,...p);fs.mkdirSync(q,{recursive:true});return q};
 const compiled=make('classes'),dex=make('dex'),res=make('res','drawable'), assets=make('assets','web');
 const unit=make('unit');
-run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/test/LoomReleasePolicyTest.java');
+run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/src/LoomWebAssets.java',
+ 'android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomReleasePolicyTest');
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomWebAssetsTest');
+for(const required of ['index.html','main.js','loom.css','knowledge-catalog.json']){
+ const file=path.join('dist',required);
+ if(!fs.existsSync(file)||!fs.statSync(file).size)throw Error('APK is missing its offline app asset: '+required);
+}
 fs.copyFileSync('app/assets/loom-192.png',path.join(res,'loom.png'));
 fs.cpSync('dist',assets,{recursive:true});
 const preview=process.env.LOOM_CI_PREVIEW==='1', releaseStore=process.env.LOOM_ANDROID_RELEASE_KEYSTORE;

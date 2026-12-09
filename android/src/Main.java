@@ -9,20 +9,23 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.*;
 import android.webkit.*;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.JSONObject;
 
 public final class Main extends Activity {
- private static final String HOST="loom.local", START="https://"+HOST+"/index.html";
  private WebView web;
  private FrameLayout root;
+ private View loadFailure;
  private String installedVersion="";
  private LoomUpdates updates;
  private String pendingExport;
- private boolean inside(Uri u){return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPort()==-1;}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -36,26 +39,121 @@ public final class Main extends Activity {
    getWindow().setDecorFitsSystemWindows(false);
    root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets k=i.getInsets(WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,Math.max(b.bottom,k.bottom));return i;});
   }
-  web=new WebView(this);root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);
+  setContentView(root);
+  openPackagedHome();
+ }
+ private void configureWebView(){
+  web=new WebView(this);
+  root.addView(web,new FrameLayout.LayoutParams(-1,-1));
   applyDarkChrome(getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode()),false);
-  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setBlockNetworkLoads(true);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+  WebSettings s=web.getSettings();
+  s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+  s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setGeolocationEnabled(false);
+  s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);
+  // The network request job must reach shouldInterceptRequest. Starting it with the global
+  // block flag can fail before WebView gives us the chance to return a packaged response.
+  // Every request below instead receives an asset or a local denial (never null/network).
+  s.setBlockNetworkLoads(false);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+  s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   CookieManager.getInstance().setAcceptCookie(false);
+  ServiceWorkerController workers=ServiceWorkerController.getInstance();
+  ServiceWorkerWebSettings workerSettings=workers.getServiceWorkerWebSettings();
+  workerSettings.setBlockNetworkLoads(true);
+  workerSettings.setAllowFileAccess(false);workerSettings.setAllowContentAccess(false);
+  workers.setServiceWorkerClient(new ServiceWorkerClient(){
+   @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return offlineResponse(request);}
+  });
   web.addJavascriptInterface(new Bridge(),"LoomAndroid");
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
-    Uri u=request.getUrl();String path=u.getPath();
-    if(!inside(u)||path==null||path.contains("..")||path.contains("\\")||!"GET".equals(request.getMethod()))return deny();
-    if(path.equals("/"))path="/index.html";if(!path.matches("/[A-Za-z0-9_. /\\-]+")||(!path.startsWith("/assets/")&&path.indexOf('/',1)!=-1))return deny();
-    try{String type=path.endsWith(".html")?"text/html":path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":path.endsWith(".svg")?"image/svg+xml":path.endsWith(".png")?"image/png":path.endsWith(".webp")?"image/webp":path.endsWith(".webmanifest")?"application/manifest+json":path.endsWith(".woff2")?"font/woff2":"text/plain";
-     return new WebResourceResponse(type,type.startsWith("text/")?"UTF-8":null,200,"OK",Collections.singletonMap("X-Content-Type-Options","nosniff"),getAssets().open("web"+path));
-    }catch(IOException error){return deny();}
+    return offlineResponse(request);
    }
-   @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
-    Uri u=r.getUrl();if(inside(u))return false;
-    if(r.isForMainFrame()&&r.hasGesture()&&"https".equals(u.getScheme())){try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(ActivityNotFoundException e){notice("No browser available.");}}return true;
+   @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
+    Uri u=request.getUrl();
+    if(LoomWebAssets.isLocal(u.toString()))return request.isForMainFrame()&&!LoomWebAssets.isHome(u.toString());
+    if(request.isForMainFrame()&&request.hasGesture()&&"https".equals(u.getScheme()))
+     openInBrowser(u);
+    return true;
+   }
+   @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
+    if(v==web&&request.isForMainFrame())showStartupFailure("Loom could not open its offline screen. Try reopening it without clearing your journal.");
+   }
+   @Override public void onReceivedHttpError(WebView v,WebResourceRequest request,WebResourceResponse response){
+    if(v==web&&request.isForMainFrame())showStartupFailure("The bundled Loom screen is unavailable. Retry, or install the latest signed Loom update over this one.");
+   }
+   @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+    if(v==web){
+     disposeWebView();
+     showStartupFailure("Android WebView stopped. Retry to reopen Loom without clearing your journal.");
+    }
+    return true;
    }
   });
-  web.loadUrl(START);
+ }
+ private void openPackagedHome(){
+  if(isDestroyed())return;
+  if(loadFailure!=null){root.removeView(loadFailure);loadFailure=null;}
+  String index;
+  try(InputStream html=getAssets().open("web/index.html");InputStream entry=getAssets().open("web/main.js")){
+   ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+   byte[] buffer=new byte[8192];int n;
+   while((n=html.read(buffer))!=-1){
+    if(bytes.size()+n>1024*1024)throw new IOException("Bundled index too large");
+    bytes.write(buffer,0,n);
+   }
+   if(bytes.size()==0||entry.read()==-1)throw new IOException("Missing bundled entry");
+   index=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+  }catch(IOException e){
+   showStartupFailure("This APK is missing the bundled app files. Install the latest signed update over this one; do not uninstall Loom.");
+   return;
+  }
+  try{
+   if(web==null)configureWebView();
+   web.setVisibility(View.VISIBLE);
+   // The document is supplied by the APK, not loaded from the network. Retain the exact
+   // existing HTTPS origin for IndexedDB and let relative imports use the local responder.
+   web.loadDataWithBaseURL(LoomWebAssets.START,index,"text/html","UTF-8",LoomWebAssets.START);
+  }catch(RuntimeException e){
+   disposeWebView();
+   showStartupFailure("Android WebView could not start. Enable or update Android System WebView, then retry. Your journal has not been reset.");
+  }
+ }
+ private WebResourceResponse offlineResponse(WebResourceRequest request){
+  String file=LoomWebAssets.packagedPath(request.getUrl().toString(),request.getMethod(),request.isForMainFrame());
+  if(file==null)return deny(403,"Forbidden");
+  String type=LoomWebAssets.mediaType(file);
+  Map<String,String> headers=new HashMap<>();
+  headers.put("X-Content-Type-Options","nosniff");headers.put("Cache-Control","no-store");
+  try{return new WebResourceResponse(type,LoomWebAssets.charset(type),200,"OK",headers,getAssets().open(file));}
+  catch(IOException e){return deny(404,"Not Found");}
+ }
+ private void showStartupFailure(String explanation){
+  if(isDestroyed())return;
+  if(web!=null)web.setVisibility(View.GONE);
+  if(loadFailure!=null)root.removeView(loadFailure);
+  boolean dark=getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode());
+  int foreground=dark?Color.rgb(245,232,245):Color.rgb(49,36,51);
+  root.setBackgroundColor(dark?Color.rgb(33,26,38):Color.rgb(249,244,234));
+  LinearLayout message=new LinearLayout(this);
+  message.setOrientation(LinearLayout.VERTICAL);message.setGravity(Gravity.CENTER_HORIZONTAL);
+  int padding=Math.round(26*getResources().getDisplayMetrics().density);
+  message.setPadding(padding,padding,padding,padding);
+  TextView title=new TextView(this);title.setText("Loom couldn't open");title.setTextSize(24);
+  title.setTextColor(foreground);title.setGravity(Gravity.CENTER);message.addView(title);
+  TextView body=new TextView(this);body.setText(explanation);body.setTextSize(16);
+  body.setTextColor(foreground);body.setGravity(Gravity.CENTER);body.setPadding(0,padding/2,0,padding/2);message.addView(body);
+  Button retry=new Button(this);retry.setText("Retry");retry.setOnClickListener(v->openPackagedHome());message.addView(retry);
+  loadFailure=message;
+  root.addView(message,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+ }
+ private void openInBrowser(Uri uri){
+  try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
+  catch(ActivityNotFoundException e){notice("No browser available.");}
+ }
+ private void disposeWebView(){
+  if(web==null)return;
+  WebView old=web;web=null;
+  root.removeView(old);old.destroy();
  }
  private boolean systemDarkMode(){return (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;}
  private void applyDarkChrome(boolean dark,boolean remember){
@@ -66,7 +164,7 @@ public final class Main extends Activity {
   }
   int bg=dark?Color.rgb(33,26,38):Color.rgb(249,244,234);
   root.setBackgroundColor(bg);
-  web.setBackgroundColor(bg);
+  if(web!=null)web.setBackgroundColor(bg);
   if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);}
   if(Build.VERSION.SDK_INT>=30){
    WindowInsetsController c=getWindow().getInsetsController();
@@ -78,7 +176,10 @@ public final class Main extends Activity {
    decor.setSystemUiVisibility(dark?(flags&~light):(flags|light));
   }
  }
- private WebResourceResponse deny(){return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
+ private WebResourceResponse deny(int status,String reason){
+  return new WebResourceResponse("text/plain","UTF-8",status,reason,
+   Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0]));
+ }
  private void notice(String text){runOnUiThread(()->Toast.makeText(this,text,Toast.LENGTH_SHORT).show());}
  public final class Bridge {
   @JavascriptInterface public boolean systemDark(){return systemDarkMode();}
@@ -89,7 +190,7 @@ public final class Main extends Activity {
   @JavascriptInterface public void setAutomaticUpdateChecks(boolean enabled){updates.setAutomatic(enabled);}
   @JavascriptInterface public String checkForUpdates(boolean manual){
    return updates.check(manual,(status,version)->runOnUiThread(()->{
-    if(!isDestroyed())web.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
+    if(!isDestroyed()&&web!=null)web.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
    }));
   }
   @JavascriptInterface public String openAvailableUpdate(){
@@ -115,7 +216,12 @@ public final class Main extends Activity {
   @JavascriptInterface public void share(String text){if(text==null||text.isEmpty()||text.length()>1200)return;
    runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text);startActivity(Intent.createChooser(i,"Share note"));});
   }
-  @JavascriptInterface public void openSource(String url){if(url==null||url.length()>2048)return;Uri u=Uri.parse(url);if(!"https".equals(u.getScheme())||u.getHost()==null||inside(u))return;runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(ActivityNotFoundException e){notice("No browser available.");}});}
+  @JavascriptInterface public void openSource(String url){
+   if(url==null||url.length()>2048)return;
+   Uri u=Uri.parse(url);
+   if(!"https".equals(u.getScheme())||u.getHost()==null||LoomWebAssets.isLocal(url))return;
+   runOnUiThread(()->openInBrowser(u));
+  }
   @JavascriptInterface public String saveExport(String raw,String name,String mime){
    if(raw==null||raw.length()>16*1024*1024||name==null||!name.matches("loom-[a-z]+\\.(json|txt)"))return "error";
    runOnUiThread(()->{pendingExport=raw;Intent p=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(name.endsWith(".json")?"application/json":"text/plain").putExtra(Intent.EXTRA_TITLE,name);try{startActivityForResult(p,9);}catch(ActivityNotFoundException e){pendingExport=null;notice("No save picker available.");}});return "ok";
@@ -143,12 +249,16 @@ public final class Main extends Activity {
  }
  private static String quote(String text){return JSONObject.quote(text).replace("\u2028","\\u2028").replace("\u2029","\\u2029");}
  private void importResult(String json,String error){
-  runOnUiThread(()->{if(isDestroyed())return;
+  runOnUiThread(()->{if(isDestroyed()||web==null)return;
    if(json==null){web.evaluateJavascript("window.loomImportResult?.(null,"+(error==null?"null":quote(error))+")",null);return;}
    web.evaluateJavascript("window.loomImportStart?.()",null);
    for(int i=0;i<json.length();){int end=Math.min(i+16384,json.length());if(end<json.length()&&Character.isHighSurrogate(json.charAt(end-1)))end--;web.evaluateJavascript("window.loomImportChunk?.("+quote(json.substring(i,end))+")",null);i=end;}
    web.evaluateJavascript("window.loomImportEnd?.()",null);
   });
  }
- @Override public void onBackPressed(){web.evaluateJavascript("window.loomBack?.() || false",v->{if(!"true".equals(v))super.onBackPressed();});}
+ @Override public void onBackPressed(){
+  if(web==null||loadFailure!=null){super.onBackPressed();return;}
+  web.evaluateJavascript("window.loomBack?.() || false",v->{if(!"true".equals(v))super.onBackPressed();});
+ }
+ @Override protected void onDestroy(){disposeWebView();super.onDestroy();}
 }
