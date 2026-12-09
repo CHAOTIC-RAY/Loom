@@ -5,6 +5,7 @@ const INPUT_BYTES = 2048;
 const MAX_QUESTION = 350;
 const MAX_RECORDS = 16;
 const MAX_REVIEW_AGE_DAYS = 180;
+const STABLE_EDUCATION_REVISIONS = new Map([["cycle-basics",1],["mood-and-cycle",1]]);
 const DAY_MS = 86_400_000;
 const IDs = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PLAIN = /[<>\p{C}]|(?:https?:|www\.|javascript:|data:)/iu;
@@ -189,6 +190,9 @@ function reviewedRecords(catalog) {
   if (!Array.isArray(rows)) return [];
   const today=new Date().toISOString().slice(0,10);
   const oldest=new Date(Date.parse(today)-MAX_REVIEW_AGE_DAYS*DAY_MS).toISOString().slice(0,10);
+  const stableDate=new Date(today+'T00:00:00Z');
+  stableDate.setUTCFullYear(stableDate.getUTCFullYear()-4);
+  const stableOldest=stableDate.toISOString().slice(0,10);
   const records = new Map();
   const duplicateIDs = new Set();
   for (const item of rows.slice(0, 200)) {
@@ -197,7 +201,7 @@ function reviewedRecords(catalog) {
       typeof item.verifiedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.verifiedOn) ||
       !Number.isFinite(Date.parse(item.verifiedOn)) ||
       new Date(item.verifiedOn).toISOString().slice(0, 10) !== item.verifiedOn ||
-      item.verifiedOn > today || item.verifiedOn < oldest ||
+      item.verifiedOn > today || item.verifiedOn < (STABLE_EDUCATION_REVISIONS.get(item.id) === item.revision ? stableOldest : oldest) ||
       !plain(item.title, 120) || !plain(item.summary, 440) || !plain(item.sourceTitle, 120)) continue;
     const url = sourceLink(item.sourceUrl);
     if (!url || duplicateIDs.has(item.id)) continue;

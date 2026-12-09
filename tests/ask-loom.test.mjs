@@ -534,10 +534,22 @@ test('pilot hard quota is atomic and persisted by SQLite, including concurrent a
 
 test('expired reviews never enable Ask Loom or reach the model', async () => {
   const old=new Date(Date.now()-181*86_400_000).toISOString().slice(0,10);
-  const { handle, calls } = instance({ rows: [{...guide,verifiedOn:old}] });
+  const { handle, calls } = instance({ rows: [{...guide,id:'pill-basics',topic:'pill',revision:1,verifiedOn:old}] });
   const get=await handle(request({ method:'GET' }));
   assert.deepEqual(await get.json(),{available:false});
   const r=await handle();
   assert.equal((await r.json()).kind,'outside-scope');
   assert.equal(calls.includes('provider'),false);
+});
+
+test('only explicitly designated stable revisions can use reviews up to four calendar years old', async () => {
+  const date=(years)=>{const d=new Date();d.setUTCFullYear(d.getUTCFullYear()-years);return d.toISOString().slice(0,10);};
+  async function isAvailable(row){
+    const {handle}=instance({rows:[row]}); return (await (await handle(request({method:'GET'}))).json()).available;
+  }
+  const stable={...guide,id:'cycle-basics',topic:'cycles',revision:1};
+  assert.equal(await isAvailable({...stable,verifiedOn:date(4)}),true);
+  assert.equal(await isAvailable({...stable,verifiedOn:date(5)}),false);
+  assert.equal(await isAvailable({...stable,revision:2,verifiedOn:date(3)}),false);
+  assert.equal(await isAvailable({...stable,id:'pill-basics',topic:'pill',verifiedOn:date(3)}),false);
 });

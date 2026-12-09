@@ -45,4 +45,4 @@ An authenticated 200 gives the selected case ID and its maintained navigation te
 
 ## Review freshness
 
-An AI-eligible guide must have clinician-reviewed status and an opaque-source-verified UTC date no more than 180 days old. When recording reviewed status, the editor sets the verified date to the day the exact revision and current source guidance were signed off. Do not advance the date just because an automated source link check succeeded. Expired entries are not sent to the model; the weekly MedlinePlus queue only proposes links for a human to check.
+An AI-eligible guide must have clinician-reviewed status and a UTC clinician review date no more than 180 days old, except the explicitly designated first revisions of stable cycle-counting and premenstrual mood basics (up to four calendar years). When recording reviewed status, the editor sets the verified date to the day the exact revision and current source guidance were signed off. Do not advance the date just because an automated source link check succeeded. Expired entries are not sent to the model; the weekly MedlinePlus queue only proposes links for a human to check.
