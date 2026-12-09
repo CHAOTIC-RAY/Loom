@@ -1,5 +1,6 @@
 import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
+import {motionAllowed} from './motion.js';
 
 let insightDay=null;
 const monthTitle={month:'long',year:'numeric'}, fullDate={weekday:'long',day:'numeric',month:'long',year:'numeric'};
@@ -17,7 +18,7 @@ export function mountInsightCalendar(H){
  const panel=node('section',null,'panel insight-calendar');panel.id='insights-calendar';
  const header=node('h2','Calendar');header.id='insights-calendar-title';header.tabIndex=-1;
  panel.setAttribute('aria-labelledby',header.id);
- const titleBar=add(node('div',null,'calendar-heading'),add(node('div'),node('p','YOUR TIMELINE','eyebrow'),header),button('Today',()=>select(now,true),'quiet'));
+ const titleBar=add(node('div',null,'calendar-heading'),add(node('div'),node('p','YOUR TIMELINE','eyebrow'),header),button('Today',()=>select(now,true,true),'quiet'));
  const summary=node('p','Tap a date to see your record.','muted calendar-lead');
  const bar=node('div',null,'calendar-month');
  const prev=button('',()=>moveMonth(-1,prev),'quiet');prev.append(floralIcon('previous'));prev.setAttribute('aria-label','Previous month');
@@ -32,15 +33,28 @@ export function mountInsightCalendar(H){
   legend.append(add(node('li'),mark,node('span',name)));
  }
  const detail=node('section',null,'calendar-detail');detail.setAttribute('aria-labelledby','calendar-date-label');
- add(panel,titleBar,summary,bar,grid,legend,detail);
+ const announcement=node('p',null,'calendar-announcement');announcement.setAttribute('role','status');announcement.setAttribute('aria-live','polite');announcement.setAttribute('aria-atomic','true');
+ add(panel,titleBar,summary,bar,grid,legend,detail,announcement);
  function moveMonth(by,focus){
   const d=new Date(selected.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+by);
   const target=d.toISOString().slice(0,10);
   select(by===0?now:target,Boolean(!focus));focus?.focus({preventScroll:true});
  }
- function select(date,focus=false){
+ function select(date,focus=false,reveal=false){
   selected=insightDay=date;draw();
-  if(focus)grid.querySelector('[data-date="'+date+'"]')?.focus({preventScroll:true});
+  const cell=grid.querySelector('[data-date="'+date+'"]');
+  if(focus)cell?.focus({preventScroll:true});
+  const flags=timelineDay(data,date).badges.map(k=>dotInfo[k][0]);
+  announcement.textContent=M.pretty(date,fullDate)+'. '+(flags.length?flags.join(', ')+'.':'No records for this date.');
+  if(reveal)showDetail();else if(focus)cell?.scrollIntoView({block:'nearest',behavior:'instant'});
+ }
+ function showDetail(){
+  const rect=detail.getBoundingClientRect(), view=window.visualViewport;
+  const ceiling=(view?.offsetTop||0)+10;
+  const floor=Math.min((view?.offsetTop||0)+(view?.height||innerHeight),document.querySelector('#tabs')?.getBoundingClientRect().top||innerHeight)-10;
+  if(rect.bottom<=floor&&rect.top>=ceiling)return;
+  const offset=rect.height>floor-ceiling||rect.top<ceiling?rect.top-ceiling:rect.bottom-floor;
+  window.scrollBy({top:offset,behavior:motionAllowed()?'smooth':'instant'});
  }
  function draw(){
   const first=selected.slice(0,7)+'-01';
@@ -55,7 +69,7 @@ export function mountInsightCalendar(H){
    if(d===now)classes.push('current');
    if(d.slice(0,7)!==first.slice(0,7))classes.push('other-month');
    if(status.bleed)classes.push('has-bleed');
-   const b=button('',()=>select(d,true),classes.join(' '));b.dataset.date=d;b.tabIndex=d===selected?0:-1;b.setAttribute('aria-pressed',String(d===selected));
+   const b=button('',()=>select(d,true,true),classes.join(' '));b.dataset.date=d;b.tabIndex=d===selected?0:-1;b.setAttribute('aria-pressed',String(d===selected));
    if(d===now)b.setAttribute('aria-current','date');
    const flags=[d===now?'Today':'',status.bleed?(status.bleed.kind==='period'?'Period logged':'Bleeding logged'):'',status.dose==='taken'?'Pill taken':status.dose==='skipped'?'Pill skipped':'',status.check?'Check-in saved':''].filter(Boolean);
    b.setAttribute('aria-label',[M.pretty(d,fullDate),...flags].join(', '));
@@ -82,7 +96,7 @@ export function mountInsightCalendar(H){
   }
   detail.append(list.childElementCount?list:node('p',check?.notes?'Private note saved.':'No records for this date.','muted'));
   if(check?.notes)detail.append(add(node('details',null,'cal-note'),node('summary','Show private note'),node('p',check.notes)));
-  if(d<=now)detail.append(primary('Log this day with Loom',()=>checkin(d)));
+  if(d<=now){const log=primary('Log this day with Loom',()=>checkin(d));log.id='calendar-log-selected';detail.append(log);}
  }
  draw();return panel;
 }

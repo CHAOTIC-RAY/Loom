@@ -17,7 +17,8 @@ const choices={mood:M.moods,energy:['Low','Medium','High'],flow:M.flows};
 export function launchCheckin(date,H,startTopic){
  const {sheet,node,button,primary,add,openSheet,save,field,label,render,getData,confirmSheet,packEditor}=H;
  const previous=document.activeElement;
- const source=previous?.closest?.('.loom-dock,.bloom-stage') || (previous?.closest?.('.speech')&&document.querySelector('.bloom-stage'));
+ const returnId=previous?.id;
+ const source=previous?.closest?.('.loom-dock,.bloom-stage') || (previous?.closest?.('.speech,.tile.pill-checkin-tile')&&document.querySelector('.bloom-stage'));
  const from=source?.getBoundingClientRect();
  const openMode=getData().settings.mode;
  let initial=M.periodOn(getData(),date);
@@ -36,11 +37,13 @@ export function launchCheckin(date,H,startTopic){
  function close(){if(!pending)sheet.close()}
  function choose(prompt='What would you like to log right now?'){
   display(prompt);
-  const tiles=node('div',null,'talk-topics');
+  const tiles=node('div',null,'talk-topics talk-menu');
+  const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Boolean(current.symptoms?.length),flow:Boolean(current.flow),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of topics){
    const t=title==='Period dates'&&openMode==='pill'?'Bleeding dates':title;
-   const b=button('',()=>ask(id),'talk-tile '+id);b.setAttribute('aria-label',t);
-   add(b,floralIcon(id,'talk-glyph'),node('span',t));b.firstChild.setAttribute('aria-hidden','true');tiles.append(b);
+   const b=button('',()=>ask(id),'talk-tile '+id);b.setAttribute('aria-label',t);if(logged[id])b.setAttribute('aria-description','Saved for this date');
+   const badge=logged[id]?node('span',null,'talk-saved'):null;badge?.setAttribute('aria-hidden','true');
+   add(b,floralIcon(id,'talk-glyph'),node('span',t),badge);tiles.append(b);
   }
   answers.append(tiles);
   footer.append(button(changed?'Done':'Not now',close,'quiet'));
@@ -59,7 +62,7 @@ export function launchCheckin(date,H,startTopic){
   changed=true;current=getData().entries[date]||{};mood=current.mood||'';initial=M.periodOn(getData(),dateStart)||initial;
   display('I’ve saved that. Want to log anything else?');
   answers.append(node('p',summary,'talk-reply'));
-  footer.append(primary('Done',close),button('Log something else',()=>choose('What else would you like to log?')));
+  footer.append(primary('Log something else',()=>choose('What else would you like to log?')),button('Done',close));
  }
  async function commit(fn,caption,submit){
   if(pending)return;pending=true;submit.disabled=true;closeButton.disabled=true;
@@ -107,6 +110,14 @@ export function launchCheckin(date,H,startTopic){
   if(key==='dates'){
    const latest=M.dateKey(), dateInput=field('date',part?'end':'start',part?dateEnd:dateStart,{max:latest,min:part?dateStart:'',required:true});
    form.append(label(part?'Last day':'Start date',dateInput));
+   if(!part){
+    const ongoing=button('Still ongoing',()=>{
+     if(!form.reportValidity())return;
+     dateStart=dateInput.value;dateEnd=latest;
+     commit(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode==='pill'?'bleeding':'period'),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing);
+    });
+    form.append(node('p','Still ongoing? Loom can save the dates through today. Update the record later when it ends.','talk-hint'),ongoing);
+   }
    form.onsubmit=e=>{
     e.preventDefault();if(part===0){dateStart=dateInput.value;if(dateEnd<dateStart)dateEnd=dateStart;ask(key,1);return}
     dateEnd=dateInput.value;
@@ -141,6 +152,11 @@ export function launchCheckin(date,H,startTopic){
  sheet.classList.add('talk-sheet');
  openSheet('PRIVATE CHECK-IN','With Loom',scene);
  const closeButton=sheet.querySelector('.close');
+ const viewport=window.visualViewport;
+ function fitSheet(){if(viewport){sheet.style.setProperty('--talk-viewport-height',viewport.height+'px');sheet.style.setProperty('--talk-viewport-bottom',Math.max(0,innerHeight-viewport.height-viewport.offsetTop)+'px');}sheet.classList.toggle('talk-compact',Boolean(viewport&&viewport.height<480));}
+ fitSheet();viewport?.addEventListener('resize',fitSheet,{passive:true});
+ function releaseViewport(){viewport?.removeEventListener('resize',fitSheet);sheet.classList.remove('talk-compact');sheet.style.removeProperty('--talk-viewport-height');sheet.style.removeProperty('--talk-viewport-bottom');sheet.removeEventListener('close',releaseViewport);sheet.removeEventListener('loom:switch-sheet',releaseViewport);}
+ sheet.addEventListener('close',releaseViewport);sheet.addEventListener('loom:switch-sheet',releaseViewport);
  const preventCancel=e=>{if(pending)e.preventDefault()};
  sheet.addEventListener('cancel',preventCancel);
  sheet.addEventListener('close',()=>{
@@ -149,7 +165,8 @@ export function launchCheckin(date,H,startTopic){
   if(changed){
    render();
    const selector=previous?.classList?.contains('loom-dock')?'.loom-dock':previous?.classList?.contains('bloom-stage')?'.bloom-stage':previous?.classList?.contains('speech')?'.speech':null;
-   const target=selector&&document.querySelector(selector);
+   const replacement=returnId&&document.getElementById(returnId);
+   const target=replacement||(selector&&document.querySelector(selector));
    if(target&&!target.hidden&&target.tabIndex!==-1)target.focus({preventScroll:true});else document.querySelector('main')?.focus({preventScroll:true});
   }
  },{once:true});

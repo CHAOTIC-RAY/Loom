@@ -30,3 +30,8 @@ Added botanical SVG icons, tab rail and page/popup motion. The four mascot image
 
 ## 0.1.5: Home cycle label
 Removed the character-form badge. The greeting shows a recorded period/cycle day or the user-confirmed pack day; no invented cycle phase. Browser regression passed at 320, 390, and 1050 px.
+
+### 0.1.6 review follow-up
+- Mobile Chrome at 320, 390, and 1050 CSS px: five-tab Settings, mascot clearance, check-in, and calendar selection. At 320 px the selected day clears the tab bar and announces the recorded status.
+- Tested an offline backup round trip with synthetic periods, a pill pack and dose, a check-in note, and preferences. An invalid file did not permit replacement. Sample mode persisted across reload and exited back to the unchanged journal.
+- Tested keyboard and reduced-motion flows, and checked APK build, target API, and debug signature. Android picker, keyboard/insets, Back, notification denial/suppression, and force-stop/reboot still need a physical device pass. No app-lock feature was added; the existing Android secure-screen behavior remains.

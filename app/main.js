@@ -1,7 +1,8 @@
 import {floralIcon} from './floral-icons.js';
 import {animate,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
-import {read,transact,erase} from './storage.js';
+import {read,transact,erase,startSample,exitSample,restore,recoverRaw} from './storage.js';
+import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {guides,topics,guide} from './guides.js';
 import {mountMascot} from './mascot.js';
 import {connectSticker} from './sticker.js';
@@ -22,7 +23,7 @@ const title=(k,t,p)=>add(node('div',null,'title'),node('p',k,'eyebrow'),node('h1
 const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
-async function save(fn,msg,opts={}){try{data=await transact(fn);if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open&&sheet.querySelector('.error');if(err)err.textContent=e.message;else toast(e.message);return false}}
+async function save(fn,msg,opts={}){try{data=await transact(fn);reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open&&sheet.querySelector('.error');if(err)err.textContent=e.message;else toast(e.message);return false}}
 function openSheet(k,t,...content){
  const alreadyOpen=sheet.open;
  if(!alreadyOpen)modalReturn=document.activeElement;else sheet.dispatchEvent(new Event('loom:switch-sheet'));
@@ -34,8 +35,8 @@ function openSheet(k,t,...content){
 sheet.addEventListener('close',()=>{if(modalReturn?.isConnected)modalReturn.focus()});
 function formSheet(k,t,build){const f=node('form'),err=node('p','','error');err.setAttribute('role','alert');openSheet(k,t,f);build(f,err)}
 function submit(f,text,run,err){const b=node('button',text,'primary');b.type='submit';f.append(err,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;err.textContent='';try{await run(new FormData(f))}catch(ex){err.textContent=ex.message}finally{b.disabled=false}}}
-const tabNames=['Today','Insights','Guides','Journal'];
-const tabFor=r=>['Pills','Patterns'].includes(r)?'Insights':r;
+const tabNames=['Today','Insights','Guides','Journal','Settings'];
+const tabFor=r=>({Pills:'Insights',Patterns:'Insights',Calendar:'Insights',Messages:'Guides',Support:'Guides',Partner:'Settings'})[r]||r;
 function page(next,noFocus=false){const prior=route;route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus)main.focus({preventScroll:true});
  if(prior!==next){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
 }
@@ -51,35 +52,49 @@ function renderNav(){
  tabs.querySelector('.tab-track').hidden=ix<0;
  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
 }
-function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,selected), pack=M.packDay(data,selected), p=M.periodOn(data,selected), pill=data.settings.mode==='pill', why=M.insight(data,selected), g=guide(why.id);
- const dayStrip=node('div',null,'week');dayStrip.setAttribute('aria-label','Week · choose a date');for(const date of M.week(selected)){const mark=M.periodOn(data,date),b=button('',()=>{selected=date;render();main.querySelector('[aria-pressed=true]')?.focus()},'day'+(mark?' recorded':'')+(date===now?' current':''));b.setAttribute('aria-pressed',String(date===selected));b.setAttribute('aria-label',M.pretty(date,{weekday:'long',month:'long',day:'numeric'})+(date===now?', today':'')+(mark?', '+(mark.kind==='period'?'period logged':'bleeding logged'):''));add(b,node('span',M.pretty(date,{weekday:'short'})),node('b',String(Number(date.slice(-2)))),node('i',''));dayStrip.append(b)}
- const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),'Hello, you.',null);hero.classList.add('greeting');
- const activeCycle=M.cycle(data,now),activePack=M.packDay(data,now),activePeriod=M.periodOn(data,now);
- const dayText=pill?(activePack?'Pack day '+activePack.day:null):(activeCycle?(activePeriod?.kind==='period'?'Period day ':'Cycle day ')+activeCycle.day:null);
- if(dayText){const tag=add(node('span',null,'greeting-cycle'),floralIcon(pill?'pill':'cycle'),node('span',dayText));
-  const line=node('div',null,'greeting-line'),h=hero.querySelector('h1');h.replaceWith(line);add(line,h,tag);
+function showToday(){
+ const now=today(),discreet=data.settings.discreet,log=data.entries[selected],d=M.cycle(data,selected),pack=M.packDay(data,selected),p=M.periodOn(data,selected),pill=data.settings.mode==='pill',pastOrToday=selected<=now,why=M.insight(data,selected),g=guide(why.id);
+ const selectedLabel=M.pretty(selected,{weekday:'long',month:'short',day:'numeric'});
+ const visit=date=>{selected=date;render();main.querySelector('.week [aria-pressed=true]')?.focus({preventScroll:true})};
+ const dayStrip=node('div',null,'week');dayStrip.setAttribute('role','group');dayStrip.setAttribute('aria-label','Week · choose a date');
+ for(const date of M.week(selected)){
+  const bleeding=!discreet&&M.periodOn(data,date),dose=!discreet&&data.pills[date],entry=!discreet&&data.entries[date];
+  const b=button('',()=>visit(date),'day'+(bleeding?' recorded':'')+(date===now?' current':''));
+  b.setAttribute('aria-pressed',String(date===selected));if(date===now)b.setAttribute('aria-current','date');
+  const flags=[date===now?'today':null,bleeding?(bleeding.kind==='period'?'period logged':'bleeding logged'):null,dose?'pill '+dose:null,entry?'check-in saved':null];
+  b.setAttribute('aria-label',[M.pretty(date,{weekday:'long',month:'long',day:'numeric'}),...flags.filter(Boolean)].join(', '));
+  const marks=node('span',null,'week-marks');marks.setAttribute('aria-hidden','true');
+  if(bleeding)marks.append(node('i',null,'bleed'));if(dose||entry)marks.append(node('i',null,dose||'check'));
+  add(b,node('span',M.pretty(date,{weekday:'short'})),node('b',String(Number(date.slice(-2)))),marks);dayStrip.append(b);
  }
- if(data.settings.demo)hero.append(node('p','Sample records · turn off demo in Settings','demo'));
+ const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),'Hello, you.',null);hero.classList.add('greeting');
+ const cycleChip=!discreet&&!pill&&d?(p?.kind==='period'?'Period day ':'Cycle day ')+d.day:null;
+ const line=node('div',null,'greeting-line'),h=hero.querySelector('h1');h.replaceWith(line);
+ add(line,h,cycleChip&&add(node('span',null,'greeting-cycle'),floralIcon('cycle'),node('span',cycleChip)));
+ const viewing=selected!==now?add(node('p',null,'home-viewing'),node('span','Viewing '+selectedLabel),button('Back to today',()=>visit(now),'quiet')):null;
+ const dose=data.pills[selected];
  const status=pill?(pack?'Pack day '+pack.day:'No pack yet'):(d?(p&&p.kind==='period'?'Period · Day ':'Cycle day ')+d.day:'No period logged');
- const detail=pill?(pack?pack.p.name+' · '+(pack.scheduled?state(data.pills[selected]):'No pill scheduled'):'Add your confirmed schedule.'):(d?'Started '+M.pretty(d.start):'Start with a date you know.');
- const cards=add(node('section',null,'tiles'),tile(pill?'PILL STATUS':'YOUR CYCLE',status,detail,pill?'View insights ↗':'Dates & history ↗',()=>pill?page('Insights'):history(),'rose'),tile('DAILY INSIGHT',g.title,g.short,'Read guide ↗',()=>{insightExplanation=why.reason;article(g.id)},'sage'));
- const controls=add(node('div',null,'shortcuts'),button('Insights',()=>page('Insights')),button('Guides',()=>page('Guides')),button('Messages',()=>page('Messages')));
- const garden=node('section',null,'garden'),mood=log?.mood||'',form=M.forms[mood]||'Peony';
- const speech=mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.', 'Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to check in again?':M.cycle(data,now)&&!pill?'Day '+M.cycle(data,now).day+' in your record. I’m feeling mellow. How about you?':'I’m glad you’re here. How are you feeling today?';
+ const detail=pill?(pack?pack.p.name+' · '+(pack.scheduled?(selected>now?'Scheduled':state(dose)):'No pill scheduled'):'Add your confirmed schedule.'):(d?'Started '+M.pretty(d.start):'Start with a date you know.');
+ const pillAction=selected>now?'Review schedule':pack?(pack.scheduled?'Check in with Loom':'Review schedule'):'Set up with Loom';
+ const cards=discreet?null:add(node('section',null,'tiles'),
+  tile(pill?'PILL STATUS':'YOUR CYCLE',status,detail,pill?pillAction+' ›':'Dates & history ›',()=>{if(!pill){history();return}if(pastOrToday&&(!pack||pack.scheduled)){checkin(selected,'pill');return}pillsDay=selected;page('Pills')},pill?'rose pill-checkin-tile':'rose'),
+  tile('DAILY INSIGHT',g.title,g.short,'Read guide ›',()=>article(g.id,why.reason),'sage'));
+ const garden=node('section',null,'garden'),mood=discreet?'':log?.mood||'',form=M.forms[mood]||'Peony';
+ const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to check in again?':'I’m glad you’re here. How are you feeling today?';
  garden.dataset.form=form;
- const b=button(speech,()=>checkin(now),'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
- const stage=button('',()=>checkin(now),'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
+ const openCheckin=()=>checkin(pastOrToday?selected:now);
+ const b=button(speech,openCheckin,'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
+ const stage=button('',openCheckin,'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
  const canvas=Object.assign(node('canvas'),{width:480,height:480,hidden:true});canvas.setAttribute('aria-hidden','true');
  const art=Object.assign(node('img'),{src:'./assets/'+form.toLowerCase()+'.webp',alt:''});
- add(stage,canvas,art);
- add(garden,b,stage);
- const dateAction=add(node('div',null,'home-actions'),primary(selected>now?'Log today':p?'Edit recorded dates':pill?'Log bleeding':'Log period',()=>selected>now?periodEditor(null,now):periodEditor(p,selected)),button('Cycle history',history));
- const dock=button('',()=>checkin(now),'loom-dock');
+ add(stage,canvas,art);add(garden,b,stage);
+ const dateAction=discreet?button('Open Journal',()=>page('Journal')):add(node('div',null,'home-actions'),primary(!pastOrToday?'Log today':p?'Edit recorded dates':pill?'Log bleeding':'Log period',()=>!pastOrToday?periodEditor(null,now):periodEditor(p,selected)),button('Cycle history',history));
+ const dock=button('',openCheckin,'loom-dock');
  dock.hidden=true;dock.setAttribute('aria-label','Quick check-in with Loom');
  dock.append(Object.assign(node('img'),{src:art.src,alt:'',width:64,height:64}));
- const notebook=section('YOUR RECORDS','Today’s notebook',node('p',log?'Your check-in is saved in Journal.':'Your dates and check-ins stay on this device.','muted'),dateAction);
+ const notebook=section('YOUR RECORDS',selected===now?'Today’s notebook':selectedLabel+' notebook',node('p',!discreet&&log?'Your check-in is saved in Journal.':'Your records stay on this device.','muted'),dateAction);
  notebook.classList.add('home-notebook');
- main.append(hero,dayStrip,cards,controls,garden,notebook,dock);
+ add(main,hero,dayStrip,viewing,cards,garden,notebook,dock);
  disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
  disposeSticker=connectSticker({stage,dock,navigation:tabs,onReduce:()=>data.settings.reduced});
 }
@@ -95,7 +110,7 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
 function checkin(date,topic){ launchCheckin(date,{sheet,node,button,primary,add,openSheet,save,field,label,render,getData:()=>data,confirmSheet,packEditor},topic); }
 function history(){const s=M.cycleStats(data),summary=add(node('dl',null,'metrics'),node('dt','Last cycle length'),node('dd',s.last===null?'Not enough dates':s.last+' days'),node('dt','Last recorded period'),node('dd',s.length===null?'No dates':s.length+' days'),node('dt','Recorded cycle lengths'),node('dd',s.range?s.range[0]+'–'+s.range[1]+' days':'Not enough dates'));
  const rows=node('div',null,'stack');for(const p of data.periods)rows.append(button(M.pretty(p.start)+' – '+M.pretty(p.end)+' · '+(p.kind==='period'?'Period':'Bleeding'),()=>periodEditor(p),'row-button'));
- openSheet('YOUR CALENDAR','Cycle history',node('p','Based on your saved dates. No medical labels or predictions.','muted'),summary,primary('Log earlier dates',()=>periodEditor(null,selected<=today()?selected:today())),button('Open month calendar',()=>page('Calendar')),rows)}
+ openSheet('YOUR CALENDAR','Cycle history',node('p','Based on your saved dates. No medical labels or predictions.','muted'),summary,primary('Log earlier dates',()=>periodEditor(null,selected<=today()?selected:today())),button('Open month calendar',()=>{page('Insights');main.querySelector('.calendar-jump')?.click()}),rows)}
 function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=data.packs[0],p=pack?.p||newest;
  main.append(button('‹ Insights',()=>page('Insights')),title('PILLS','Your pill record','Track the schedule you’ve confirmed from your own pack.'));
  const fields=add(node('div',null,'toolbar'),primary(p?'Add a new pack':'Set up a pack',()=>packEditor()),p&&button('Edit '+p.name,()=>packEditor(p)),button('Reminder',reminder));
@@ -108,7 +123,7 @@ function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=
  const recent=Object.keys(data.pills).sort().reverse();main.append(section('RECORDED ONLY','Pill history',recent.length?add(node('div',null,'stack'),...recent.map(k=>button(M.pretty(k)+' · '+state(data.pills[k]),()=>{pillsDay=k;page('Pills')},'row-button'))):node('p','No pill entries yet.','muted')))
 }
 const https=v=>{try{return new URL(String(v)).protocol==='https:'}catch{return false}};
-function sourceLink(t,url){const a=node('a',t,'quiet external');a.href=url;a.target='_blank';a.rel='noopener noreferrer';if(onNative())a.onclick=e=>{e.preventDefault();window.LoomAndroid.openSource(url)};return a}
+function sourceLink(t,url){const a=node('a',t,'quiet external');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.onclick=e=>{if(!navigator.onLine){e.preventDefault();toast('Connect to the internet to open this source.');return}if(onNative()){e.preventDefault();window.LoomAndroid.openSource(url)}};return a}
 function missed(p){openSheet('PILL SUPPORT','Check your specific pack',node('p','Loom can’t tell you what dose to take. Follow the official leaflet for the exact product on your pack or contact a pharmacist or prescriber.'),p?.leaflet&&sourceLink('Open the leaflet you saved ↗',p.leaflet),sourceLink('Search UK approved medicine leaflets ↗','https://www.medicines.org.uk/emc/'),node('p','If a leaflet is missing or unclear, use a pharmacist who can confirm your product.','muted'))}
 function packEditor(p){formSheet('PILL SCHEDULE',p?'Edit your pack':'Set up your pack',(f,err)=>{
  const name=field('text','name',p?.name||'',{required:true,maxLength:70}), start=field('date','start',p?.start||today(),{required:true}), count=field('number','count',p?.count||'',{min:1,max:120,required:true}), breaks=field('number','breakDays',p?.breakDays??0,{min:0,max:30,required:true});
@@ -116,11 +131,14 @@ function packEditor(p){formSheet('PILL SCHEDULE',p?'Edit your pack':'Set up your
  f.append(node('p','Enter the schedule from your own pack or prescriber. Include placebo tablets in tablet days if you want to log them. Loom does not set doses.','muted'),label('Pack name',name),label('Pack start',start),label('Scheduled tablet days',count),label('Following days with no tablet',breaks),label('Official leaflet link (optional)',leaflet),label('I confirmed this schedule for my pack',confirm));
  submit(f,'Save pack',v=>{const url=String(v.get('leaflet')).trim();if(url&&!https(url))throw Error('Use an https link to the official leaflet.');return save(x=>{M.packRecord(x,{id:p?.id||crypto.randomUUID(),name:String(v.get('name')),start:v.get('start'),count:Number(v.get('count')),breakDays:Number(v.get('breakDays')),leaflet:url},today());x.settings.mode='pill';pillsDay=x.packs.some(y=>y.start<=today()&&M.delta(today(),y.start)<y.count+y.breakDays)?today():String(v.get('start'))},'Pack saved',{close:true})},err);
  })}
+function reconcileReminder(){if(onNative()&&data&&!data.settings.demo&&window.LoomAndroid.setDoseDate)window.LoomAndroid.setDoseDate(data.pills[today()]?today():'')}
 function reminder(){
- const permission=onNative()?window.LoomAndroid.permission():'web';
+ const permission=onNative()&&!data.settings.demo?window.LoomAndroid.permission():'web';
  formSheet('REMINDERS','A discreet reminder',(f,err)=>{
+  if(data.settings.demo){f.append(node('p','Sample mode does not change real reminders.','muted'));return}
   if(permission==='web') {f.append(node('p','This web build does not schedule background reminders. Use the Android app or your phone’s clock.', 'muted'));return}
   f.append(node('p','Android receives a private “Loom reminder” notification. It may arrive later than the selected time if the system delays it.','muted'));
+  if(permission!=='allowed'&&window.LoomAndroid.notificationSettings)f.append(button('Open Android notification settings',()=>window.LoomAndroid.notificationSettings()));
   const time=field('time','time',data.settings.reminder||'21:00',{required:true});
   f.append(label('Daily local time',time));
   submit(f,'Enable reminder',async v=>{const ts=String(v.get('time'));const result=window.LoomAndroid.schedule(ts);if(result==='permission'){toast('Allow notifications, then save the reminder.');return}if(result!=='ok')throw Error('Android could not schedule the reminder.');await save(x=>x.settings.reminder=ts,'Reminder enabled',{close:true})},err);
@@ -128,28 +146,44 @@ function reminder(){
  })
 }
 function confirmSheet(t,copy,action){openSheet('PLEASE CONFIRM',t,node('p',copy),add(node('div',null,'toolbar'),button('Cancel',()=>sheet.close()),button('Confirm',action,'danger')))}
-function settings(){openSheet('ON THIS DEVICE','Your settings',
- node('p','Loom stores records in this browser or Android app. They don’t sync. Clearing browser or app data removes your copy. Export first if you want to keep it.','muted'),
- add(node('div',null,'stack'),
- button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),()=>tracking()),
- button(data.settings.reduced?'Use normal motion':'Reduce motion',async()=>{if(await save(x=>x.settings.reduced=!x.settings.reduced,'Motion setting saved'))settings()}),
- button(data.settings.rtl?'Use English layout':'Try right-to-left layout',async()=>{if(await save(x=>x.settings.rtl=!x.settings.rtl,'Layout saved'))settings()}),
- button('Personalize guide topics',goals),button('Messages',()=>page('Messages')),button('Partner',()=>page('Partner')),button('Reminders',reminder),
- button('Export my data (JSON)',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')),
- button(data.settings.demo?'Remove sample records':'Load a sample journal',sample),
- button('Delete all local data…',()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{if(onNative())window.LoomAndroid.cancel();data=await erase();selected=today();route='Today';sheet.close();render();toast('Local data deleted')}catch(e){toast(e.message)}}),'danger')),
- node('p','RTL layout preview only; Dhivehi translation requires native-speaker review.','muted'))}
+function showSettings(){
+ const demo=data.settings.demo, toggle=(label,key,msg)=>{const b=button(label,async()=>{const value=!data.settings[key];if(await save(x=>x.settings[key]=value,msg)){main.querySelector('[data-setting='+key+']')?.focus({preventScroll:true})}});b.dataset.setting=key;b.setAttribute('aria-pressed',String(Boolean(data.settings[key])));return b};
+ const group=(name,detail,...rows)=>section('SETTINGS',name,node('p',detail,'muted'),add(node('div',null,'stack settings-actions'),...rows));
+ const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();if(onNative()){window.LoomAndroid.cancel();reconcileReminder()}selected=today();page('Today');toast('Local data deleted')}catch(e){toast(e.message)}});
+ main.append(title('ON THIS DEVICE','Settings','Your preferences, privacy and journal backups.'),add(node('div',null,'settings-grid'),
+  group('Tracking & preferences','Choose how Loom looks and what you track.',button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved')),
+  group('Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder)),
+  group('Privacy','Discreet Home hides cycle, pill and check-in details on the Today tab.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Shareable summary (manual)',()=>page('Partner'))),
+  group('Local journal & backups','Loom does not sync. Save a backup before clearing app data or switching phones.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'))));
+}
 function tracking(){openSheet('TRACKING MODE','How would you like to track?',node('p','Switching changes Today’s display. It does not erase your history.'),add(node('div',null,'toolbar'),primary('Cycle',()=>save(x=>x.settings.mode='cycle','Cycle tracking on',{close:true})),primary('Pills',()=>save(x=>x.settings.mode='pill','Pill tracking on',{close:true}))))}
 function goals(){formSheet('OPTIONAL','What would you like to read about?',(f,err)=>{const c=node('div',null,'chips');for(const g of topics){const i=field('checkbox','topic',g);i.checked=data.goals.includes(g);c.append(add(node('label',null,'choice'),i,node('span',g)))}f.append(node('p','This only changes the order of your guide collections.','muted'),c);submit(f,'Save topics',v=>save(x=>x.goals=v.getAll('topic'),'Topics saved',{close:true}),err)})}
 function exportData(body,name,mime){if(onNative()){if(window.LoomAndroid.saveExport(body,name,mime)!=='ok')toast('Couldn’t open save picker.');return}const u=URL.createObjectURL(new Blob([body],{type:mime})),a=node('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30_000)}
-function sample(){const liveData=data.periods.length||Object.keys(data.entries).length||data.packs.length||Object.keys(data.pills).length;
- if(data.settings.demo){confirmSheet('Remove the sample journal?','This clears demo-mode entries, including any changes you made in demo mode.',async()=>{try{if(onNative())window.LoomAndroid.cancel();data=await erase();page('Today');toast('Sample records removed')}catch(e){toast(e.message)}});return}
- if(liveData){toast('Demo is available only in an empty journal.');return}
- confirmSheet('Try with sample records?','This starts a clearly labelled sample journal. Remove the sample before entering real records.',()=>save(x=>{const n=today();x.settings.demo=true;x.periods=[{id:'sample',start:M.shift(n,-3),end:n,kind:'period'}];x.entries[n]={mood:'Happy',energy:'Medium',flow:'Light',symptoms:['Cramps'],notes:'Sample entry'}},'Sample records loaded',{close:true}))
+function exportBackup(){openSheet('LOCAL BACKUP','Export Loom journal',node('p','This JSON file is not encrypted and can include private notes and health records. Save it somewhere you control.','muted'),primary('Save JSON backup',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}
+let pendingAndroidImport=null,androidImportChunks=[];
+window.loomImportStart=()=>{androidImportChunks=[]};
+window.loomImportChunk=text=>{androidImportChunks.push(text)};
+window.loomImportEnd=()=>{const text=androidImportChunks.join("");androidImportChunks=[];window.loomImportResult(text,null)};
+window.loomImportResult=(text,error)=>{const run=pendingAndroidImport;pendingAndroidImport=null;if(run)run(text,error)};
+function importBackup(recovery=false){
+ formSheet('LOCAL BACKUP','Import Loom backup',(form,err)=>{
+  const input=field('file','backup','',{accept:'.json,application/json'});
+  const preview=add(node('div',null,'stack'));preview.setAttribute('aria-live','polite');
+  form.append(node('p','Choose a JSON backup exported by Loom. The file never leaves this device.','muted'));
+  let choice=null,reading=0;
+  const show=(raw,error)=>{choice=null;preview.replaceChildren();err.textContent='';try{if(error)throw Error(error);if(raw==null)return;choice=parseBackup(raw);preview.append(node('p',backupSummary(choice)),node('p','Restoring replaces the journal and settings on this device. It does not merge entries.','muted'));if(!recovery&&data)preview.append(button('Save current journal first',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}catch(e){err.textContent=e.message}finally{replace.disabled=!choice}};
+  if(onNative()&&window.LoomAndroid.pickBackup){form.append(button('Choose JSON file',()=>{pendingAndroidImport=(raw,error)=>{if(form.isConnected)show(raw,error)};window.LoomAndroid.pickBackup()}));}
+  else{form.append(label('Loom backup file',input));input.addEventListener('change',async()=>{const token=++reading;show(null);const file=input.files[0];if(!file)return;try{if(file.size>maxBackupBytes)throw Error('Choose a Loom backup smaller than 16 MB.');const raw=await file.text();if(token===reading&&form.isConnected)show(raw)}catch(e){if(token===reading)show(null,e.message)}})}
+  form.append(preview,err);const replace=primary('Replace local journal',async()=>{if(!choice)return;replace.disabled=true;try{const restored=await restore(choice);data=restored;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();if(data.settings.reminder&&window.LoomAndroid.permission()==='allowed')window.LoomAndroid.schedule(data.settings.reminder)}selected=today();page('Today');toast('Backup restored')}catch(e){err.textContent=e.message;replace.disabled=false}});replace.disabled=true;form.append(replace);form.onsubmit=e=>e.preventDefault();
+ });
+}
+function sample(){
+ if(data.settings.demo){confirmSheet('Exit sample mode?','Your real journal stays untouched. Any changes made to sample records will be discarded.',async()=>{try{data=await exitSample();selected=today();page('Today');toast('Back to your journal')}catch(e){toast(e.message)}});return}
+ confirmSheet('Try with sample records?','Sample records are stored separately. Exit sample mode at any time to return to your journal.',async()=>{try{data=await startSample(x=>{const n=today();x.periods=[{id:'sample',start:M.shift(n,-3),end:n,kind:'period'}];x.entries[n]={mood:'Happy',energy:'Medium',flow:'Light',symptoms:['Cramps'],notes:'Sample entry'}});selected=today();page('Today');toast('Sample records loaded')}catch(e){toast(e.message)}});
 }
 function article(id,reason){if(reason)insightExplanation=reason;const g=guide(id);if(!g)return;
  const saved=data.bookmarks.includes(id), bookmark=button(saved?'Remove bookmark':'Bookmark guide',async()=>{if(await save(x=>{x.bookmarks=x.bookmarks.includes(id)?x.bookmarks.filter(y=>y!==id):[...x.bookmarks,id]},saved?'Bookmark removed':'Guide bookmarked',{render:false})){insightExplanation='';article(id);sheet.querySelector('.close').focus()}});
- openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...g.body.map(p=>node('p',p)),node('p',g.status+' · Source checked '+g.sourceChecked,'muted'),add(node('div',null,'toolbar'),sourceLink('Read the NHS source ↗',g.source),bookmark));
+ openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...g.body.map(p=>node('p',p)),node('p','Educational · Not clinical advice. '+g.status+' · Source checked '+g.sourceChecked,'muted'),add(node('div',null,'toolbar'),sourceLink('Read the NHS source ↗',g.source),bookmark));
  insightExplanation='';
 }
 function insights(){
@@ -167,22 +201,31 @@ function insights(){
  const drawFilters=()=>{groups.replaceChildren();for(const t of ['',...topics]){const b=button(t||'All topics',()=>{category=t;drawFilters();draw();groups.querySelector('[aria-pressed=true]')?.focus()},'chip');b.setAttribute('aria-pressed',String(t===category));groups.append(b)}};
  drawFilters();srch.oninput=()=>{query=srch.value;draw()};
  const mark=button(bookmarksOnly?'Show all guides':'Saved guides',()=>{bookmarksOnly=!bookmarksOnly;mark.textContent=bookmarksOnly?'Show all guides':'Saved guides';mark.setAttribute('aria-pressed',String(bookmarksOnly));draw()});mark.setAttribute('aria-pressed',String(bookmarksOnly));
- main.append(header,add(node('div',null,'search-bar'),label('Search guides',srch),mark),groups,shelves);draw();
+ const paths=node('div',null,'reading-path-grid');
+ for(const path of M.messageCards(data,today())){
+  const control=button('',()=>openSheet('READING PATH',path.title,node('p',path.text,'muted'),node('p','Educational · Not clinical advice.','muted'),add(node('div',null,'stack'),...path.guides.map(id=>button(guide(id).title,()=>article(id),'row-button')))),'quiet reading-path');
+  add(control,floralIcon('guides'),add(node('span'),node('strong',path.title),node('span',path.text,'muted')));paths.append(control);
+ }
+ const reading=section('START HERE','Reading paths',paths);reading.classList.add('reading-paths');
+ main.append(header,reading,add(node('div',null,'search-bar'),label('Search guides',srch),mark),groups,shelves);draw();
 }
 function journal(){
- main.append(title('YOUR ENTRIES','The journal','Dates, patterns and notes you chose to keep.'));
- const filters=node('div',null,'chips');for(const t of ['All','Check-ins','Periods','Pills']){const b=button(t,()=>{journalFilter=t;render();main.querySelector('[aria-pressed=true]')?.focus()},'chip');b.setAttribute('aria-pressed',String(journalFilter===t));filters.append(b)}
- main.append(add(node('div',null,'toolbar'),primary('Check in today',()=>checkin(today())),button('Month calendar',()=>page('Calendar')),button('Cycle summary',history),button('Symptom patterns',()=>page('Patterns')),button('Settings',settings)),filters);
+ main.append(title('YOUR ENTRIES','The journal','A running record of the dates and notes you chose to keep.'));
+ const filters=node('div',null,'chips');filters.setAttribute('role','group');filters.setAttribute('aria-label','Filter journal');for(const t of ['All','Check-ins','Periods','Pills']){const b=button(t,()=>{journalFilter=t;render();main.querySelector('[aria-pressed=true]')?.focus()},'chip');b.setAttribute('aria-pressed',String(journalFilter===t));filters.append(b)}
+ main.append(add(node('div',null,'toolbar'),primary('Check in today',()=>checkin(today()))),filters);
  const cards=[];
- if(['All','Check-ins'].includes(journalFilter))for(const [day,row] of Object.entries(data.entries)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2',row.mood||'Check-in'),node('p',[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',...(row.symptoms||[])].filter(Boolean).join(' · '),'muted'),row.notes&&node('p',row.notes),button('Edit check-in',()=>checkin(day)))])}
+ if(['All','Check-ins'].includes(journalFilter))for(const [day,row] of Object.entries(data.entries)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2',row.mood||'Check-in'),node('p',[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',...(row.symptoms||[])].filter(Boolean).join(' · '),'muted'),row.notes&&add(node('details',null,'cal-note'),node('summary','Show private note'),node('p',row.notes)),button('Edit check-in',()=>checkin(day)))])}
  if(['All','Periods'].includes(journalFilter))for(const p of data.periods){cards.push([p.start,add(node('section',null,'journal-entry'),node('p',M.pretty(p.start)+' – '+M.pretty(p.end),'eyebrow'),node('h2',p.kind==='period'?'Period':'Recorded bleeding'),button('Edit dates',()=>periodEditor(p)))])}
- if(['All','Pills'].includes(journalFilter))for(const [day,value] of Object.entries(data.pills)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2','Pill · '+state(value)),button('Correct entry',()=>{pillsDay=day;page('Pills')}))])}
+ if(['All','Pills'].includes(journalFilter))for(const [day,value] of Object.entries(data.pills)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2','Pill · '+state(value)),button('Correct entry with Loom',()=>checkin(day,'pill')))])}
  main.append(cards.length?add(node('div',null,'journal-grid'),...cards.sort((x,y)=>y[0].localeCompare(x[0])).map(c=>c[1])):node('p','Nothing recorded here yet.','empty'));
 }
-function render(){if(!data)return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
- ({Today:showToday,Pills:pills,Insights:()=>renderDashboard(sec),Guides:insights,Journal:journal}[route]||(()=>secondary(route,sec)))()}
+function render(){if(!data)return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+ ({Today:showToday,Pills:pills,Insights:()=>renderDashboard(sec),Guides:insights,Journal:journal,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
-read().then(x=>{data=x;render()}).catch(e=>{main.replaceChildren(title('LOCAL STORAGE','Couldn’t open Loom.',e.message));main.append(node('p','Your records were not replaced. Try again with storage enabled.','muted'))});
+function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
+function boot(){read().then(x=>{data=x;reconcileReminder();render()}).catch(recovery)}
+window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
+boot();
 window.addEventListener('pageshow',e=>{if(e.persisted)read().then(x=>{data=x;render()}).catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render()}}).catch(()=>{})});
