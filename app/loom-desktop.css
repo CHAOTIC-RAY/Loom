@@ -79,14 +79,7 @@
  #main[data-page=Settings] .settings-grid {
   grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px;
  }
- #sheet:has(.loom-profile-setup) {
-  gap:15px;width:min(calc(100% - 40px),680px);max-height:calc(100dvh - 36px);
-  padding:clamp(17px,3vw,26px);overscroll-behavior:contain;scrollbar-gutter:stable;
- }
- .loom-profile-setup {grid-template-columns:minmax(0,1fr) auto}
- .loom-profile-setup>* {grid-column:1/-1}
- .loom-profile-setup .loom-profile-actions {grid-area:8/2;align-items:center}
- .loom-profile-setup .loom-profile-skips {grid-area:8/1;justify-content:flex-start;align-items:center}
+
 }
 @media (min-width: 1180px) {
  #main[data-page=Insights] .insight-bento {grid-template-columns:repeat(4,minmax(0,1fr))}

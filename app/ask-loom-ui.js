@@ -1,14 +1,19 @@
+import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCache} from './loom-guide-search.js';
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
 let available;
 export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided}){
  if(!container)return;
+ let refreshOpenSearch;
+ container.addEventListener('loom:readings',()=>{syncGuideSearchCache();refreshOpenSearch?.()});
  const launch=button('Ask Loom',open,'guide-library-path');
  launch.setAttribute('aria-haspopup','dialog');
  container.append(launch);
 
  function open(){
+  refreshOpenSearch=null;
   const p=getPresence();
+  syncGuideSearchCache();
   const shell=node('section',null,'stack loom-ask-shell');
   const badge=add(node('header',null,'loom-presence'),Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:76,height:76}),
    add(node('div'),node('p',p.label,'eyebrow'),node('h3',p.greet),node('p',p.prompt,'muted'),p.cycleLabel&&node('p',p.cycleLabel,'loom-presence-context')));
@@ -16,13 +21,15 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   badge.dataset.daypart=p.time;
   const readings=suggested?.(p.guide)||[];
   const local=node('section',null,'stack loom-local-ask');
+  const search=node('section',null,'stack');
+  search.append(button('Find a guide',()=>search.replaceChildren(composeGuideSearch()),'primary'));
   local.append(button('Ask or log from my records',()=>local.replaceChildren(composeLocal()),'primary'));
   const options=add(node('div',null,'stack'),
     button('Take a private moment',openReflection,'quiet row-button'),
     readings.length&&node('h3','A few things to explore'),
     ...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button')));
   const remote=node('section',null,'stack');
-  add(shell,badge,local,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
+  add(shell,badge,search,local,options,remote);openSheet('YOUR LOOM GUIDE','Ask Loom',shell);
   if(!online)return;
   available??=fetch('./api/ask',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(2500)}).then(async r=>r.ok&&(await r.json()).available===true).catch(()=>false);
   available.then(ok=>{
@@ -30,6 +37,50 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    if(ok)remote.append(button('Ask an educational question',()=>remote.replaceChildren(compose()),'primary'));
    else if(new URLSearchParams(location.search).get('ask')==='1')remote.append(node('p','Online questions are not available here. The local guide still works.','muted'));
   });
+ }
+ function composeGuideSearch(){
+  const section=node('section',null,'stack loom-guide-search');
+  const form=node('form',null,'stack');
+  const query=node('input');query.type='search';query.name='loom-guide-search';query.maxLength=160;
+  query.required=true;query.autocomplete='off';query.spellcheck=false;query.placeholder='e.g. period pain or cycle-days';
+  const output=node('section',null,'stack loom-guide-search-results');output.setAttribute('aria-live','polite');
+  const submit=node('button','Search guides','primary');submit.type='submit';
+  const picks=add(node('div',null,'loom-local-examples'),...SEARCH_EXAMPLES.map(tag=>
+   button(tag,()=>{query.value=tag;run();query.focus()},'quiet')));
+  picks.setAttribute('role','group');picks.setAttribute('aria-label','Search guide topics');
+  let lastQuery='';
+  refreshOpenSearch=()=>{if(section.isConnected&&lastQuery&&lastQuery===query.value.trim())run()};
+  function run(){
+   lastQuery=query.value.trim();
+   if(!lastQuery){output.replaceChildren();return;}
+   if(isPrivateGuideQuery(lastQuery)){
+    output.replaceChildren(node('p','Guide search looks up general topics, not your records. Try a keyword like “period pain”, or use Ask or log from my records.','muted'));return;
+   }
+   const matches=searchLoomGuides(lastQuery);
+   if(!matches.length){
+    output.replaceChildren(node('p','No guides match that search. Try a shorter keyword, topic tag or an exact guide ID.','muted'));return;
+   }
+   const rows=matches.map(g=>{
+    const citations=add(node('div',null,'loom-local-source muted'),
+     node('span','Source: '+g.sourceLabel),node('span',g.reviewLabel));
+    if(g.savedOffline)citations.append(node('span','Saved offline'+(g.savedDate?' on '+g.savedDate:'')+'; see publisher for updates.'));
+    const tags=add(node('div',null,'loom-local-examples'),...g.tags.map(tag=>
+     button(tag,()=>{query.value=tag;run();query.focus()},'quiet')));
+    tags.setAttribute('role','group');tags.setAttribute('aria-label','Topics for '+g.title);
+    const open=g.type==='reference'?sourceLink('Open book reference',g.source):button('Open guide',()=>article(g.id),'quiet row-button');
+    open.setAttribute('aria-label',(g.type==='reference'?'Open book reference: ':'Open guide: ')+g.title);
+    return add(node('article',null,'loom-local-record'),node('p',g.topic,'eyebrow'),
+     node('h3',g.title),g.summary&&node('p',g.summary),citations,tags,open);
+   });
+   output.replaceChildren(node('p',matches.length+(matches.length===1?' matching guide':' matching guides'),'muted'),...rows);
+  }
+  query.addEventListener('input',()=>{lastQuery='';output.replaceChildren()});
+  form.addEventListener('submit',event=>{event.preventDefault();run()});
+  add(form,node('p','Search titles, topic tags, or a guide ID. Search stays on this device. These are readings, not personal medical advice.','muted'),
+   add(node('label',null,'field'),node('span','Guide keyword, tag, or ID'),query),submit,picks,output);
+  section.append(form);
+  queueMicrotask(()=>{if(query.isConnected)query.focus()});
+  return section;
  }
  function composeLocal(){
   const local=node('section',null,'stack');

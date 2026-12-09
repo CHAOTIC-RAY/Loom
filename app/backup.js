@@ -10,8 +10,8 @@ const date=v=>validDate(v)&&v>='1900-01-01'&&v<='9998-12-31';
 const url=v=>{try{return str(v,2048)&&new URL(v).protocol==='https:'}catch{return false}};
 
 const uniqueOptions=(v,options)=>arr(v,options.length)&&v.every(x=>options.includes(x))&&new Set(v).size===v.length;
-const validProfile=v=>v==null||(shape(v,['goals','pillTracking','context'])&&uniqueOptions(v.goals,profileGoals)&&
- (v.pillTracking===null||typeof v.pillTracking==='boolean')&&uniqueOptions(v.context,profileContexts));
+const validProfile=v=>v==null||(shape(v,['goals','pillTracking','context','checkinStyle'])&&uniqueOptions(v.goals,profileGoals)&&
+ (v.pillTracking===null||typeof v.pillTracking==='boolean')&&uniqueOptions(v.context,profileContexts)&&(v.checkinStyle===undefined||v.checkinStyle===null||['brief','reflective'].includes(v.checkinStyle)));
 
 export function parseBackup(text){
  ensure(typeof text==='string'&&text.length<=maxBackupBytes,'file exceeds 16 MB');

@@ -5,27 +5,49 @@ let readings=[],loading;
 export function mapCatalog(data){
  if(data?.version!==1||!Array.isArray(data.items)||data.items.length>250)return [];
  return data.items.flatMap(r=>{
-  if(!r||!Object.hasOwn(category,r.topic)||typeof r.id!=='string'||!/^[a-z0-9-]{1,64}$/.test(r.id)||typeof r.title!=='string'||r.title.length>160||typeof r.summary!=='string'||r.summary.length>600||!['educational-unreviewed','reviewed'].includes(r.status))return [];
+  const plain=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max&&!/[<>\u0000-\u001f\u007f]/u.test(value);
+  if(!r||!Object.hasOwn(category,r.topic)||typeof r.id!=='string'||r.id.length>64||
+   !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(r.id)||!plain(r.title,160)||!plain(r.summary,600)||
+   !plain(r.sourceTitle,180)||!['educational-unreviewed','reviewed'].includes(r.status)||
+   !Number.isSafeInteger(r.revision)||r.revision<1||
+   typeof r.verifiedOn!=='string'||!/^\d{4}-\d\d-\d\d$/.test(r.verifiedOn)||
+   !Number.isFinite(Date.parse(r.verifiedOn))||new Date(r.verifiedOn).toISOString().slice(0,10)!==r.verifiedOn)return [];
   let link;try{link=new URL(r.sourceUrl)}catch{return []}
-  if(link.protocol!=='https:'||!approvedHosts.has(link.hostname))return [];
+  if(link.protocol!=='https:'||!approvedHosts.has(link.hostname)||link.username||link.password||link.port||link.search||link.hash)return [];
   const paragraphs=Array.isArray(r.body)?r.body:typeof r.body==='string'?[r.body]:[];
-  if(!paragraphs.length||paragraphs.some(p=>typeof p!=='string'||p.length>3500))return [];
+  if(!paragraphs.length||paragraphs.length>20||paragraphs.some(p=>!plain(p,3500)))return [];
   return [{id:r.id,topic:category[r.topic],title:r.title,short:r.summary,body:paragraphs,source:link.href,
    publisher:typeof r.sourceTitle==='string'?r.sourceTitle:'Official source',sourceChecked:/^\d{4}-\d\d-\d\d$/.test(r.verifiedOn)?r.verifiedOn:'',
    status:r.status==='reviewed'?'Reviewed educational summary.':'Educational summary · not clinically reviewed.',knowledge:true}];
  });
 }
-async function load(url,options){
- try{const r=await fetch(url,{credentials:'omit',...options});if(!r.ok)return [];return mapCatalog(await r.json())}catch{return []}
+async function catalogResponse(url,options={}){
+ try{
+  const r=await fetch(url,{credentials:'omit',...options});
+  if(!r.ok)return null;
+  const data=await r.json();
+  if(data?.version!==1||!Array.isArray(data.items)||data.items.length>250)return null;
+  const mapped=mapCatalog(data);
+  if(mapped.length!==data.items.length||new Set(mapped.map(row=>row.id)).size!==mapped.length)return null;
+  return mapped;
+ }catch{return null}
 }
+let latestRefresh={authoritative:false,remoteIds:[],replacedIds:[],checkedAt:0};
+export const catalogRefresh=()=>({...latestRefresh,remoteIds:[...latestRefresh.remoteIds],replacedIds:[...latestRefresh.replacedIds]});
 export function loadReadings({remote=false}={}){
  if(!loading)loading=(async()=>{
-  const local=await load('./knowledge-catalog.json');
+  const local=await catalogResponse('./knowledge-catalog.json')??[];
   readings=local;
   if(remote){
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
-   try{const extension=await load('./api/knowledge',{cache:'no-store',signal:controller.signal});if(extension.length)readings=[...new Map([...local,...extension].map(x=>[x.id,x])).values()];}
-   finally{clearTimeout(timer)}
+   try{
+    const extension=await catalogResponse('./api/knowledge',{cache:'no-store',signal:controller.signal});
+    if(extension!==null){
+     // This endpoint represents a complete public supplemental snapshot, even when empty.
+     latestRefresh={authoritative:true,remoteIds:extension.map(row=>row.id),replacedIds:local.map(row=>row.id),checkedAt:Date.now()};
+     readings=extension;
+    }
+   }finally{clearTimeout(timer)}
   }
   return readings;
  })();
