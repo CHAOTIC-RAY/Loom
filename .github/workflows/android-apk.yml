@@ -1,0 +1,71 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, local-first]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LOOM_CI_PREVIEW: '1'
+    steps:
+      # main is a legacy web app. Its pushes trigger a build of the maintained
+      # Android source on local-first; local-first pushes build that exact commit.
+      - name: Check out Android source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.ref_name == 'main' && 'refs/heads/local-first' || github.sha }}
+          persist-credentials: false
+      - name: Use Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.15.1'
+      - name: Use Temurin JDK 17
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: '17.0.18'
+      - name: Install Android API 35 / Build Tools 35.0.0
+        shell: bash
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/aapt2" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then
+              manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+            fi
+            "$manager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+      - name: Test Loom and build a signed Preview APK
+        shell: bash
+        run: |
+          npm test
+          npm run build:android
+      - name: Record exact source and APK checksum
+        shell: bash
+        run: |
+          source_sha="$(git rev-parse HEAD)"
+          {
+            printf 'Triggered ref: %s\nTriggered commit: %s\nBuilt Android source commit: %s\n' "$GITHUB_REF" "$GITHUB_SHA" "$source_sha"
+            printf 'Installable CI Preview only. This is not an in-place update for Loom.\n'
+          } | tee deliverables/APK-source.txt >> "$GITHUB_STEP_SUMMARY"
+          (
+            cd deliverables
+            sha256sum Loom-preview.apk > Loom-preview.apk.sha256
+          )
+      - name: Upload verified preview APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: loom-android-preview-${{ github.run_id }}
+          path: |
+            deliverables/Loom-preview.apk
+            deliverables/Loom-preview.apk.sha256
+            deliverables/APK-source.txt
+          if-no-files-found: error
+          retention-days: 14
