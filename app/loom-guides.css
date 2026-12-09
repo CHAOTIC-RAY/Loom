@@ -77,22 +77,37 @@
  background:radial-gradient(ellipse at 46% 47%,var(--topic-spot),var(--topic-fill) 79%);
 }
 .guide-topic-illustration {
- position:relative;width:92%;height:100%; max-width:264px;max-height:100%;
+ position:relative;width:94%;height:100%;max-width:276px;max-height:100%;
  overflow:visible;transition:transform 260ms cubic-bezier(.2,.7,.35,1);
 }
 .guide-topic-tile:hover {border-color:var(--accent);box-shadow:0 5px 18px color-mix(in srgb,var(--plum) 14%,transparent)}
 .guide-topic-tile:hover .guide-topic-illustration {transform:scale(1.045) rotate(-2deg)}
-.guide-topic-illustration .wash {fill:var(--topic-tint);opacity:.78}
-.guide-topic-illustration .paper,.guide-topic-illustration .bordered {stroke:var(--topic-stroke);stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
-.guide-topic-illustration .paper {fill:var(--topic-paper)}
-.guide-topic-illustration .accent {fill:var(--topic-accent)}
-.guide-topic-illustration .line,.guide-topic-illustration .soft-line {
- fill:none;stroke:var(--topic-stroke);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;
-}
-.guide-topic-illustration .soft-line {opacity:.62}
-.guide-topic-illustration .seam {stroke-dasharray:2 3.4;opacity:.76}
-.guide-topic-illustration .solid {fill:var(--topic-stroke)}
-.guide-topic-illustration .dose {fill:var(--topic-tint);stroke:var(--topic-stroke);stroke-width:1.2}
+/* Soft directional colour creates depth without a heavy filter or solid outer ink. */
+.guide-topic-illustration .fluff-cream-hi{stop-color:color-mix(in srgb,var(--topic-paper) 65%,white)}
+.guide-topic-illustration .fluff-cream-mid{stop-color:var(--topic-paper)}
+.guide-topic-illustration .fluff-cream-shade{stop-color:color-mix(in srgb,var(--topic-paper) 58%,var(--topic-accent))}
+.guide-topic-illustration .fluff-petal-hi{stop-color:color-mix(in srgb,var(--topic-accent) 44%,var(--topic-paper))}
+.guide-topic-illustration .fluff-petal-mid{stop-color:var(--topic-accent)}
+.guide-topic-illustration .fluff-petal-shade{stop-color:color-mix(in srgb,var(--topic-accent) 70%,var(--topic-stroke))}
+.guide-topic-illustration .fluff-soft-hi{stop-color:color-mix(in srgb,var(--topic-paper) 77%,var(--topic-accent))}
+.guide-topic-illustration .fluff-soft-mid{stop-color:color-mix(in srgb,var(--topic-paper) 45%,var(--topic-accent))}
+.guide-topic-illustration .fluff-soft-shade{stop-color:color-mix(in srgb,var(--topic-accent) 76%,var(--topic-stroke))}
+.guide-topic-illustration .plush-nap{fill:none;stroke:var(--topic-accent);stroke-width:2.45;stroke-linecap:round;stroke-dasharray:.32 1.65 .2 2.5 .6 1.9;opacity:.46}
+.guide-topic-illustration .plush-edge{stroke:color-mix(in srgb,var(--topic-stroke) 28%,transparent);stroke-width:.82}
+.guide-topic-illustration :is(.plush-thread,.plush-ink,.plush-shine,.plush-arrow,.plush-loop,.plush-loop-shine,.plush-piping,.plush-knit,.fibre-dark,.fibre-lit){fill:none;stroke-linecap:round;stroke-linejoin:round}
+.guide-topic-illustration .plush-thread{stroke:var(--topic-accent);stroke-width:2.2;stroke-dasharray:1.9 4.3;opacity:.84}
+.guide-topic-illustration .plush-arrow{stroke:var(--topic-accent);stroke-width:1.6}
+.guide-topic-illustration .plush-piping{stroke:var(--topic-stroke);stroke-dasharray:1.1 2.7;stroke-width:.9;opacity:.56}
+.guide-topic-illustration .plush-ink{stroke:var(--topic-stroke);stroke-width:1.35;opacity:.63}
+.guide-topic-illustration .plush-knit{stroke:var(--topic-paper);stroke-width:1.3;opacity:.57}
+.guide-topic-illustration .plush-shine{stroke:var(--topic-paper);stroke-width:1.7;opacity:.79}
+.guide-topic-illustration .plush-loop{stroke:var(--topic-stroke);stroke-width:4.25;opacity:.76}
+.guide-topic-illustration .plush-loop-shine{stroke:var(--topic-paper);stroke-width:1.2;opacity:.62}
+.guide-topic-illustration .plush-glint{fill:color-mix(in srgb,var(--topic-accent) 69%,var(--topic-paper));opacity:.83}
+.guide-topic-illustration .plush-shadow{stop-color:var(--topic-stroke);stop-opacity:.28}
+.guide-topic-illustration .plush-shadow[offset="1"]{stop-opacity:0}
+.guide-topic-illustration .fibre-lit{stroke:#fff;stroke-width:.65;opacity:.24}
+.guide-topic-illustration .fibre-dark{stroke:var(--topic-stroke);stroke-width:.57;opacity:.14}
 .guide-topic-label {
  display:flex;justify-content:space-between;align-items:center;
  min-height:50px;padding:8px clamp(8px,2vw,14px);gap:5px;
