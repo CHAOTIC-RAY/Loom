@@ -59,6 +59,20 @@ await click('Check in with Loom');await sheet('Pill');await waitText('Did you ta
 await sheet('Log something else');await sheet('Pill');await sheet('Taken');await waitText('Pill logged as taken');await sheet('Done');await click('Insights','#tabs');await wait(()=>ev('document.querySelectorAll(".bento-tile").length===4'));await snap('Loom Insights Dashboard');
 await ev('document.querySelector(".bento-tile.pills").click()');await waitText('PACK OVERVIEW');assert.equal(await ev('document.querySelectorAll(".row-button").length'),1);
 await click('Log with Loom');await sheet('Undo pill entry');await waitText('Pill entry cleared');await sheet('Log something else');await sheet('Pill');await sheet('Choose another day');await set('dose-date',shift(-1));await sheet('Continue');await sheet('Skipped');await waitText('Pill logged as skipped');await sheet('Done');await waitText('Skipped');await snap('Loom Pills');
+await click('Insights','#tabs');await click('Open calendar');await waitText('Tap a date to see your record.');
+const calCell=d=>'document.querySelector('+JSON.stringify('.insight-day[data-date="'+d+'"]')+')';
+assert.equal(await ev(calCell(date)+'.getAttribute("aria-current")'),'date');
+const thisMonth=await ev('document.querySelector(".cal-month-name").textContent');
+await click('Previous month','.insight-calendar');assert.notEqual(await ev('document.querySelector(".cal-month-name").textContent'),thisMonth);
+await click('Next month','.insight-calendar');assert.equal(await ev('document.querySelector(".cal-month-name").textContent'),thisMonth);
+await click('Today','.insight-calendar');await ev(calCell(date)+'.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}))');
+assert.equal(await ev(calCell(shift(-1))+'.getAttribute("aria-pressed")'),'true');
+assert.match(await ev('document.querySelector(".calendar-detail").innerText'),/Skipped/);
+await ev(calCell(date)+'.click()');
+assert.match(await ev('document.querySelector(".calendar-detail").innerText'),/Cramps/);
+await ev('document.querySelector(".cal-note summary").click()');assert.match(await ev('document.querySelector(".calendar-detail").innerText'),/Persisted local test/);
+await click('Log this day with Loom','.calendar-detail');await waitText('What would you like to log right now?');await sheet('Close');
+await css(320,640);await ev('document.querySelector(".insight-calendar").scrollIntoView({block:"start"})');assert.equal(await ev('document.documentElement.scrollWidth'),320);await snap('Loom Insights Calendar 320');await css(390,844);await snap('Loom Insights Calendar');
 await go(base);await waitText('Pack day 3');await click('Insights','#tabs');await ev('document.querySelector(".bento-tile.pills").click()');await waitText('Skipped');await click('Reminder');await waitText('does not schedule background reminders');await sheet('Close');
 await click('Guides','#tabs');await set('search','cramps');await waitText('When cramps show up');
 await ev('[...document.querySelectorAll(".guide-card")].find(x=>x.textContent.includes("When cramps show up")).click()');await sheet('Bookmark guide');await waitText('Remove bookmark');assert.equal(await ev('document.querySelector("#sheet a").href'),'https://www.nhs.uk/symptoms/period-pain/');await sheet('Close');await snap('Loom Insights');
@@ -77,5 +91,5 @@ if(bin.exitCode===null&&bin.signalCode===null){bin.kill();await exited}
 ws.close();bin=launch();await connect();await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
 await go(base);await waitText('Pack day 3');await click('Journal','#tabs');await waitText('Persisted local test');await waitText('Pill · Skipped');await click('Guides','#tabs');await click('Saved guides');await waitText('When cramps show up');
 await click('Journal','#tabs');await click('Settings');await sheet('Delete all local data…');await sheet('Confirm');await waitText('No period logged');await go(base);await waitText('No period logged');
-console.log('PASS: bar-free layout, tappable bento and mascot-only pill logging; guided entry from mascot/dock, one question at a time, sequential dates and private notes, mood edit preserves other fields; sticker docks, opens check-in, restores and respects reduced motion; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
+console.log('PASS: Insights calendar month navigation, keyboard/tap dates, daily records and guided logging; bar-free layout, tappable bento and mascot-only pill logging; guided entry from mascot/dock, one question at a time, sequential dates and private notes, mood edit preserves other fields; sticker docks, opens check-in, restores and respects reduced motion; 320/390/1050 layout; editable dates and mascot; browser offline reload and full restart; local erase; pill deduplication/prior-day correction; guide sources/search/bookmark persistence; Messages; Partner preview; reduced motion; keyboard and accessible names.');
 }finally{ws?.close();bin.kill()}

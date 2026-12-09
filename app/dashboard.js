@@ -1,5 +1,6 @@
 import * as M from './model.js';
 import {guide} from './guides.js';
+import {mountInsightCalendar} from './insight-calendar.js';
 
 export function renderDashboard(H){
  const {main,data,node,add,button,primary,title,section,page,history,article,checkin}=H,now=M.dateKey();
@@ -21,5 +22,7 @@ export function renderDashboard(H){
  widgets.append(...(mode==='pill'?[pillTile,cycleTile]:[cycleTile,pillTile]),patterns,personal);
  const foot=section('WHEN YOU FEEL LIKE IT','A moment with Loom',node('p','Log one thing or a few. Loom will ask one question at a time.','muted'),primary('Check in with Loom',()=>checkin(now)));
  foot.classList.add('bento-foot');
- main.append(title('BASED ON YOUR LOGS','Insights','Your cycle, pill history and patterns, all in one place.'),widgets,foot);
+ const calendar=mountInsightCalendar(H);
+ const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
+ main.append(title('BASED ON YOUR LOGS','Insights','Your cycle, pill history and patterns, all in one place.'),jump,widgets,calendar,foot);
 }

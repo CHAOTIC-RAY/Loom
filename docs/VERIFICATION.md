@@ -21,3 +21,6 @@ Chrome passed the Home sticker dock, floating button check-in, restoration on re
 
 ## 0.1.2: guided check-in and Insights
 Verified mascot and dock entry, one question at a time, sequential dates, single-answer edits without overwriting other fields, guided pack setup and pill logging, tappable Insights, separate Guides, and offline restart. Visually checked the enlarged outline-free mascot at 320 and 390 px. Android runtime still requires a device.
+
+## 0.1.3: Insights calendar
+Verified month navigation, Today, tap and keyboard date selection, saved bleeding/pill/check-in details, private note reveal, and opening the guided log for the date. Verified no horizontal overflow at 320 px; existing offline and storage tests passed. Android runtime still requires a device.

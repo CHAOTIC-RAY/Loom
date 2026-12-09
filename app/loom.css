@@ -121,3 +121,33 @@ main[data-page=Today] .bloom-stage canvas,main[data-page=Today] .bloom-stage img
 dialog .talk-topics .pill .talk-glyph{background:#e3ead4}
 /* Pair the smaller insights beside each other without an empty grid cell. */
 .bento-tile.personal{grid-column:auto;min-height:146px}
+
+.insight-calendar{padding:14px;margin-block:15px;scroll-margin-top:12px}
+.calendar-heading,.calendar-month{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.calendar-heading .eyebrow{margin-bottom:3px}
+.calendar-heading button{flex:none}
+.calendar-month{margin-top:3px}
+.calendar-month .quiet{min-width:44px;padding:0 9px;font-size:1.16rem}
+.cal-month-name{text-align:center;font:500 1.13rem Georgia,serif}
+.calendar-lead{font-size:.88rem}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal-weekday{text-align:center;font:.65rem Plex,monospace;color:var(--quiet);padding:4px 0}
+button.insight-day{display:grid;grid-template-rows:auto 1em;justify-items:center;align-content:center;gap:3px;min-width:0;min-height:43px;padding:3px 0;border:1px solid transparent;border-radius:10px;color:var(--ink);background:#f5ece2;font-weight:600;font-size:.88rem}
+button.insight-day.other-month{background:transparent;color:var(--quiet)}
+button.insight-day.has-bleed{background:#efdce4}
+button.insight-day.current{border-color:#976887}
+button.insight-day[aria-pressed=true]{background:#513650;color:#fffaf3;border-color:#513650}
+button.insight-day:focus-visible{outline-offset:1px}
+.cal-marks,.cal-legend li{display:flex;align-items:center;justify-content:center;gap:3px}
+.cal-tag{display:inline-grid;align-items:center;justify-items:center;color:#69395c;font-size:.65rem;font-weight:700;line-height:1}
+.cal-tag.taken{color:#2b6250}.cal-tag.skipped{color:#9b462f}.cal-tag.check{color:#573c85;font-size:.48rem}
+[aria-pressed=true] .cal-tag{color:#fff4e9}
+.cal-legend{list-style:none;display:flex;gap:5px 11px;flex-wrap:wrap;padding:0;margin:4px 0;font-size:.72rem;color:var(--quiet)}
+.calendar-detail{display:grid;gap:8px;background:#f4ece7;border:1px solid #e5d7d3;border-radius:14px;padding:12px}
+.calendar-detail h3{font:500 1.11rem Georgia,serif;color:var(--ink);margin:0}
+.calendar-detail .primary{justify-self:start}
+.cal-log{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0;font-size:.85rem}
+.cal-log dt{font-weight:650;color:var(--ink)}.cal-log dd{margin:0;color:var(--quiet);overflow-wrap:anywhere}
+.cal-note{font-size:.81rem}.cal-note summary{cursor:pointer;color:var(--plum);min-height:36px;display:list-item;padding-block:8px}.cal-note p{white-space:pre-wrap;overflow-wrap:anywhere}
+.calendar-jump{justify-self:start;margin-bottom:7px}
+@media(max-width:359px){.insight-calendar{padding:10px}.calendar-grid{gap:2px}}
