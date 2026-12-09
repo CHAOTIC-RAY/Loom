@@ -231,3 +231,6 @@
  .guide-shelf-track,.guide-shelf-jumps {scrollbar-width:none}
  .guide-shelf-track::-webkit-scrollbar,.guide-shelf-jumps::-webkit-scrollbar {display:none}
 }
+
+.guide-result-copy,.guide-shelf-card-copy {display:grid;gap:4px;min-inline-size:0}
+.guide-result-kind {color:var(--quiet);font:600 .66rem/1.25 Plex,monospace;letter-spacing:.02em}

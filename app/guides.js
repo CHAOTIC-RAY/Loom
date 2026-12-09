@@ -1,3 +1,6 @@
+import {researchGuides} from './loom-guide-research.js';
+import {bookGuides} from './loom-guide-books.js';
+
 export const guides=[
   {
     "id": "cycle-days",
@@ -238,7 +241,9 @@ export const guides=[
     "sourceChecked": "2026-12-09",
     "status": "Draft · not clinically reviewed",
     "reviewedAt": null
-  }
+  },
+  ...researchGuides,
+  ...bookGuides
 ];
 export const topics=[...new Set(guides.map(g=>g.topic))];
 export const guide=id=>guides.find(g=>g.id===id);

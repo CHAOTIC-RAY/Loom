@@ -106,7 +106,7 @@ function usePrompt(session,focus,tone){
  deck.used.push(id);deck.last=id;
  return id;
 }
-export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal}){
+export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
  const exit=button('',back,'loom-chat-back quiet');exit.id='loom-chat-back';
@@ -116,7 +116,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
  shell.setAttribute('aria-labelledby',title.id);
  const avatar=()=>Object.assign(node('img'),{src:getAvatar(),alt:'',width:42,height:42});
  const heading=add(node('header',null,'loom-chat-top'),add(node('div',null,'loom-chat-top-inner'),exit,
-  avatar(),add(node('div',null,'loom-chat-title-group'),title,node('p','Loom · On this device','muted'))));
+  avatar(),add(node('div',null,'loom-chat-title-group'),title,node('p','Loom · On this device','muted')),controls));
  const body=node('div',null,'loom-chat-content');shell.append(heading,body);main.append(shell);
  if(isReflection){
   const presence=getPresence();

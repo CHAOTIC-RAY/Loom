@@ -15,12 +15,49 @@ const topics=[
 const desireTopic=['desire','Sex drive','personal','How is your sex drive today, compared with usual?'];
 const choices={mood:M.moods,energy:['Low','Medium','High'],flow:M.flows,desire:['Lower than usual','About usual','Higher than usual']};
 
+const typedTopics={mood:['mood','feelings'],energy:['energy','energy level'],symptoms:['symptoms','symptom'],flow:['flow','bleeding flow'],notes:['note','a note','private note','a private note','journal','journal entry'],pill:['pill','my pill','pill log'],dates:['period','period dates','bleeding dates','my period'],desire:['sex drive','desire']};
+const replyExamples={
+ mood:'Try “I feel happy,” or choose one of the moods.',
+ energy:'Try “low energy,” or choose Low, Medium, or High.',
+ symptoms:'Try “cramps and headache,” or choose all that apply.',
+ flow:'Try “light flow,” or choose Light, Medium, or Heavy.',
+ desire:'Choose an answer or type it exactly as shown.'
+};
+const normalizeReply=value=>value.normalize('NFKC').toLowerCase().replace(/[’‘]/gu,"'").trim().replace(/[.!?]+$/u,'').trim().replace(/\s+/gu,' ');
+export function parseCheckinReply(input,key,allowDesire=false){
+ const raw=String(input||'').trim(),text=normalizeReply(raw);
+ if(!text)return null;
+ if(/^(?:hi|hey|hello|just talk|talk|chat|i just want to talk|i want to talk|can we (?:just )?talk|take a moment|reflect)$/u.test(text))return {key:'talk'};
+ if(key==='talk'&&/^(?:no|done|not now|go back|back|nothing)$/u.test(text))return {key:'home'};
+ const note=/^(?:(?:save|add|write|log) )?(?:a )?(?:private )?note:\s*(.+)$/isu.exec(raw);
+ if(note)return {key:'notes',draft:note[1].trim()};
+ const bare=text.replace(/^(?:i(?:'d| would) like to |i (?:want|need) to |can i |please )?/u,'').replace(/^(?:log|track|record|add|edit|write|save) (?:my |a )?/u,'');
+ for(const [topic,aliases] of Object.entries(typedTopics))if((topic!=='desire'||allowDesire)&&aliases.includes(bare))return {key:topic};
+ if(/^(?:i |i've |i have )?(?:took|taken|skipped|missed|didn't take|did not take) (?:my |the )?pill(?: today)?$/u.test(text)||key==='pill'&&/^(?:taken|skipped)$/u.test(text))return {key:'pill'};
+ let match=/^(?:my )?(?:energy(?: level)? (?:is )?(low|medium|high)|(low|medium|high) energy)(?: today)?$/u.exec(text);
+ if(match&&key!=='mood')return {key:'energy',values:[(match[1]||match[2]).replace(/^\w/u,c=>c.toUpperCase())]};
+ match=/^(?:my )?(?:flow (?:is )?(light|medium|heavy)|(light|medium|heavy) flow)(?: today)?$/u.exec(text);
+ if(match)return {key:'flow',values:[(match[1]||match[2]).replace(/^\w/u,c=>c.toUpperCase())]};
+ const moodPhrase=text.replace(/^(?:today )?(?:i feel |i'm feeling |i am feeling |feeling |i'm |i am |my mood is )/u,'').replace(/ today$/u,'');
+ const moodValue=M.moods.find(item=>normalizeReply(item)===moodPhrase);
+ if(moodValue&&(key!=='energy'||moodPhrase!==text))return {key:'mood',values:[moodValue]};
+ const symptomPhrase=text.replace(/^(?:i(?:'ve| have) got |i have |i feel |i'm having |i am having |feeling |symptoms:? )/u,'').replace(/^(?:log|track|record) /u,'').replace(/ today$/u,'');
+ const parts=symptomPhrase.split(/\s*(?:,|\band\b)\s*/u).filter(Boolean);
+ const matched=parts.map(part=>M.symptoms.find(item=>normalizeReply(item)===part.replace(/^(?:a|some) /u,'')));
+ if(matched.length&&matched.every(Boolean))return {key:'symptoms',values:[...new Set(matched)]};
+ if(key&&choices[key]&&(key!=='desire'||allowDesire)){
+  const own=choices[key].find(item=>normalizeReply(item)===text);
+  if(own)return {key,values:[own]};
+ }
+ return null;
+}
+
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,openReflection,onExit,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
- let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false;
- let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false;
+ let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
+ let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
  const stage=node('div',null,'talk-mascot'),body=node('div',null,'talk-body');
  const canvas=Object.assign(node('canvas'),{width:360,height:360,hidden:true});
@@ -37,10 +74,25 @@ export function launchCheckin(date,H,startTopic){
  const answers=node('div',null,'talk-answers');answers.setAttribute('aria-labelledby','talk-question');
  const error=node('p','','error');error.setAttribute('role','alert');
  const footer=node('div',null,'talk-footer');
+ const replyInput=Object.assign(node('input',null,'checkin-reply-input'),{type:'text',placeholder:'Reply to Loom…',autocomplete:'off',maxLength:1800,spellcheck:false,enterKeyHint:'send'});
+ replyInput.setAttribute('aria-label','Reply to Loom');replyInput.setAttribute('autocorrect','off');
+ const replySend=Object.assign(node('button','Send','primary checkin-reply-send'),{type:'submit',disabled:true});
+ const replyHelp=node('p','Only entries you choose to save are kept.','checkin-reply-help');
+ replyHelp.id='loom-checkin-reply-help';replyInput.setAttribute('aria-describedby',replyHelp.id);
+ const replyNotice=node('p','','checkin-reply-notice');replyNotice.setAttribute('role','status');
+ const replyForm=add(node('form',null,'checkin-reply-form'),replyInput,replySend);
+ const replyDock=add(node('section',null,'checkin-reply-dock'),replyNotice,replyForm,replyHelp);
+ replyDock.setAttribute('aria-label','Reply to Loom');
+ replyInput.addEventListener('input',()=>{replySend.disabled=!replyInput.value.trim();replyNotice.textContent=''});
+ replyForm.addEventListener('submit',event=>{
+  event.preventDefault();if(pending)return;
+  const line=replyInput.value.trim();if(!line)return;
+  replyInput.value='';replySend.disabled=true;handleReply(line);
+ });
  const active=add(node('section',null,'checkin-active'),
   add(node('div',null,'checkin-message is-loom'),add(node('div',null,'checkin-bubble'),node('p','Loom','eyebrow'),question)),
   add(node('div',null,'checkin-composer'),answers,error,footer));
- add(body,transcript,active);add(scene,header,body);scene.setAttribute('aria-labelledby',heading.id);
+ add(body,transcript,active);add(scene,header,body,replyDock);scene.setAttribute('aria-labelledby',heading.id);
  const reduce=()=>getData().settings.reduced||matchMedia('(prefers-reduced-motion: reduce)').matches;
  function close(){if(!pending)onExit()}
  function echo(text){
@@ -86,7 +138,7 @@ export function launchCheckin(date,H,startTopic){
   if(hasHiddenNote)answers.append(node('p','A private note is already saved for this day.','talk-hint'),button('Edit note',()=>journalComposer(undefined,true)));
   else add(answers,promptRow,form);
   const moodButton=button(current.mood?'Edit mood':'Add a mood',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo(current.mood?'Edit mood':'Add a mood');ask('mood')});
-  footer.append(moodButton);
+  footer.append(button('Write with Loom',e=>openGuidedJournal(e.currentTarget,()=>journalComposer(),()=>journalComposer(undefined,true)),'journal-guided-link'),moodButton);
   if(canLogDesire())footer.append(button(current.desire?'Edit sex drive':'Log sex drive',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo('Sex drive');ask('desire')}));
   if(Object.keys(current).length)footer.append(button('Remove entry',()=>{
    if(pending)return;
@@ -96,6 +148,42 @@ export function launchCheckin(date,H,startTopic){
     });
   },'talk-plain'));
  }
+ async function openGuidedJournal(trigger,goBack,edit){
+  if(pending||trigger.disabled)return;
+  trigger.disabled=true;
+  let revision=screenRevision;
+  try{
+   const {createGuidedJournal,appendGuidedJournalNote}=await import('./guided-journal.js');
+   if(!scene.isConnected||revision!==screenRevision)return;
+   display('Let’s write together.','notes');
+   revision=screenRevision;
+   scene.classList.add('is-guided-journal');
+   const mount=node('div',null,'checkin-guided-journal');
+   answers.append(mount);
+   const onSave=async({note})=>{
+    if(pending||!scene.isConnected)return false;
+    pending=true;closeButton.disabled=true;scene.setAttribute('aria-busy','true');
+    let noteFull=false;
+    try{
+     const saved=await save(x=>{
+      const result=appendGuidedJournalNote(x.entries[date]?.notes||'',note);
+      if(result===null){noteFull=true;throw Error('Your entry is full. Edit or shorten it before adding more.')}
+      patchValue('notes',result)(x);
+     },null,{render:false});
+     if(!saved)return noteFull?{saved:false,reason:'note-full'}:false;
+     changed=true;current=getData().entries[date]||{};journalDraft=null;journalEditing=false;
+     return true;
+    }finally{
+     pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');onSettled();
+    }
+   };
+   guidedJournal=createGuidedJournal({existingNote:current.notes||'',onSave,onCancel:goBack,onEdit:edit});
+   guidedJournal.mount(mount);
+   requestAnimationFrame(()=>{if(mount.isConnected)mount.scrollIntoView({block:'nearest'})});
+  }catch{
+   if(scene.isConnected&&revision===screenRevision){goBack();error.textContent='Write with Loom could not open. You can still write a private note.'}
+  }finally{if(trigger.isConnected)trigger.disabled=false}
+ }
  function journalSaved(){
   journalDraft=null;journalEditing=false;
   display('Saved in your journal.');
@@ -104,13 +192,16 @@ export function launchCheckin(date,H,startTopic){
   footer.append(button(current.mood?'Edit mood':'Add a mood',()=>ask('mood')));
  }
  function choose(prompt='What would you like to log right now?'){
-  display(prompt);
-  const tiles=node('div',null,'talk-topics talk-menu');
+  display(prompt,'home');
+  answers.append(node('p','Anything on your mind? Tell me in your own words, or choose a quick reply.','checkin-choice-intro'));
+  const tiles=node('div',null,'talk-topics talk-menu checkin-quick-replies');
+  tiles.setAttribute('role','group');tiles.setAttribute('aria-label','Quick replies');
+  const talk=button('Just talk',()=>{echo('Just talk');casual()},'talk-tile checkin-just-talk');
+  talk.prepend(floralIcon('journal','talk-glyph'));tiles.append(talk);
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Boolean(current.symptoms?.length),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
    const t=title==='Period dates'&&openMode()==='pill'?'Bleeding dates':title;
    const b=button('',()=>{echo(t);ask(id)},'talk-tile '+id);b.setAttribute('aria-label',t);if(logged[id])b.setAttribute('aria-description','Saved for this date');
-   if(id==='desire')b.style.gridColumn='1 / -1';
    const badge=logged[id]?node('span',null,'talk-saved'):null;badge?.setAttribute('aria-hidden','true');
    add(b,floralIcon(id==='desire'?glyph:id,'talk-glyph'),node('span',t),badge);tiles.append(b);
   }
@@ -123,8 +214,37 @@ export function launchCheckin(date,H,startTopic){
    });
   },'talk-plain'));
  }
- function display(prompt){
-  question.textContent=prompt;answers.replaceChildren();footer.replaceChildren();error.textContent='';
+ function casual(followUp=false){
+  display(followUp?'You can take a moment here, or put whatever is on your mind into a private note.':'We don’t have to log anything. Want a quiet moment, or somewhere to write freely?','talk');
+  const links=node('div',null,'talk-topics checkin-quick-replies');
+  if(openReflection)links.append(button('Take a moment',openReflection,'talk-tile'));
+  links.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null,'')},'talk-tile'));
+  answers.append(links);footer.append(button('Back to check-in',()=>choose(),'quiet'));
+ }
+ function handleReply(line){
+  const next=parseCheckinReply(line,replyTopic,canLogDesire());
+  if(!next){
+   if(replyTopic==='talk'){echo('Keep talking');casual(true);return}
+   replyNotice.textContent=replyExamples[replyTopic]||'Try “I feel happy,” “log cramps,” or “just talk.” You can also pick a quick reply.';
+   replyInput.focus({preventScroll:true});return;
+  }
+  if(next.key==='talk'){echo('Just talk');casual();return}
+  if(next.key==='home'){choose();return}
+  const topic=next.key==='desire'?desireTopic:topics.find(t=>t[0]===next.key);
+  if(replyTopic==='pill'&&next.key==='pill'){
+   replyNotice.textContent=M.packDay(getData(),pillDate)?.scheduled?'Choose Taken or Skipped above to confirm. Nothing has been saved.':'There’s no scheduled tablet for that date. You can choose a different day.';
+   return;
+  }
+  const title=next.key==='dates'&&openMode()==='pill'?'Bleeding dates':topic[1];
+  echo(next.key==='desire'?'A private check-in':next.values?.length?next.values.join(', '):title);
+  ask(next.key,0,next.values,next.draft);
+ }
+ function display(prompt,key='home'){
+  screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  replyTopic=key;replyDock.hidden=journalMode||key==='notes';
+  scene.classList.toggle('has-reply',!replyDock.hidden);
+  scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
+  question.textContent=prompt;answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
   answers.className='talk-answers';
   if(scene.isConnected){question.focus({preventScroll:true});choiceMotion(question);stage.dispatchEvent(new Event('loom:mascot-update'));
    if(transcript.childElementCount)requestAnimationFrame(()=>{if(scene.isConnected&&!sheet.open)question.scrollIntoView({block:'nearest'});});
@@ -147,21 +267,21 @@ export function launchCheckin(date,H,startTopic){
   if((Array.isArray(val)&&!val.length)||val==='')delete row[key];else row[key]=val;
   if(row.mood||row.energy||row.flow||row.notes||row.desire||row.symptoms?.length)x.entries[date]=row;else delete x.entries[date];
  }}
- function ask(key,part=0){
+ function ask(key,part=0,typedValues=null,noteDraft){
   if(key==='desire'&&!canLogDesire()){if(journalMode)journalComposer();else choose();return}
   if(key==='pill'){
    const now=M.dateKey(),pack=M.packDay(getData(),pillDate),status=getData().pills[pillDate];
    if(part===1){
-    display('Which day would you like to log?');
+    display('Which day would you like to log?','pill');
     const f=node('form',null,'talk-form'),input=field('date','dose-date',pillDate,{max:now,required:true}),next=node('button','Continue','primary');
     next.type='submit';f.onsubmit=e=>{e.preventDefault();pillDate=input.value;echo(M.pretty(pillDate));ask('pill')};add(f,label('Pill date',input),next);answers.append(f);footer.append(button('Back',()=>ask('pill')));return;
    }
    if(!pack){
-    display('I don’t see a pack for that day.');
+    display('I don’t see a pack for that day.','pill');
     answers.append(node('p','Set up the schedule from your own pack before logging a pill.','talk-hint'));
     footer.append(primary('Set up a pack',()=>{packEditor();sheet.addEventListener('close',()=>{if(scene.isConnected)ask('pill')},{once:true,signal:events.signal})}),button('Choose another day',()=>ask('pill',1)),button('Back',()=>choose()));return;
    }
-   display(pack.scheduled?'Did you take your pill?':'There’s no tablet scheduled for that day.');
+   display(pack.scheduled?'Did you take your pill?':'There’s no tablet scheduled for that day.','pill');
    const packInfo=M.pretty(pillDate)+' · Pack day '+pack.day, state=status==='taken'?'Already logged as taken.':status==='skipped'?'Already logged as skipped.':'';
    answers.append(node('p',packInfo+(state?' · '+state:''),'talk-hint'));
    if(pack.scheduled){
@@ -177,7 +297,7 @@ export function launchCheckin(date,H,startTopic){
   }
   const [,title,,prompt]=key==='desire'?desireTopic:topics.find(t=>t[0]===key);
   if(key==='dates'&&dateStart>dateEnd)dateEnd=dateStart;
-  display(part===1?'What’s the last day you want to record?':key==='desire'&&date!==M.dateKey()?'How was your sex drive that day, compared with usual?':prompt);
+  display(part===1?'What’s the last day you want to record?':key==='desire'&&date!==M.dateKey()?'How was your sex drive that day, compared with usual?':prompt,key);
   const form=node('form',null,'talk-form');
   answers.append(form);
   const action=node('button',key==='dates'?(part?'Save dates':'Continue'):'Save '+(key==='notes'?'note':key==='desire'?'sex drive':key),'primary');action.type='submit';
@@ -198,8 +318,9 @@ export function launchCheckin(date,H,startTopic){
     commit(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action);
    };
   }else if(key==='notes'){
-   const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:current.notes||'',maxLength:1800,rows:4,placeholder:'A few words are enough.'});
+   const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});
    notes.setAttribute('autocorrect','off');form.append(label('Private note',notes));
+   footer.append(button('Write with Loom',e=>{const draft=notes.value;openGuidedJournal(e.currentTarget,()=>ask('notes',0,null,draft),()=>ask('notes'))},'journal-guided-link'));
    form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note')};
   }else{
    const multiple=key==='symptoms', vals=multiple?M.symptoms:choices[key];
@@ -210,11 +331,13 @@ export function launchCheckin(date,H,startTopic){
    }
    for(const value of !multiple&&current[key]?[...vals,'']:vals){
     const i=field(multiple?'checkbox':'radio',multiple?'symptom':key,value);
-    i.checked=multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
+    i.checked=typedValues?(typedValues.includes(value)||multiple&&Boolean(current.symptoms?.includes(value))):multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
+    if(i.checked&&typedValues&&key==='mood')mood=i.value;
     if(key==='mood')i.onchange=()=>{if(i.checked){mood=i.value;stage.dispatchEvent(new Event('loom:mascot-update'))}};
     add(fieldset,add(node('label',null,'choice'),i,node('span',value||'Clear entry')));
    }
    form.append(fieldset);
+   if(typedValues?.length)form.append(node('p','Check that this matches what you meant, then save if it looks right.','talk-hint'));
    form.onsubmit=e=>{
     e.preventDefault();const f=new FormData(form), value=multiple?f.getAll('symptom'):f.get(key);
     if(value===null||multiple&&!value.length&&!current.symptoms?.length){error.textContent=multiple?'Pick a symptom, or go back to skip this.':'Pick an answer, or go back to skip this.';return}
@@ -230,6 +353,13 @@ export function launchCheckin(date,H,startTopic){
  if(journalMode)journalComposer();else if(startTopic)ask(startTopic);else choose();
  main.append(scene);
  const release=mountMascot(stage,()=>mood,reduce);
+ const viewport=window.visualViewport;
+ if(viewport){
+  const updateKeyboard=()=>scene.style.setProperty('--loom-checkin-keyboard',
+   (document.activeElement===replyInput?Math.max(0,innerHeight-viewport.height-viewport.offsetTop):0)+'px');
+  for(const name of ['resize','scroll'])viewport.addEventListener(name,updateKeyboard,{signal:events.signal});
+  for(const name of ['focus','blur'])replyInput.addEventListener(name,updateKeyboard,{signal:events.signal});
+ }
  question.focus({preventScroll:true});
- return ()=>{events.abort();release();};
+ return ()=>{events.abort();guidedJournal?.destroy();release();};
 }

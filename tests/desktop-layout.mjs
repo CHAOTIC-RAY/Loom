@@ -104,7 +104,7 @@ try{
    await js('window.loomBack()');await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
   }
   if(route==='Guides'){
-   const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
+   const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones','Research','Book summaries'];
    assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-shelf h3"),x=>x.textContent)'),names);
    assert.equal(await js('getComputedStyle(document.querySelector(".guide-shelf-track")).overflowX'), 'auto');
    assert.equal(await js('document.querySelectorAll(".guide-shelf-head .guide-topic-illustration").length'),0);
@@ -112,9 +112,24 @@ try{
    await click('[data-guide-topic="Your pill"]');
    assert.equal(await js('document.activeElement.textContent'),'Your pill');
    assert.ok(await js('document.querySelectorAll("#guide-shelf-your-pill .guide-shelf-card").length>0'));
-   assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),6);
+   assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),8);
    await click('[data-guide-topic="Hormones"]');
    assert.ok(await js('document.querySelector("#guide-shelf-hormones a.guide-shelf-reference[href^=https]")!==null'));
+   await click('[data-guide-topic="Research"]');
+   assert.ok(await js('document.querySelectorAll("#guide-shelf-research [data-guide-id]").length===5'));
+   await click('[data-guide-id="research-endometriosis"]');
+   assert.equal(await js('document.querySelector(".loom-guide-reader-intro .eyebrow").textContent'),'Research explainer');
+   assert.ok(await js('document.querySelectorAll(".loom-guide-reader-source-links a[href^=https]").length>=2'));
+   await click('.loom-guide-reader-contents button');
+   assert.equal(await js('document.activeElement.id'),'guide-chapter-1');
+   await button('Back from guide');await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
+   await click('[data-guide-topic="Book summaries"]');
+   assert.ok(await js('document.querySelectorAll("#guide-shelf-book-summaries [data-guide-id]").length===4'));
+   await click('[data-guide-id="come-as-you-are-book"]');
+   assert.equal(await js('document.querySelector(".loom-guide-reader-intro .eyebrow").textContent'),'Book summary');
+   assert.match(await js('document.querySelector(".loom-guide-reader-author").textContent'),/Emily Nagoski/);
+   assert.match(await js('document.querySelector(".loom-guide-reader-depth").textContent'),/not a complete reading/);
+   await button('Back from guide');await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
    await click('[data-guide-topic="Cycle basics"]');
    await js('document.querySelector("[data-guide-id=flow]").focus()');
    await click('[data-guide-id="flow"]');

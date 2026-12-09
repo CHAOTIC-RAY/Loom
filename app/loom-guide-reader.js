@@ -28,7 +28,9 @@ export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,
   add(node('div',null,'loom-guide-reader-bar-inner'),backButton,node('span','Loom Guides','eyebrow loom-guide-reader-brand'),bookmark));
  const article=node('article',null,'loom-guide-reader');article.setAttribute('aria-labelledby',heading.id);
  article.dataset.readingGuide=g.id;
- const intro=add(node('div',null,'loom-guide-reader-intro'),node('p',g.topic,'eyebrow'),heading,node('p',g.short,'loom-guide-reader-lead'),
+ const kind=g.kind==='research'?'Research explainer':g.kind==='book'?'Book summary':g.topic;
+ const intro=add(node('div',null,'loom-guide-reader-intro'),node('p',kind,'eyebrow'),heading,node('p',g.short,'loom-guide-reader-lead'),
+  g.bookAuthor&&node('p',[g.bookAuthor,g.bookYear,g.edition].filter(Boolean).join(' \u00b7 '),'loom-guide-reader-author'),
   node('p','Source: '+(g.publisher||'Official reference')+' · '+(g.status||'Not clinically reviewed'),'loom-guide-reader-reason muted'),
   reason&&node('p',reason,'loom-guide-reader-reason muted'));
  const art=diagram?.(g);
@@ -42,7 +44,7 @@ export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,
   const paragraph=node('p',text,'loom-guide-core-paragraph');
   paragraph.dataset.guideParagraph=String(i);
   paragraphs.push(paragraph);
-  const label=chapters[g.id]?.[i]||(i===0?'Overview':'Reading note '+(i+1));
+  const label=g.headings?.[i]||chapters[g.id]?.[i]||(i===0?'Overview':'Reading note '+(i+1));
   const number=node('span',String(i+1).padStart(2,'0'),'loom-guide-reader-number');number.setAttribute('aria-hidden','true');
   points.append(add(node('li',null,'loom-guide-reader-point'),number,
    add(node('div',null,'loom-guide-reader-point-body'),node('h3',label),paragraph)));
@@ -52,10 +54,20 @@ export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,
  if(extra?.sections?.length){
   const further=Object.assign(node('h2','A closer look'),{id:'loom-guide-depth'});
   const group=add(node('section',null,'loom-guide-reader-depth'),further);
+  const contents=node('nav',null,'loom-guide-reader-contents');contents.setAttribute('aria-label','In this guide');
+  const items=node('ul');
   group.setAttribute('aria-labelledby',further.id);
-  add(group,...extra.sections.map(s=>add(node('section',null,'loom-guide-reader-deep-section'),
-   node('h3',s.title),...(s.paragraphs||[]).map(p=>node('p',p)),
-   s.bullets?.length&&add(node('ul',null,'loom-guide-reader-deep-list'),...s.bullets.map(b=>node('li',b))))));
+  for(const [i,s] of extra.sections.entries()){
+   const chapter=Object.assign(node('h3',s.title),{id:'guide-chapter-'+(i+1),tabIndex:-1});
+   const detail=add(node('section',null,'loom-guide-reader-deep-section'),chapter,
+    ...(s.paragraphs||[]).map(p=>node('p',p)),
+    s.bullets?.length&&add(node('ul',null,'loom-guide-reader-deep-list'),...s.bullets.map(b=>node('li',b))));
+   detail.dataset.guideParagraph=String(paragraphs.length);paragraphs.push(detail);
+   const jump=button(s.title,()=>{chapter.focus({preventScroll:true});chapter.scrollIntoView({block:'start'})},'quiet');
+   jump.setAttribute('aria-controls',chapter.id);items.append(add(node('li'),jump));
+   group.append(detail);
+  }
+  if(extra.sections.length>=3)body.prepend(add(contents,node('strong','In this guide'),items));
   body.append(group);
  }
  const status=node('p',g.status||'Not clinically reviewed','muted loom-guide-reader-review');
@@ -63,7 +75,7 @@ export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,
  const sources=add(node('section',null,'loom-guide-reader-sources'),node('h2','Sources and review'),status,
   node('p','Educational information, not clinical advice.','muted'),
   g.sourceChecked&&add(node('p',null,'muted'),node('span','Source checked: '),Object.assign(node('time',g.sourceChecked),{dateTime:g.sourceChecked})),
-  add(node('div',null,'loom-guide-reader-source-links'),sourceLink('Read the '+publisher+' source',g.source),
+  add(node('div',null,'loom-guide-reader-source-links'),sourceLink(g.kind==='book'?'Book and publisher details':g.kind==='research'?'Read the original publication':'Read the '+publisher+' source',g.source),
    ...(extra?.sources||[]).filter(s=>s.url!==g.source).map(s=>sourceLink(s.label,s.url))));
  const footer=add(node('footer',null,'loom-guide-reader-end'),finish);
  add(article,hero,body,sources,finish&&footer);

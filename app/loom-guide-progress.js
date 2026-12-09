@@ -1,4 +1,5 @@
 import { guide as bundledGuide } from './guides.js';
+import { guideDepth } from './loom-guide-depth.js';
 
 const KEY = 'loom-reading-progress-v1';
 const MAX = 24;
@@ -9,7 +10,7 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 function privateRow(value) {
  const guide=typeof value?.id==='string'&&bundledGuide(value.id);
  if(!guide||!goodTime(value.updatedAt))return null;
- const chapter=Number.isSafeInteger(value.section)?clamp(value.section,0,Math.max(0,guide.body.length-1)):0;
+ const chapter=Number.isSafeInteger(value.section)?clamp(value.section,0,Math.max(0,guide.body.length+(guideDepth(guide.id)?.sections?.length||0)-1)):0;
  return {id:guide.id,section:chapter,offset:Number.isSafeInteger(value.offset)?clamp(value.offset,0,1000):0,
   updatedAt:value.updatedAt,finished:value.finished===true};
 }

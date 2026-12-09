@@ -20,7 +20,7 @@ test('does not store external reference, supplemental or malformed IDs; progress
  }
  assert.equal(storage.store.size,0);
  const row=rememberGuideReading('cycle-days',{section:50,offset:-10},{storage,now:moment});
- assert.equal(row.section,1);assert.equal(row.offset,0);
+ assert.equal(row.section,4);assert.equal(row.offset,0);
 });
 test('recent order, explicit finished state, clearing, and unrelated data preservation',()=>{
  const storage=makeStorage();

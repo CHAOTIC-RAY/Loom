@@ -71,9 +71,25 @@
  #main[data-page=Insights] :is(.loom-cycle-summary,.loom-pattern-panel) {margin:0;height:100%}
  #main[data-page=Insights] .insight-calendar {scroll-margin-block-start:18px}
  #main[data-page=Insights] button.insight-day {min-height:62px}
- #main[data-page=Guides] .guides-library {max-inline-size:850px}
+ /* The notebook and guide shelves are workspaces, not long-form readers. */
+ #app>#main:is([data-page=Guides],[data-page=Journal]) {
+  --loom-desktop-main:1600px;
+ }
+ #main[data-page=Guides] .guides-library {max-inline-size:none}
+ #main[data-page=Guides] .guide-shelf-track {
+  --loom-shelf-gap:12px;
+  grid-auto-columns:clamp(170px, calc((100% - 3 * var(--loom-shelf-gap) - 6px) / 4), 365px);
+  gap:var(--loom-shelf-gap);
+ }
+ /* Hide only scrollbar chrome. Keep scrolling, focus visibility and shelf arrows. */
+ html:has(#app>#main:is([data-page=Guides],[data-page=Journal])),
+ #main[data-page=Guides] :is(.guide-shelf-track,.guide-shelf-jumps) {scrollbar-width:none}
+ html:has(#app>#main:is([data-page=Guides],[data-page=Journal]))::-webkit-scrollbar,
+ #main[data-page=Guides] :is(.guide-shelf-track,.guide-shelf-jumps)::-webkit-scrollbar {display:none}
+ #main[data-page=Guides] .guide-shelf-cover {aspect-ratio:1.72}
  #main[data-page=Guides] .guide-library-head h1 {margin-block-start:0}
- #main[data-page=Journal] :is(.journal-front,.journal-filters,.journal-feed,.journal-empty) {max-inline-size:850px}
+ #main[data-page=Journal] :is(.journal-front,.journal-filters,.journal-feed,.journal-empty) {max-inline-size:none}
+ #main[data-page=Journal] .journal-dock {bottom:max(18px,env(safe-area-inset-bottom));}
  #main[data-page=Journal] .journal-feed {gap:24px}
  #main[data-page=Journal] .journal-note-fold p {max-inline-size:72ch}
  #main[data-page=Settings] .settings-grid {

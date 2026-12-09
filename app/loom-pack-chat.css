@@ -1,0 +1,47 @@
+#sheet:has(.loom-pack-chat) {
+ --loom-pack-gutter:clamp(13px,4vw,30px);
+ position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;
+ margin:0;padding:0;border:0;border-radius:0;background:var(--paper);overflow:auto;overscroll-behavior:contain;
+ scroll-padding-block-start:78px;
+}
+#sheet[open]:has(.loom-pack-chat) {display:flex;flex-direction:column;gap:0}
+#sheet:has(.loom-pack-chat) .sheet-head {
+ position:sticky;inset-block-start:0;z-index:2;display:flex;align-items:center;justify-content:flex-start;gap:10px;
+ padding:calc(8px + env(safe-area-inset-top)) max(var(--loom-pack-gutter),calc((100% - 760px)/2)) 8px;
+ background:var(--white);border-block-end:1px solid var(--rule);
+}
+#sheet:has(.loom-pack-chat) .sheet-head .close {margin-inline-start:auto}
+.loom-pack-avatar {width:42px;height:42px;flex:none;object-fit:contain}
+#sheet:has(.loom-pack-chat) .loom-pack-chat {
+ width:min(100%,760px);margin-inline:auto;padding:18px var(--loom-pack-gutter) calc(24px + env(safe-area-inset-bottom));
+}
+.loom-pack-chat,.loom-pack-active,.loom-pack-history {display:grid;gap:8px;min-width:0}
+.loom-pack-history:empty {display:none}
+.loom-pack-turn {display:flex}
+.loom-pack-turn.is-you {justify-content:flex-end}
+.loom-pack-bubble {
+ width:fit-content;max-width:100%;min-width:0;padding:8px 11px;
+ border:1px solid var(--rule);border-radius:15px;border-end-start-radius:4px;background:var(--white);overflow-wrap:anywhere;
+}
+.loom-pack-turn.is-you .loom-pack-bubble {background:var(--lav);border-radius:15px;border-end-end-radius:4px}
+.loom-pack-bubble .eyebrow {margin-block-end:3px}
+.loom-pack-bubble h3:focus {outline:none}
+.loom-pack-bubble h3 {font-size:clamp(1.17rem,4.1vw,1.42rem);line-height:1.2}
+.loom-pack-bubble p:not(.eyebrow) {font-size:.85rem}
+.loom-pack-composer {
+ display:grid;gap:8px;padding:9px;min-width:0;border:1px solid var(--rule);
+ border-radius:13px;background:color-mix(in srgb,var(--white) 75%,var(--paper));
+}
+.loom-pack-composer p {font-size:.85rem;overflow-wrap:anywhere}
+.loom-pack-input-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.loom-pack-input-row input {min-width:0;width:100%;font-size:1rem}
+.loom-pack-actions {display:flex;flex-wrap:wrap;gap:6px}
+.loom-pack-review {display:grid;gap:4px;margin:0}
+.loom-pack-review-row {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr) auto;align-items:center;
+ gap:7px;padding-block:4px;border-block-end:1px solid var(--rule);font-size:.85rem;
+}
+.loom-pack-review-row dd {margin:0;overflow-wrap:anywhere;font-weight:650}
+.loom-pack-review-row dt {overflow-wrap:anywhere}
+.loom-pack-review-row button {padding-inline:8px}
+.loom-pack-sr {position:absolute;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap;overflow:hidden}

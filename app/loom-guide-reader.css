@@ -64,3 +64,10 @@
  .loom-guide-reader-hero.has-diagram {grid-template-columns:minmax(0,1fr) minmax(0,.86fr);gap:clamp(18px,4vw,60px)}
  .loom-guide-reader-lead {font-size:clamp(1.1rem,2.1vw,1.35rem)}
 }
+
+.loom-guide-reader-author {font-size:.88rem;color:var(--quiet)}
+.loom-guide-reader-contents {display:grid;gap:8px;padding:12px 14px;border:1px solid var(--rule);border-radius:14px;background:var(--white)}
+.loom-guide-reader-contents ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.loom-guide-reader-contents .quiet {text-align:start;font-size:.85rem;min-block-size:39px}
+.loom-guide-reader-deep-section h3 {scroll-margin-block-start:calc(70px + env(safe-area-inset-top,0px))}
+.loom-guide-reader-deep-section h3:focus-visible {outline:2px solid var(--accent);outline-offset:4px}

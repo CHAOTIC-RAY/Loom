@@ -82,7 +82,7 @@ const scenes=Object.freeze({
 });
 const topics={
  'Cycle basics':'cycle','Period comfort':'comfort','Your pill':'pill','Your journal':'journal',
- 'Sex & fertility':'intimacy','Hormones':'hormones'
+ 'Sex & fertility':'intimacy','Hormones':'hormones','Research':'cycle','Book summaries':'journal'
 };
 let sequence=0;
 const defs='<defs>'+

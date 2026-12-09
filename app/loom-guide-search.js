@@ -143,14 +143,15 @@ function indexedGuide(g, saved=false) {
   const [customTags,aliases] = Object.hasOwn(MARKS,g.id) ? MARKS[g.id] : [[],[]];
   const topicTags=Object.hasOwn(TOPICS,g.topic)?TOPICS[g.topic]:[];
   const tags=[...new Set([...customTags,...topicTags])].slice(0,3);
-  const title=tidy(g.title), alt=[...aliases,...tags,tidy(g.id)].map(tidy).filter(Boolean);
+  const title=tidy(g.title), alt=[...aliases,...tags,...(g.keywords||[]),g.bookAuthor,tidy(g.id)].map(tidy).filter(Boolean);
   const reviewed=g.status==='Reviewed educational summary.' || (saved && g.status.startsWith('Reviewed at last sync.'));
   const sourceLabel=typeof g.publisher==='string' && g.publisher ? g.publisher : 'Read the official reference';
   return {
     result:{id:g.id,type:'guide',title:g.title,summary:g.short,topic:g.topic,tags,sourceLabel,
       reviewLabel:reviewed ? (saved ? 'Reviewed at last sync' : 'Reviewed educational summary') : 'Not clinically reviewed',
+      ...(g.kind?{kind:g.kind}:{}),
       savedOffline:saved,savedDate:saved?dayString(g.savedAt):''},
-    title,alt,primary:folded(title+' '+alt.join(' ')),topic:folded(g.topic),
+    title,alt,authorMatches:q=>Boolean(g.bookAuthor && hasPhrase(tidy(g.bookAuthor),q)),primary:folded(title+' '+alt.join(' ')),topic:folded(g.topic),
     summary:folded(g.short),body:folded((g.body??[]).join(' ')),exact:words(title+' '+alt.join(' ')),
   };
 }
@@ -200,6 +201,7 @@ export function searchGuideIndex(query, index, limit=8) {
   const tokens=[...new Set(pieces(normalized).map(fold))];
   if (!tokens.length||tokens.length>12) return [];
   const ranked=[];
+  const asksForDepth=/\b(?:research|studies|study|evidence|papers?|books?|author|summary|summaries)\b/u.test(normalized);
   for (const doc of index.values()) {
     let score=doc.result.id===direct ? 80 : doc.title===normalized ? 64 : hasPhrase(doc.title,normalized) ? 28 : 0;
     if (doc.alt.includes(normalized)) score+=29;
@@ -214,6 +216,9 @@ export function searchGuideIndex(query, index, limit=8) {
     }
     if (metadataHits<1 || covered<Math.max(1,Math.ceil(tokens.length*0.6))) continue;
     if (covered===tokens.length) score+=4;
+    // Topic-only searches start with the practical guide; a title, author or
+    // format request can surface the longer editorial pieces first.
+    if (doc.result.kind && !asksForDepth && doc.title!==normalized && !doc.authorMatches(normalized)) score-=30;
     ranked.push({score,result:doc.result});
   }
   const compare=(a,b)=>a<b?-1:a>b?1:0;

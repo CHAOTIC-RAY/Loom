@@ -80,8 +80,11 @@ try{
  await button('Save dates');await wait(async()=> (await record()).periods.length===1);
  await button('Log something else');await button('Pill');await button('Set up a pack');
  assert.equal(await js('document.querySelector("#sheet").open'),true);
- await value('#sheet [name=name]','Synthetic schedule');await value('#sheet [name=count]','21');await value('#sheet [name=breakDays]','7');
- await click('#sheet [name=confirm]');await button('Save pack');
+ await value('#sheet [name=name]','Synthetic schedule');await button('Reply');
+ await value('#sheet [name=start]','today');await button('Reply');
+ await value('#sheet [name=count]','21');await button('Reply');
+ await value('#sheet [name=breakDays]','7');await button('Reply');
+ await button('Skip link');await button('Save confirmed pack');
  await wait(()=>js('!document.querySelector("#sheet").open && document.querySelector("#talk-question").textContent.includes("Did you take your pill")'));
  await button('Taken');await wait(async()=> (await record()).pills[date]==='taken');
  assert.equal(await js('window.loomBack()'),true);await page('Today');

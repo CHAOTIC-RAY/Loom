@@ -1,3 +1,4 @@
+import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -21,6 +22,7 @@ import {mountGuideLibrary} from './guide-library.js';
 import {mountMascot,resolveMascotAppearance} from './mascot.js';
 import {connectSticker} from './sticker.js';
 import {launchCheckin} from './checkin.js';
+import {mountPackChat} from './loom-pack-chat.js';
 import {renderDashboard,renderDailyForYou,renderFeaturedForYou} from './dashboard.js';
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
@@ -61,7 +63,7 @@ function renderNav(){
   const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');tabs.append(rail);
   for(const name of tabNames){const b=button('',()=>{if(name!==route)page(name)},'tab');b.setAttribute('aria-label',name);b.dataset.tab=name;add(b,floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));tabs.append(b)}
  }
- const current=tabFor(route), ix=tabNames.indexOf(current);
+ const current=tabFor(isLoomChatPanel()?(chatState?.source||'Guides'):route), ix=tabNames.indexOf(current);
  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*Math.max(0,ix)));
  tabs.querySelector('.tab-track').hidden=ix<0;
  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
@@ -158,7 +160,7 @@ window.addEventListener('popstate',()=>{if(route==='Checkin'&&window.history.sta
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Checkin'&&!sheet.open){e.preventDefault();exitCheckin()}});
 function showCheckin(){
  const state=checkinState;if(!state)return;
- disposeCheckin=launchCheckin(state.date,{main,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,
+ disposeCheckin=launchCheckin(state.date,{main,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,openReflection,
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
 }
 function history(){const s=M.cycleStats(data),summary=add(node('dl',null,'metrics'),node('dt','Last cycle length'),node('dd',s.last===null?'Not enough dates':s.last+' days'),node('dt','Last recorded period'),node('dd',s.length===null?'No dates':s.length+' days'),node('dt','Recorded cycle lengths'),node('dd',s.range?s.range[0]+'–'+s.range[1]+' days':'Not enough dates'));
@@ -178,12 +180,16 @@ function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=
 const https=v=>{try{return new URL(String(v)).protocol==='https:'}catch{return false}};
 function sourceLink(t,url){const a=node('a',t,'quiet external');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.onclick=e=>{if(!navigator.onLine){e.preventDefault();toast('Connect to the internet to open this source.');return}if(onNative()){e.preventDefault();window.LoomAndroid.openSource(url)}};return a}
 function missed(p){openSheet('PILL SUPPORT','Check your specific pack',node('p','Loom can’t tell you what dose to take. Follow the official leaflet for the exact product on your pack or contact a pharmacist or prescriber.'),p?.leaflet&&sourceLink('Open the leaflet you saved ↗',p.leaflet),sourceLink('Search UK approved medicine leaflets ↗','https://www.medicines.org.uk/emc/'),node('p','If a leaflet is missing or unclear, use a pharmacist who can confirm your product.','muted'))}
-function packEditor(p){formSheet('PILL SCHEDULE',p?'Edit your pack':'Set up your pack',(f,err)=>{
- const name=field('text','name',p?.name||'',{required:true,maxLength:70}), start=field('date','start',p?.start||today(),{required:true}), count=field('number','count',p?.count||'',{min:1,max:120,required:true}), breaks=field('number','breakDays',p?.breakDays??0,{min:0,max:30,required:true});
- const leaflet=field('url','leaflet',p?.leaflet||''); const confirm=field('checkbox','confirm','yes',{required:true});
- f.append(node('p','Enter the schedule from your own pack or prescriber. Include placebo tablets in tablet days if you want to log them. Loom does not set doses.','muted'),label('Pack name',name),label('Pack start',start),label('Scheduled tablet days',count),label('Following days with no tablet',breaks),label('Official leaflet link (optional)',leaflet),label('I confirmed this schedule for my pack',confirm));
- submit(f,'Save pack',v=>{const url=String(v.get('leaflet')).trim();if(url&&!https(url))throw Error('Use an https link to the official leaflet.');return save(x=>{M.packRecord(x,{id:p?.id||crypto.randomUUID(),name:String(v.get('name')),start:v.get('start'),count:Number(v.get('count')),breakDays:Number(v.get('breakDays')),leaflet:url},today());x.settings.mode='pill';pillsDay=x.packs.some(y=>y.start<=today()&&M.delta(today(),y.start)<y.count+y.breakDays)?today():String(v.get('start'))},'Pack saved',{close:true})},err);
- })}
+function packEditor(p){
+ mountPackChat({pack:p,sheet,node,add,button,primary,openSheet,sourceLink,avatar:resolveMascotAppearance(data,selected).src,onSave:values=>save(x=>{
+  if(p){
+   const saved=x.packs.find(pack=>pack.id===p.id);
+   if(!saved||['name','start','count','breakDays','leaflet'].some(k=>saved[k]!==p[k]))throw Error('This saved pack changed. Close setup and open it again.');
+  }
+  M.packRecord(x,{id:p?.id||crypto.randomUUID(),...values},today());
+  x.settings.mode='pill';pillsDay=x.packs.some(y=>y.start<=today()&&M.delta(today(),y.start)<y.count+y.breakDays)?today():values.start;
+ },'Pack saved',{close:true})});
+}
 function reconcileReminder(){if(onNative()&&data&&!data.settings.demo&&window.LoomAndroid.setDoseDate)window.LoomAndroid.setDoseDate(data.pills[today()]?today():'')}
 function reminder(){
  const permission=onNative()&&!data.settings.demo?window.LoomAndroid.permission():'web';
@@ -241,7 +247,7 @@ function showSettings(){
  const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h2',name),detail&&node('p',detail,'muted'),rows.some(Boolean)&&add(node('div',null,'stack settings-actions'),...rows));where.append(panel);return panel};
  const prefs=node('div',null,'settings-grid');
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
- const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading();if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared?'Local data deleted':'Journal cleared. Reading history could not be cleared.')}catch(e){toast(e.message)}});
+ const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading();const chatHistoryCleared=clearLoomConversationHistory();minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&chatHistoryCleared?'Local data deleted':'Journal cleared. Some local history could not be cleared.')}catch(e){toast(e.message)}});
  main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
@@ -353,15 +359,39 @@ function showGuideReader(){
  heading.focus({preventScroll:true});
  if(local&&(canRecord||resume))disposeReader=attachGuideReading({id,header,paragraphs,finish,resume,onFinish:ok=>toast(ok?'Guide marked as finished':'Reading progress could not be saved on this device')})||(()=>{});
 }
-let chatState=null, chatSequence=0;
-function enterLoomChat(kind='guide',{anchor=document.activeElement,focusSearch=false}={}){
- const rect=anchor?.getBoundingClientRect();
- const from=route;
- chatState={kind,from,source:from==='Ask'?(chatState?.source||'Guides'):from,previous:from==='Ask'?chatState:null,
-  triggerId:anchor?.id,triggerLabel:anchor?.getAttribute('aria-label'),scrollY:window.scrollY,token:++chatSequence,
-  query:'',submitted:false,prompt:null};
+let chatState=null, minimizedChat=null, chatSequence=0;
+const loomDesktop=matchMedia('(min-width:900px)');
+const isLoomChatPanel=()=>route==='Ask'&&loomDesktop.matches&&!chatState?.expanded;
+const chatRoot=state=>{while(state?.previous)state=state.previous;return state};
+const newConversationId=()=>globalThis.crypto?.randomUUID?.()||('loom-'+Date.now()+'-'+chatSequence);
+const chatHistoryAllowed=()=>loomDesktop.matches&&!data.settings.discreet&&!data.settings.demo;
+function keepLoomChatDraft(state){
+ const chat=main.querySelector('.loom-chat');
+ if(!state||!chat)return;
+ const field=chat.querySelector(state.kind==='reflection'?'input[name="reflection-intent"]':'input[name="loom-guide-search"]');
+ state.draft=field?.value??'';
+ state.chatScroll=chat.scrollTop;
+}
+function fillLoomChatDraft(chat,state){
+ const field=chat.querySelector(state.kind==='reflection'?'input[name="reflection-intent"]':'input[name="loom-guide-search"]');
+ if(field&&typeof state.draft==='string'&&state.draft)field.value=state.draft;
+ if(state.chatScroll&&isLoomChatPanel())chat.scrollTop=state.chatScroll;
+}
+function enterLoomChat(kind='guide',{anchor=document.activeElement,focusSearch=false,resume=false}={}){
+ const rect=anchor?.getBoundingClientRect(),from=route,desktop=loomDesktop.matches;
+ if(from==='Ask')keepLoomChatDraft(chatState);
+ const privacyMode=data.settings.demo?'sample':data.settings.discreet?'discreet':'normal';
+ if(minimizedChat&&minimizedChat.privacyMode!==privacyMode)minimizedChat=null;
+ const stored=desktop&&from!=='Ask'&&minimizedChat?.source===from&&(resume||minimizedChat.kind===kind)?minimizedChat:null;
+ if(stored)minimizedChat=null;
+ chatState={query:'',submitted:false,prompt:null, ...stored, kind:stored?.kind||kind,from,source:from==='Ask'?(chatState?.source||'Guides'):from,
+  previous:from==='Ask'?chatState:null,triggerId:anchor?.id,triggerLabel:anchor?.getAttribute('aria-label'),
+  scrollY:window.scrollY,token:++chatSequence,conversationId:stored?.conversationId||newConversationId(),expanded:false,
+  leaving:false,minimizing:false,historyOpen:false,historyRevealed:false,privacyMode};
+ if(chatHistoryAllowed())recordLoomConversation({id:chatState.conversationId,kind:chatState.kind});
  try{window.history.pushState({...window.history.state,loomChat:chatState.token},'');}catch{}
  page('Ask',true);
+ if(isLoomChatPanel())window.scrollTo(0,chatRoot(chatState).scrollY);
  const chat=main.querySelector('.loom-chat');
  animateLoomChat(chat,rect&&rect.width>0&&rect.height>0?rect:null);
  if(focusSearch)chat?.querySelector('input[name="loom-guide-search"]')?.focus({preventScroll:true});
@@ -369,35 +399,108 @@ function enterLoomChat(kind='guide',{anchor=document.activeElement,focusSearch=f
 }
 function returnFromLoomChat(){
  const state=chatState;if(route!=='Ask'||!state)return;
- chatState=state.previous;page(state.from,true);
- const trigger=(state.triggerId&&document.getElementById(state.triggerId))||
-  (state.triggerLabel&&Array.from(main.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')===state.triggerLabel));
+ const target=state.minimizing?chatRoot(state):state;
+ if(state.minimizing){minimizedChat={...state,previous:null,leaving:false,minimizing:false};chatState=null;}
+ else chatState=state.previous;
+ page(target.from,true);
+ const trigger=(target.triggerId&&document.getElementById(target.triggerId))||
+  (target.triggerLabel&&Array.from(main.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')===target.triggerLabel));
  (trigger||main.querySelector('h1')||main).focus({preventScroll:true});
- window.scrollTo(0,state.scrollY);
+ window.scrollTo(0,target.scrollY);
 }
-function exitLoomChat(){
+function exitLoomChat(minimize=false){
  if(!chatState||chatState.leaving)return;
+ if(minimize===true){keepLoomChatDraft(chatState);chatState.minimizing=true}
  if(window.history.state?.loomChat===chatState.token){
-  chatState.leaving=true;window.history.back();
+  chatState.leaving=true;
+  if(chatState.minimizing){
+   let steps=1,parent=chatState.previous;
+   while(parent){steps+=1;parent=parent.previous}
+   window.history.go(-steps);
+  }else window.history.back();
  }else returnFromLoomChat();
+}
+function resetLoomChatView(focusId){
+ if(route!=='Ask'||!chatState)return;
+ main.querySelector('.loom-chat')?.remove();
+ render();
+ if(isLoomChatPanel())window.scrollTo(0,chatRoot(chatState).scrollY);
+ const target=(focusId&&document.getElementById(focusId))||main.querySelector('.loom-chat h1');
+ target?.focus({preventScroll:true});
+}
+function openLoomHistoryEntry(entry){
+ if(!chatState||!entry||!['guide','reflection'].includes(entry.kind))return;
+ // A past title opens a fresh conversation in that mode. There is no stored transcript to restore.
+ const {from,source,previous,triggerId,triggerLabel,scrollY,token,expanded,historyOpen,historyRevealed,privacyMode}=chatState;
+ chatState={kind:entry.kind,conversationId:entry.id,from,source,previous,triggerId,triggerLabel,scrollY,token,expanded,historyOpen,historyRevealed,privacyMode,
+  query:'',submitted:false,prompt:null,draft:'',chatScroll:0};
+ resetLoomChatView();
+}
+function newLoomConversation(){
+ if(!chatState)return;
+ const entry={id:newConversationId(),kind:chatState.kind};
+ if(chatHistoryAllowed())recordLoomConversation(entry);
+ openLoomHistoryEntry(entry);
 }
 window.addEventListener('popstate',()=>{if(route==='Ask'&&window.history.state?.loomChat!==chatState?.token)returnFromLoomChat()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&route==='Ask'&&!sheet.open){e.preventDefault();exitLoomChat()}});
+loomDesktop.addEventListener('change',()=>{
+ if(route==='Ask'&&chatState){keepLoomChatDraft(chatState);resetLoomChatView()}
+});
 function openReflection(event){enterLoomChat('reflection',{anchor:event?.currentTarget||document.activeElement})}
-function showLoomChat(){
+function showLoomChat(sec){
  const state=chatState;if(!state)return;
+ const desktop=loomDesktop.matches,panel=isLoomChatPanel();
  const getAvatar=()=>resolveMascotAppearance(data,selected).src;
  const getPresence=()=>loomPresence(data,new Date(),{date:selected});
- const {body}=mountLoomChat({main,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,writeJournal:()=>checkin(today(),'journal')});
- if(state.kind==='reflection')return;
  const getData=()=>data;
- const open=mountAskLoom({container:body,present:content=>body.append(content),node,add,button,sourceLink,article,getAvatar,getPresence,getData,
-  getToday:today,saveLocal:(fn,message)=>save(fn,message,{render:false}),openGuided:checkin,openReflection,online:false,showLauncher:false,searchOnOpen:true,chatState:state,
-  mode:state.source==='Insights'?'insight-reading':'default',
-  renderReading:()=>readingPanel({node,add,button,getData,article}),
+ let host=main, controls=null, conversations=null;
+ if(desktop){
+  if(panel){
+   const source=tabFor(state.source)==='Insights'?'Insights':state.source==='Today'?'Today':'Guides';
+   ({Insights:()=>showInsightsDashboard(sec),Today:showToday,Guides:insights}[source])();
+   const background=node('section',null,'loom-desktop-chat-background');background.dataset.source=source;background.inert=true;
+   background.append(...main.childNodes);main.append(background);
+  }
+  host=node('div',null,panel?'loom-desktop-chat-window':'loom-desktop-chat-expanded');
+  if(panel){host.setAttribute('role','dialog');host.setAttribute('aria-modal','true');host.setAttribute('aria-labelledby','loom-chat-title')}
+  main.append(host);
+  const minimize=button('Minimize',()=>exitLoomChat(true),'quiet');minimize.setAttribute('aria-label','Minimize Loom chat');
+  const size=button(panel?'Expand':'Restore',()=>{
+   keepLoomChatDraft(state);state.expanded=panel;resetLoomChatView('loom-chat-size');
+  },'quiet');size.id='loom-chat-size';size.setAttribute('aria-label',panel?'Expand Loom chat':'Restore Loom window');
+  controls=add(node('div',null,'loom-desktop-chat-toolbar'),minimize,size);
+  conversations=mountConversationHistory({node,add,button,state,getData,reopen:openLoomHistoryEntry,
+   startNew:newLoomConversation,onClear:()=>{minimizedChat=null},expanded:!panel});
+  if(panel){
+   const toggle=button('History',()=>{
+    state.historyOpen=!state.historyOpen;conversations.hidden=!state.historyOpen;
+    toggle.setAttribute('aria-expanded',String(state.historyOpen));
+   },'quiet');
+   toggle.setAttribute('aria-controls',conversations.id);toggle.setAttribute('aria-expanded',String(state.historyOpen));
+   controls.append(toggle);
+   host.addEventListener('keydown',e=>{
+    if(e.key!=='Tab'||sheet.open)return;
+    const focusable=[...host.querySelectorAll('button,input,textarea,a[href],summary')].filter(el=>!el.disabled&&el.getClientRects().length);
+    if(!focusable.length)return;
+    if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable.at(-1).focus()}
+    else if(!e.shiftKey&&document.activeElement===focusable.at(-1)){e.preventDefault();focusable[0].focus()}
+   });
+  }
+ }
+ const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,
+  writeJournal:()=>{keepLoomChatDraft(state);checkin(today(),'journal')}});
+ if(conversations)host.append(conversations);
+ if(state.kind==='reflection'){fillLoomChatDraft(shell,state);return}
+ const openArticle=(...args)=>{keepLoomChatDraft(state);article(...args)};
+ const open=mountAskLoom({container:body,present:content=>body.append(content),node,add,button,sourceLink,article:openArticle,getAvatar,getPresence,getData,
+  getToday:today,saveLocal:(fn,message)=>save(fn,message,{render:false}),openGuided:(...args)=>{keepLoomChatDraft(state);checkin(...args)},openReflection,
+  online:false,showLauncher:false,searchOnOpen:true,chatState:state,mode:state.source==='Insights'?'insight-reading':'default',
+  renderReading:()=>readingPanel({node,add,button,getData,article:openArticle}),
   suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])]
    .map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});
  open();
+ fillLoomChatDraft(shell,state);
  loadReadings({remote:!onNative()}).then(()=>body.dispatchEvent(new Event('loom:readings')));
 }
 function insights(){
@@ -405,13 +508,13 @@ function insights(){
  const getAvatar=()=>resolveMascotAppearance(data,selected).src;
  const moment=button('Take a moment',openReflection,'guide-library-path');moment.id='guide-take-moment';guidesView.append(moment);
  mountReadingDock({mount:guidesView,observeRoot:main,left:search,searchInput:input,node,button,
-  openAsk:anchor=>enterLoomChat('guide',{anchor}),getAvatar,askId:'guides-ask-loom'});
+  openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar,askId:'guides-ask-loom'});
  loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings')));
 }
 function showInsightsDashboard(sec){
  renderDashboard(sec);
  mountInsightReader({main,node,add,button,getAvatar:()=>resolveMascotAppearance(data,selected).src,
-  openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch})});
+  openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch,resume:true})});
 }
 function journal(){
  const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
@@ -457,7 +560,7 @@ function journal(){
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
  main.append(header,front,filters,list,dock);
 }
-function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Ask','Checkin'].includes(route);if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){showLoomChat();return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeSticker=disposeMascot=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Checkin'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

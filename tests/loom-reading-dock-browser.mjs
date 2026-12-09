@@ -84,7 +84,7 @@ try{
  assert.equal(await js('document.querySelector(".guide-library-saved").getAttribute("aria-pressed")'),'true');
  assert.match(await js('document.querySelector("#guide-library-results").innerText'),/No saved guides yet/);
  await button('Saved guides');
- const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones'];
+ const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones','Research','Book summaries'];
  assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-shelf h3"),h=>h.textContent)'),names);
  assert.equal(await js('document.documentElement.scrollWidth'),320);
  assert.equal(await js('Boolean(document.querySelector("#guide-shelf-hormones .guide-shelf-reference[href^=https]"))'),true);
@@ -103,7 +103,7 @@ try{
  await wait(()=>js('document.querySelector("#main").dataset.page==="GuideReader"'));
  await button('Back from guide');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
- assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),6);
+ assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),8);
  assert.equal(await js('document.activeElement.dataset.guideId'),'products');
  assert.ok(Math.abs((await pos())-before.horizontal)<5);
  assert.ok(Math.abs((await js('window.scrollY'))-before.vertical)<5);

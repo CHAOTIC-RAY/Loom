@@ -1,0 +1,66 @@
+
+/* Desktop only: preserve the workspace behind the Loom window. */
+@media(min-width:900px) {
+ #app:has(>#main[data-page="Ask"][data-loom-chat-layout="panel"]) {
+  display:grid;grid-template-columns:var(--loom-desktop-rail) minmax(0,1fr);align-items:start;
+ }
+ #app>#main[data-page="Ask"][data-loom-chat-layout="panel"] {
+  grid-area:1/2;width:100%;max-inline-size:var(--loom-desktop-main);margin-inline:auto;
+  padding:var(--loom-desktop-top) var(--loom-desktop-gutter) 58px;
+ }
+ body:has(#main[data-page="Ask"][data-loom-chat-layout="panel"]) {overflow:hidden}
+ .loom-desktop-chat-background {min-width:0}
+ .loom-desktop-chat-background[data-source="Guides"] .guides-library {max-inline-size:850px}
+ .loom-desktop-chat-background[data-source="Insights"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 18px}
+ .loom-desktop-chat-background[data-source="Insights"]>:not(.loom-cycle-summary,.loom-pattern-panel) {grid-column:1/-1}
+ .loom-desktop-chat-background .loom-reading-dock,.loom-desktop-chat-background .loom-dock {visibility:hidden}
+ .loom-desktop-chat-window {
+  position:fixed;z-index:7;
+  inset-inline-end:max(20px,calc((100vw - var(--loom-desktop-rail) - var(--loom-desktop-main))/2 + var(--loom-desktop-gutter)));
+  inset-block-end:20px;display:grid;grid-template-columns:minmax(0,1fr);
+  inline-size:min(clamp(460px,43vw,650px),calc(100vw - 55px));block-size:min(760px,calc(100dvh - 40px));
+  min-block-size:0;border:1px solid var(--rule);border-radius:20px;
+  overflow:hidden;background:var(--paper);box-shadow:0 12px 48px color-mix(in srgb,var(--ink) 25%,transparent);
+ }
+ .loom-desktop-chat-window>.loom-chat {
+  min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;
+ }
+ .loom-desktop-chat-window .loom-chat-top-inner {min-block-size:55px;padding:8px 10px;gap:7px}
+ .loom-desktop-chat-window .loom-chat-top img {inline-size:35px;block-size:35px}
+ .loom-desktop-chat-window .loom-chat-title-group h1 {font-size:1.34rem}
+ .loom-desktop-chat-window .loom-chat-title-group p {font-size:.67rem}
+ .loom-desktop-chat-window .loom-chat-back {display:none}
+ .loom-desktop-chat-window .loom-chat-content {padding:13px 11px 16px}
+ .loom-desktop-chat-toolbar {display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-inline-start:auto}
+ .loom-desktop-chat-toolbar button {min-block-size:38px;padding:5px 8px;font-size:.73rem;white-space:nowrap}
+ .loom-desktop-chat-window>.loom-desktop-conversations {
+  position:absolute;z-index:4;inset-block:56px 0;inset-inline-end:0;
+  inline-size:min(310px,100%);overflow:auto;
+  background:var(--white);border-inline-start:1px solid var(--rule);
+  box-shadow:-7px 4px 22px color-mix(in srgb,var(--ink) 14%,transparent);
+ }
+ .loom-desktop-chat-expanded {
+  max-inline-size:1160px;min-block-size:100dvh;margin:auto;
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(224px,27vw,295px);
+ }
+ .loom-desktop-chat-expanded>.loom-chat {min-inline-size:0}
+ .loom-desktop-chat-expanded>.loom-desktop-conversations {
+  position:sticky;inset-block-start:0;max-block-size:100dvh;overflow:auto;
+  border-inline-start:1px solid var(--rule);background:var(--white);
+ }
+ .loom-desktop-conversations {display:grid;align-content:start;gap:12px;padding:15px}
+ .loom-desktop-conversations h2 {font-size:1.27rem}
+ .loom-conversation-list-content,.loom-conversation-list {display:grid;gap:7px;align-content:start}
+ .loom-conversation-list-content:has(.loom-conversation-item) {padding-block-end:8px}
+ .loom-conversation-list-content>p,.loom-conversation-history-status {font-size:.77rem}
+ .loom-conversation-history-status:empty {display:none}
+ .loom-conversation-item {
+  display:grid;gap:2px;justify-items:start;text-align:start;padding:8px 10px;min-height:44px;
+  border-color:var(--rule);background:var(--paper);
+ }
+ .loom-conversation-item[aria-current=true] {border-color:var(--accent);background:var(--lav)}
+ .loom-conversation-item .muted {font-size:.72rem}
+ .loom-conversation-start {justify-self:start}
+ .loom-desktop-chat-window>.loom-chat,.loom-desktop-conversations {scrollbar-width:none}
+ .loom-desktop-chat-window>.loom-chat::-webkit-scrollbar,.loom-desktop-conversations::-webkit-scrollbar {display:none}
+}

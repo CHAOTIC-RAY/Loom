@@ -8,11 +8,14 @@ import {sourceReferences} from './loom-source-references.js';
 import {motionAllowed} from './motion.js';
 
 const allGuides=()=>[...guides,...catalogGuides().filter(item=>!guide(item.id))];
+const readableKind=g=>g.kind==='research'?'Research explainer':g.kind==='book'?'Book summary':'';
 const topicSlug=topic=>topic.toLowerCase().replace(/[^a-z0-9]+/gu,'-').replace(/^-|-$/gu,'');
 const coverScenes=Object.freeze({
  flow:'hormones',products:'products',changes:'journal',cramps:'cramps',heavy:'hormones','recording-period-symptoms':'journal',
  'combined-pill-basics':'capsule',mini:'capsule','pill-record':'journal',bleeding:'hormones',
  questions:'intimacy','mood-and-cycle':'cycle','changes-in-sex-drive':'hormones',fertility:'cycle',
+ 'research-pcos-pmos':'hormones','research-endometriosis':'cramps','research-cycle-mood':'intimacy','research-heavy-bleeding':'hormones',
+ 'vagina-bible-book':'intimacy','come-as-you-are-book':'intimacy','blood-menstruation-book':'hormones','menopause-manifesto-book':'cycle',
  'perimenopause-book':'cycle','endometriosis-book':'cramps','marriage-communication-book':'journal','emotional-intimacy-book':'intimacy',
 });
 const guideMotifs=Object.freeze({
@@ -50,7 +53,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  function row(g){
   const b=add(button('',event=>{
    event.currentTarget.focus({preventScroll:true});article(g.id);
-  },'guide-card guide-library-row'),node('span',g.title,'guide-row-title'),arrow());
+  },'guide-card guide-library-row'),add(node('span',null,'guide-result-copy'),node('span',g.title,'guide-row-title'),readableKind(g)&&node('small',readableKind(g),'guide-result-kind')),arrow());
   b.dataset.guideId=g.id;
   return b;
  }
@@ -105,7 +108,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   },'guide-shelf-card guide-card');
   b.dataset.guideId=g.id;
   const motif=guideMotifs[g.id]||['guides','personal','notes','insights'][index%4];
-  return add(b,cover(g.topic,index,motif,g.id),add(node('span',null,'guide-shelf-title-zone'),node('strong',g.title),arrow()));
+  return add(b,cover(g.topic,index,motif,g.id),add(node('span',null,'guide-shelf-title-zone'),add(node('span',null,'guide-shelf-card-copy'),node('strong',g.title),readableKind(g)&&node('small',readableKind(g),'guide-result-kind')),arrow()));
  }
  function referenceCard(ref,index){
   const link=node('a',null,'guide-shelf-card guide-shelf-reference');link.href=ref.source;
@@ -170,7 +173,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   shelfViews=[];list.replaceChildren();
   if(q.length||savedOnly){
    const matches=allGuides().filter(g=>(!savedOnly||data.bookmarks.includes(g.id))
-    &&q.every(term=>[g.title,g.topic,g.short,...g.body].join(' ').toLowerCase().includes(term)));
+    &&q.every(term=>[g.title,g.topic,g.short,g.bookAuthor,g.publisher,...(g.keywords||[]),...g.body].join(' ').toLowerCase().includes(term)));
    const heading=savedOnly?(q.length?'Search saved guides':'Saved guides'):'Search results';
    list.append(Object.assign(node('h2',heading,'guide-library-section-title'),{tabIndex:-1}));
    if(matches.length)list.append(add(node('div',null,'guide-library-book'),...matches.map(row)));
@@ -182,7 +185,8 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
    const jumps=node('div',null,'guide-shelf-jumps');jumps.setAttribute('role','group');jumps.setAttribute('aria-label','Jump to a topic');
    const shelves=node('div',null,'guide-shelves');
    const available=allGuides();
-   const ordered=[...new Set([...topics,...available.map(g=>g.topic),...sourceReferences.map(g=>g.topic)])];
+   const formats=['Research','Book summaries'];
+   const ordered=[...new Set([...topics.filter(topic=>!formats.includes(topic)),...available.map(g=>g.topic).filter(topic=>!formats.includes(topic)),...sourceReferences.map(g=>g.topic),...formats])];
    for(const topic of ordered){
     const entries=available.filter(g=>g.topic===topic),refs=sourceReferences.filter(ref=>ref.topic===topic);
     if(!entries.length&&!refs.length)continue;
