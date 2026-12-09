@@ -18,3 +18,6 @@ The small-screen screenshot uses clearly synthetic records from the browser test
 
 ## 0.1.1 — Home sticker
 Chrome passed the Home sticker dock, floating button check-in, restoration on return to top, navigation clearance, and reduced-motion checks at phone widths. Existing journal, pills, guides, partner preview, access and offline-restart checks also passed. Android runtime still needs a device.
+
+## 0.1.2: guided check-in and Insights
+Verified mascot and dock entry, one question at a time, sequential dates, single-answer edits without overwriting other fields, guided pack setup and pill logging, tappable Insights, separate Guides, and offline restart. Visually checked the enlarged outline-free mascot at 320 and 390 px. Android runtime still requires a device.

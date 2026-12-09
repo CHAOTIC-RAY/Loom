@@ -3,6 +3,8 @@ import {read,transact,erase} from './storage.js';
 import {guides,topics,guide} from './guides.js';
 import {mountMascot} from './mascot.js';
 import {connectSticker} from './sticker.js';
+import {launchCheckin} from './checkin.js';
+import {renderDashboard} from './dashboard.js';
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
 let disposeSticker=()=>{};
@@ -26,15 +28,15 @@ function submit(f,text,run,err){const b=node('button',text,'primary');b.type='su
 function page(next,noFocus=false){route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus)main.focus({preventScroll:true})}
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 function tile(k,t,desc,foot,act,style){const b=button('',act,'tile '+style);return add(b,node('span',k,'eyebrow'),node('strong',t),node('span',desc,'detail'),foot&&node('span',foot,'tile-foot'))}
-function renderNav(){tabs.replaceChildren();for(const [name,icon] of [['Today','✿'],['Pills','⊞'],['Insights','◈'],['Journal','▤']]){const b=button('',()=>page(name),'tab');b.setAttribute('aria-current',route===name?'page':'false');b.setAttribute('aria-label',name);add(b,node('span',icon,'tab-glyph'),node('span',name));b.firstChild.setAttribute('aria-hidden','true');tabs.append(b)}}
+function renderNav(){tabs.replaceChildren();for(const [name,icon] of [['Today','✿'],['Insights','◈'],['Guides','▣'],['Journal','▤']]){const b=button('',()=>page(name),'tab');b.setAttribute('aria-current',(route===name||name==='Insights'&&['Pills','Patterns'].includes(route))?'page':'false');b.setAttribute('aria-label',name);add(b,node('span',icon,'tab-glyph'),node('span',name));b.firstChild.setAttribute('aria-hidden','true');tabs.append(b)}}
 function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,selected), pack=M.packDay(data,selected), p=M.periodOn(data,selected), pill=data.settings.mode==='pill', why=M.insight(data,selected), g=guide(why.id);
  const dayStrip=node('div',null,'week');dayStrip.setAttribute('aria-label','Week · choose a date');for(const date of M.week(selected)){const mark=M.periodOn(data,date),b=button('',()=>{selected=date;render();main.querySelector('[aria-pressed=true]')?.focus()},'day'+(mark?' recorded':'')+(date===now?' current':''));b.setAttribute('aria-pressed',String(date===selected));b.setAttribute('aria-label',M.pretty(date,{weekday:'long',month:'long',day:'numeric'})+(date===now?', today':'')+(mark?', '+(mark.kind==='period'?'period logged':'bleeding logged'):''));add(b,node('span',M.pretty(date,{weekday:'short'})),node('b',String(Number(date.slice(-2)))),node('i',''));dayStrip.append(b)}
  const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),'Hello, you.',null);hero.classList.add('greeting');
  if(data.settings.demo)hero.append(node('p','Sample records · turn off demo in Settings','demo'));
  const status=pill?(pack?'Pack day '+pack.day:'No pack yet'):(d?(p&&p.kind==='period'?'Period · Day ':'Cycle day ')+d.day:'No period logged');
  const detail=pill?(pack?pack.p.name+' · '+(pack.scheduled?state(data.pills[selected]):'No pill scheduled'):'Add your confirmed schedule.'):(d?'Started '+M.pretty(d.start):'Start with a date you know.');
- const cards=add(node('section',null,'tiles'),tile(pill?'PILL STATUS':'YOUR CYCLE',status,detail,pill?'Open Pills ↗':'Dates & history ↗',()=>pill?(pillsDay=selected,page('Pills')):history(),'rose'),tile('DAILY INSIGHT',g.title,g.short,'Read guide ↗',()=>{insightExplanation=why.reason;article(g.id)},'sage'));
- const controls=add(node('div',null,'shortcuts'),button('Pills',()=>page('Pills')),button('Guides',()=>page('Insights')),button('Messages',()=>page('Messages')));
+ const cards=add(node('section',null,'tiles'),tile(pill?'PILL STATUS':'YOUR CYCLE',status,detail,pill?'View insights ↗':'Dates & history ↗',()=>pill?page('Insights'):history(),'rose'),tile('DAILY INSIGHT',g.title,g.short,'Read guide ↗',()=>{insightExplanation=why.reason;article(g.id)},'sage'));
+ const controls=add(node('div',null,'shortcuts'),button('Insights',()=>page('Insights')),button('Guides',()=>page('Guides')),button('Messages',()=>page('Messages')));
  const garden=node('section',null,'garden'),mood=log?.mood||'',form=M.forms[mood]||'Peony';
  const speech=mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.', 'Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to check in again?':M.cycle(data,now)&&!pill?'Day '+M.cycle(data,now).day+' in your record. I’m feeling mellow. How about you?':'I’m glad you’re here. How are you feeling today?';
  garden.dataset.form=form;
@@ -63,26 +65,18 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
   submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true}),err);
   if(p)f.append(button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
  })}
-function checkin(date){const existing=data.entries[date]||{};formSheet('A MOMENT WITH LOOM','How are you feeling?',(f,err)=>{
-  f.append(node('p',M.pretty(date,{weekday:'long',month:'long',day:'numeric'})+' · All fields are optional.','muted'));
-  function options(text,name,values,filled,multi=false){const box=add(node('fieldset'),node('legend',text)), row=node('div',null,'chips');for(const val of values){const i=field(multi?'checkbox':'radio',name,val);i.checked=multi?(filled||[]).includes(val):val===filled;add(row,add(node('label',null,'choice'),i,node('span',val||'Not set')))}return add(box,row)}
-  f.append(options('Mood','mood',['',...M.moods],existing.mood??''),options('Energy','energy',['','Low','Medium','High'],existing.energy??''),options('Flow','flow',['',...M.flows],existing.flow??''),options('Symptoms','symptom',M.symptoms,existing.symptoms,true));
-  const notes=Object.assign(node('textarea'),{name:'notes',value:existing.notes||'',rows:3,maxLength:1800,placeholder:'Anything you’d like to remember?'});
-  f.append(label('Private note',notes));
-  submit(f,'Save check-in',v=>save(x=>{const row={mood:v.get('mood')||'',energy:v.get('energy')||'',flow:v.get('flow')||'',symptoms:v.getAll('symptom'),notes:String(v.get('notes')||'').trim()};if(row.mood||row.energy||row.flow||row.notes||row.symptoms.length)x.entries[date]=row;else delete x.entries[date]},'Check-in saved',{close:true}),err);
-  if(data.entries[date])f.append(button('Remove check-in…',()=>confirmSheet('Remove this check-in?','Period dates and pill records will stay.',()=>save(x=>delete x.entries[date],'Check-in removed',{close:true})),'danger'));
- })}
+function checkin(date,topic){ launchCheckin(date,{sheet,node,button,primary,add,openSheet,save,field,label,render,getData:()=>data,confirmSheet,packEditor},topic); }
 function history(){const s=M.cycleStats(data),summary=add(node('dl',null,'metrics'),node('dt','Last cycle length'),node('dd',s.last===null?'Not enough dates':s.last+' days'),node('dt','Last recorded period'),node('dd',s.length===null?'No dates':s.length+' days'),node('dt','Recorded cycle lengths'),node('dd',s.range?s.range[0]+'–'+s.range[1]+' days':'Not enough dates'));
  const rows=node('div',null,'stack');for(const p of data.periods)rows.append(button(M.pretty(p.start)+' – '+M.pretty(p.end)+' · '+(p.kind==='period'?'Period':'Bleeding'),()=>periodEditor(p),'row-button'));
  openSheet('YOUR CALENDAR','Cycle history',node('p','Based on your saved dates. No medical labels or predictions.','muted'),summary,primary('Log earlier dates',()=>periodEditor(null,selected<=today()?selected:today())),button('Open month calendar',()=>page('Calendar')),rows)}
 function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=data.packs[0],p=pack?.p||newest;
- main.append(title('PILLS','Your pill record','Track the schedule you’ve confirmed from your own pack.'));
+ main.append(button('‹ Insights',()=>page('Insights')),title('PILLS','Your pill record','Track the schedule you’ve confirmed from your own pack.'));
  const fields=add(node('div',null,'toolbar'),primary(p?'Add a new pack':'Set up a pack',()=>packEditor()),p&&button('Edit '+p.name,()=>packEditor(p)),button('Reminder',reminder));
  main.append(fields);
  if(p){const grid=node('div',null,'blister');for(let i=0;i<p.count+p.breakDays;i++){const k=M.shift(p.start,i),v=data.pills[k],b=button(String(i+1)+(v==='taken'?' ✓':v==='skipped'?' –':''),()=>{pillsDay=k;render();main.querySelector('.blister [aria-pressed=true]')?.focus()},'pill-slot '+(v||'')+(i>=p.count?' pause':''));b.setAttribute('aria-pressed',String(day===k));b.setAttribute('aria-label','Pack day '+(i+1)+', '+M.pretty(k)+', '+(i>=p.count?'no pill scheduled':state(v)));grid.append(b)}main.append(section('PACK OVERVIEW',p.name,grid,node('p','Filled = recorded. Dashed = no pill scheduled.','muted')))}
  const picker=field('date','pill-date',day);picker.onchange=()=>{if(M.validDate(picker.value)){pillsDay=picker.value;render();$('pill-date')?.focus()}};picker.id='pill-date';
  const actions=node('div',null,'toolbar');
- if(pack?.scheduled&&day<=now){actions.append(primary('Log taken',()=>save(x=>M.dose(x,day,'taken',now),'Pill recorded as taken')),button('Log skipped',()=>save(x=>M.dose(x,day,'skipped',now),'Pill recorded as skipped')));if(data.pills[day])actions.append(button('Undo entry',()=>save(x=>M.dose(x,day,null,now),'Pill entry cleared')))}
+ if(day<=now)actions.append(primary('Log with Loom',()=>checkin(day,'pill')));
  main.append(section('SELECTED DATE',M.pretty(day),label('Choose date',picker),node('p',pack?(pack.scheduled?state(data.pills[day]):'No pill is scheduled.'):'No pack covers this date.'),actions,button('Missed a pill? Open leaflet or pharmacist help',()=>missed(pack?.p||p))));
  const recent=Object.keys(data.pills).sort().reverse();main.append(section('RECORDED ONLY','Pill history',recent.length?add(node('div',null,'stack'),...recent.map(k=>button(M.pretty(k)+' · '+state(data.pills[k]),()=>{pillsDay=k;page('Pills')},'row-button'))):node('p','No pill entries yet.','muted')))
 }
@@ -126,7 +120,7 @@ function sample(){const liveData=data.periods.length||Object.keys(data.entries).
  if(liveData){toast('Demo is available only in an empty journal.');return}
  confirmSheet('Try with sample records?','This starts a clearly labelled sample journal. Remove the sample before entering real records.',()=>save(x=>{const n=today();x.settings.demo=true;x.periods=[{id:'sample',start:M.shift(n,-3),end:n,kind:'period'}];x.entries[n]={mood:'Happy',energy:'Medium',flow:'Light',symptoms:['Cramps'],notes:'Sample entry'}},'Sample records loaded',{close:true}))
 }
-function article(id){const g=guide(id);if(!g)return;
+function article(id,reason){if(reason)insightExplanation=reason;const g=guide(id);if(!g)return;
  const saved=data.bookmarks.includes(id), bookmark=button(saved?'Remove bookmark':'Bookmark guide',async()=>{if(await save(x=>{x.bookmarks=x.bookmarks.includes(id)?x.bookmarks.filter(y=>y!==id):[...x.bookmarks,id]},saved?'Bookmark removed':'Guide bookmarked',{render:false})){insightExplanation='';article(id);sheet.querySelector('.close').focus()}});
  openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...g.body.map(p=>node('p',p)),node('p',g.status+' · Source checked '+g.sourceChecked,'muted'),add(node('div',null,'toolbar'),sourceLink('Read the NHS source ↗',g.source),bookmark));
  insightExplanation='';
@@ -151,7 +145,7 @@ function insights(){
 function journal(){
  main.append(title('YOUR ENTRIES','The journal','Dates, patterns and notes you chose to keep.'));
  const filters=node('div',null,'chips');for(const t of ['All','Check-ins','Periods','Pills']){const b=button(t,()=>{journalFilter=t;render();main.querySelector('[aria-pressed=true]')?.focus()},'chip');b.setAttribute('aria-pressed',String(journalFilter===t));filters.append(b)}
- main.append(add(node('div',null,'toolbar'),primary('Check in today',()=>checkin(today())),button('Month calendar',()=>page('Calendar')),button('Cycle summary',history),button('Symptom patterns',()=>page('Patterns'))),filters);
+ main.append(add(node('div',null,'toolbar'),primary('Check in today',()=>checkin(today())),button('Month calendar',()=>page('Calendar')),button('Cycle summary',history),button('Symptom patterns',()=>page('Patterns')),button('Settings',settings)),filters);
  const cards=[];
  if(['All','Check-ins'].includes(journalFilter))for(const [day,row] of Object.entries(data.entries)){cards.push([day,add(node('section',null,'journal-entry'),node('p',M.pretty(day),'eyebrow'),node('h2',row.mood||'Check-in'),node('p',[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',...(row.symptoms||[])].filter(Boolean).join(' · '),'muted'),row.notes&&node('p',row.notes),button('Edit check-in',()=>checkin(day)))])}
  if(['All','Periods'].includes(journalFilter))for(const p of data.periods){cards.push([p.start,add(node('section',null,'journal-entry'),node('p',M.pretty(p.start)+' – '+M.pretty(p.end),'eyebrow'),node('h2',p.kind==='period'?'Period':'Recorded bleeding'),button('Edit dates',()=>periodEditor(p)))])}
@@ -159,8 +153,8 @@ function journal(){
  main.append(cards.length?add(node('div',null,'journal-grid'),...cards.sort((x,y)=>y[0].localeCompare(x[0])).map(c=>c[1])):node('p','Nothing recorded here yet.','empty'));
 }
 function render(){if(!data)return;disposeSticker();disposeSticker=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);renderNav();main.replaceChildren();main.dataset.page=route;const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
- ({Today:showToday,Pills:pills,Insights:insights,Journal:journal}[route]||(()=>secondary(route,sec)))()}
-$('home').onclick=()=>page('Today');$('settings').onclick=settings;
+ ({Today:showToday,Pills:pills,Insights:()=>renderDashboard(sec),Guides:insights,Journal:journal}[route]||(()=>secondary(route,sec)))()}
+
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 read().then(x=>{data=x;render()}).catch(e=>{main.replaceChildren(title('LOCAL STORAGE','Couldn’t open Loom.',e.message));main.append(node('p','Your records were not replaced. Try again with storage enabled.','muted'))});
 window.addEventListener('pageshow',e=>{if(e.persisted)read().then(x=>{data=x;render()}).catch(()=>{})});
