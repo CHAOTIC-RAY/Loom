@@ -6,7 +6,8 @@ const APK_ORIGIN = 'https://loom.local';
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 const ZDR_REGISTRY = 'https://openrouter.ai/api/v1/endpoints/zdr';
 const MODEL = 'meta/muse-ember-1.1:free';
-const EXACT_MODEL = 'meta/muse-ember-1.1-20261208:free';
+const CANONICAL_MODEL = 'meta/muse-ember-1.1-20261208';
+const UPSTREAM_THROTTLED = Symbol('upstream-throttled');
 const ENDPOINT = 'google-vertex/global';
 const BUDGET = 'loom-openrouter-v1';
 const COUNTER = 'https://loom-casual-reflection-budget.internal/reserve';
@@ -139,18 +140,20 @@ async function generate(env,mode,scene,fetchImpl) {
     method:'POST',redirect:'manual',signal:AbortSignal.timeout(10500),
     headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},
     body:JSON.stringify({
-      model:MODEL,stream:false,temperature:reflection?.58:0,max_tokens:reflection?120:70,
-      reasoning:{enabled:false,exclude:true},
+      model:MODEL,stream:false,temperature:reflection ? .58 : 0,max_tokens:640,
+      reasoning:{effort:'minimal',exclude:true},
       provider:{only:[ENDPOINT],allow_fallbacks:false,data_collection:'deny',zdr:true,require_parameters:true,
         max_price:{prompt:0,completion:0}},
       messages:[{role:'system',content:reflection?REFLECTION_PROMPT:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
     }),
   });
-  if(!response.ok){void response.body?.cancel().catch(()=>{});return null;}
+  if(!response.ok){void response.body?.cancel().catch(()=>{});return response.status===429 ? UPSTREAM_THROTTLED : null;}
   const raw=await boundedText(response,16*1024);
   if(!raw)return null;
   const data=JSON.parse(raw);
-  if(![MODEL,EXACT_MODEL].includes(data?.model) || data?.provider!=='Google' || !Array.isArray(data.choices) || data.choices.length!==1)return null;
+  const freeAlias = data?.model===MODEL || data?.model===CANONICAL_MODEL+':free';
+  const confirmedCanonical = data?.model===CANONICAL_MODEL && zero(data?.usage?.cost);
+  if((!freeAlias && !confirmedCanonical) || data?.provider!=='Google' || !Array.isArray(data.choices) || data.choices.length!==1)return null;
   if(data.usage && Object.hasOwn(data.usage,'cost') && !zero(data.usage.cost))return null;
   const choice=data.choices[0], message=choice?.message;
   if(choice?.finish_reason!=='stop'||message?.role!=='assistant'||message.refusal||message.tool_calls?.length)return null;
@@ -188,6 +191,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     const reflect=value.mode==='reflection';
     const scene=reflect ? {fictionalScenario:REFLECTION[value.topic]} : {catalogueTopic:value.topic,availableGuideIds:guides.map(g=>g.id)};
     const result=await generate(env,value.mode,scene,fetchImpl);
+    if(result===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429);
     if(reflect) {
       const reply=cleanQuestion(result);
       if(reply)return json({kind:'reply',reply});

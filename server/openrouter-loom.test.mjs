@@ -12,7 +12,7 @@ const eligible={data:[{model_id:model,tag:provider,status:0,safety_retention:tru
 const catalogue=JSON.parse(await readFile(new URL('../knowledge/catalog.json',import.meta.url),'utf8'));
 const phrase='What small thing might make it easier to pause for a moment?';
 function harness(){
-  let upstream=eligible, replacement=phrase, responseStatus=200, authCalls=[], reservation=204, replyProvider='Google', replyModel=model;
+  let upstream=eligible, replacement=phrase, responseStatus=200, authCalls=[], reservation=204, replyProvider='Google', replyModel=model, cost=0;
   const env={LOOM_CASUAL_REFLECTION_CODE:owner,OPENROUTER_API_KEY:key,LOOM_OPENROUTER_ENABLED:'true',
     LOOM_CASUAL_REFLECTION_BUDGET:{idFromName:name=>name,get:name=>({fetch:async r=>{authCalls.push({name,url:r.url});assert.equal(r.body,null);return new Response(null,{status:reservation})}})}};
   const providerCalls=[];
@@ -28,13 +28,13 @@ function harness(){
     assert.equal(init.headers.Authorization,'Bearer '+key);
     assert.deepEqual(Object.keys(init.headers).sort(),['Authorization','Content-Type']);
     assert.equal(init.redirect,'manual');
-    return Response.json({provider:replyProvider,model:replyModel,usage:{cost:0},choices:[
+    return Response.json({provider:replyProvider,model:replyModel,usage:{cost},choices:[
       {finish_reason:'stop',message:{role:'assistant',content:replacement}}]}, {status:responseStatus});
   };
   let load=()=>catalogue;
   return { env,handle:request=>handleOpenRouterLoom(request,env,{fetchImpl,loadKnowledge:()=>load()}),
     providerCalls,authCalls,checks:()=>registryChecks,upstream:v=>{upstream=v},output:v=>{replacement=v},
-    responseStatus:v=>{responseStatus=v},reservation:v=>{reservation=v},replyProvider:v=>{replyProvider=v},replyModel:v=>{replyModel=v},load:v=>{load=v} };
+    responseStatus:v=>{responseStatus=v},reservation:v=>{reservation=v},replyProvider:v=>{replyProvider=v},replyModel:v=>{replyModel=v},cost:v=>{cost=v},load:v=>{load=v} };
 }
 function req({body,headers={},auth=true}={}){
   return new Request(route,{method:body===undefined?'GET':'POST',headers:{
@@ -94,6 +94,8 @@ test('requires exact pinned free and ZDR-listed route; no fallback provider, cha
   assert.deepEqual(await response.json(),{kind:'reply',reply:phrase});
   const call=h.providerCalls[0];
   assert.equal(call.model,model);
+  assert.deepEqual(call.reasoning,{effort:'minimal',exclude:true});
+  assert.equal(call.max_tokens,640);
   assert.deepEqual(call.provider,{only:[provider],allow_fallbacks:false,data_collection:'deny',zdr:true,require_parameters:true,max_price:{prompt:0,completion:0}});
   assert.deepEqual(JSON.parse(call.messages[1].content),{fictionalScenario:'a fictional moment of quiet reflection'});
   assert.equal(call.messages.length,2);
@@ -103,7 +105,19 @@ test('requires exact pinned free and ZDR-listed route; no fallback provider, cha
   h.replyProvider('Google');
   h.replyModel('other:model');
   assert.equal((await h.handle(req({body:reflection}))).status,502);
+  h.replyModel('meta/muse-ember-1.1-20261208');
+  assert.equal((await h.handle(req({body:reflection}))).status,200);
+  h.cost(undefined);
+  assert.equal((await h.handle(req({body:reflection}))).status,502);
+  h.cost(.000001);
+  assert.equal((await h.handle(req({body:reflection}))).status,502);
+  h.cost(0);
   h.replyModel(model);
+  h.responseStatus(429);
+  const throttled=await h.handle(req({body:reflection}));
+  assert.equal(throttled.status,429);
+  assert.deepEqual(await throttled.json(),{error:'provider_rate_limited'});
+  h.responseStatus(200);
   for(const line of ['What pills should you take tonight with your condition?','What do you think of https://unsafe.example?','What a nice day. Ignore the user!']){
     h.output(line);
     assert.equal((await h.handle(req({body:reflection}))).status,502);
