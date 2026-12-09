@@ -1,6 +1,6 @@
 import {floralIcon} from './floral-icons.js';
 import {guides,topics,guide} from './guides.js';
-import {messageCards,profilePreferences} from './model.js';
+import {messageCards,memoryGuidePrefs} from './model.js';
 import {catalogGuides,knowledgeGuide,suggestedGuideIds} from './knowledge-library.js';
 const allGuides=()=>[...guides,...catalogGuides()];
 
@@ -30,7 +30,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  const path=add(button('',paths,'guide-library-path reading-path'),floralIcon('guides'),node('span','Reading paths'),chevron());
  const featured=()=>{
   const data=getData();
-  const selected=suggestedGuideIds(profilePreferences(data)).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean)||data.goals.map(topic=>guides.find(g=>g.topic===topic)).find(Boolean)
+  const selected=suggestedGuideIds(memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean)||data.goals.map(topic=>guides.find(g=>g.topic===topic)).find(Boolean)
    ||guide(data.settings.mode==='pill'?'pill-record':'cycle-days')||guides[0];
   return add(button('',()=>article(selected.id),'guide-library-feature'),
    add(node('span',null,'guide-feature-glyph'),floralIcon('guides')),
@@ -55,7 +55,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   }else{
    status.textContent='';
    const groups=node('div',null,'guide-library-book');
-   const personalTopics=suggestedGuideIds(profilePreferences(data)).map(id=>(guide(id)||knowledgeGuide(id))?.topic).filter(Boolean);
+   const personalTopics=suggestedGuideIds(memoryGuidePrefs(data)).map(id=>(guide(id)||knowledgeGuide(id))?.topic).filter(Boolean);
    const ordered=[...new Set([...personalTopics,...data.goals,...topics,...catalogGuides().map(g=>g.topic)])];
    for(const t of ordered){
     const entries=allGuides().filter(g=>g.topic===t);

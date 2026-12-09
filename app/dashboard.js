@@ -10,7 +10,7 @@ export function renderDashboard(H){
  const stats=M.cycleStats(data),cycle=M.cycle(data,now),pill=M.packDay(data,now);
  const records=Object.keys(data.pills).sort().reverse(), days=Array.from({length:14},(_,i)=>M.shift(now,i-13));
  const counts=M.symptoms.map(s=>[s,days.filter(d=>data.entries[d]?.symptoms?.includes(s)).length]).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]);
- const pref=M.profilePreferences(data), preferred=suggestedGuideIds(pref).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean);
+ const pref=M.profilePreferences(data), preferred=suggestedGuideIds(M.memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean);
  const idea=M.insight(data,now), g=preferred||guide(idea.id), reason=preferred?'Based on the topics you chose.':idea.reason, mode=data.settings.mode;
  const pillText=pill?(pill.scheduled?({taken:'Taken',skipped:'Skipped'}[data.pills[now]]||'Not logged'):'No pill scheduled'):'No pack for today';
  const widgets=node('div',null,'insight-bento');

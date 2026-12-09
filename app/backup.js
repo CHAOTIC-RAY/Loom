@@ -1,4 +1,4 @@
-import {blank,validDate,profileGoals,profileContexts,desireLevels} from './model.js';
+import {blank,validDate,profileGoals,profileContexts,desireLevels,memoryTopics,normalizeMemory} from './model.js';
 
 export const maxBackupBytes=16*1024*1024;
 const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
@@ -24,10 +24,12 @@ export function parseBackup(text){
  ensure(record(pills)&&Object.keys(pills).length<=100000&&rows(pills).every(([d,s])=>date(d)&&['taken','skipped'].includes(s)),'pill entries');
  ensure(arr(packs,25000)&&packs.every(p=>shape(p,['id','name','start','count','breakDays','leaflet'])&&str(p.id,128)&&p.id&&str(p.name,250)&&p.name.trim()&&date(p.start)&&Number.isInteger(p.count)&&p.count>=1&&p.count<=120&&Number.isInteger(p.breakDays)&&p.breakDays>=0&&p.breakDays<=30&&(p.leaflet===undefined||p.leaflet===''||url(p.leaflet))),'pill packs');
  for(const [name,values] of Object.entries({bookmarks,readMessages,goals}))ensure(arr(values,1000)&&values.every(v=>str(v,180)),name);
- ensure(shape(settings,['reduced','reminder','mode','rtl','demo','discreet','theme','autoCheck','profile'])&&['reduced','rtl','demo','discreet','autoCheck'].every(k=>settings[k]===undefined||typeof settings[k]==='boolean')&&(settings.theme===undefined||['system','light','dark'].includes(settings.theme))&&(settings.mode===undefined||['pill','cycle'].includes(settings.mode))&&(settings.reminder==null||typeof settings.reminder==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminder)),'settings');
+ ensure(shape(settings,['reduced','reminder','mode','rtl','demo','discreet','theme','autoCheck','profile','memory'])&&['reduced','rtl','demo','discreet','autoCheck'].every(k=>settings[k]===undefined||typeof settings[k]==='boolean')&&(settings.theme===undefined||['system','light','dark'].includes(settings.theme))&&(settings.mode===undefined||['pill','cycle'].includes(settings.mode))&&(settings.reminder==null||typeof settings.reminder==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminder)),'settings');
  ensure(validProfile(settings.profile),'personalization preferences');
+ const m=settings.memory;
+ ensure(m===undefined||(shape(m,['name','notes','topics'])&&str(m.name,28)&&str(m.notes,600)&&uniqueOptions(m.topics,memoryTopics)),'Loom memory');
  ensure(!settings.demo,'sample journals cannot replace a real journal');
- return {...raw,settings:{...blank().settings,...settings,demo:false}};
+ return {...raw,settings:{...blank().settings,...settings,memory:normalizeMemory(m),demo:false}};
 }
 export const backupSummary=d=>[
  [d.periods.length,'bleeding record'],[Object.keys(d.entries).length,'check-in'],[Object.keys(d.pills).length,'pill entry'],[d.packs.length,'pill pack'],

@@ -1,5 +1,5 @@
 let available;
-export function mountAskLoom({container,openSheet,node,add,button,sourceLink}){
+export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getMemory,suggested,article}){
  if(!container)return;
  available??=fetch('./api/ask',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(2500)}).then(async r=>r.ok&&(await r.json()).available===true).catch(()=>false);
  available.then(ok=>{if(!container.isConnected)return;if(ok)container.append(button('Ask Loom',open,'guide-library-path'));else if(new URLSearchParams(location.search).get('ask')==='1')container.append(node('p','The Ask Loom pilot is not available here. You can still read the guides above.','muted'))});
@@ -8,9 +8,12 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink}){
   const consent=node('input');consent.type='checkbox';consent.required=true;
   const form=node('form'),response=node('section',null,'stack');response.setAttribute('aria-live','polite');
   const send=node('button','Find a sourced answer','primary');send.type='submit';
-  add(form,node('p','Ask a general question about cycles, moods, or pill tracking. Loom finds a matched reading, not a diagnosis or dosing advice. If you need urgent help, contact local emergency services rather than waiting for Loom.','muted'),
+  const name=getMemory?.().name;
+  const readings=suggested?.()||[];
+  const savedTopics=readings.length?add(node('div',null,'stack'),node('h3','From your saved topics'),...readings.map(g=>button(g.title,()=>article(g.id),'quiet row-button'))):null;
+  add(form,node('p',name?"Hi, "+name+". I'm Loom.":"Hi, I'm Loom.",'lead'),savedTopics,node('p','Ask about cycles, moods, sexual health, or how to use Loom. For a private reflection, use Take a moment instead. If you need urgent help, contact local emergency services.','muted'),
    add(node('label',null,'field'),node('span','Your question'),question),
-   add(node('label',null,'choice'),consent,node('span','I agree to send this question to NVIDIA. My setup answers and journal stay on this device. I won’t include names or other private details.')),send,response);
+   add(node('label',null,'choice'),consent,node('span','I agree to send this question to NVIDIA. My memory, setup answers, and journal stay on this device. I won’t include names or other private details.')),send,response);
   openSheet('EDUCATIONAL PREVIEW','Ask Loom',form);
   form.addEventListener('submit',async e=>{
    e.preventDefault();

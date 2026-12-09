@@ -7,3 +7,16 @@ test('insight reasons are deterministic and pill mode suppresses cycle content',
 import {parseBackup,backupSummary} from '../app/backup.js';
 test('backup round trip keeps all record types and preferences',()=>{const d=m.blank();d.periods.push({id:'p',start:td,end:td,kind:'period'});d.entries[td]={notes:'Synthetic note',symptoms:['Cramps']};d.packs.push({id:'pack',start:td,name:'Test',count:21,breakDays:7});d.pills[td]='skipped';d.settings.discreet=true;assert.deepEqual(parseBackup(JSON.stringify(d)),d);assert.match(backupSummary(d),/1 pill entry/)});
 test('malformed and sample backups fail without writes',()=>{const d=m.blank();assert.throws(()=>parseBackup('{bad'),/valid JSON/);assert.throws(()=>parseBackup('{"version":2}'),/unsupported/);d.settings.demo=true;assert.throws(()=>parseBackup(JSON.stringify(d)),/sample journals/);d.settings.demo=false;d.entries[td]={notes:{}};assert.throws(()=>parseBackup(JSON.stringify(d)),/check-ins/)});
+
+test('Loom memory restores old backups, rejects unsupported options, and round trips explicit local choices',async()=>{
+ const m=await import('../app/model.js');
+ const {parseBackup}=await import('../app/backup.js');
+ const data=m.blank();delete data.settings.memory;
+ assert.deepEqual(parseBackup(JSON.stringify(data)).settings.memory,m.emptyMemory());
+ data.settings.memory={name:'Sample',notes:'Private synthetic note',topics:['mood','cycle']};
+ assert.deepEqual(parseBackup(JSON.stringify(data)).settings.memory,data.settings.memory);
+ assert.deepEqual(m.memoryGuidePrefs(data).focus,['mood','cycle']);
+ assert.equal(m.memoryGuidePrefs(data).notes,undefined);
+ data.settings.memory.topics.push('unsupported');
+ assert.throws(()=>parseBackup(JSON.stringify(data)),/Loom memory/);
+});

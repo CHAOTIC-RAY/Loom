@@ -5,7 +5,7 @@ import {read,transact,erase,startSample,exitSample,restore,recoverRaw} from './s
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
-import {knowledgeGuide,loadReadings} from './knowledge-library.js';
+import {knowledgeGuide,loadReadings,suggestedGuideIds} from './knowledge-library.js';
 import {mountAskLoom} from './ask-loom-ui.js';
 import {mountGuideLibrary} from './guide-library.js';
 import {mountMascot} from './mascot.js';
@@ -188,6 +188,9 @@ function showSettings(){
  appendGroup(prefs,'Appearance','Choose your theme and how much Loom moves.',label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved'));
  appendGroup(prefs,'Tracking','Change what you track without deleting entries.',button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals));
  appendGroup(prefs,'Personalization','Tailor Insights and Guides. Your answers stay on this device.',button('Edit setup preferences',()=>personalize(true)),data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
+ const memory=M.normalizeMemory(data.settings.memory), hasMemory=Boolean(memory.name||memory.notes||memory.topics.length);
+ appendGroup(prefs,'Loom memory','Choose what Loom remembers on this device. Personal notes are for you; only the topics you choose shape suggestions.',!demo&&button('View or edit Loom memory',editLoomMemory),
+  !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));
  appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on the Today tab. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Shareable summary (manual)',()=>page('Partner')));
  appendGroup(prefs,'Journal & backups','Loom does not sync. Save a backup before clearing app data or switching phones.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'));
@@ -200,10 +203,25 @@ function showSettings(){
  }
  appendGroup(prefs,'About Loom','A private cycle and pill journal. Loom shows your records and educational guides, not medical advice.',button('Browse guides',()=>page('Guides')));
 }
+function editLoomMemory(){
+ const current=M.normalizeMemory(data.settings.memory);
+ formSheet('PRIVATE TO THIS DEVICE','Loom memory',(form,err)=>{
+  const name=field('text','memory-name',current.name,{maxLength:28,autocomplete:'off'});
+  const note=Object.assign(node('textarea'),{name:'memory-note',rows:4,maxLength:600,value:current.notes});
+  const options=add(node('fieldset',null,'chips'),node('legend','Topics to bring forward'));
+  for(const [k,t] of [['cycle','Cycle'],['mood','Mood'],['pills','Pill routines'],['desire','Sexual health'],['hormones','Hormones']]){
+   const input=field('checkbox','memory-topic',k);input.checked=current.topics.includes(k);
+   options.append(add(node('label',null,'choice'),input,node('span',t)));
+  }
+  add(form,node('p','Your memory stays on this device and is included in backups you export. Ask Loom never sends it to NVIDIA or Turso.','muted'),
+   label('What should Loom call you? (optional)',name),label('Private note to remember (optional)',note),options);
+  submit(form,'Save Loom memory',v=>save(x=>x.settings.memory=M.normalizeMemory({name:v.get('memory-name'),notes:v.get('memory-note'),topics:v.getAll('memory-topic')}),'Loom memory saved',{close:true}),err);
+ });
+}
 function tracking(){openSheet('TRACKING MODE','How would you like to track?',node('p','Switching changes Today’s display. It does not erase your history.'),add(node('div',null,'toolbar'),primary('Cycle',()=>save(x=>x.settings.mode='cycle','Cycle tracking on',{close:true})),primary('Pills',()=>save(x=>x.settings.mode='pill','Pill tracking on',{close:true}))))}
 function goals(){formSheet('OPTIONAL','What would you like to read about?',(f,err)=>{const c=node('div',null,'chips');for(const g of topics){const i=field('checkbox','topic',g);i.checked=data.goals.includes(g);c.append(add(node('label',null,'choice'),i,node('span',g)))}f.append(node('p','This only changes the order of your guide collections.','muted'),c);submit(f,'Save topics',v=>save(x=>x.goals=v.getAll('topic'),'Topics saved',{close:true}),err)})}
 function exportData(body,name,mime){if(onNative()){if(window.LoomAndroid.saveExport(body,name,mime)!=='ok')toast('Couldn’t open save picker.');return}const u=URL.createObjectURL(new Blob([body],{type:mime})),a=node('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30_000)}
-function exportBackup(){openSheet('LOCAL BACKUP','Export Loom journal',node('p','This JSON file is not encrypted and can include private notes, setup preferences, and health records. Save it somewhere you control.','muted'),primary('Save JSON backup',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}
+function exportBackup(){openSheet('LOCAL BACKUP','Export Loom journal',node('p','This JSON file is not encrypted and can include private notes, Loom memory, setup preferences, and health records. Save it somewhere you control.','muted'),primary('Save JSON backup',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}
 let pendingAndroidImport=null,androidImportChunks=[];
 window.loomImportStart=()=>{androidImportChunks=[]};
 window.loomImportChunk=text=>{androidImportChunks.push(text)};
@@ -230,7 +248,23 @@ function article(id,reason){if(reason)insightExplanation=reason;const g=guide(id
  openSheet(g.topic.toUpperCase(),g.title,node('p',g.short,'lead'),insightExplanation&&node('p','Why this appeared: '+insightExplanation,'callout'),...g.body.map(p=>node('p',p)),node('p','Educational · Not clinical advice. '+g.status+' · Source checked '+g.sourceChecked,'muted'),add(node('div',null,'toolbar'),sourceLink(g.knowledge?'Read the original source':'Read the NHS source ↗',g.source),bookmark));
  insightExplanation='';
 }
-function insights(){mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});const guidesView=main.querySelector('.guides-library');if(onNative()&&!data.settings.demo)guidesView.append(sourceLink('Ask Loom pilot (opens browser)','https://loom.chaoticstudio.workers.dev/?ask=1'));if(!onNative()&&!data.settings.demo)mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink});loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings'))) }
+function openReflection(){
+ const body=node('div',null,'stack');
+ const prompts=[
+  ['Name what you’re feeling','What feeling is most present right now? There’s no need to explain or solve it.'],
+  ['Find one small next step','What would make the next hour a little easier? It could be a pause, a quieter place, or asking someone you trust to check in.'],
+  ['Think about support','Is there someone you’d feel comfortable talking to? If it helps, start with: “I’m having a hard time and could use someone to listen.”'],
+ ];
+ function show(next=null){
+  body.replaceChildren(node('p',next||'You can take this at your own pace. Pick a prompt, sit with it, or write privately in your journal.','lead'),
+   ...(!next?prompts.map(([label,prompt])=>button(label,()=>show(prompt),'quiet row-button')):[
+    primary('Write privately in Journal',()=>checkin(today(),'journal')),
+    button('Pick a different prompt',()=>show(),'quiet row-button')]),
+   node('p','Loom is not a therapist. If you are in immediate danger or need urgent help, contact your local emergency service.','muted'));
+ }
+ show();openSheet('A MOMENT WITH LOOM','Take a moment',body);
+}
+function insights(){mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});const guidesView=main.querySelector('.guides-library');guidesView.append(button('Take a moment',openReflection,'guide-library-path'));if(onNative()&&!data.settings.demo)guidesView.append(sourceLink('Ask Loom pilot (opens browser)','https://loom.chaoticstudio.workers.dev/?ask=1'));if(!onNative()&&!data.settings.demo)mountAskLoom({container:guidesView,openSheet,node,add,button,sourceLink,getMemory:()=>M.normalizeMemory(data.settings.memory),article,suggested:()=>suggestedGuideIds(M.memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).filter(Boolean).slice(0,3)});loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings'))) }
 function journal(){
  const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
  const header=title('MY PRIVATE NOTEBOOK','The journal','A place to keep the little things you want to remember.');header.classList.add('journal-title');
