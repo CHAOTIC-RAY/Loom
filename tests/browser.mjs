@@ -45,7 +45,7 @@ await ev('scrollTo(0,0)');await wait(()=>ev('document.querySelector(".loom-dock"
 assert.equal(await ev('document.querySelector(".bloom-stage").tabIndex'),0);
 
 await ev('document.querySelector(".bloom-stage").focus();document.querySelector(".bloom-stage").click()');await waitText('What would you like to log right now?');await wait(()=>ev('document.querySelector(".talk-mascot")?.dataset.rendered==="peony"'));await snap('Loom Guided Check-in');
-await sheet('Period dates');assert.equal(await ev('document.querySelectorAll("#sheet input[type=date]").length'),1);await set('start',shift(-3));await sheet('Continue');await set('end',date);await sheet('Save dates');await waitText('Dates saved');await sheet('Done');await waitText('Period · Day 4');
+await sheet('Period dates');assert.equal(await ev('document.querySelectorAll("#sheet input[type=date]").length'),1);await set('start',shift(-3));await sheet('Continue');await set('end',date);await sheet('Save dates');await waitText('Dates saved');await sheet('Done');await waitText('Period · Day 4');await waitText('Period day 4');
 await click('Check in with Loom');await waitText('What would you like to log right now?');await sheet('Mood');await waitText('How are you feeling today?');assert.equal(await ev('document.querySelectorAll("#sheet input[name=energy],#sheet input[name=symptom],#sheet textarea").length'),0);
 await check('mood','Tender');await wait(()=>ev('document.querySelector(".talk-mascot")?.dataset.rendered==="poppy"'));await snap('Loom Guided Mood');await sheet('Save mood');await waitText('Want to log anything else?');
 await sheet('Log something else');await sheet('Energy');await check('energy','Low');await sheet('Save energy');await waitText('Want to log anything else?');

@@ -27,3 +27,6 @@ Verified month navigation, Today, tap and keyboard date selection, saved bleedin
 
 ## 0.1.4: motion and mobile performance
 Added botanical SVG icons, tab rail and page/popup motion. The four mascot images decreased from 1,480,352 to 263,002 bytes (82%). Vision and browser checks passed at 320/390/1050 px. Browser probes verified no hidden Home canvas draws. Reduced motion, logging and offline restart passed. Physical Android runtime still needs device review.
+
+## 0.1.5: Home cycle label
+Removed the character-form badge. The greeting shows a recorded period/cycle day or the user-confirmed pack day; no invented cycle phase. Browser regression passed at 320, 390, and 1050 px.

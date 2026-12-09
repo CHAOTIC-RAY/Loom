@@ -54,6 +54,11 @@ function renderNav(){
 function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,selected), pack=M.packDay(data,selected), p=M.periodOn(data,selected), pill=data.settings.mode==='pill', why=M.insight(data,selected), g=guide(why.id);
  const dayStrip=node('div',null,'week');dayStrip.setAttribute('aria-label','Week · choose a date');for(const date of M.week(selected)){const mark=M.periodOn(data,date),b=button('',()=>{selected=date;render();main.querySelector('[aria-pressed=true]')?.focus()},'day'+(mark?' recorded':'')+(date===now?' current':''));b.setAttribute('aria-pressed',String(date===selected));b.setAttribute('aria-label',M.pretty(date,{weekday:'long',month:'long',day:'numeric'})+(date===now?', today':'')+(mark?', '+(mark.kind==='period'?'period logged':'bleeding logged'):''));add(b,node('span',M.pretty(date,{weekday:'short'})),node('b',String(Number(date.slice(-2)))),node('i',''));dayStrip.append(b)}
  const hero=title(M.pretty(now,{weekday:'long',month:'long',day:'numeric'}),'Hello, you.',null);hero.classList.add('greeting');
+ const activeCycle=M.cycle(data,now),activePack=M.packDay(data,now),activePeriod=M.periodOn(data,now);
+ const dayText=pill?(activePack?'Pack day '+activePack.day:null):(activeCycle?(activePeriod?.kind==='period'?'Period day ':'Cycle day ')+activeCycle.day:null);
+ if(dayText){const tag=add(node('span',null,'greeting-cycle'),floralIcon(pill?'pill':'cycle'),node('span',dayText));
+  const line=node('div',null,'greeting-line'),h=hero.querySelector('h1');h.replaceWith(line);add(line,h,tag);
+ }
  if(data.settings.demo)hero.append(node('p','Sample records · turn off demo in Settings','demo'));
  const status=pill?(pack?'Pack day '+pack.day:'No pack yet'):(d?(p&&p.kind==='period'?'Period · Day ':'Cycle day ')+d.day:'No period logged');
  const detail=pill?(pack?pack.p.name+' · '+(pack.scheduled?state(data.pills[selected]):'No pill scheduled'):'Add your confirmed schedule.'):(d?'Started '+M.pretty(d.start):'Start with a date you know.');
@@ -67,7 +72,7 @@ function showToday(){const now=today(), log=data.entries[now], d=M.cycle(data,se
  const canvas=Object.assign(node('canvas'),{width:480,height:480,hidden:true});canvas.setAttribute('aria-hidden','true');
  const art=Object.assign(node('img'),{src:'./assets/'+form.toLowerCase()+'.webp',alt:''});
  add(stage,canvas,art);
- add(garden,b,stage,node('span','Loom · '+form,'mascot-name'));
+ add(garden,b,stage);
  const dateAction=add(node('div',null,'home-actions'),primary(selected>now?'Log today':p?'Edit recorded dates':pill?'Log bleeding':'Log period',()=>selected>now?periodEditor(null,now):periodEditor(p,selected)),button('Cycle history',history));
  const dock=button('',()=>checkin(now),'loom-dock');
  dock.hidden=true;dock.setAttribute('aria-label','Quick check-in with Loom');

@@ -167,3 +167,5 @@ button.talk-tile .talk-glyph{box-sizing:content-box;width:16px;height:16px;flex:
 dialog::backdrop{background:#30213b65}
 @starting-style{dialog[open]::backdrop{background:#30213b00}}
 @media(prefers-reduced-motion:no-preference){:root:not([data-reduced=true]) dialog::backdrop{transition:background-color 200ms ease}}
+
+.greeting-line{display:flex;align-items:center;justify-content:space-between;gap:8px}.greeting-cycle{display:inline-flex;align-items:center;gap:4px;flex:none;padding:5px 8px;border:1px solid #d9bccf;border-radius:16px;background:#f1e2e9;color:#543c56;font-size:.73rem;font-weight:650;white-space:nowrap}.greeting-cycle svg{width:13px;height:13px}@media(max-width:330px){.greeting-cycle{font-size:.68rem;padding-inline:6px}}
