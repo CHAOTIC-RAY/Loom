@@ -46,7 +46,13 @@ try{
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  await button('Skip setup');await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
- await button('Guides');await button('Ask Loom');await button('Ask or log from my records');
+ await button('Guides');await button('Ask Loom');await button('Find a guide');
+ await js('document.querySelector("[name=loom-guide-search]").value="NCAH"');await button('Search guides');
+ assert.match(await js('document.querySelector(".loom-guide-search-results").innerText'),/Book reference/iu);
+ assert.match(await js('document.querySelector(".loom-guide-search-results a").href'),/ncbi\.nlm\.nih\.gov\/books/);
+ await js('document.querySelector("[name=loom-guide-search]").value="id:cycle-days"');await button('Search guides');
+ assert.match(await js('document.querySelector(".loom-guide-search-results").innerText'),/Counting cycle days/);
+ await button('Ask or log from my records');
  const ask=async text=>{await wait(()=>js('!!document.querySelector(".loom-local-ask textarea")'));
   await js('(()=>{const e=document.querySelector(".loom-local-ask textarea");e.value='+JSON.stringify(text)+';e.dispatchEvent(new InputEvent("input"));return true})()');
   await button('Check on this device');};
