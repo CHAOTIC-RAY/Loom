@@ -1,0 +1,9 @@
+# Private NVIDIA reflection selector
+
+This is an off-by-default operator pilot, not a public feature. “Take a moment” in the app stays on-device and does not call `/api/reflect`. The pilot is a non-clinical check-in prompt selector, not therapy, diagnosis, a substitute for care, or an urgent-support channel.
+
+`GET /api/reflect` returns `{"available":false}` anonymously. The pilot accepts an authenticated `POST` with only `focus` (`feelings`, `next-step`, or `support`), optional `style` (`gentle` or `direct`), and explicit `consent:true`. It sends only those coarse choices and two server-written candidate prompts to [NVIDIA NIM](https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b/apireference). It returns a preapproved prompt ID, never generated language. It rejects origin/cookie-bearing browser calls, private text, unknown fields, credentialless calls, and out-of-scope outputs. It does not receive journal history, profile or medical details, or identifiers, and cannot send the operator token upstream.
+
+For private operator testing only, use an isolated approved Worker environment, bind the existing `LOOM_ASK_PILOT_BUDGET` Durable Object, and use operator secrets `LOOM_REFLECT_PILOT_TOKEN` (separate 43-character base64url token from 32 random bytes) and `NVIDIA_NIM_API_KEY`. Set `LOOM_REFLECT_PILOT_ENABLED=true` only in that isolated pilot, not production. Use synthetic choices. Do not put credentials in Git, the browser, APK, CI output or chat. The selector shares the exact same existing one-call-per-UTC-day global slot as the Ask Loom synthetic navigation pilot, including failures. No replay, redirect or automatic retry is attempted. Test without credentials with `node --test --test-isolation=none server/reflection.test.mjs`.
+
+The six prompts are original Loom copy. The [WHO's illustrated self-help guide](https://www.who.int/publications/i/item/9789240003927) is background context only; WHO did not author or approve the prompts.

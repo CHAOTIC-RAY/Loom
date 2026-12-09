@@ -1,3 +1,4 @@
+import { handleLoomReflection } from './reflection.mjs';
 import { handleAskLoomPilot } from './pilot-ask.mjs';
 export { AskLoomPilotBudget } from './pilot-ask.mjs';
 import { handleAskLoom } from './ask-loom.mjs';
@@ -104,6 +105,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/knowledge') return handleKnowledge(request, env);
     if (pathname === '/api/ask/pilot') return handleAskLoomPilot(request, env);
+    if (pathname === '/api/reflect') return handleLoomReflection(request, env);
     if (pathname === '/api/ask') return handleAskLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
     if (pathname === '/api' || pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
     return env.ASSETS.fetch(request);
