@@ -1,3 +1,4 @@
+import {createLoomLoader} from './loom-loader.js';
 import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCache} from './loom-guide-search.js';
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
@@ -168,7 +169,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    if(isPersonalAsk(question.value)||/^\s*(?:log|record|save|add)\b/i.test(question.value)){
     response.replaceChildren(node('p','That looks like a private question or log. It was not sent. Use Ask or log from my records instead.','muted'));return;
    }
-   send.disabled=true;response.replaceChildren(node('p','Looking for a relevant reading…','muted'));
+   send.disabled=true;response.replaceChildren(createLoomLoader('Looking for a relevant reading.',{compact:true}));
    try{
     const r=await fetch('./api/ask',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:question.value.trim(),consent:true}),signal:AbortSignal.timeout(15_000)});
     if(!r.ok)throw Error();
