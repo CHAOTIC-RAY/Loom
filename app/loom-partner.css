@@ -60,3 +60,17 @@
 @media(max-width:899px){
  :root[data-loom-partner] #tabs[data-layout]{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+
+.partner-energy-strip,.partner-action-shelf,.partner-guide-library{border:1px solid var(--rule);border-radius:22px;background:var(--white);padding:16px;margin-block:12px}
+.partner-energy-strip{display:flex;gap:12px;align-items:center}
+.partner-energy-strip strong{display:block;font:500 1.23rem Georgia,serif}
+.partner-shared-icon{inline-size:32px;block-size:32px;color:var(--accent);flex:none}
+.partner-action-shelf{background:linear-gradient(140deg,color-mix(in srgb,var(--lav) 58%,var(--white)),var(--white) 80%)}
+.partner-suggestion{font:italic 1.12rem/1.4 Georgia,serif}
+.partner-action-row{display:flex;gap:8px;flex-wrap:wrap}
+.partner-action-row button{min-block-size:44px}
+.partner-guide-list{display:grid;gap:8px}
+.partner-guide-result{border:1px solid var(--rule);border-radius:16px;padding:10px 12px}
+.partner-guide-result summary{cursor:pointer;min-block-size:44px}
+.partner-guide-result summary strong,.partner-guide-result summary .eyebrow{display:block}
+.partner-guide-result p{overflow-wrap:anywhere}

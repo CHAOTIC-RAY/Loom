@@ -108,10 +108,6 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  unsubscribe=publisher.subscribe(update);
  return unsubscribe;
 }
-const partnerGuides=[
- ['Check in without guessing','Try “How are you feeling right now?” and listen to the answer. A shared cycle day or energy log is not a forecast of how someone feels.'],
- ['Offer one specific thing','Ask whether they’d prefer company, space, or a hand with a task. Make it easy to say no.']
-];
 export function isPartnerView(){return Boolean((!window.LoomAndroid||nativePartnerSupported())&&parseCode(get(readerKey)))}
 function previewToggle(active,run){
  const b=btn('Preview partner mode',run,'quiet partner-preview-toggle');
@@ -196,13 +192,26 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status});return;
   }
   if(page==='Guides'){
-   root.append(heading('PARTNER GUIDES','Small ways to show up','Support starts with a conversation.'));
-   const shelf=panel('Support and cycle basics');shelf.classList.add('partner-guides');
-   for(const [t,v] of partnerGuides)shelf.append(add(el('details'),el('summary',t),el('p',v,'muted')));
-   const g=guides.find(g=>g.id==='cycle-days');if(g){
-    const a=el('a','Read the NHS guide to periods','quiet external');a.href=g.source;a.target='_blank';a.rel='noopener noreferrer';
-    shelf.append(add(el('details'),el('summary','Understand cycle days'),el('p',g.short,'muted'),...g.body.map(text=>el('p',text,'muted')),a));
-   }root.append(shelf);return;
+   const library=el('section',null,'partner-guide-library'),list=el('div',null,'partner-guide-list');
+   const search=Object.assign(el('input'),{type:'search',placeholder:'Search guides'});
+   const tally=status(),entries=guides.filter(g=>g.type!=='reference'&&Array.isArray(g.body));
+   search.setAttribute('aria-controls','partner-guide-results');list.id='partner-guide-results';
+   function showGuides(){
+    list.replaceChildren();
+    const terms=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches=entries.filter(g=>terms.every(t=>[g.title,g.topic,g.short,...g.body].join(' ').toLowerCase().includes(t)));
+    tally.textContent=matches.length?matches.length+' guides':'No guides matched. Try a shorter search.';
+    for(const g of matches){
+     const d=add(el('details',null,'partner-guide-result'),add(el('summary'),el('span',g.topic,'eyebrow'),el('strong',g.title)),el('p',g.short,'muted'));
+     if(g.status)d.append(el('p',g.status,'muted'));
+     for(const line of g.body)d.append(el('p',line));
+     if(typeof g.source==='string'&&g.source.startsWith('https://')){const a=el('a',g.publisher?'Source: '+g.publisher:'Read the source','quiet external');a.href=g.source;a.target='_blank';a.rel='noopener noreferrer';d.append(a)}
+     list.append(d);
+    }
+   }
+   search.addEventListener('input',showGuides);showGuides();
+   root.append(heading('PARTNER GUIDES','Find ways to show up','Explore cycle basics, relationships and everyday support.'),add(library,label('Search the guide library',search),tally,list));
+   return;
   }
   if(page==='Insights'){
    const current=snapshot?.day===stamp()?snapshot:null;
@@ -210,6 +219,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     panel('Cycle',el('p',current?.cycleDay?'Cycle day '+current.cycleDay:'No cycle day shared today.'),
      current?.stage==='period-recorded'&&el('p','A period was recorded for today.','muted')),
     panel('Logged energy',el('p',current?.energy||'No energy check-in shared today.')),
+    panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
     panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')));
    if(!preview)root.append(btn('Refresh update',()=>load()));
    return;
@@ -233,12 +243,22 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   const portrait=el('img',null,'partner-portrait');portrait.src='./assets/peony.webp';portrait.alt='';portrait.width=184;portrait.height=184;
   const fresh=snapshot?.day===stamp(),cycleDay=fresh?snapshot.cycleDay:null,energy=fresh?snapshot.energy:null;
   const recorded=fresh&&snapshot.stage==='period-recorded';
-  root.append(heading('WITH LOOM','Partner Today','A little more understanding, one check-in at a time.'),
+  root.append(heading('WITH LOOM','Partner Today','See what was shared today, then pick one small way to help.'),
    add(el('section',null,'partner-hero'),portrait,el('p','A NOTE FROM LOOM','eyebrow'),
     el('h2',cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
     el('p',recorded?'A period was recorded for today.':'Shared records don’t predict how someone feels.','muted')));
-  if(energy)root.append(panel('Energy they logged today',el('p',energy)));
-  if(cycleDay||energy)root.append(panel('A way to check in',el('p','Ask how they’re doing and whether they’d like company, space or a hand with something.')));
+  if(energy)root.append(add(el('section',null,'partner-energy-strip'),floralIcon('insights','partner-shared-icon'),
+   add(el('div'),el('span','Energy they logged today','eyebrow'),el('strong',energy))));
+  const ideas=add(el('section',null,'partner-action-shelf'),el('p','A SMALL WAY TO HELP','eyebrow'),el('h2','Ask, don’t assume'));
+  const prompts=[
+   'Would you like some company, or would a quiet moment feel better?',
+   'Is there one thing I can take off your plate today?',
+   'Would you rather talk about today or do something together?'
+  ];
+  const suggestion=el('p',prompts[0],'partner-suggestion');
+  suggestion.setAttribute('aria-live','polite');let idea=0;
+  ideas.append(suggestion,add(el('div',null,'partner-action-row'),btn('Another idea',()=>{idea=(idea+1)%prompts.length;suggestion.textContent=prompts[idea]}),btn('Browse guides',()=>switchPage('Guides'))));
+  root.append(ideas,add(el('div',null,'partner-action-row partner-today-links'),btn('See shared insights',()=>switchPage('Insights')),btn('Open my journal',()=>switchPage('Journal'))));
   if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh update',()=>load());refresh.disabled=busy;root.append(add(el('div',null,'toolbar'),refresh,live))}
  }
  async function load(){
