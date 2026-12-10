@@ -144,3 +144,40 @@ test('medical mode returns only selected server guide and source; stale or unrel
   assert.equal((await h.handle(req({body:guide}))).status,503);
   assert.equal(h.providerCalls.length,3);
 });
+
+test('no-code follow-ups accept only consenting browser categories under rate and shared durable guards',async()=>{
+  const h=harness(), calls=[];
+  const ip='192.0.2.42';
+  h.env.LOOM_PARTNER_RATE={limit:async args=>(calls.push(args),{success:true})};
+  delete h.env.LOOM_CASUAL_REFLECTION_CODE;
+  const category={mode:'reflection',topic:'support',consent:true};
+  const post=(body=category,extra={},path='/api/loom-followups')=>new Request(origin+path,{
+    method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'same-origin','CF-Connecting-IP':ip,'Content-Type':'application/json',...extra},
+    body:JSON.stringify(body),
+  });
+  for(const extra of [{Origin:'https://different.test'},{'Sec-Fetch-Site':'cross-site'},{'Sec-Fetch-Site':'same-site'},native,{Authorization:'Bearer '+owner}])
+    assert.equal((await h.handle(post(category,extra))).status,404);
+  for(const body of [guide,reflection,{...category,consent:false},{...category,history:[]},{...category,message:'synthetic private marker'},{...category,topic:'period pain'}])
+    assert.equal((await h.handle(post(body))).status,400);
+  assert.equal((await h.handle(post(category,{'CF-Connecting-IP':''}))).status,503);
+  assert.equal((await h.handle(new Request(origin+'/api/loom-followups'))).status,404);
+  assert.equal(h.checks(),0);
+  assert.equal(calls.length,0);
+  assert.equal((await h.handle(post(category,{},'/api/openrouter-loom'))).status,404);
+  assert.deepEqual(await (await h.handle(post())).json(),{kind:'reply',reply:phrase});
+  assert.deepEqual(calls,[{key:'loom-followups:'+ip}]);
+  assert.equal(h.authCalls[0].name,'loom-openrouter-v1');
+  assert.deepEqual(JSON.parse(h.providerCalls[0].messages[1].content),{fictionalScenario:'a fictional friend offers to listen'});
+  assert.equal(JSON.stringify(h.providerCalls[0]).includes(ip),false);
+  h.reservation(429);
+  assert.deepEqual(await (await h.handle(post())).json(),{error:'quota_exhausted'});
+  h.reservation(503);
+  assert.deepEqual(await (await h.handle(post())).json(),{error:'quota_unavailable'});
+  h.env.LOOM_PARTNER_RATE.limit=async()=>({success:false});
+  assert.deepEqual(await (await h.handle(post())).json(),{error:'client_rate_limited'});
+  h.env.LOOM_PARTNER_RATE.limit=async()=>{throw new Error('unavailable')};
+  assert.equal((await h.handle(post())).status,503);
+  delete h.env.LOOM_PARTNER_RATE;
+  assert.equal((await h.handle(post())).status,503);
+  assert.equal(h.providerCalls.length,1);
+});

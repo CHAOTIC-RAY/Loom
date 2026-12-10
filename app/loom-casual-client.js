@@ -78,6 +78,23 @@ export async function casualReflection(topic){
  return body.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300?{reply:body.reply}:null;
 }
 
+const followupKey='loom-ai-followups-consent-v1';
+export const webFollowupsSupported=()=>!globalThis.LoomAndroid;
+export const followupsEnabled=()=>{try{return webFollowupsSupported()&&localStorage.getItem(followupKey)==='1'}catch{return false}};
+export function setFollowupsEnabled(value){
+ try{if(value)localStorage.setItem(followupKey,'1');else localStorage.removeItem(followupKey);return true}catch{return false}
+}
+export const followupDisclosure='OpenRouter receives only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
+export async function webFollowup(topic){
+ if(!followupsEnabled()||!topics.has(topic)||topic==='general')return null;
+ const r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(16000),
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
+ if(!followupsEnabled())return null;
+ const body=await r.json().catch(()=>null);
+ if(r.status===429)return {limited:body?.error==='quota_exhausted',busy:body?.error==='provider_rate_limited',throttled:body?.error==='client_rate_limited'};
+ return r.ok&&body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300?{reply:body.reply}:null;
+}
+
 const GREETINGS_CACHE='loom-generic-greetings-v1';
 let greetingPending=null;
 const slots=['night','morning','afternoon','evening'];

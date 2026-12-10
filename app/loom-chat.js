@@ -1,5 +1,5 @@
 import {animate} from './motion.js';
-import {casualConsent,casualReflection,casualTopic,casualUnlocked,openRouterUnlocked,lockCasual,setCasualConsent,unlockCasual} from './loom-casual-client.js';
+import {casualConsent,casualReflection,casualTopic,casualUnlocked,openRouterUnlocked,setCasualConsent,unlockCasual,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,webFollowup,followupDisclosure} from './loom-casual-client.js';
 
 const prompts=[
  {label:"Name what you're feeling", lines:[
@@ -111,7 +111,10 @@ const followups=Object.freeze({
  positive:["I’m glad there’s something good to notice. What’s been making the difference?","What part of that would you like to remember?"],
  feelings:["What feels strongest about it right now?","Would you rather stay with that feeling or think about what would help?"]
 });
-export function automaticQuestionTopic(picked,turn){
+export function automaticQuestionTopic(picked,turn,original=''){
+ // Even when a health concern is phrased like an everyday feeling, do not use
+ // cloud follow-ups for it. The server independently accepts preset IDs only.
+ if(/\b(?:medicat\w*|medical|diagnos\w*|my (?:health|period|cycle)|ovulat\w*|menstrua\w*|pcos|pmos|pms|pmdd|pregnan\w*|miscarri\w*|contracep\w*|birth control|pill\w*|symptom\w*|cramp\w*|pelvic|bleed\w*|fever\w*|illness\w*|disease\w*|injur\w*|infection\w*|sick\w*|depress\w*|panic attack\w*|panic disorder\w*|anxiety disorder\w*|suicid\w*|self[ -]?harm|abus\w*|assault\w*|trauma\w*|sex\w*)\b/iu.test(String(original).normalize('NFKC')))return null;
  if(!picked||typeof picked!=='object'||turn?.action||turn?.cue!==picked.cue||picked.cue==='unwell')return null;
  const topic=casualTopic({cue:picked.cue==='relationship'?'support':picked.cue});
  return topic==='general'?null:topic;
@@ -170,7 +173,10 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const session=state.reflection??={focus:null,decks:{},turns:[],ackCounts:{}};
   session.ackCounts??={};
   let waiting=false,automaticPending=null;
-  const providerAvailable=()=>casualSupported&&openRouterUnlocked();
+  const web=webFollowupsSupported();
+  const providerAvailable=()=>casualSupported&&(web?followupsEnabled():openRouterUnlocked());
+  const autoOn=()=>providerAvailable()&&(web||Boolean(session.autoQuestions));
+  let waitUntil=0;
   const opening=node('div',null,'loom-chat-turn is-loom');
   add(opening,avatar(),add(node('div',null,'loom-chat-bubble'),
    node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind?")));
@@ -239,7 +245,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     },'quiet loom-chat-choice'));
    }
    if(session.clinical&&openHealthGuides)choices.append(button('Browse source-linked health guides',openHealthGuides,'quiet loom-chat-choice'));
-   if(casualSupported&&casualUnlocked())choices.append(button('Suggest an AI question',askForQuestion,'quiet loom-chat-choice'));
+   if(!web&&casualSupported&&casualUnlocked())choices.append(button('Suggest an AI question',askForQuestion,'quiet loom-chat-choice'));
    choices.append(button('Write privately in Journal',writeJournal,'quiet loom-chat-choice'));
    drawAutomaticPanel();
   }
@@ -252,7 +258,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   }
   function drawAutomaticPanel(){
    automaticPanel.replaceChildren();
-   automaticPanel.hidden=!providerAvailable();
+   automaticPanel.hidden=web||!providerAvailable();
    if(automaticPanel.hidden)return;
    const title=node('p','AI follow-up questions','eyebrow');
    const disclosure=node('p','Send only a broad topic to OpenRouter for a question. Your messages, journal, and health data are never sent. Full-message AI chat is not available.','muted');
@@ -270,13 +276,18 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    return result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase());
   }
   async function addAutomaticQuestion(topic,turn){
-   if(!topic||!session.autoQuestions||!providerAvailable()||automaticPending||waiting)return;
+   if(!topic||!autoOn()||automaticPending||waiting||Date.now()<waitUntil)return;
    const pending={turn};automaticPending=pending;
    let result;
-   try{result=await casualReflection(topic)}catch{}
+   try{result=await (web?webFollowup(topic):casualReflection(topic))}catch{}
    finally{if(automaticPending===pending)automaticPending=null;}
-   if(pending.cancelled||!shell.isConnected||!session.autoQuestions||session.turns.at(-1)!==turn)return;
+   if(pending.cancelled||!shell.isConnected||!autoOn()||session.turns.at(-1)!==turn)return;
    if(providerAvailable()&&validQuestion(result)){turn.autoQuestion=result.reply;draw();return;}
+   if(web){
+    waitUntil=Date.now()+(result?.limited?300000:60000);
+    typedStatus.textContent=result?.limited?'Loom’s shared AI follow-up limit has been reached. Your conversation still works on this device.':result?.busy?'OpenRouter is rate-limiting AI follow-ups. Your conversation still works on this device.':'No AI follow-up this time. Your conversation still works on this device.';
+    return;
+   }
    session.autoQuestions=false;drawPreview();draw();
    typedStatus.textContent=result?.limited?'Loom’s preview quota is used up. Automatic questions are off for this chat; local replies still work.':result?.busy?'OpenRouter rate-limited this request. Automatic questions are off for this chat; local replies still work.':'The AI question wasn’t available. Automatic questions are off for this chat; local replies still work.';
   }
@@ -317,13 +328,26 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    session.lastWasFollowup=Boolean((repeated||picked===null)&&!session.lastWasFollowup);
    const localTurn={user:message,reply:turn.reply};
    putTurn(localTurn);
-   void addAutomaticQuestion(automaticQuestionTopic(picked,turn),localTurn);
+   void addAutomaticQuestion(automaticQuestionTopic(picked,turn,web?message:''),localTurn);
   });
   function medicalNotice(){session.clinical=true;draw();typedStatus.textContent='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';}
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
   const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,composer);
   const preview=node('details',null,'loom-casual-preview');
   function drawPreview(){
+   if(web){
+    originLabel.textContent=autoOn()?'Loom · AI follow-ups on':'Loom · On this device';
+    privacy.textContent=autoOn()?'AI follow-ups on · Only broad topics are shared. Your words stay on this device.':"Your conversation stays on this device. It isn't saved.";
+    preview.hidden=!casualSupported||autoOn();
+    preview.replaceChildren();
+    if(preview.hidden){preview.open=false;return;}
+    preview.append(node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'),
+     button('Turn on AI follow-ups',()=>{
+      if(setFollowupsEnabled(true)){drawPreview();typedStatus.textContent='AI follow-ups are on. You can turn them off in Settings.';field.focus({preventScroll:true});}
+      else typedStatus.textContent='This device could not save your preference.';
+     },'quiet'));
+    return;
+   }
    const active=casualSupported&&casualUnlocked();
    if(!providerAvailable())session.autoQuestions=false;
    originLabel.textContent=session.autoQuestions?'Loom · AI questions on':'Loom · On this device';

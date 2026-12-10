@@ -31,6 +31,9 @@ _Screenshots show example records, not personal data._
 
 The app does not sync or upload journal entries. After the web app first loads online and finishes caching, its screens and bundled guides can reopen offline. External articles and Android update checks need a connection. Web and Android journals are separate, and browser or app data can be cleared; **export a JSON backup in Settings** before switching devices or clearing storage. Backups are not encrypted, so store them somewhere private. Settings lets you preview a backup before restoring it.
 
+**AI follow-ups (web):** In Take a moment, Loom always replies on this device. After a one-time opt-in, OpenRouter can add a question for a broad everyday topic. Only a preset topic leaves the browser; OpenRouter may retain the fictional prompt generated for it. The browser never sends message text, journal entries, cycle data or health information to this endpoint. Turn it off any time in Settings. The free route has a shared daily limit; local replies always work.
+
+
 ## Run Loom locally
 
 Requires **Node.js 22+**. The web build has no npm dependencies.

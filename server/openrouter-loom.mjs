@@ -2,6 +2,7 @@ import { validGuide } from '../knowledge/validate.mjs';
 import { nvidiaVoice as genericLoomVoice } from './loom-nvidia-voice.mjs';
 
 const PATH = '/api/openrouter-loom';
+const PUBLIC_PATH = '/api/loom-followups';
 const APK_ORIGIN = 'https://loom.local';
 const URL = 'https://openrouter.ai/api/v1/chat/completions';
 const ZDR_REGISTRY = 'https://openrouter.ai/api/v1/endpoints/zdr';
@@ -54,12 +55,15 @@ function sameAdmission(request,parsed) {
   if(site!==null && site!=='same-origin')return false;
   return source===parsed.origin || (request.method==='GET' && source===null);
 }
+function configured(env) {
+  const key=env?.OPENROUTER_API_KEY;
+  return env?.LOOM_OPENROUTER_ENABLED==='true' && typeof key==='string' && key.length>=16 && key.length<=512 &&
+    !/\s/u.test(key) && typeof env.LOOM_CASUAL_REFLECTION_BUDGET?.idFromName==='function' &&
+    typeof env.LOOM_CASUAL_REFLECTION_BUDGET?.get==='function';
+}
 async function admitted(request,env) {
   const code=env?.LOOM_CASUAL_REFLECTION_CODE;
-  const key=env?.OPENROUTER_API_KEY;
-  if(env?.LOOM_OPENROUTER_ENABLED!=='true' || typeof code!=='string' || !OWNER_CODE.test(code) ||
-     typeof key!=='string' || key.length<16 || key.length>512 || /\s/u.test(key) ||
-     typeof env.LOOM_CASUAL_REFLECTION_BUDGET?.idFromName!=='function' || typeof env.LOOM_CASUAL_REFLECTION_BUDGET?.get!=='function') return false;
+  if(!configured(env) || typeof code!=='string' || !OWNER_CODE.test(code))return false;
   const owner=/^Bearer ([A-Za-z0-9_-]{43})$/u.exec(request.headers.get('Authorization')??'')?.[1];
   if(!owner) return false;
   try {
@@ -167,13 +171,32 @@ const outputGuide = guide => ({
 
 export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge}={}) {
   const url = new globalThis.URL(request.url);
-  if(url.pathname!==PATH||url.search||url.hash||!['GET','POST'].includes(request.method)||!sameAdmission(request,url))return json({error:'not_found'},404);
-  const allowed=await admitted(request,env);
-  if(request.method==='GET')return json({available:allowed && await eligibleNow(fetchImpl)});
-  if(!allowed)return json({error:'not_found'},404);
+  const publicWeb=url.pathname===PUBLIC_PATH;
+  if((!publicWeb&&url.pathname!==PATH)||url.search||url.hash||!['GET','POST'].includes(request.method)||!sameAdmission(request,url))return json({error:'not_found'},404);
+  if(publicWeb){
+    if(request.method!=='POST'||request.headers.has('X-Loom-Native')||request.headers.has('Authorization')||
+       request.headers.get('Sec-Fetch-Site')!=='same-origin')return json({error:'not_found'},404);
+    if(!configured(env)||typeof env.LOOM_PARTNER_RATE?.limit!=='function')return json({error:'unavailable'},503);
+  }else{
+    const allowed=await admitted(request,env);
+    if(request.method==='GET')return json({available:allowed && await eligibleNow(fetchImpl)});
+    if(!allowed)return json({error:'not_found'},404);
+  }
   if(!/^application\/json(?:\s*;\s*charset\s*=\s*utf-8)?$/iu.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return json({error:'invalid_content_type'},415);
   const value=requestType(await boundedText(request,128));
-  if(!value)return json({error:'invalid_topic_or_consent'},400);
+  if(!value||(publicWeb&&(value.mode!=='reflection'||value.topic==='general')))return json({error:'invalid_topic_or_consent'},400);
+  if(publicWeb){
+    // This is a public, synthetic-only path, not an authenticated data API.
+    // Scoped keys keep this traffic separate from partner sharing; the shared
+    // durable provider counter is the hard bound even across many IPs/PoPs.
+    const ip=request.headers.get('CF-Connecting-IP');
+    if(!ip||!/^[0-9a-f:.]{3,45}$/iu.test(ip))return json({error:'unavailable'},503);
+    try{
+      const gate=await env.LOOM_PARTNER_RATE.limit({key:'loom-followups:'+ip});
+      if(gate?.success===false)return json({error:'client_rate_limited'},429);
+      if(gate?.success!==true)return json({error:'unavailable'},503);
+    }catch{return json({error:'unavailable'},503);}
+  }
   if(!await eligibleNow(fetchImpl))return json({error:'provider_unavailable'},503);
   let guides=[];
   if(value.mode==='guide') {

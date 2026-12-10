@@ -68,7 +68,7 @@ export function parseSetupReply(raw,{key,multi,options}){
 }
 
 /** The draft lives in this page only. Finishing is the only operation that saves answers. */
-export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true}){
+export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,casualReflectionDisclosure=null}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
  const redoing=editing&&draft.completed;
  const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
@@ -136,8 +136,8 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  }
  function reflectionChoice(){
   const checkbox=Object.assign(node('input'),{type:'checkbox',id:'loom-setup-cloud-reflection',checked:reflectionOptIn});
-  const title=Object.assign(node('strong','Use optional cloud reflection'),{id:'loom-setup-cloud-title'});
-  const details=Object.assign(node('span','Private access code required. The AI provider receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
+  const title=Object.assign(node('strong',casualReflectionDisclosure?'Allow AI follow-ups':'Use optional cloud reflection'),{id:'loom-setup-cloud-title'});
+  const details=Object.assign(node('span',casualReflectionDisclosure||'Private access code required. The AI provider receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
   checkbox.setAttribute('aria-labelledby',title.id);
   checkbox.setAttribute('aria-describedby',details.id);
   checkbox.addEventListener('change',()=>{if(!pending)reflectionOptIn=checkbox.checked});

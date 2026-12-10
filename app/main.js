@@ -1,7 +1,7 @@
 import {createCloudBackupSettings} from './loom-cloud-backup.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
-import {casualConsent,casualGreetingDeck,casualSupported as cloudPreviewSupported,setCasualConsent} from './loom-casual-client.js';
+import {casualConsent,casualGreetingDeck,casualSupported as cloudPreviewSupported,setCasualConsent,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,followupDisclosure} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -317,7 +317,7 @@ function personalize(editing=false){onboardingEditing=editing;page('Setup',true)
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
- launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,casualReflectionSupported:cloudPreviewSupported()&&!data.settings.demo,casualReflectionConsent:casualConsent(),
+ launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,casualReflectionSupported:cloudPreviewSupported()&&!data.settings.demo,casualReflectionConsent:webFollowupsSupported()?followupsEnabled():casualConsent(),casualReflectionDisclosure:webFollowupsSupported()?followupDisclosure:null,
   onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
     x.settings.profile=profile;
@@ -329,7 +329,7 @@ function showSetup(){
      x.settings.memory=memory;
     }
    },topics.length||note?'Preferences and Loom memory saved':'Preferences saved',{render:false}))return false;
-   if(typeof options?.casualReflectionConsent==='boolean')setCasualConsent(options.casualReflectionConsent);
+   if(typeof options?.casualReflectionConsent==='boolean')(webFollowupsSupported()?setFollowupsEnabled:setCasualConsent)(options.casualReflectionConsent);
    if(route==='Setup')exit();return true;
   }});
 }
@@ -339,7 +339,7 @@ function showSettings(){
  const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h2',name),detail&&node('p',detail,'muted'),rows.some(Boolean)&&add(node('div',null,'stack settings-actions'),...rows));where.append(panel);return panel};
  const prefs=node('div',null,'settings-grid');
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
- const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading();const chatHistoryCleared=clearLoomConversationHistory();setCasualConsent(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&chatHistoryCleared?'Local data deleted':'Journal cleared. Some local history could not be cleared.')}catch(e){toast(e.message)}});
+ const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading();const chatHistoryCleared=clearLoomConversationHistory();setCasualConsent(false);setFollowupsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&chatHistoryCleared?'Local data deleted':'Journal cleared. Some local history could not be cleared.')}catch(e){toast(e.message)}});
  main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
@@ -354,7 +354,16 @@ function showSettings(){
   !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));
  appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on Today and pauses reading history. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Partner sharing',()=>page('Partner')));
- if(cloudPreviewSupported()&&!demo){
+ if(webFollowupsSupported()&&!demo){
+  const focus=()=>main.querySelector('#loom-ai-followup-setting')?.focus({preventScroll:true});
+  const apply=value=>{if(!setFollowupsEnabled(value)){toast('This device could not save your preference.');return;}if(value)sheet.close();render();focus();};
+  const toggle=button(followupsEnabled()?'Turn off AI follow-ups':'Turn on AI follow-ups',()=>{
+   if(followupsEnabled())apply(false);
+   else openSheet('YOUR CHOICE','AI follow-ups',node('p',followupDisclosure),primary('Allow AI follow-ups',()=>apply(true)));
+  });
+  toggle.id='loom-ai-followup-setting';toggle.setAttribute('aria-pressed',String(followupsEnabled()));
+  appendGroup(prefs,'AI follow-ups','Loom replies on this device. For everyday topics, AI can add a follow-up question.',toggle);
+ }else if(cloudPreviewSupported()&&!demo){
   const consent=button(casualConsent()?'Turn off AI reflection preview':'Allow AI reflection preview',()=>{
    if(casualConsent()){setCasualConsent(false);render();main.querySelector('#casual-preview-setting')?.focus();}
    else openSheet('OPTIONAL AI PREVIEW','Try AI reflection',node('p','An AI provider may receive a broad topic only. Your words, journal, health logs and profile are not sent. A private access code is required.'),primary('Allow preview',()=>{if(setCasualConsent(true)){sheet.close();render();main.querySelector('#casual-preview-setting')?.focus();}else toast('This device could not save your preference.')}));

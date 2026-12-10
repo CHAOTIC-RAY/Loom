@@ -111,7 +111,7 @@ export default {
     if (pathname === '/api/knowledge') return handleKnowledge(request, env);
     if (pathname === '/api/ask/pilot') return handleAskLoomPilot(request, env);
     if (['/api/casual-reflection', '/api/casual-greetings'].includes(pathname)) return handleCasualReflection(request, env);
-    if (pathname === '/api/openrouter-loom') return handleOpenRouterLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
+    if (pathname === '/api/openrouter-loom' || pathname === '/api/loom-followups') return handleOpenRouterLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
     if (pathname === '/api/loom-companion') return json({ available: false }, request.method === 'GET' ? 200 : 503);
     if (pathname === '/api/partner-share') return handlePartnerShare(request, env);
     if (pathname === '/api/reflect') return handleLoomReflection(request, env);
