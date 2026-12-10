@@ -66,7 +66,12 @@ export async function unlockCasual(value){
 export async function casualReflection(topic){
  if(!casualUnlocked()||!topics.has(topic))return null;
  const r=openRouterUnlocked()?await openrouterRequest('POST',ownerCode,{mode:'reflection',topic,consent:true}):await request('POST',ownerCode,{topic,consent:true});
- if(r.status===429){const problem=await r.json().catch(()=>null);return problem?.error==='quota_exhausted'?{limited:true}:{busy:true};}
+ if(r.status===429){
+  const problem=await r.json().catch(()=>null);
+  if(problem?.error==='quota_exhausted')return {limited:true};
+  if(problem?.error==='provider_rate_limited')return {busy:true};
+  return null;
+ }
  if(r.status===404){lockCasual();return null}
  if(!r.ok||!casualUnlocked())return null;
  const body=await r.json();

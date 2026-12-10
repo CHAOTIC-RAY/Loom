@@ -77,6 +77,8 @@ export function reflectionIntent(value){
  if(has(/^(?:(?:ok|okay|yeah|yes|sure)(?: please| that would help| i guess| i think so)?|that would help|lets try that|go on|keep going)$/u))return 'another';
  if(has(/^(?:thanks|thank you|thank you loom|thats helpful|that helped|im good for now|thats enough(?: for now)?|i think thats enough|got it)$/u))return 'enough';
 
+ const relationship=/(?:\b(?:troubl\w*|torubl\w*|argu\w*|fight\w*|conflict\w*|tension|drift\w*|difficult\w*|problem\w*|struggl\w*)\b.{0,55}\b(?:wife|husband|spouse|partner|girlfriend|boyfriend|marriage|relationship)\b|\b(?:wife|husband|spouse|partner|girlfriend|boyfriend|marriage|relationship)\b.{0,55}\b(?:troubl\w*|torubl\w*|argu\w*|fight\w*|conflict\w*|tension|drift\w*|difficult\w*|problem\w*|struggl\w*)\b)/u;
+ if(has(relationship))return {focus:0,cue:'relationship'};
  if(has(/\b(?:someone to talk to|someone to listen|someone who will listen|who (?:can|should) i talk to|no one to talk to|nobody (?:to talk to|to turn to|understands|gets it)|reach out|ask (?:someone|a friend|for help)|find someone to talk to|tell (?:a friend|my friend|my partner|my family)|(?:talk|chat|text) (?:with|to) (?:someone|a friend|my friend|my partner|my family)|need (?:some )?support|looking for support|need company)\b/u))
   return {focus:2,cue:'support'};
  if(has(/\b(?:lonely|isolated|feel(?:ing)? (?:(?:so|really|very|completely|quite) )?alone|all on my own|no one around|miss having someone|nobody cares)\b/u))
@@ -97,6 +99,7 @@ export function reflectionIntent(value){
 }
 const followups=Object.freeze({
  unwell:["I'm sorry you're not feeling well. Is it more physical, emotional, or a bit of both?","I'm listening. You can tell me what feels off, even if it's hard to describe."],
+ relationship:["I’m sorry things feel difficult between you right now. Would you rather talk about what happened or how it’s been affecting you?","That sounds hard to sit with. What do you wish they understood about how you’re feeling?"],
  low:["I’m sorry you’re feeling low today. Has something been weighing on you, or has it been a low day without a clear reason?","What would feel better right now: talking it through or taking a small break?"],
  worry:["That sounds unsettling. What’s the part you keep coming back to?","Would it help to name what’s in your control right now?"],
  pressure:["That sounds like a lot at once. What’s taking up the most space right now?","What is one thing that can wait?"],
@@ -239,7 +242,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   }
   async function askForQuestion(){
    if(waiting||!casualUnlocked())return;
-   const topic=session.lastCue||casualTopic(session.focus??0);
+   const topic=session.lastCue==='relationship'?'support':session.lastCue||casualTopic(session.focus??0);
    waiting=true;send.disabled=true;typedStatus.textContent='Loom is thinking…';
    let result;
    try{result=await casualReflection(topic)}catch{}
@@ -249,7 +252,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     typedStatus.textContent='';putTurn({ai:result.reply,user:'Suggest an AI question'});return;
    }
    choose('another');
-   typedStatus.textContent=result?.limited?'The shared preview has reached its daily limit. Here’s a question from Loom instead.':result?.busy?'The AI provider is busy. Here’s a question from Loom instead.':'Here’s a question from Loom instead.';
+   typedStatus.textContent=result?.limited?'The shared preview has reached its daily limit. Here’s a question from Loom instead.':result?.busy?'The AI provider rate-limited this request. You haven’t hit Loom’s daily limit. Here’s a local question instead.':'Here’s a question from Loom instead.';
   }
   composer.addEventListener('submit',event=>{
    event.preventDefault();if(waiting)return;

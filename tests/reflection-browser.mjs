@@ -29,7 +29,7 @@ for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibil
 }
 try{
 await connect();await css(390,844);
-await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/openrouter-loom'){if(init?.method==='POST')window.loomSyntheticRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
+await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/openrouter-loom'){if(init?.method==='POST'){window.loomSyntheticRequests.push(JSON.parse(init.body));if(window.loomFakeRateLimit)return Promise.resolve(Response.json({error:window.loomFakeRateLimit},{status:429}));}return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
 await go(base);await waitText('Make Loom yours');await click('Skip setup','#main');
 await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
 await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
@@ -51,11 +51,20 @@ assert.equal(await has('Pick a different topic'),false);
 await speak('another question');
 assert.equal(await ev('Array.from(document.querySelectorAll(".loom-chat-reflection-thread .is-you")).at(-1).textContent'),'another question');
 await speak('not sure why');await waitText('not to know why');
+await speak('having toruble in my marriage');await waitText('difficult between you');
+assert.equal(await has('A gentler prompt'),false);
 assert.equal(await ev('window.loomSyntheticRequests.length'),0);
 await ev('document.querySelector(".loom-reflection-options summary").click()');
 await click('Suggest an AI question','#main');
 await waitText('What would make today feel a little easier?');
-assert.deepEqual(await ev('window.loomSyntheticRequests'),[{mode:'reflection',topic:'low',consent:true}]);
-console.log('Mobile reflection: hello, low mood and follow-up stayed local; only explicit AI prompt sent a category.');
+assert.deepEqual(await ev('window.loomSyntheticRequests'),[{mode:'reflection',topic:'support',consent:true}]);
+await ev('window.loomFakeRateLimit="provider_rate_limited"');
+await click('Suggest an AI question','#main');
+await waitText('The AI provider rate-limited this request');
+assert.equal(await has('The shared preview has reached its daily limit'),false);
+await ev('window.loomFakeRateLimit="quota_exhausted"');
+await click('Suggest an AI question','#main');
+await waitText('The shared preview has reached its daily limit');
+console.log('Mobile reflection stayed local; explicit AI used a broad category; provider and preview limits are distinct.');
 
 }finally{ws?.close();bin.kill();}

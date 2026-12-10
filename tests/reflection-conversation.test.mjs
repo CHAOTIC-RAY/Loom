@@ -26,3 +26,12 @@ test('clarifies feeling unwell and handles the exact low-mood typo from the repo
  assert.equal(localReflectionTurn('im geeling low',{previousCue:t.cue}).cue,'low');
  assert.match(localReflectionTurn('just listen',{previousCue:'low'}).reply,/without trying to fix it/);
 });
+
+test('recognises relationship difficulty without treating any mention of a spouse as conflict',()=>{
+ const turn=localReflectionTurn('I am having trouble with my partner',{previousCue:'low'});
+ assert.equal(turn.cue,'relationship');assert.match(turn.reply,/difficult between you/);
+ assert.equal(localReflectionTurn('Having toruble in my marriage',{previousCue:'low'}).cue,'relationship');
+ assert.equal(localReflectionTurn('My spouse and I had an argument',{previousCue:'low'}).cue,'relationship');
+ assert.equal(localReflectionTurn('My wife made me breakfast',{previousCue:null}).cue,null);
+ assert.equal(localReflectionTurn('My partner threatened to hurt me',{previousCue:'relationship'}).action,'urgent');
+});
