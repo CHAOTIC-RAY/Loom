@@ -24,3 +24,24 @@
 .guided-journal-link { border:1px solid transparent;background:transparent;color:var(--ink); }
 .guided-journal-actions button:disabled { cursor:default;opacity:.5; }
 .guided-journal-actions button:focus-visible,.guided-journal-field:focus-visible { outline:2px solid var(--plum);outline-offset:2px; }
+
+.guided-journal-thread{display:grid;gap:10px;min-inline-size:0;max-block-size:min(36dvh,260px);overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+.guided-journal-thread:empty,.guided-journal-offer:empty{display:none}
+.guided-journal-exchange{display:grid;align-items:start;gap:6px;min-inline-size:0}
+.guided-journal-question,.guided-journal-prior-question,.guided-journal-written,.guided-journal-reflection{
+ margin:0;max-inline-size:100%;min-inline-size:0;overflow-wrap:anywhere;line-height:1.45;
+}
+.guided-journal-question,.guided-journal-prior-question,.guided-journal-written{
+ width:fit-content;padding:9px 12px;border:1px solid var(--rule);border-radius:15px 15px 15px 4px;background:var(--white);
+}
+.guided-journal-question{font-weight:650}
+.guided-journal-prior-question,.guided-journal-reflection,.guided-journal-written{font-size:.88rem}
+.guided-journal-reflection{color:var(--quiet)}
+.guided-journal-written{justify-self:end;background:var(--lav);border-radius:15px 15px 4px 15px}
+.guided-journal-offer{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.guided-journal-offer p{flex:1 1 100%}
+.guided-journal-offer button{min-block-size:44px}
+.guided-journal-actions [hidden]{display:none}
+
+.guided-journal-draft-status{margin:0;color:var(--quiet);font-size:.76rem}
+.guided-journal-draft-status:empty{display:none}

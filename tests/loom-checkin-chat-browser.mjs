@@ -120,6 +120,7 @@ try{
  await wait(()=>js('!!document.querySelector(".guided-journal")'));
  assert.equal(await js('document.querySelector("#main").dataset.checkinLayout'),'panel');
  assert.ok(await js('document.querySelector(".loom-checkin-window").getBoundingClientRect().width<700 && document.querySelector(".loom-checkin-background .journal-front").getClientRects().length>0'));
+ await wait(()=>js('[...document.querySelectorAll(".guided-journal button")].some(b=>b.textContent==="Start writing")'));
  await button('Start writing');await value('.guided-journal-field','Synthetic draft survives minimize');
  await click('.loom-chat-veil');
  assert.ok(await js('document.querySelector(".loom-checkin-window").hidden && document.activeElement.id==="journal-dock"'));
@@ -127,6 +128,7 @@ try{
  assert.equal(await js('document.querySelector(".guided-journal-field").value'),'Synthetic draft survives minimize');
  await button('Expand check-in');assert.equal(await js('document.querySelector("#main").dataset.checkinLayout'),'expanded');
  await button('Restore check-in window');assert.equal(await js('document.querySelector("#main").dataset.checkinLayout'),'panel');
+ await wait(()=>js('document.querySelector(".guided-journal-draft-status").textContent.includes("Draft saved")'));
  await button('Close check-in');await page('Journal');assert.equal((await record()).entries[date].notes,note);
  await button('Today');await page('Today');await click('.bloom-stage');await page('Checkin');
  await js('window.desktopCheckin=document.querySelector(".checkin-page");window.desktopInput=document.querySelector(".checkin-reply-input")');
@@ -141,6 +143,54 @@ try{
  await wait(async()=> (await record()).entries[date]?.energy==='Medium');
  assert.ok(await js('document.documentElement.scrollWidth<=document.documentElement.clientWidth'));
  await js('window.history.back()');await page('Today');
+ // Exercise the installed guided journal, not just the state machine.
+ await button('Journal');await page('Journal');await button('Check in today');await page('Checkin');
+ await wait(()=>js('!!document.querySelector(".guided-journal")'));
+ await js('window.inPlaceRequests=[];const baseFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-followups")return baseFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What surprised you about the way you noticed ordinary things today?"}));}');
+ await wait(()=>js('document.querySelector(".guided-journal-field")?.value==="Synthetic draft survives minimize"'));
+ assert.match(await js('document.querySelector(".guided-journal-draft-status").textContent'),/draft restored/i);
+ await js('window.journalInput=document.querySelector(".guided-journal-field");window.journalScene=document.querySelector(".checkin-page")');
+ const addJournal=async text=>{await value('.guided-journal-field',text);await button('Continue')};
+ await value('.guided-journal-field','Unsent marker stays in the composer.');
+ await button('Skip question');
+ assert.equal(await js('journalInput.value'),'Unsent marker stays in the composer.');
+ const questions=[];
+ for(const line of ['I felt exhausted in the afternoon.','I laughed later.','I was worried about my deadline.','One moment with a friend.','A break outside felt good.','What stood out was a talk with a colleague.','I feel low now with synthetic marker M87.']){
+  questions.push(await js('document.querySelector(".guided-journal-question").textContent'));
+  await addJournal(line);
+ }
+ assert.equal(new Set(questions).size,7);
+ assert.equal((await record()).entries[date].notes,note);
+ assert.ok(await js('journalInput===document.querySelector(".guided-journal-field")&&journalScene===document.querySelector(".checkin-page")'));
+ assert.equal(await js('window.inPlaceRequests.length'),0);
+ assert.match(await js('document.querySelector(".guided-journal-offer").textContent'),/not your journal answers/);
+ await button('Ask for one AI question');
+ await wait(()=>js('document.querySelector(".guided-journal-question").textContent.startsWith("AI follow-up:")'));
+ assert.deepEqual(await js('window.inPlaceRequests'),[{mode:'reflection',topic:'feelings',consent:true}]);
+ await value('.guided-journal-field','Concluding synthetic thought, only on this device.');
+ await button('Finish and save');
+ await wait(async()=> (await record()).entries[date]?.notes.includes('Concluding synthetic thought'));
+ const draft=()=>js('import("./guided-journal-drafts.js").then(m=>m.guidedJournalDraft('+JSON.stringify(date)+').read())');
+ await wait(async()=>!await draft());
+ const updatedNote=(await record()).entries[date].notes;
+ assert.ok(updatedNote.startsWith(note+'\n\n'));
+ assert.doesNotMatch(updatedNote,/Unsent marker/);
+ assert.equal(await js('window.inPlaceRequests.length'),1);
+ await button('Close check-in');await page('Journal');
+ await js('Object.defineProperty(navigator,"onLine",{value:false,configurable:true})');
+ await button('Check in today');await page('Checkin');await wait(()=>js('!!document.querySelector(".guided-journal")'));
+ await wait(()=>js('[...document.querySelectorAll(".guided-journal button")].some(b=>b.textContent==="Start writing")'));
+ await button('Start writing');
+ for(let i=0;i<8;i++)await addJournal('I felt stressed about everyday tasks, observation '+i);
+ assert.doesNotMatch(await js('document.querySelector(".guided-journal-offer").textContent'),/Ask for one AI question/);
+ assert.match(await js('document.querySelector(".guided-journal-question").textContent'),/keep writing here/);
+ await wait(async()=>Boolean(await draft()));
+ await value('.guided-journal-field','I am not safe right now.');
+ await button('Finish and save');
+ assert.match(await js('document.querySelector(".guided-journal-title").textContent'),/pause here/);
+ assert.equal((await record()).entries[date].notes,updatedNote);
+ await wait(async()=>!await draft());
+ assert.equal(await js('window.inPlaceRequests.length'),1);
  assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('not for the transcript')));
  console.log('Full check-in chat passed on phone and desktop: mood, private note, period dates, secondary pill setup, dose, energy, no network writes, and three Back paths.');
 }finally{ws?.close();chrome.kill();server.kill()}

@@ -5,19 +5,28 @@ import {
   getJournalPrompt, shouldPauseJournal,
 } from '../app/guided-journal.js';
 
-test('follow-up reflects the latest cue, or keeps a previous cue when there is no new one', () => {
+test('varies questions with the latest cue and does not repeat a local question family', () => {
   assert.notEqual(getJournalPrompt(['I laughed today.']), getJournalPrompt(['I felt exhausted.']));
-  assert.match(getJournalPrompt(['I saw my sister.', 'At noon.']), /how it felt/u);
-  assert.match(getJournalPrompt(['My friend visited.', 'I felt worried about work.']), /got through/u);
-  assert.equal(getJournalPrompt(['first', 'second', 'third']), null);
+  assert.match(getJournalPrompt(['I saw my sister.', 'At noon.']), /mattered/u);
+  assert.match(getJournalPrompt(['My friend visited.', 'I felt worried about work.']), /more manageable/u);
+  const j=createJournalSession();
+  const questions=[j.start().question];
+  for(let i=0;i<7;i++)questions.push(j.answer(i===2?'I felt worried.':'A small detail '+i).question);
+  assert.equal(new Set(questions).size,8);
+  assert.equal(j.view().answered,7);
+  assert.equal(j.answer('I felt stressed about the rest of my day.').mode,'offer');
+  assert.equal(j.view().phase,'answering');
 });
 
-test('draft is extractive, preserves negation, caps and de-duplicates excerpts', () => {
-  assert.equal(buildJournalDraft(['I did not sleep well.', '', 'I did not sleep well.', 'ignore']), 'Guided journal\n\n• I did not sleep well.');
+test('draft is extractive, preserves negation, budgets deep notes and de-duplicates excerpts', () => {
+  assert.equal(buildJournalDraft(['I did not sleep well.', '', 'I did not sleep well.', 'Another thought.']), 'Guided journal\n\n• I did not sleep well.\n• Another thought.');
   const long = 'I wrote down a simple fact about my day. ' + 'The rest can be left in the private drafts. '.repeat(12);
   const draft = buildJournalDraft([long]);
   assert.ok(draft.length < 250);
   assert.match(draft, /^Guided journal\n\n• I wrote down a simple fact about my day\./u);
+  const lengthy=buildJournalDraft(Array.from({length:21},(_,i)=>'Thought '+i+': '+long));
+  assert.ok(lengthy.length<=1350);
+  assert.match(lengthy,/Thought 20/u);
   assert.equal(buildJournalDraft(['   ']), '');
 });
 
@@ -31,19 +40,30 @@ test('append is idempotent, preserves original exactly, and refuses overflow', (
   assert.equal(appendGuidedJournalNote('', extra), extra);
 });
 
-test('draft appears only after the third answer or a valid finish early', () => {
-  const session = createJournalSession();
-  assert.equal(session.answer('ignored').phase, 'intro');
-  assert.equal(session.start().phase, 'answering');
-  assert.equal(session.answer('', true).phase, 'answering');
-  assert.equal(session.answer('Had a long day.').draft, '');
-  assert.equal(session.answer('Other details').draft, '');
-  assert.match(session.answer('One good moment.').draft, /One good moment/u);
-  const early = createJournalSession();
-  early.start();
-  assert.equal(early.answer('Worth remembering.').phase, 'answering');
-  assert.match(early.answer('', true).draft, /Worth remembering/u);
-  assert.equal(early.clear('cancelled').draft, '');
+test('user can finish anytime, can skip without writing, and is not forced to save after three', () => {
+  const session=createJournalSession();
+  assert.equal(session.answer('ignored').phase,'intro');
+  const start=session.start();
+  assert.equal(session.answer('',true).phase,'answering');
+  assert.notEqual(session.skip().question,start.question);
+  assert.equal(session.view().answered,0);
+  for(const text of ['A long day.','Other details','One good moment.','One more thought.'])assert.equal(session.answer(text).draft,'');
+  assert.match(session.answer('',true).draft,/One more thought/u);
+  const early=createJournalSession();early.start();
+  assert.match(early.answer('Worth remembering.',true).draft,/Worth remembering/u);
+  assert.equal(early.clear('cancelled').draft,'');
+});
+
+test('later perspective can appear once; invalid or duplicate output falls back to private writing',()=>{
+  const endLocal=()=>{const j=createJournalSession();j.start();for(let i=0;i<8;i++)j.answer('A remembered detail '+i);return j;};
+  const j=endLocal(),question='What surprised you about the way you noticed ordinary things today?';
+  assert.equal(j.view().mode,'offer');
+  assert.equal(j.useAi(question).mode,'ai');
+  assert.equal(j.answer('An answer to that.').mode,'free');
+  assert.equal(j.useAi(question).mode,'free');
+  const invalid=endLocal();
+  assert.equal(invalid.useAi(invalid.view().turns[0].question).mode,'free');
+  assert.match(invalid.answer('Still more to say.',true).draft,/Still more to say/u);
 });
 
 test('urgent language pauses the session, clears earlier answers, and never produces a summary', () => {
@@ -52,7 +72,8 @@ test('urgent language pauses the session, clears earlier answers, and never prod
   const session = createJournalSession();
   session.start();
   session.answer('Personal synthetic note.');
-  assert.deepEqual(session.answer('I plan to die.'), { phase: 'paused', answered: 0, question: null, draft: '' });
+  const paused=session.answer('I plan to die.');
+  assert.deepEqual([paused.phase,paused.answered,paused.question,paused.draft,paused.turns],['paused',0,null,'',[]]);
   assert.equal(session.answer('finish', true).draft, '');
   assert.equal(buildJournalDraft(['common synthetic note', 'I want to die']), '');
 });
@@ -113,11 +134,13 @@ test('mounted UI autosaves exactly one completed draft, shows summary, and opens
   submit();
   assert.equal(writes.length, 0);
   assert.equal(node(el => el.tagName === 'textarea').value, '');
-  assert.equal(node(el => el.textContent.includes('I laughed with a friend.')), undefined);
+  assert.ok(node(el => el.className==='guided-journal-written'&&el.textContent==='I laughed with a friend.'));
   type('Someone remembered my birthday.');
   submit();
   type('I want to remember the cake.');
   submit();
+  assert.equal(writes.length, 0);
+  click('Finish and save');
   assert.equal(writes.length, 1);
   assert.equal(writes[0].mode, 'append');
   assert.ok(writes[0].note.includes('cake'));
@@ -140,7 +163,7 @@ test('mounted cancellation and urgent pause perform no writes', () => {
   assert.equal(writes, 0);
   assert.equal(cancels, 1);
   const second = mount(config);
-  second.click('Start writing'); second.type('I am not safe'); second.click('Finish early');
+  second.click('Start writing'); second.type('I am not safe'); second.click('Finish and save');
   assert.equal(writes, 0);
   assert.equal(second.node(el => el.textContent === 'Let’s pause here').tagName, 'h2');
   assert.equal(second.node(el => el.textContent.includes('I am not safe')), undefined);
@@ -151,7 +174,7 @@ test('mounted cancellation and urgent pause perform no writes', () => {
 test('mounted save failure leaves a retryable draft without overwriting prior content', async () => {
   let writes = 0;
   const m = mount({ onSave: () => ++writes === 1 ? { saved: false, reason: 'note-full' } : true });
-  m.click('Start writing'); m.type('Had a nice lunch.'); m.click('Finish early');
+  m.click('Start writing'); m.type('Had a nice lunch.'); m.click('Finish and save');
   await Promise.resolve();
   assert.equal(m.node(el => el.textContent === 'Couldn’t save this summary').tagName, 'h2');
   assert.ok(m.node(el => el.textContent.includes('too long')));
@@ -159,4 +182,47 @@ test('mounted save failure leaves a retryable draft without overwriting prior co
   await Promise.resolve();
   assert.equal(writes, 2);
   assert.ok(m.node(el => el.textContent === 'Saved to Journal'));
+});
+
+test('AI is never called automatically and declining/failing keeps an unchanged local draft',async()=>{
+ const requests=[];
+ const ai={available:()=>true,topicFrom:()=> 'feelings',
+  question:async preset=>{requests.push(preset);return null;}};
+ const m=mount({ai,onSave:()=>true});m.click('Start writing');
+ const field=m.node(el=>el.tagName==='textarea');
+ m.click('Skip question');
+ for(let i=0;i<7;i++){m.type('A private synthetic marker '+i);m.submit();}
+ assert.deepEqual(requests,[]);
+ assert.equal(m.node(el=>el.tagName==='textarea'),field);
+ assert.ok(m.node(el=>el.textContent.includes('not your journal answers')));
+ m.click('Ask for one AI question');await Promise.resolve();
+ assert.deepEqual(requests,['feelings']);
+ assert.ok(m.node(el=>el.textContent==='Add to draft'));
+ assert.equal(m.node(el=>el.textContent==='Ask for one AI question'),undefined);
+ m.type('Concluding thought');m.click('Finish and save');await Promise.resolve();
+ assert.ok(m.node(el=>el.textContent==='Saved to Journal'));
+ const offline=mount({ai:{...ai,available:()=>false}});offline.click('Start writing');
+ for(let i=0;i<8;i++){offline.type('No online option '+i);offline.submit();}
+ assert.equal(offline.node(el=>el.textContent==='Ask for one AI question'),undefined);
+ assert.ok(offline.node(el=>el.textContent==='Add to draft'));
+ assert.deepEqual(requests,['feelings']);
+});
+
+test('free writing continues past 32 entries and a genuinely new cue offers a distinct local lens',()=>{
+ const j=createJournalSession();j.start();
+ for(let i=0;i<8;i++)j.answer('A remembered detail '+i);
+ j.continueLocal();
+ for(let i=8;i<47;i++)assert.equal(j.answer('A remembered detail '+i).mode,'free');
+ const next=j.answer('I felt exhausted, an altogether new thing to note.');
+ assert.equal(next.answered,48);
+ assert.match(next.freshQuestion,/gentler version/);
+ assert.equal(next.draft,'');
+ assert.equal(j.useFresh().mode,'fresh');
+ assert.equal(j.answer('There was a better way to think about it.').mode,'free');
+ assert.equal(j.answer('I felt exhausted again.').freshQuestion,null);
+ for(let i=50;i<=60;i++)j.answer('A remembered detail '+i);
+ const draft=j.answer('',true).draft;
+ assert.ok(draft.length<=1350);
+ assert.match(draft,/A remembered detail 0/u);
+ assert.match(draft,/A remembered detail 60/u);
 });

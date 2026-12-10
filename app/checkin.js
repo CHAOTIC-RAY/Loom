@@ -3,6 +3,7 @@ import {choiceMotion} from './motion.js';
 import {automaticQuestionTopic,clinicalReflectionReply,localReflectionTurn,reflectionIntent,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
 import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEnabled,webFollowup,webFollowupsSupported} from './loom-casual-client.js';
 import {createLoomLoader} from './loom-loader.js';
+import {guidedJournalDraft} from './guided-journal-drafts.js';
 import * as M from './model.js';
 import {mountMascot,resolveMascotAppearance} from './mascot.js';
 
@@ -185,7 +186,24 @@ export function launchCheckin(date,H,startTopic){
      pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');onSettled();
     }
    };
-   guidedJournal=createGuidedJournal({existingNote:current.notes||'',onSave,onCancel:goBack,onEdit:edit,cancelLabel});
+   guidedJournal=createGuidedJournal({existingNote:current.notes||'',onSave,onCancel:goBack,onEdit:edit,cancelLabel,
+    draftStore:getData().settings.demo?null:guidedJournalDraft(date),
+    ai:{
+     available:()=>webReflection()&&followupsEnabled()&&!followupsCoolingDown()&&globalThis.navigator?.onLine!==false,
+     topicFrom:({last,earlier})=>{
+      // Journal assistance is explicitly per-session. A single fixed preset,
+      // not even the inferred category, is the entire cloud input.
+      const sensitive=/\b(?:journal|private|secret|password|address|phone|email|medical|medicat\w*|diagnos\w*|depress\w*|therap\w*|self[ -]?harm|suicid\w*|abuse\w*|trauma\w*|sex\w*|pregnan\w*|menstrua\w*|period\w*|pcos|pmdd|symptom\w*|sick\w*|unwell|panic|pill\w*|injur\w*)\b/iu;
+      if(last.length>350||[...earlier,last].some(line=>sensitive.test(line.normalize('NFKC'))||['urgent','clinical','journal'].includes(reflectionIntent(line))))return null;
+      const picked=reflectionIntent(last);
+      return automaticQuestionTopic(picked,localReflectionTurn(last,{picked}),last)?'feelings':null;
+     },
+     question:async (preset,signal)=>{
+      if(preset!=='feelings'||!webReflection()||!followupsEnabled())return null;
+      const result=await webFollowup('feelings',signal);
+      return usableAiQuestion(result)?result.reply:null;
+     },
+    }});
    guidedJournal.mount(mount);
    requestAnimationFrame(()=>{if(mount.isConnected)mount.scrollIntoView({block:'nearest'})});
   }catch{
