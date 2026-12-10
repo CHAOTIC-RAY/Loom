@@ -285,6 +285,7 @@ function showTime(ms){
  const n=Math.max(0,Math.ceil(ms/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 const icons={
+ timer:'M12 7v5l3 2M9 2h6m3 3 2 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z',
  thunder:'M6 14a4 4 0 0 1-.2-8 6 6 0 0 1 10.4 1.1A3.5 3.5 0 0 1 18 14m-7.4 1-2.1 3h3.2L10 21m5.2-6-1 1.7h2.4L15 19',
  window:'M8 13c1.8-2.4 3.1-4.2 4-7 1 2.8 2.2 4.6 4 7a4 4 0 1 1-8 0Z M4 11l1-2m14 2 1-2',
  canopy:'M3 12c4.8-.1 7.5-2.4 9-7 1.5 4.6 4.2 6.9 9 7-2 2-4.6 2-7 1.2L12 21l-2-7.8c-2.4.8-5 .8-7-1.2Z',
@@ -305,7 +306,7 @@ function icon(id){
  for(const [k,v] of Object.entries({d:icons[id],fill:'none',stroke:'currentColor','stroke-width':'1.55','stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
  svg.append(path);return svg;
 }
-export function mountNightSounds({node,add,button,primary,scene=null,actionInHeader=false}){
+export function mountNightSounds({node,add,button,primary,scene=null,floatingControls=false}){
  const root=node('div',null,'loom-night-sounds');
  const artwork=scene&&add(node('div',null,'night-player-artwork'),scene.root);
  const sceneLink=scene&&bindNightScene(scene,{timelines:nightSoundTimelines,readTimeline:getNightSoundTimeline});
@@ -336,7 +337,10 @@ export function mountNightSounds({node,add,button,primary,scene=null,actionInHea
  const timerControl=node('select');
  for(const m of timers)timerControl.append(Object.assign(node('option',m?m+' min':'Off'),{value:String(m)}));
  timerControl.addEventListener('change',()=>mixer.setTimer(Number(timerControl.value)));
- const timerLabel=add(node('label',null,'night-sounds-timer-label'),node('span','Sleep timer'),timerControl);
+ timerControl.setAttribute('aria-label','Sleep timer');
+ const timerText=node('span','Sleep timer','night-sounds-timer-text');timerText.setAttribute('aria-hidden','true');
+ const timerLabel=add(node('label',null,'night-sounds-timer-label'),timerText,timerControl);
+ if(floatingControls)timerLabel.prepend(icon('timer'));
  const action=primary('Play',()=>{
   const current=mixer.read();
   if(current.starting)mixer.stop();
@@ -347,7 +351,18 @@ export function mountNightSounds({node,add,button,primary,scene=null,actionInHea
  const endMix=button('Stop',()=>mixer.stop(),'quiet night-sounds-end');
  endMix.setAttribute('aria-label','Stop mix');
  const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),
-  add(node('div',null,'night-sounds-controls'),timerLabel,countdown,endMix,actionInHeader?null:action),live);
+  add(node('div',null,'night-sounds-controls'),floatingControls?null:timerLabel,floatingControls?null:countdown,endMix,floatingControls?null:action),live);
+ const controls=floatingControls?add(node('div',null,'night-sounds-dock'),action,
+  add(node('div',null,'night-sounds-dock-timer'),timerLabel,countdown)):null;
+ function renderTimer({minutes,deadline}){
+  const remaining=deadline?showTime(deadline-Date.now()):'';
+  countdown.hidden=!remaining;
+  countdown.textContent=remaining;
+  if(floatingControls){
+   timerText.textContent=remaining||(minutes?minutes+' min':'Timer');
+   timerLabel.dataset.active=String(Boolean(minutes));
+  }
+ }
  const intro=scene?null:add(node('div',null,'night-sounds-intro'),node('p','Make a bedtime mix','night-sounds-kicker'),
   node('p','Layer any sounds, adjust their volume, and set a timer to fade out.','night-sounds-note'));
  add(root,artwork,intro,consoleBar,layerGroup);
@@ -371,16 +386,15 @@ export function mountNightSounds({node,add,button,primary,scene=null,actionInHea
   sceneLink?.update(state);
   const message=state.error||(state.paused&&!state.starting?"Mix paused.":!state.active?'Choose a sound to start.':state.playing?'Playing '+state.active+(state.active===1?' layer':' layers'):state.starting?'Opening audio…':hasNativeNight?'Keep listening while your phone is locked.':'Stays on as you move around Loom.');
   if(live.textContent!==message)live.textContent=message;
-  countdown.hidden=!state.deadline;
-  if(state.deadline)countdown.textContent=showTime(state.deadline-Date.now());
+  renderTimer(state);
   if(state.deadline&&!interval)interval=setInterval(()=>{
    // Also handle the timer if an integration removes the DOM without disposing it.
    if(!root.isConnected){stop();return;}
-   const {deadline}=mixer.read();if(deadline)countdown.textContent=showTime(deadline-Date.now());
+   renderTimer(mixer.read());
   },1000);
   if(!state.deadline&&interval){clearInterval(interval);interval=0;}
  };
  function stop(){if(disposed)return;disposed=true;unsubscribe();clearInterval(interval);interval=0;sceneLink?.destroy();}
  unsubscribe=mixer.subscribe(render);render();
- return {root,stop,action};
+ return {root,stop,action,controls};
 }

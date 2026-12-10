@@ -104,9 +104,9 @@ function showNightSounds(){
  const label=node('p','LOOM TOOLS','eyebrow');
  const heading=node('h1','Night Sounds');heading.id='loom-night-page-title';
  const scene=mountNightScene({node});
- const {root,stop,action}=mountNightSounds({node,add,button,primary,scene,actionInHeader:true});
+ const {root,stop,controls}=mountNightSounds({node,add,button,primary,scene,floatingControls:true});
  const header=add(node('header',null,'loom-night-page-head'),back,add(node('div'),label,heading));
- const playback=add(node('div',null,'loom-night-player-float'),action);
+ const playback=add(node('div',null,'loom-night-player-float'),controls);
  disposeTools=stop;
  const screen=add(node('section',null,'loom-night-page'),header,root,playback);
  screen.setAttribute('aria-labelledby',heading.id);main.append(screen);
