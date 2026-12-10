@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+globalThis.matchMedia??=()=>({matches:false});
+const {localCheckinTurn,reflectionIntent,automaticQuestionTopic}=await import('../app/loom-chat.js');
+test('ambiguous continuations address the current context rather than all getting one script',()=>{
+ const recent=[];
+ let previousCue=null;
+ const reply=text=>{
+  const turn=localCheckinTurn(text,{previousCue,recent});
+  previousCue=turn.cue;
+  recent.push(turn.reply);
+  return turn;
+ };
+ assert.equal(reply('I am not feeling well today').cue,'unwell');
+ assert.match(reply('Bkth kind of').reply,/a bit of both/);
+ assert.match(reply('I want some help').reply,/someone to listen/);
+ assert.match(reply('Why?').reply,/wouldn’t have to guess/);
+ assert.equal(new Set(recent).size,recent.length);
+});
+test('unclassified input does not trap the user in the same scripted question',()=>{
+ const recent=[];
+ for(const input of ['Example A','Example B','Example C','Example D']){
+  const turn=localCheckinTurn(input,{recent});
+  assert.doesNotMatch(turn.reply,/What would you like me to understand about it/);
+  recent.push(turn.reply);
+ }
+ assert.equal(new Set(recent).size,recent.length);
+ assert.match(recent.at(-1),/on-device/);
+});
+test('safety, clinical and journal routing still win and are ineligible for a provider',()=>{
+ for(const [input,action] of [['I think I might hurt myself','urgent'],
+  ['Which medication should I take?','clinical'],['Open my journal','journal']]){
+  const picked=reflectionIntent(input), turn=localCheckinTurn(input,{picked,previousCue:'support'});
+  assert.equal(turn.action,action);assert.equal(automaticQuestionTopic(picked,turn,input),null);
+ }
+ for(const input of ['Not feeling well','I need help with my cramps','Unclassified sentence.','Bkth kind of']){
+  const picked=reflectionIntent(input),turn=localCheckinTurn(input,{picked,previousCue:'unwell'});
+  assert.equal(automaticQuestionTopic(picked,turn,input),null);
+ }
+ const input='I want use help';
+ const picked=reflectionIntent(input),turn=localCheckinTurn(input,{picked,previousCue:'unwell'});
+ assert.equal(automaticQuestionTopic(picked,turn,input),'support');
+});

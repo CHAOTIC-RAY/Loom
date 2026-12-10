@@ -8,17 +8,21 @@ export const casualSupported=()=>!globalThis.LoomAndroid||typeof nativeBridge()=
 let provider='';
 let reqSequence=0;
 const waitingForNative=new Map();
-function nativeRequest(code,mode,topic=''){
+function nativeRequest(code,mode,topic='',publicTopic=false){
  return new Promise((resolve,reject)=>{
   const id='ai-'+(++reqSequence);
-  const timeout=setTimeout(()=>{waitingForNative.delete(id);reject(new Error('AI preview network timeout'));},19000);
+  const finish=()=>{clearTimeout(timeout);waitingForNative.delete(id);};
+  const timeout=setTimeout(()=>{finish();reject(new Error('AI request timed out'));},19000);
   waitingForNative.set(id,(status,raw)=>{
-   clearTimeout(timeout);
+   finish();
    try{resolve(new Response(raw,{status,headers:{'Content-Type':'application/json'}}));}
    catch(e){reject(e)}
   });
-  try{if(globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic))return;}catch{}
-  clearTimeout(timeout);waitingForNative.delete(id);reject(new Error('AI preview unavailable'));
+  try{
+   const started=publicTopic?globalThis.LoomAndroid.requestAiFollowup(id,topic):globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic);
+   if(started)return;
+  }catch{}
+  finish();reject(new Error('AI request unavailable'));
  });
 }
 if(typeof window!=='undefined')window.loomAiPreviewResult=(id,status,body)=>{
@@ -81,7 +85,7 @@ export async function casualReflection(topic){
 const followupKey='loom-ai-followups-consent-v1', cooldownKey='loom-ai-followups-cooldown-v1';
 const followupStatusText=Object.freeze({
  quota_exhausted:'The free shared daily limit has been reached. Loom will try again after it resets.',
- provider_rate_limited:'OpenRouter is limiting requests. Loom will try again on a later message.',
+ provider_rate_limited:'The AI service is busy. Loom will try again on a later message.',
  client_rate_limited:'Too many requests in a short time. Loom will try again on a later message.',
  unavailable:'The free AI service couldn’t add a question. This doesn’t affect local replies.',
 });
@@ -100,29 +104,51 @@ export const webFollowupStatus=()=>followupStatusText[getFollowupCooldown()?.cod
 function delayFollowup(code,header){
  const now=Date.now(), max=code==='quota_exhausted'?86400:900;
  const delay=typeof header==='string'&&/^\d{1,8}$/u.test(header)?Number(header):Math.ceil((Date.parse(header)-now)/1000);
- const seconds=Number.isFinite(delay)?Math.max(10,Math.min(max,delay)):code==='quota_exhausted'?300:60;
+ const seconds=Number.isFinite(delay)?Math.max(10,Math.min(max,delay)):code==='quota_exhausted'?Math.ceil((86400000-now%86400000)/1000):60;
  cooldown={code,until:now+seconds*1000};
  try{sessionStorage.setItem(cooldownKey,JSON.stringify(cooldown));}catch{}
 }
 export const webFollowupsSupported=()=>!globalThis.LoomAndroid;
-export const followupsEnabled=()=>{try{return webFollowupsSupported()&&localStorage.getItem(followupKey)==='1'}catch{return false}};
+export const topicFollowupsSupported=()=>webFollowupsSupported()||typeof globalThis.LoomAndroid?.requestAiFollowup==='function';
+export const topicFollowupsEnabled=()=>{
+ try{
+  if(!topicFollowupsSupported())return false;
+  const preference=localStorage.getItem(followupKey);
+  return preference==='1'||(preference===null&&Boolean(globalThis.LoomAndroid));
+ }catch{return false}
+};
+export const followupsEnabled=()=>webFollowupsSupported()&&topicFollowupsEnabled();
 export function setFollowupsEnabled(value){
- try{if(value)localStorage.setItem(followupKey,'1');else{localStorage.removeItem(followupKey);clearFollowupCooldown();}return true}catch{return false}
+ try{localStorage.setItem(followupKey,value?'1':'0');if(!value)clearFollowupCooldown();return true}catch{return false}
 }
 export const followupDisclosure='OpenRouter receives only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
 export async function webFollowup(topic,signal){
- if(!followupsEnabled()||followupsCoolingDown()||!topics.has(topic)||topic==='general')return null;
+ return webFollowupsSupported()?topicFollowup(topic,signal):null;
+}
+let nativeFollowupInFlight=null;
+export async function topicFollowup(topic,signal){
+ if(!topicFollowupsEnabled()||followupsCoolingDown()||!topics.has(topic)||topic==='general'||signal?.aborted)return null;
  try{
-  const timeout=AbortSignal.timeout(16000);
-  const r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
-   headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
-  if(!followupsEnabled())return null;
+  let r;
+  if(globalThis.LoomAndroid){
+   // Native I/O may continue after a screen closes. Keep this one request
+   // bounded, and discard its result if the caller has left or opted out.
+   if(nativeFollowupInFlight)return {pending:true};
+   const pending=nativeRequest('','reflection',topic,true);
+   nativeFollowupInFlight=pending;
+   try{r=await pending;}finally{if(nativeFollowupInFlight===pending)nativeFollowupInFlight=null;}
+  }else{
+   const timeout=AbortSignal.timeout(16000);
+   r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
+  }
+  if(signal?.aborted||!topicFollowupsEnabled())return null;
   const body=await r.json().catch(()=>null);
   if(r.status===429){delayFollowup(Object.hasOwn(followupStatusText,body?.error)?body.error:'unavailable',r.headers.get('Retry-After'));return null;}
   if(!r.ok){delayFollowup('unavailable');return null;}
   if(body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300)return {reply:body.reply};
   delayFollowup('unavailable');
- }catch{if(!signal?.aborted&&followupsEnabled())delayFollowup('unavailable');}
+ }catch{if(!signal?.aborted&&topicFollowupsEnabled())delayFollowup('unavailable');}
  return null;
 }
 

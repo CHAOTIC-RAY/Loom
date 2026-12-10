@@ -74,14 +74,13 @@ try{
  const desktopNav=await rect('#tabs'), desktopMain=await rect('#main');
  assert.ok(desktopNav.left<2&&desktopNav.width>=165&&desktopMain.left>=desktopNav.right&&desktopMain.width>=1000);
  assert.equal(await js('getComputedStyle(document.querySelector("#tabs")).position'),'sticky');
- const garden=await rect('.bloom-garden'),summary=await rect('.bloom-summary'),notebook=await rect('.home-notebook');
- assert.ok(garden.left>summary.right&&garden.bottom<=notebook.top);
+ const garden=await rect('.bloom-garden'),summary=await rect('.bloom-summary'),daily=await rect('.loom-daily-for-you'),featured=await rect('.loom-featured-for-you');
+ assert.ok(garden.left>summary.right&&daily.top>summary.bottom&&featured.top>daily.bottom);
  assert.ok(await noHorizontal());
  const todayMessage=await js('document.querySelector(".loom-daily-for-you-copy").textContent');
- assert.ok(todayMessage.length>30&&todayMessage.length<180);
- assert.equal(await js('document.querySelector(".loom-daily-for-you .eyebrow").textContent'),'Today’s For You');
- assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/Source: NHS/);
- assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/not clinically reviewed/);
+ assert.ok(todayMessage.length>=18&&todayMessage.length<135);
+ assert.equal(await js('document.querySelector(".loom-daily-for-you h2").textContent'),'Today’s For You');
+ assert.equal(await js('!!document.querySelector(".loom-daily-for-you-foot,.loom-featured-for-you-card small,.home-notebook,.bloom-week-head,.bloom-summary-detail")'),false);
  const featuredIds=await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)');
  assert.equal(new Set(featuredIds).size,2);
  assert.ok(!featuredIds.includes(await js('document.querySelector("[data-daily-guide]").dataset.dailyGuide')));
@@ -94,6 +93,8 @@ try{
   if(route==='Insights'){
    assert.equal(await js('getComputedStyle(document.querySelector(".insight-bento")).gridTemplateColumns.split(" ").length'),3);
    assert.equal(await js('document.querySelector(".loom-daily-for-you-copy").textContent'),todayMessage);
+   assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/Source: NHS/);
+   assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/not clinically reviewed/);
    assert.equal(await js('document.querySelector("#sheet").open'),false);
    assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)'),featuredIds);
    const firstFeatured=await js('document.querySelector(".loom-featured-for-you-card strong").textContent');

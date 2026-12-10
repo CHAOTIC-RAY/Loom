@@ -1,7 +1,7 @@
 import {floralIcon} from './floral-icons.js';
 import {choiceMotion} from './motion.js';
-import {automaticQuestionTopic,clinicalReflectionReply,localReflectionTurn,reflectionIntent,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
-import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEnabled,webFollowup,webFollowupsSupported} from './loom-casual-client.js';
+import {automaticQuestionTopic,clinicalReflectionReply,localCheckinTurn,localReflectionTurn,reflectionIntent,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
+import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEnabled,topicFollowup,topicFollowupsEnabled,topicFollowupsSupported,webFollowup,webFollowupsSupported,webFollowupStatus} from './loom-casual-client.js';
 import {createLoomLoader} from './loom-loader.js';
 import {guidedJournalDraft} from './guided-journal-drafts.js';
 import * as M from './model.js';
@@ -63,6 +63,7 @@ export function launchCheckin(date,H,startTopic){
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let talkCue=null,reflectionAbort=null,talkSafety=false,activeFollowup=null;
+ const recentTalkReplies=[];
  let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
  const stage=node('div',null,'talk-mascot loom-chat-mascot'),body=node('div',null,'talk-body');
@@ -239,12 +240,22 @@ export function launchCheckin(date,H,startTopic){
    });
   },'talk-plain'));
  }
- const webReflection=()=>webFollowupsSupported()&&!getData().settings.demo&&!getData().settings.discreet;
+ const allowedReflection=()=>!getData().settings.demo&&!getData().settings.discreet;
+ const webReflection=()=>webFollowupsSupported()&&allowedReflection();
+ const supportsTalkFollowups=()=>topicFollowupsSupported()&&allowedReflection();
+ const talkFollowupsOn=()=>supportsTalkFollowups()&&topicFollowupsEnabled();
+ function describeTalk(){
+  if(!allowedReflection())return 'On-device replies. AI questions are off in this mode.';
+  if(globalThis.navigator?.onLine===false)return 'Offline · Replies are on-device.';
+  if(talkFollowupsOn())
+   return 'Replies are on-device. AI may add a question about a broad topic; your words aren’t sent.';
+  return supportsTalkFollowups()?'On-device replies. AI questions are off.':'On-device replies. AI questions aren’t connected in this app.';
+ }
  function cancelReflection(){reflectionAbort?.abort();reflectionAbort=null;}
  function casual(line,opening=false){
   const typed=String(line||'');
   const picked=opening?null:reflectionIntent(typed);
-  const turn=opening?null:localReflectionTurn(typed,{picked,previousCue:talkCue,repeat:Boolean(picked?.cue&&picked.cue===talkCue)});
+  const turn=opening?null:localCheckinTurn(typed,{picked,previousCue:talkCue,recent:recentTalkReplies});
   const action=turn?.action;
   if(action==='urgent')talkSafety=true;
   if(action==='journal'){echo(typed);ask('notes',0,null);return;}
@@ -256,21 +267,27 @@ export function launchCheckin(date,H,startTopic){
     picked==='gentle'?'Is there a part of this you’d rather take slowly?':'What would you like me to understand better?':
    turn.reply;
   if(turn?.cue)talkCue=turn.cue;
+  recentTalkReplies.push(prompt);if(recentTalkReplies.length>12)recentTalkReplies.shift();
   if(typed)echo(typed);
   display(prompt,'talk');
   const controls=replyChips;
   if(action!=='urgent'){
    controls.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null)},'talk-tile'));
-   if(webReflection()&&!followupsEnabled()&&action!=='clinical'){
+   if(supportsTalkFollowups()&&!topicFollowupsEnabled()&&action!=='clinical'){
     const choices=add(node('details',null,'checkin-followup-choice'),node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'));
-    choices.append(button('Turn on AI follow-ups',()=>{if(setFollowupsEnabled(true)){choices.remove();replyInput.focus({preventScroll:true});}},'quiet'));
+    choices.append(button('Turn on AI follow-ups',()=>{if(setFollowupsEnabled(true)){choices.remove();replyHelp.textContent=describeTalk();replyInput.focus({preventScroll:true});}},'quiet'));
     answers.append(choices);
    }
   }
   controls.append(button('Back to check-in',backToLogging,'quiet talk-tile'));
-  if(!opening&&!talkSafety&&webReflection()&&followupsEnabled()&&!followupsCoolingDown()&&typed.length<=350){
+  if(!opening&&!talkSafety&&typed.length<=350&&globalThis.navigator?.onLine!==false){
    const topic=automaticQuestionTopic(picked,turn,typed);
-   if(topic)addTalkFollowup(topic);
+   if(topic){
+    if(talkFollowupsOn()){
+     if(!followupsCoolingDown())void addTalkFollowup(topic);
+     else replyHelp.textContent=webFollowupStatus()||'AI couldn’t add a question right now. This reply is on-device.';
+    }
+   }
   }
  }
  async function addTalkFollowup(topic){
@@ -279,19 +296,29 @@ export function launchCheckin(date,H,startTopic){
   answers.prepend(resultSlot);
   resultSlot.append(createLoomLoader('Loom is thinking of a follow-up…',{compact:true}));
   try{
-   const result=await webFollowup(topic,request.signal);
-   if(!scene.isConnected||request.signal.aborted||!usableAiQuestion(result)){
+   // Both transports take an allowlisted topic ID only. The composer text and
+   // previous replies remain private, including when a request fails.
+   const result=await topicFollowup(topic,request.signal);
+   if(!scene.isConnected||request.signal.aborted)return;
+   if(!talkFollowupsOn()||!usableAiQuestion(result)){
+    replyHelp.textContent=result?.pending?'AI is still finishing an earlier question. This reply is on-device.':
+     webFollowupStatus()||'AI couldn’t add a question. This reply is on-device.';
     resultSlot.remove();return;
    }
    activeFollowup=result.reply;
    resultSlot.classList.remove('loom-reflection-typing');
    resultSlot.classList.add('loom-auto-question','checkin-talk-followup');
    resultSlot.replaceChildren(node('p','AI follow-up','eyebrow'),node('p',result.reply));
+  }catch{
+   if(scene.isConnected&&!request.signal.aborted){
+    resultSlot.remove();
+    replyHelp.textContent='AI couldn’t add a question. This reply is on-device.';
+   }
   }finally{
    if(reflectionAbort===request)reflectionAbort=null;
   }
  }
- function backToLogging(){talkCue=null;talkSafety=false;choose();}
+ function backToLogging(){talkCue=null;talkSafety=false;recentTalkReplies.length=0;choose();}
  function isExplicitLog(line){
   const text=normalizeReply(line);
   return /^(?:(?:i(?:'d| would) like to |i (?:want|need) to |can i |please )?)(?:log|track|record|add|edit|write|save)\s/u.test(text)||
@@ -323,6 +350,7 @@ export function launchCheckin(date,H,startTopic){
  function display(prompt,key='home'){
   cancelReflection();activeFollowup=null;screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
   replyTopic=key;replyDock.hidden=journalMode||key==='notes';
+  replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';
   scene.classList.toggle('has-reply',!replyDock.hidden);
   scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
   question.textContent=prompt;replyChips.replaceChildren();answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';

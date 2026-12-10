@@ -64,9 +64,9 @@ try{
  const atTop=await rect('.loom-center-art');
  assert.ok(atTop.bottom<791);
  await snap('Loom - Today');
- await js('scrollTo(0,120)');await wait(()=>js('Number(document.querySelector("#tabs").style.getPropertyValue("--loom-center-scroll"))>.85'));
+ await js('(()=>{const e=document.createElement("div");e.id="test-scroll-space";e.style.height="260px";document.querySelector("#main").append(e);scrollTo(0,120)})()');await wait(()=>js('Number(document.querySelector("#tabs").style.getPropertyValue("--loom-center-scroll"))>.85'));
  assert.ok((await rect('.loom-center-art')).height<atTop.height);
- await js('scrollTo(0,0)');
+ await js('document.querySelector("#test-scroll-space").remove();scrollTo(0,0)');
  await click('#loom-center-tab'); await button('Meditate with Loom');
  await wait(()=>js('document.querySelector("#sheet").open'));
  async function fits(w,h){
@@ -83,8 +83,10 @@ try{
 
  await wait(()=>js('document.querySelector(".loom-meditation-cue").textContent==="Breathe in gently"'));
  const initial=await js('getComputedStyle(document.querySelector(".loom-flower-layer")).transform');
+ const initialOutline=await js('document.querySelector(".loom-flower-outline").getAttribute("d")');
  await delay(400);
  assert.notEqual(await js('getComputedStyle(document.querySelector(".loom-flower-layer")).transform'),initial);
+ assert.notEqual(await js('document.querySelector(".loom-flower-outline").getAttribute("d")'),initialOutline);
  await button('Pause');
  assert.equal(await js('getComputedStyle(document.querySelector(".loom-flower-layer")).animationPlayState'),'paused');
  await button('Resume');
@@ -92,13 +94,26 @@ try{
  await snap('Loom - Flower opened');
  if(process.env.LOOM_MEDITATION_FRAMES){
   const dir=process.env.LOOM_MEDITATION_FRAMES;
-  await mkdir(dir,{recursive:true});
-  for(let i=0;i<160;i++){
-   const t=i*50;
-   await js('(()=>{for(const a of document.querySelector(".loom-meditation-bloom").getAnimations({subtree:true})){a.pause();a.currentTime='+t+'}document.querySelector(".loom-meditation-cue").textContent="'+(t<4000?'Breathe in gently':'Breathe out gently')+'";return true})()');
+  await mkdir(dir,{recursive:true});await button('Pause');
+  for(let i=0;i<360;i++){
+   const t=i*1000/15;
+   await js(`import('./loom-meditation.js').then(m=>{const t=${t},bloom=document.querySelector('.loom-meditation-bloom'),art=m.flowerFrame(t);
+    bloom.querySelector('.loom-flower-outline').setAttribute('d',art.d);
+    bloom.querySelectorAll('stop').forEach((s,j)=>s.setAttribute('stop-color',art.colors[j]));
+    bloom.style.setProperty('--loom-shift-glow',art.glow);
+    for(const a of bloom.getAnimations({subtree:true})){a.pause();a.currentTime=t}
+    document.querySelector('.loom-meditation-cue').textContent=m.breathingCue(t);
+    document.querySelector('.loom-meditation-time').textContent=t<1000?'1:00':'0:'+String(60-Math.floor(t/1000)).padStart(2,'0');
+    document.querySelector('.loom-meditation-controls .primary').textContent='Pause';
+    return true})`);
+   if(i%120===0)await snap(['Loom - Rose','Loom - Lotus','Loom - Daisy'][i/120]);
    const img=await cdp('Page.captureScreenshot',{format:'jpeg',quality:90});
    await writeFile(join(dir,'frame-'+String(i).padStart(3,'0')+'.jpg'),Buffer.from(img.data,'base64'));
   }
+  await js(`(()=>{document.querySelector('.loom-meditation-controls .primary').textContent='Resume';
+   for(const a of document.querySelector('.loom-meditation-bloom').getAnimations({subtree:true})){a.currentTime=0;a.play()}
+   return true})()`);
+  await button('Resume');
  }
  await js('Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"));delete document.hidden');
  assert.equal(await js('document.querySelector(".loom-meditation").dataset.running'),'false');
@@ -143,14 +158,35 @@ try{
  assert.equal(await js('document.querySelector(".loom-tools").dataset.soundPlaying'),'false');
  await button('Quiet Games');await wait(()=>js('!!document.querySelector("#sheet[open] .loom-quiet-games")'));
  await snap('Loom - Quiet Games');
+ const gameFitProblems=[];
+ const gamesFit=async(name)=>{
+  await js('Array.from(document.querySelectorAll(".quiet-games-choice")).find(b=>b.getAttribute("aria-label").startsWith('+JSON.stringify(name)+')).click()');
+  await wait(()=>js('document.querySelector(".quiet-games-heading h3")?.textContent==='+JSON.stringify(name)));
+  for(const [w,h] of [[320,480],[360,640],[740,355]]){
+   await metrics(w,h,true);
+   const layout=await js(`(()=>{const sheet=document.querySelector("#sheet"),view=sheet.querySelector(".quiet-games-view");
+    const max=Math.max(...[...view.querySelectorAll("button")].filter(b=>!b.hidden&&b.getClientRects().length).map(b=>b.getBoundingClientRect().bottom));
+    return {viewport:innerHeight,max,scroll:sheet.scrollHeight,client:sheet.clientHeight};})()`);
+   if(layout.max>layout.viewport+2||layout.scroll>layout.client+3)gameFitProblems.push({name,w,h,layout});
+  }
+  await metrics(393,791,true);await button('‹ All games');
+ };
+ for(const name of ["Flower Coloring","Shade Garden","Petal Loops","Dream Grove","Garden Path","Petal Pairs"])await gamesFit(name);
+ assert.deepEqual(gameFitProblems,[]);
+
 
  assert.equal(await js('document.querySelectorAll(".quiet-games-choice").length'),6);
  for(const name of ["Shade Garden","Petal Loops","Dream Grove"]){
   await js('Array.from(document.querySelectorAll(".quiet-games-choice")).find(b=>b.getAttribute("aria-label").startsWith('+JSON.stringify(name)+')).click()');
   await wait(()=>js('document.querySelector(".quiet-games-heading h3")?.textContent==='+JSON.stringify(name)));
   assert.ok(await js('document.querySelector(".quiet-games-view").querySelectorAll("button").length>4'));
+  const screen=await rect('#sheet');assert.equal(screen.y,0);assert.equal(screen.height,791);assert.equal(screen.width,393);
   await snap('Loom - '+name);
-  await button('‹ All games');
+  if(name==='Petal Loops'){
+   assert.equal(await js('window.loomBack()'),true);
+   await wait(()=>js('!!document.querySelector("#sheet[open] .loom-quiet-games[data-screen=menu]")'));
+   assert.ok(await js('document.activeElement.getAttribute("aria-label").startsWith("Petal Loops")'));
+  }else await button('‹ All games');
  }
 
  await click('.quiet-games-choice');
@@ -168,8 +204,50 @@ try{
   const decoded=await wait(async()=>{const a=await readFile(output);return a.length>256&&a});
   assert.deepEqual([...decoded.subarray(0,4)],[0x1a,0x45,0xdf,0xa3]);
  }
- await button('Close');
+ await button('Peony Mandala');
+ assert.ok(await js('document.querySelectorAll(".quiet-games-color-paper [data-region]").length>115'));
+ const point=await js(`(()=>{for(const piece of document.querySelectorAll(".quiet-games-color-paper [data-region]")){
+  const b=piece.getBBox(),matrix=piece.getScreenCTM();
+  if(b.width<12||b.height<12)continue;
+  for(const x of [.5,.35,.65])for(const y of [.5,.35,.65]){
+   const local=new DOMPoint(b.x+b.width*x,b.y+b.height*y);
+   if(!piece.isPointInFill(local))continue;
+   const p=local.matrixTransform(matrix);
+   if(document.elementFromPoint(p.x,p.y)===piece)return {x:p.x,y:p.y,index:piece.dataset.region};
+  }
+ }return null})()`);
+ assert.ok(point);
+ for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,x:point.x,y:point.y,button:'left',clickCount:1});
+ assert.notEqual(await js('document.querySelectorAll(".quiet-games-color-paper [data-region]")['+point.index+'].getAttribute("fill")'),'#fff7ee');
+ await button('Zoom in');
+ assert.equal(await js('document.querySelector(".quiet-games-color-paper").dataset.zoomed'),'true');
+ assert.ok(await js('document.querySelector(".quiet-games-color-paper").scrollWidth>document.querySelector(".quiet-games-color-paper").clientWidth'));
+ await button('Zoom out');
+ const tint=()=>js(`(()=>{const parts=[...document.querySelectorAll(".quiet-games-color-paper [data-region]")],colors=[...document.querySelectorAll(".quiet-games-swab")];for(let i=4;i<parts.length;i+=6){colors[Math.floor(i/6)%6].click();parts[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));}return new Set(parts.map(p=>p.getAttribute("fill"))).size})()`);
+ assert.ok(await tint()>=3);
+ await snap('Loom - Peony Mandala');
+ await button('Moon Garden');
+ assert.ok(await js('[...document.querySelectorAll(".quiet-games-color-paper [data-region]")].every(p=>p.getAttribute("fill")==="#fff7ee")'));
+ assert.ok(await tint()>=3);
+ await snap('Loom - Moon Garden');
+ await button('Replay coloring');
+ await wait(()=>js('document.querySelector(".quiet-games-color [role=status]").textContent==="Replay complete."'));
+ if(process.env.LOOM_MEDITATION_SHOTS){
+  const output=join(process.env.LOOM_MEDITATION_SHOTS,'loom-coloring-replay.webm');
+  await rm(output,{force:true});await button('Save replay video');
+  const video=await wait(async()=>{const a=await readFile(output);return a.length>256&&a});
+  assert.deepEqual([...video.subarray(0,4)],[0x1a,0x45,0xdf,0xa3]);
+  await writeFile(join(process.env.LOOM_MEDITATION_SHOTS,'Loom - Moon Garden replay.webm'),video);
+ }
+ await button('Peony Mandala');
+ assert.ok(await js('[...document.querySelectorAll(".quiet-games-color-paper [data-region]")].some(p=>p.getAttribute("fill")!=="#fff7ee")'));
+ console.log('Illustrated coloring passed: actual pointer targeting, zoom, independent pages, replay and video encoding.');
+ assert.equal(await js('window.loomBack()'),true);
+ await wait(()=>js('!!document.querySelector("#sheet[open] .loom-quiet-games[data-screen=menu]")'));
+ assert.equal(await js('window.loomBack()'),true);
  await wait(()=>js('!document.querySelector("#sheet").open'));
+ await click('[data-tab=Insights]');
+ await wait(()=>js('document.querySelector(".loom-game-history")?.textContent.includes("Flower Coloring")'));
  console.log('Tools passed: settings navigation, fullscreen meditation, two audio layers and timer, mix persists across tabs, Games, ordered coloring replay and browser video export.');
  console.log('Meditation passed: app entry, mascot placement and shrink, four viewport sizes, animated breathing phase, pause, background pause, restart, reduced motion, close and focus return.');
 }finally{

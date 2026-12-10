@@ -1,50 +1,95 @@
 // A comfortable timed breath cue, not a breathing test. No storage or network.
 const segment=4000;
 export const breathingCue=elapsed=>Math.floor(Math.max(0,elapsed)/segment)%2===0?'Breathe in gently':'Breathe out gently';
-// Concentric, rounded flower silhouettes; the breathing phase stays legible without motion.
+// Shared cubic topology makes a rose, lotus, and daisy one continuous silhouette.
+const wave=2*Math.PI, pointCount=72, formTime=segment*2;
+const forms=[
+ {lobe:6,radius:v=>114+50*v,glow:'#efadd0',inks:[
+  ['#f9e7ed','#efd6ee'],['#ffe4e8','#dfb0d5'],['#fbd4e2','#cf90bf'],['#f9bdd4','#bf74ac'],
+  ['#f5aac9','#ab5d98'],['#f49dc1','#935088'],['#ffe6e7','#df87ad']
+ ]},
+ {lobe:5,radius:v=>103+71*v**1.85,glow:'#aa9dff',inks:[
+  ['#eeecff','#dbd5f8'],['#e7e3ff','#bab2f4'],['#dcd2fc','#9b8ddd'],['#cfc2fb','#806dca'],
+  ['#c1acfa','#6d57b1'],['#af98fa','#55439a'],['#f0eaff','#8270cd']
+ ]},
+ {lobe:9,radius:v=>118+44*v**.72,glow:'#6fd4b9',inks:[
+  ['#effaf0','#d3f1e8'],['#e2f8e9','#b4e7db'],['#c9f4d9','#91d7c7'],['#b4eace','#66bda9'],
+  ['#9fe1be','#50a594'],['#89d7ad','#397d74'],['#f8ffd9','#8ccb9d']
+ ]}
+];
+const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+const mix=(a,b,t)=>a+(b-a)*t;
+const mixInk=(a,b,t)=>a.map((v,i)=>Math.round(mix(v,b[i],t))).join(',');
+function cubicCoordinates({lobe,radius}){
+ const points=Array.from({length:pointCount},(_,i)=>{
+  const theta=wave*i/pointCount, a=theta-Math.PI/2;
+  const r=radius(.5+.5*Math.cos(lobe*theta));
+  return [200+r*Math.cos(a),200+r*Math.sin(a)];
+ });
+ const at=i=>points[(i+pointCount)%pointCount];
+ const coords=points[0].slice();
+ for(const [i,p] of points.entries()){
+  const before=at(i-1),b=at(i+1),after=at(i+2);
+  coords.push(p[0]+(b[0]-before[0])/6,p[1]+(b[1]-before[1])/6,
+   b[0]-(after[0]-p[0])/6,b[1]-(after[1]-p[1])/6,b[0],b[1]);
+ }
+ return coords;
+}
+const frames=forms.map(f=>({
+ coords:cubicCoordinates(f),glow:rgb(f.glow),inks:f.inks.flat().map(rgb)
+}));
+export function flowerFrame(elapsed=0){
+ const position=(Number.isFinite(elapsed)?Math.max(0,elapsed):0)/formTime;
+ const part=position%frames.length, i=Math.floor(part), fraction=part-i;
+ const t=fraction*fraction*(3-2*fraction);
+ const a=frames[i],b=frames[(i+1)%frames.length];
+ const coord=k=>mix(a.coords[k],b.coords[k],t).toFixed(1);
+ let d='M'+coord(0)+' '+coord(1);
+ for(let k=2;k<a.coords.length;k+=6)d+='C'+coord(k)+' '+coord(k+1)+' '+coord(k+2)+' '+coord(k+3)+' '+coord(k+4)+' '+coord(k+5);
+ return {d:d+'Z',colors:a.inks.map((v,k)=>'rgb('+mixInk(v,b.inks[k],t)+')'),glow:'rgba('+mixInk(a.glow,b.glow,t)+',.55)'};
+}
+let drawn=0;
 function breathFlower(){
+ const prefix='loom-breath-'+(++drawn)+'-';
  const ns='http://www.w3.org/2000/svg';
  const svgElement=(tag,attrs={})=>{
   const e=document.createElementNS(ns,tag);
   for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
   return e;
  };
- const n=60;
- const points=Array.from({length:n},(_,i)=>{
-  const a=2*Math.PI*i/n-Math.PI/2, r=139+25*Math.cos(6*(a+Math.PI/2));
-  return [200+r*Math.cos(a),200+r*Math.sin(a)];
- });
- const point=i=>points[(i+n)%n];
- const xy=p=>p.map(x=>x.toFixed(2)).join(' ');
- const path='M'+xy(point(0))+points.map((p,i)=>{
-  const before=point(i-1),b=point(i+1),after=point(i+2);
-  return 'C'+xy(p.map((x,j)=>x+(b[j]-before[j])/6))+' '+xy(b.map((x,j)=>x-(after[j]-p[j])/6))+' '+xy(b);
- }).join('')+'Z';
- const svg=svgElement('svg',{viewBox:'0 0 400 400','aria-hidden':'true',class:'loom-breath-art'});
- const defs=svgElement('defs');
+ const svg=svgElement('svg',{viewBox:'0 0 400 400','aria-hidden':'true',focusable:'false',class:'loom-breath-art'});
+ const defs=svgElement('defs'), outlineId=prefix+'outline';
+ const outline=svgElement('path',{id:outlineId,class:'loom-flower-outline','vector-effect':'non-scaling-stroke'});
+ const stops=[];
+ defs.append(outline);
  svg.append(defs);
  for(let i=0;i<7;i++){
-  const id='loom-flower-ink-'+i;
+  const id=prefix+'ink-'+i;
   const gradient=svgElement('linearGradient',{id,x1:'6%',y1:'5%',x2:'83%',y2:'100%'});
-  gradient.append(svgElement('stop',{offset:'0%',class:'loom-ink-start'}),svgElement('stop',{offset:'100%',class:'loom-ink-end'}));
+  for(const offset of ['0%','100%']){const stop=svgElement('stop',{offset});stops.push(stop);gradient.append(stop);}
   defs.append(gradient);
   const layer=svgElement('g',{class:'loom-flower-layer','data-depth':i});
   layer.style.setProperty('--layer-scale',String([1,.87,.74,.61,.48,.35,.23][i]));
   layer.style.setProperty('--layer-tilt',(i*3-12)+'deg');
   layer.style.setProperty('--layer-turn',(5+i*1.7)+'deg');
   layer.style.setProperty('--layer-delay',i*42+'ms');
-  layer.append(svgElement('path',{d:path,fill:'url(#'+id+')',stroke:'var(--bloom-edge)','stroke-width':'1.5','vector-effect':'non-scaling-stroke'}));
-  const colors=[['#f9e7ed','#efd6ee'],['#ffe4e8','#dfb0d5'],['#fbd4e2','#cf90bf'],['#f9bdd4','#bf74ac'],['#f5aac9','#ab5d98'],['#f49dc1','#935088'],['#ffe6e7','#df87ad']][i];
-  gradient.children[0].style.stopColor=colors[0];gradient.children[1].style.stopColor=colors[1];
+  layer.append(svgElement('use',{href:'#'+outlineId,fill:'url(#'+id+')',stroke:'var(--bloom-edge)','stroke-width':'1.5'}));
   svg.append(layer);
  }
- return svg;
+ return {svg,outline,stops};
+}
+function paintFlower({outline,stops},mark,elapsed){
+ const {d,colors,glow}=flowerFrame(elapsed);
+ if(outline.getAttribute('d')!==d)outline.setAttribute('d',d);
+ stops.forEach((stop,i)=>{if(stop.getAttribute('stop-color')!==colors[i])stop.setAttribute('stop-color',colors[i]);});
+ if(mark.style.getPropertyValue('--loom-shift-glow')!==glow)mark.style.setProperty('--loom-shift-glow',glow);
 }
 
 export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}){
  const root=node('div',null,'loom-meditation');
  const mark=node('div',null,'loom-meditation-bloom');mark.setAttribute('aria-hidden','true');
- mark.append(node('span',null,'loom-breath-halo'),breathFlower());
+ const art=breathFlower();
+ mark.append(node('span',null,'loom-breath-halo'),art.svg);
  for(let i=0;i<4;i++){
   const mote=node('span',null,'loom-breath-mote');
   mote.style.setProperty('--mote-delay',(-i*2)+'s');mark.append(mote);
@@ -60,7 +105,29 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
  }
  choice.value='3';
  const label=Object.assign(node('label','Duration'),{htmlFor:choice.id});
- let started=0,elapsed=0,run=false,timer=0,done=false;
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const still=()=>motion.matches||reduced();
+ let started=0,elapsed=0,run=false,timer=0,done=false,frame=0,painted=-1;
+ function paintAt(ms){
+  // All seven layers reference one path. Quantize its shape/color updates to 30 fps;
+  // CSS still drives the independently eased breathing scale and drift.
+  const step=Math.floor(ms*30/1000);
+  if(step===painted)return;
+  painted=step;paintFlower(art,mark,step*1000/30);
+ }
+ function updateArt(now){
+  frame=0;
+  if(!run||still())return;
+  paintAt(Math.max(0,Math.min(length(),now-started)));
+  frame=requestAnimationFrame(updateArt);
+ }
+ function cancelArt(){if(frame)cancelAnimationFrame(frame);frame=0;}
+ function syncArt(){
+  const staticArt=still();
+  root.dataset.still=String(staticArt);
+  if(run&&!staticArt){if(!frame)frame=requestAnimationFrame(updateArt);}
+  else {cancelArt();paintAt(staticArt||!root.dataset.started?0:elapsed);}
+ }
  const length=()=>Number(choice.value)*60000;
  const toggle=primary('Start',()=>{
   if(run){pause();return}
@@ -76,7 +143,7 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
  function sync(){
   const seconds=Math.ceil(Math.max(0,length()-elapsed)/1000);
   root.dataset.running=String(run);
-  root.dataset.still=String(reduced());
+  syncArt();
   put(clock,Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'));
   put(cue,done?'Take a moment before you move on.':run?breathingCue(elapsed):elapsed>0?'Paused. Breathe naturally.':'Ready when you are.');
   put(toggle,run?'Pause':done?'Start again':elapsed?'Resume':'Start');
@@ -96,6 +163,7 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
  }
  const visibility=()=>{if(document.hidden&&run)pause()};
  document.addEventListener('visibilitychange',visibility);
+ motion.addEventListener('change',syncArt);
  choice.addEventListener('change',()=>{elapsed=0;done=false;sync()});
  const settings=add(node('div',null,'loom-meditation-settings'),label,choice);
  const controls=add(node('div',null,'loom-meditation-controls'),toggle,end);
@@ -103,6 +171,11 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
   node('p','Let the flower guide you, or go at your own pace. Pause if it feels uncomfortable.','loom-meditation-help'));
  add(root,mark,copy);
  sync();
- return {root,stop(){clearInterval(timer);timer=0;run=false;document.removeEventListener('visibilitychange',visibility)}};
+ return {root,stop(){
+  clearInterval(timer);timer=0;run=false;cancelArt();
+  root.dataset.running='false';
+  document.removeEventListener('visibilitychange',visibility);
+  motion.removeEventListener('change',syncArt);
+ }};
 }
 

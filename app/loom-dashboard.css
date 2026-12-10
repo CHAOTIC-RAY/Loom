@@ -234,3 +234,48 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  .loom-insights-empty{grid-template-columns:1fr;justify-items:center;text-align:center}
  .loom-insights-empty .primary{justify-self:center}
 }
+
+/* A pared-down Today feed: a single thought, then optional reading. */
+#main[data-page=Today] .bloom-greeting {gap:4px}
+#main[data-page=Today] .bloom-week-panel {padding-block:3px 2px}
+#main[data-page=Today] .bloom-week {margin-block-start:0}
+#main[data-page=Today] .bloom-summary {gap:4px}
+#main[data-page=Today] .bloom-summary-empty {padding-block:9px}
+#main[data-page=Today] .bloom-summary-empty .bloom-summary-actions {margin-block-start:2px}
+#main[data-page=Today] .bloom-reading {
+ gap:5px;padding:12px 14px 7px;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--lav) 58%,var(--white)),var(--white));
+}
+#main[data-page=Today] .bloom-reading h2 {font:600 .69rem/1.4 Plex,monospace;letter-spacing:.085em;text-transform:uppercase;color:var(--quiet)}
+#main[data-page=Today] .bloom-reading .loom-daily-for-you-kind {font-size:.73rem;color:var(--quiet)}
+#main[data-page=Today] .bloom-reading .loom-daily-for-you-copy p {font-size:.96rem;line-height:1.38}
+#main[data-page=Today] .bloom-reading .loom-daily-for-you-link {justify-self:start;padding-inline:0;margin-block-start:-4px}
+#main[data-page=Today] .loom-featured-home {margin-block-start:14px}
+.loom-featured-home .loom-featured-for-you-card {grid-template-columns:minmax(0,1fr) auto;gap:6px;min-height:55px;padding:8px 10px}
+.loom-featured-home .loom-featured-for-you-text strong {font:600 .87rem/1.24 Space,sans-serif;overflow-wrap:break-word}
+
+@media (max-width:899px) {
+ /* Keep the reading surface visually separate from the large speech and mascot.
+    The shelf lowers with the same transform as Loom while the page still scrolls normally. */
+ #app:has(>#main[data-page=Today]):has(>#tabs[data-layout=center]:not([hidden])) {
+  /* The final guide can always scroll above the expanded dock, even when
+     the shorter feed doesn't need a full mascot-collapse distance. */
+  padding-block-end:calc(116px + min(39vw,150px,28dvh) * .92 + env(safe-area-inset-bottom));
+ }
+ #tabs[data-layout=center]::before {
+  --today-shelf:color-mix(in srgb,var(--paper) 92%,var(--loom-blossom));
+  content:"";position:absolute;z-index:-1;pointer-events:auto;touch-action:pan-y;left:50%;width:100vw;
+  inset-block-end:calc(-10px - env(safe-area-inset-bottom));
+  block-size:calc(101px + var(--loom-center-art) * .92 + env(safe-area-inset-bottom));
+  transform:translate3d(-50%,calc((var(--loom-center-art) * .62 + 20px) * var(--loom-center-progress)),0);
+  background:linear-gradient(to bottom,transparent,var(--today-shelf) 18px,var(--today-shelf) 67%,var(--paper));
+ }
+ #main[data-page=Today] .bloom-week-panel,
+ #main[data-page=Today] :is(.bloom-summary,.loom-daily-for-you,.loom-featured-for-you-card) {backdrop-filter:none}
+}
+
+.loom-game-history {display:grid;gap:7px}
+.loom-game-history h2 {font-size:1.35rem}
+.loom-game-history-list {list-style:none;margin:0;padding:0}
+.loom-game-history-list li {display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--rule);font-size:.86rem}
+.loom-game-history-list time {color:var(--quiet);font-size:.77rem;white-space:nowrap}

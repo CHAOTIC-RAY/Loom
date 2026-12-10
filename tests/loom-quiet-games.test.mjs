@@ -163,3 +163,47 @@ test('loop tiles can be solved and reset, and optional games open inside the sam
   assert.ok(byText(root,'Dream preview'));
  }finally{globalThis.document=previous}
 });
+
+test('two illustrated pages have many independently addressable bounded fill areas',async()=>{
+ const {coloringPages}=await import('../app/loom-quiet-games.js');
+ assert.deepEqual(coloringPages.map(p=>p.id),['quick-flower','peony-mandala','moon-garden']);
+ for(const page of coloringPages.slice(1)){
+  assert.ok(page.regions.length>=95);
+  assert.ok(page.ink.length>1000);
+  assert.ok(page.regions.every(r=>/^M[0-9., MZ]+Z$/.test(r.d)));
+  assert.equal(new Set(page.regions.map(r=>r.label)).size,page.regions.length);
+  const i=page.regions.length-1,edits=[[i,'#ed96b0']];
+  assert.equal(readColoringHistory(JSON.stringify({edits})).history.length,0);
+  assert.deepEqual(readColoringHistory(JSON.stringify({edits}),page).history,edits);
+  assert.equal(applyColoringEdits(edits,page)[i],'#ed96b0');
+ }
+});
+test('switching detailed drawings preserves each painting, supports undo, does not replace the original',()=>{
+ const previous={document:globalThis.document,localStorage:globalThis.localStorage};
+ globalThis.document={createElementNS:(_,tag)=>node(tag)};
+ const store=new Map();
+ globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
+ try{
+  const {root}=mountQuietGames({node,add,button});
+  click(find(root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);
+  const first=()=>find(root,e=>e.getAttribute('data-region')==='0')[0];
+  click(first());
+  click(byText(root,'Peony Mandala'));
+  const empty=first().getAttribute('fill');
+  click(first());
+  click(byText(root,'Moon Garden'));
+  assert.equal(first().getAttribute('fill'),empty);
+  click(byText(root,'Lilac'));click(first());
+  assert.equal(store.size,3);
+  click(byText(root,'Undo'));
+  assert.equal(first().getAttribute('fill'),empty);
+  click(byText(root,'Peony Mandala'));
+  assert.equal(first().getAttribute('fill'),'#ed96b0');
+  click(byText(root,'Clear colors'));
+  assert.equal(first().getAttribute('fill'),'#ed96b0');
+  click(byText(root,'Clear colors'));
+  assert.equal(first().getAttribute('fill'),empty);
+  click(byText(root,'Quick Flower'));
+  assert.equal(first().getAttribute('fill'),'#ed96b0');
+ }finally{Object.assign(globalThis,previous)}
+});

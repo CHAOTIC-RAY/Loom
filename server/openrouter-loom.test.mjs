@@ -192,3 +192,36 @@ test('no-code follow-ups accept only consenting browser categories under rate an
   assert.equal((await h.handle(post())).status,503);
   assert.equal(h.providerCalls.length,2);
 });
+
+test('no-code Android questions keep strict public, per-IP and provider-budget boundaries',async()=>{
+  const h=harness(), calls=[], ip='192.0.2.77';
+  delete h.env.LOOM_CASUAL_REFLECTION_CODE;
+  h.env.LOOM_PARTNER_RATE={limit:async args=>(calls.push(args),{success:true})};
+  const category={mode:'reflection',topic:'feelings',consent:true};
+  const post=(body=category,extra={},path='/api/loom-followups')=>new Request(origin+path,{
+    method:'POST',headers:{...native,'CF-Connecting-IP':ip,'Content-Type':'application/json',...extra},body:JSON.stringify(body)
+  });
+  for(const extra of [{Origin:origin},{'X-Loom-Native':'2'},{Cookie:'marker=private'},{Authorization:'Bearer '+owner},{'Sec-Fetch-Site':'same-origin'}])
+    assert.equal((await h.handle(post(category,extra))).status,404);
+  for(const body of [guide,reflection,{...category,consent:false},{...category,message:'synthetic do not send'},{...category,topic:'cycle'}])
+    assert.equal((await h.handle(post(body))).status,400);
+  assert.equal((await h.handle(post(category,{},'/api/openrouter-loom'))).status,404);
+  assert.equal((await h.handle(post(category,{'CF-Connecting-IP':''}))).status,503);
+  assert.equal(calls.length,0);assert.equal(h.providerCalls.length,0);
+  const result=await h.handle(post());
+  assert.equal(result.status,200);
+  assert.deepEqual(await result.json(),{kind:'reply',reply:phrase});
+  assert.equal(result.headers.get('access-control-allow-origin'),null);
+  assert.deepEqual(calls,[{key:'loom-followups:'+ip}]);
+  assert.deepEqual(JSON.parse(h.providerCalls[0].messages[1].content),{fictionalScenario:'noticing an ordinary moment'});
+  assert.equal(h.authCalls[0].name,'loom-openrouter-v1');
+  assert.equal(h.providerCalls[0].provider.zdr,true);
+  assert.equal(JSON.stringify(h.providerCalls[0]).includes(ip),false);
+  h.reservation(429);
+  assert.equal((await h.handle(post())).status,429);
+  h.env.LOOM_PARTNER_RATE={limit:async()=>({success:false})};
+  const limited=await h.handle(post());
+  assert.equal(limited.status,429);
+  assert.equal((await limited.json()).error,'client_rate_limited');
+  assert.equal(h.providerCalls.length,1);
+});

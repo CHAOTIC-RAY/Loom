@@ -45,6 +45,18 @@ public final class LoomAiPreviewTransportTest {
   Fixture reflection=new Fixture(200,"{\"kind\":\"reply\"}");
   equal(LoomAiPreviewTransport.exchange(CODE,"reflection","focus",reflection),200,"{\"kind\":\"reply\"}");
   expect("{\"mode\":\"reflection\",\"topic\":\"focus\",\"consent\":true}".equals(new String(reflection.conn.sent.toByteArray(),StandardCharsets.UTF_8)));
+  Fixture publicFollowup=new Fixture(200,"{\"kind\":\"reply\"}");
+  publicFollowup.endpoint=LoomAiPreviewTransport.FOLLOWUP_ENDPOINT;
+  equal(LoomAiPreviewTransport.followup("support",publicFollowup),200,"{\"kind\":\"reply\"}");
+  expect("POST".equals(publicFollowup.conn.getRequestMethod()));
+  expect("{\"mode\":\"reflection\",\"topic\":\"support\",\"consent\":true}".equals(new String(publicFollowup.conn.sent.toByteArray(),StandardCharsets.UTF_8)));
+  expect(ORIGIN.equals(publicFollowup.conn.getRequestProperty("Origin"))&&"1".equals(publicFollowup.conn.getRequestProperty("X-Loom-Native")));
+  expect(publicFollowup.conn.getRequestProperty("Authorization")==null&&publicFollowup.conn.getRequestProperty("Cookie")==null);
+  for(String bad:new String[]{null,"general","pcos","private real message","https://example.test"}){
+   Fixture noConnect=new Fixture(200,"{}");
+   equal(LoomAiPreviewTransport.followup(bad,noConnect),0,"{}");
+   expect(noConnect.count==0);
+  }
   Fixture forbidden=new Fixture(403,"{\"error\":\"unavailable\"}");
   equal(LoomAiPreviewTransport.exchange(CODE,"capability","",forbidden),403,"{\"error\":\"unavailable\"}");
   expect(forbidden.conn.errorRead);
@@ -89,11 +101,11 @@ public final class LoomAiPreviewTransportTest {
   int count,status;
   long declared=-1;
   byte[] contents;
-  String type="application/json; charset=utf-8";
+  String type="application/json; charset=utf-8",endpoint=LoomAiPreviewTransport.ENDPOINT;
   Connection conn;
   Fixture(int status,String content){this.status=status;contents=content.getBytes(StandardCharsets.UTF_8);}
   @Override public HttpsURLConnection open(URL url){
-   expect("https://loom.chaoticstudio.workers.dev/api/openrouter-loom".equals(url.toExternalForm()));
+   expect(endpoint.equals(url.toExternalForm()));
    count++;
    return conn=new Connection(url,this);
   }

@@ -46,17 +46,23 @@ main[data-page=Today] .loom-dock-message{
 
 /* Two fine crossing threads carry the same motif through the mobile UI. */
 :root{--loom-weave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 25' fill='none'%3E%3Cpath d='M2 13C22 4 35 4 59 13S96 22 118 11' stroke='%23d88cac' stroke-width='1.45' stroke-linecap='round'/%3E%3Cpath d='M2 18C23 25 35 17 59 10S96 1 118 8' stroke='%23a887be' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E")}
+/* Small, short-lived artwork: never composite the feed or a full-page snapshot. */
+.loom-page-weave-host{position:relative;isolation:isolate}
+.loom-page-weave{position:absolute;z-index:-1;inline-size:clamp(36px,14vw,62px);block-size:16px;inset-inline-end:9px;inset-block-end:4px;background:var(--loom-weave) center/contain no-repeat;opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.loom-page-weave{display:none}}
+:root[data-reduced=true] .loom-page-weave{display:none}
+
 /* Mobile: the mascot is the center tab only on Today. */
 @media(max-width:899px){
- .loom-page-weave-host{position:relative}
- .loom-page-weave{position:absolute;inline-size:56px;block-size:18px;inset-inline-end:9px;inset-block-start:4px;background:var(--loom-weave) center/contain no-repeat;pointer-events:none}
+ #tabs .tab-track{transition:transform 265ms cubic-bezier(.22,.68,.26,1),opacity 190ms ease-out}
+ #tabs[data-layout=center] .tab-track{opacity:0}
  #tabs[data-layout=mobile] .tab-track::after{content:"";position:absolute;inset:auto 10% 0;height:18px;background:var(--loom-weave) center/contain no-repeat;opacity:.44;pointer-events:none}
  #tabs[data-layout=center]{
   --loom-center-art:min(39vw,150px,28dvh);
   --loom-center-progress:var(--loom-center-scroll,0);
   --loom-center-scale:calc(1 - .5 * var(--loom-center-progress));
   --loom-center-drop:calc(10px * var(--loom-center-progress));
-  grid-auto-rows:50px;align-items:end;overflow:visible;isolation:auto;
+  align-items:end;overflow:visible;isolation:auto;
  }
  #tabs[data-layout=center] .tab[aria-current=page]:not(.loom-center-tab){
   background:var(--plum);color:var(--white);
@@ -64,6 +70,7 @@ main[data-page=Today] .loom-dock-message{
  :root[data-theme=dark] #tabs[data-layout=center] .tab[aria-current=page]{
   color:var(--night-on-accent);
  }
+ #tabs[data-layout=mobile] .tab,#tabs[data-layout=center] .tab{block-size:50px}
  #tabs .loom-center-tab{
   position:relative;align-self:end;justify-content:flex-end;
   min-inline-size:0;min-block-size:50px;

@@ -83,7 +83,15 @@ try{
    assert.equal(await js('document.querySelectorAll(".bloom-week-panel .day").length'),7);
    const bubble=await rect('.loom-center-prompt');
    assert.ok(bubble.width>110&&bubble.bottom<=badge.top+30&&bubble.top>0,JSON.stringify({w,h,bubble,badge,nav,y:await js("scrollY")}));
-   if(w===393)await snap('Loom 0.1.30 - Today');
+   if(w===393)await snap('Loom - Clean Today');
+   assert.equal(await js('!!document.querySelector(".bloom-week-head,.bloom-summary-detail,.loom-daily-for-you-foot,.loom-featured-home small")'),false);
+   // Natural scroll reaches both guide buttons, then a test-only spacer
+   // guarantees enough distance to exercise the full motion at tall sizes.
+   await js('scrollTo(0,document.documentElement.scrollHeight)');
+   await delay(110);
+   assert.ok(await js('Array.from(document.querySelectorAll(".loom-featured-home button"),el=>{const b=el.getBoundingClientRect();return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest("button")===el}).every(Boolean)'),w+'x'+h+' featured buttons must clear the dock');
+   await js('(()=>{const e=document.createElement("div");e.id="test-scroll-space";e.style.height="260px";e.setAttribute("aria-hidden","true");document.querySelector("#main").append(e);scrollTo(0,0)})()');
+   await wait(()=>js('!document.querySelector(".loom-center-prompt").hidden'));
    await js('scrollTo(0,18)');
    await wait(()=>js('Number(document.querySelector("#tabs").style.getPropertyValue("--loom-center-prompt-alpha"))<.98'));
    assert.ok(!(await js('document.querySelector(".loom-center-prompt").hidden')));
@@ -98,6 +106,7 @@ try{
    await js('scrollTo(0,0)');
    await wait(()=>js('!document.querySelector(".loom-center-prompt").hidden'));
    assert.ok(Math.abs((await rect('.loom-center-art')).width-badge.width)<1);
+   await js('document.querySelector("#test-scroll-space").remove()');
    console.log(w+'x'+h+': mascot shrinks and speech hides, then both return');
   }else{
    assert.equal(await js('!!document.querySelector(".loom-center-tab")'),false);
@@ -110,8 +119,13 @@ try{
  await click(".bloom-week .day:not([aria-current=date])");
  assert.equal(await js('!!document.querySelector(".bloom-week .day:not([aria-current=date])[aria-pressed=true]")'),true);
  await click(".bloom-week .day[aria-current=date]");
+ await js('window.loomTestTabs=Array.from(document.querySelectorAll("#tabs .tab"))');
+ await js('(()=>{const b=name=>document.querySelector("[data-tab="+name+"]").click();b("Guides");b("Journal");b("Tools");b("Today")})()');
+ assert.ok(await js('loomTestTabs.every((b,i)=>b===document.querySelectorAll("#tabs .tab")[i])'));
+ assert.equal(await js('document.querySelector("#main").dataset.page'),'Today');
+ assert.equal(await js('document.querySelectorAll(".loom-page-weave").length<=1'),true);
  await click('#tabs [data-tab="Insights"]');
- assert.equal(await js('!!document.querySelector(".loom-center-art,.loom-center-prompt")'),false);
+ assert.equal(await js('!!document.querySelector(".loom-center-art,.loom-center-prompt:not([hidden])")'),false);
  assert.equal(await js('!!document.querySelector("[data-tab=Today] svg")'),true);
  assert.equal(await js('!!document.querySelector(".loom-reading-dock-mascot")'),true);
  await delay(280);await snap('Loom 0.1.30 - Insights');
@@ -131,7 +145,7 @@ try{
  await wait(()=>js('document.activeElement.id==="loom-center-tab"'));
  await js('history.scrollRestoration="manual"');
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
- await delay(150);await js('scrollTo(0,54)');
+ await delay(150);await js('(()=>{const e=document.createElement("div");e.style.height="260px";document.querySelector("#main").append(e);scrollTo(0,54)})()');
  await wait(()=>js('scrollY>18&&document.querySelector(".loom-center-prompt").hidden'));
  assert.equal(await js('document.querySelector("#tabs").style.getPropertyValue("--loom-center-scroll")'),'0');
  assert.equal(await js('document.querySelector(".loom-center-prompt").hidden'),true);
@@ -139,7 +153,7 @@ try{
  await wait(()=>js('document.querySelector("#tabs").style.getPropertyValue("--loom-center-scroll")==="1"'));
  await js('Promise.all([import("./storage.js"),import("./model.js")]).then(([store,model])=>store.transact(d=>{d.entries[model.dateKey()]={mood:"Happy"}}))');
  await cdp('Page.navigate',{url:base});
- await wait(()=>js('document.querySelector(".loom-center-prompt")?.textContent==="What made today feel good?"'));
+ await wait(()=>js('document.querySelector(".loom-center-prompt")?.textContent==="What made you smile?"'));
  await click('.loom-center-prompt');
  await wait(()=>js('!!document.querySelector("#journal-note")'));
  await js('window.loomBack()');
@@ -149,7 +163,7 @@ try{
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
  assert.equal(await js('!!document.querySelector("#settings-ask-loom")'),true);
  await click('#tabs [data-tab="Today"]');
- assert.equal(await js('document.querySelector(".loom-center-prompt").textContent'),'Want a moment to check in?');
+ assert.equal(await js('document.querySelector(".loom-center-prompt").textContent'),'Ready to check in?');
  await click('#tabs [data-tab="Tools"]');await click('[data-tool="settings"]');
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));

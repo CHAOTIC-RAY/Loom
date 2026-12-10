@@ -38,7 +38,7 @@ export function shadeHint(order) {
   return slot < 0 ? null : [order.indexOf(slot), slot];
 }
 
-export function mountShadeGame({ node, add, button }) {
+export function mountShadeGame({ node, add, button, onPlay }) {
   const view = node('section', null, 'loom-shade-game');
   const title = node('h3', null, 'loom-shade-palette-title');
   const description = node('p', null, 'loom-shade-description muted');
@@ -100,6 +100,7 @@ export function mountShadeGame({ node, add, button }) {
       if (state.undo.length === 100) state.undo.shift();
       state.undo.push(state.order.slice());
       [state.order[i], state.order[selected]] = [state.order[selected], state.order[i]];
+      onPlay?.();
       selected = -1;
       hinted = null;
       say(solved() ? 'The shades are in harmony. Try another palette whenever you like.' : 'Tiles swapped. Take your time.');

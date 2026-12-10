@@ -14,6 +14,7 @@ import javax.net.ssl.HttpsURLConnection;
 /** Narrow native relay. It accepts neither user prose nor any URL supplied at runtime. */
 final class LoomAiPreviewTransport {
  static final String ENDPOINT="https://loom.chaoticstudio.workers.dev/api/openrouter-loom";
+ static final String FOLLOWUP_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/loom-followups";
  static final int MAX_RESPONSE_BYTES=4096;
  private static final int CONNECT_MS=4000, READ_MS=12000;
  private LoomAiPreviewTransport(){}
@@ -29,12 +30,7 @@ final class LoomAiPreviewTransport {
   if(code==null||!code.matches("[A-Za-z0-9_-]{43}")||mode==null||topic==null)return false;
   switch(mode){
    case "capability":return topic.isEmpty();
-   case "reflection":
-    switch(topic){
-     case "pressure":case "focus":case "next":case "worry":case "low":case "frustrated":
-     case "positive":case "support":case "alone":case "feelings":case "general":return true;
-     default:return false;
-    }
+   case "reflection":return reflectionTopic(topic);
    case "guide":
     switch(topic){
      case "cycles":case "mood":case "pill":case "pcos":case "libido":case "symptoms":return true;
@@ -43,22 +39,39 @@ final class LoomAiPreviewTransport {
    default:return false;
   }
  }
+ private static boolean reflectionTopic(String topic){
+  if(topic==null)return false;
+  switch(topic){
+   case "pressure":case "focus":case "next":case "worry":case "low":case "frustrated":
+   case "positive":case "support":case "alone":case "feelings":case "general":return true;
+   default:return false;
+  }
+ }
+ static boolean allowedFollowup(String topic){return reflectionTopic(topic)&&!"general".equals(topic);}
+ static Result followup(String topic){return followup(topic,url->(HttpsURLConnection)url.openConnection());}
+ static Result followup(String topic,ConnectionFactory connections){
+  if(!allowedFollowup(topic))return failed();
+  return exchangeFixed(null,"reflection",topic,FOLLOWUP_ENDPOINT,connections);
+ }
  static Result exchange(String code,String mode,String topic){
   return exchange(code,mode,topic,url->(HttpsURLConnection)url.openConnection());
  }
  static Result exchange(String code,String mode,String topic,ConnectionFactory connections){
   if(!allowed(code,mode,topic))return failed();
+  return exchangeFixed(code,mode,topic,ENDPOINT,connections);
+ }
+ private static Result exchangeFixed(String code,String mode,String topic,String endpoint,ConnectionFactory connections){
   HttpsURLConnection conn=null;
   final long cutoff=System.nanoTime()+17000000000L;
   try{
    // A WebView's CookieManager isn't used here. Do not use a process-wide CookieHandler
    // either: if another component installs one, fail closed rather than exchanging cookies.
    if(CookieHandler.getDefault()!=null)return failed();
-   conn=connections.open(new URL(ENDPOINT));
+   conn=connections.open(new URL(endpoint));
    conn.setInstanceFollowRedirects(false);
    conn.setUseCaches(false);
    conn.setConnectTimeout(CONNECT_MS);conn.setReadTimeout(READ_MS);
-   conn.setRequestProperty("Authorization","Bearer "+code);
+   if(code!=null)conn.setRequestProperty("Authorization","Bearer "+code);
    conn.setRequestProperty("Origin","https://loom.local");
    conn.setRequestProperty("X-Loom-Native","1");
    conn.setRequestProperty("Accept","application/json");

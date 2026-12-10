@@ -1,37 +1,37 @@
 // Short local prompts, not predictions or medical guidance.
 const variants={
  journal:[
-  ['Start with one thing','A mood, a symptom, or a moment worth remembering. One line is enough.'],
-  ['A moment for yourself','What took up the most space in your day? Write down whatever comes to mind.'],
+  ['Start with one thing','Write one line about a moment worth keeping.'],
+  ['A moment for yourself','What took up the most space in your day?'],
   ['Keep what matters','Pick one small detail you’d like to remember tomorrow.']
  ],
  'cycle-days':[
-  ['Make the dates yours','An approximate date is easy to forget. If you know when your period started, record that day.'],
-  ['Look back at your timeline','Open your calendar to see the dates you recorded. You can correct an entry anytime.'],
+  ['Make the dates yours','If you remember when your period started, log that date.'],
+  ['Look back at your timeline','Look back at your recorded dates in Calendar.'],
   ['Start with what you know','Use the dates you’ve logged as a reference, not a prediction.']
  ],
  flow:[
-  ['Notice what’s different','If your flow felt different from usual, jot down a short note about how it affected your day.'],
-  ['A simple flow check-in','One detail is enough: how it felt, what changed, or how long it lasted.']
+  ['Notice what’s different','If your flow changed, note how it affected your day.'],
+  ['A simple flow check-in','What did you notice about your flow today?']
  ],
  cramps:[
-  ['Make a note about cramps','If you want to remember the details, note when the cramps started and whether they interrupted anything.'],
-  ['Keep the useful details','A quick note on where you felt discomfort and what you were doing can help you look back later.']
+  ['Make a note about cramps','When did cramps start, and did they interrupt your day?'],
+  ['Keep the useful details','Jot down where you felt discomfort and what you were doing.']
  ],
  'pill-record':[
-  ['Check your pill record','Use your pack and the dates you logged to look back. You can correct the record if you need to.'],
-  ['One small check','If you already know what happened today, record it when you have a moment.']
+  ['Check your pill record','Compare your pack with the doses you recorded.'],
+  ['One small check','If you know whether you took your pill today, log it.']
  ],
  'mood-and-cycle':[
-  ['Give today a few words','A brief mood note can help you remember the day without assuming what caused it.'],
-  ['Put it in your own words','Choose a word for how you feel, or write a sentence if a label doesn’t quite fit.']
+  ['Give today a few words','Note how you felt today, without needing a reason.'],
+  ['Put it in your own words','What’s one word for how you feel?']
  ],
 };
 const moodCards={
- Happy:[['Keep a good moment','What made you smile today? A few words are enough to keep it.'],['What worked today?','Write one small thing you’d like more of.']],
+ Happy:[['Keep a good moment','What made you smile today?'],['What worked today?','Write one small thing you’d like more of.']],
  Steady:[['What felt steady?','Note one thing that helped today feel manageable.'],['A detail worth keeping','What would you like to remember about today?']],
  Tender:[['Make some room','How would you describe today to someone who listens well?'],['Keep it gentle','Write what you need right now, even if it’s only a few words.']],
- 'Low energy':[['One line is enough','What used up your energy today? You can write a little or leave it for later.'],['Make it easy','If writing feels like too much, try one word for how the day felt.']],
+ 'Low energy':[['One line is enough','What used up your energy today?'],['Make it easy','If writing feels like too much, try one word for how the day felt.']],
 };
 export function dayNumber(day){return Math.floor(Date.parse(day+'T00:00:00Z')/86400000)||0}
 export function dailyCardCopy(guide,mood,day){

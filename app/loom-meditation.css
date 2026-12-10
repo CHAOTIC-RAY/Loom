@@ -29,7 +29,7 @@
 .loom-breath-art{width:100%;height:100%;overflow:visible;z-index:1}
 .loom-breath-halo{
  position:absolute;inset:-13%;border-radius:50%;
- background:radial-gradient(closest-side,var(--breath-halo),transparent);opacity:.7;
+ background:radial-gradient(closest-side,var(--loom-shift-glow,var(--breath-halo)),transparent);opacity:.7;
 }
 .loom-flower-layer{
  transform-box:view-box;transform-origin:center;
@@ -37,7 +37,7 @@
 }
 .loom-breath-mote{
  position:absolute;left:8%;top:38%;inline-size:6px;block-size:6px;border-radius:50%;
- background:#da87b4;box-shadow:0 0 12px #e999c8;opacity:.64;
+ background:#da87b4;box-shadow:0 0 12px var(--loom-shift-glow,#e999c8);opacity:.64;
 }
 .loom-breath-mote:nth-of-type(3){left:87%;top:27%;scale:.7}
 .loom-breath-mote:nth-of-type(4){left:24%;top:83%;scale:.56}
@@ -62,7 +62,7 @@
  width:auto;min-height:44px;color:var(--breath-ink);border:1px solid var(--breath-rule);background:transparent;border-radius:50rem;
 }
 .loom-meditation-settings select option{background:var(--breath-paper);color:var(--breath-ink)}
-#sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls .primary{min-height:46px;min-inline-size:124px;background:#673950;color:#fff7f6;border-radius:50rem}
+#sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls button.primary{min-height:46px;min-inline-size:124px;background:#673950;color:#fff7f6;border-radius:50rem}
 .loom-meditation :is(button,select):focus-visible,#sheet:has(.loom-meditation) .close:focus-visible{outline:2px solid var(--breath-ink);outline-offset:2px}
 .loom-meditation-help{max-width:37ch;font-size:.78rem;line-height:1.38;color:var(--breath-muted);margin:1px 0 0}
 @media (orientation:landscape) and (max-height:530px){
@@ -70,4 +70,4 @@
  .loom-meditation-bloom{width:min(100%,65dvh,310px)}
 }
 
-#sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls .primary:hover{background:#77425f;color:#fff7f6}
+#sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls button.primary:hover{background:#77425f;color:#fff7f6}

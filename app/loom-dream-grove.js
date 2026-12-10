@@ -99,7 +99,7 @@ function lanternArt(){
  return svg;
 }
 
-export function mountDreamGrove({node,add,button,primary}){
+export function mountDreamGrove({node,add,button,primary,onPlay}){
  let state=createGrove(),focusTile=0,activePointer=null,ignoreClick=false;
  const root=node('section',null,'loom-dream-grove');
  const chapter=node('p',null,'grove-chapter'),stage=node('h3',null,'grove-title');
@@ -134,7 +134,7 @@ export function mountDreamGrove({node,add,button,primary}){
   if(isGroveComplete(state)){next();return;}
   const current=state.path.length, tone=state.tiles[state.path[0]];
   if(current<3)return;
-  state=lightGrovePath(state);
+  state=lightGrovePath(state);onPlay?.();
   note(isGroveComplete(state)?'Every lantern is lit. Your grove is complete.':
    current+' '+variants[tone].name.toLowerCase()+' flowers gathered.');
   render();

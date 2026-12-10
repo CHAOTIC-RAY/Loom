@@ -195,11 +195,14 @@ const outputGuide = guide => ({
 
 export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge}={}) {
   const url = new globalThis.URL(request.url);
-  const publicWeb=url.pathname===PUBLIC_PATH;
-  if((!publicWeb&&url.pathname!==PATH)||url.search||url.hash||!['GET','POST'].includes(request.method)||!sameAdmission(request,url))return json({error:'not_found'},404);
-  if(publicWeb){
-    if(request.method!=='POST'||request.headers.has('X-Loom-Native')||request.headers.has('Authorization')||
-       request.headers.get('Sec-Fetch-Site')!=='same-origin')return json({error:'not_found'},404);
+  const publicFollowup=url.pathname===PUBLIC_PATH;
+  if((!publicFollowup&&url.pathname!==PATH)||url.search||url.hash||!['GET','POST'].includes(request.method)||!sameAdmission(request,url))return json({error:'not_found'},404);
+  if(publicFollowup){
+    // Native admission here is a request format, not an identity. The
+    // synthetic-only schema, per-IP limit and global budget still apply.
+    const native=request.headers.get('X-Loom-Native')==='1';
+    if(request.method!=='POST'||request.headers.has('Authorization')||(native&&request.headers.has('Cookie'))||
+       (!native&&request.headers.get('Sec-Fetch-Site')!=='same-origin'))return json({error:'not_found'},404);
     if(!configured(env)||typeof env.LOOM_PARTNER_RATE?.limit!=='function')return json({error:'unavailable'},503);
   }else{
     const allowed=await admitted(request,env);
@@ -208,8 +211,8 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
   }
   if(!/^application\/json(?:\s*;\s*charset\s*=\s*utf-8)?$/iu.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return json({error:'invalid_content_type'},415);
   const value=requestType(await boundedText(request,128));
-  if(!value||(publicWeb&&(value.mode!=='reflection'||value.topic==='general')))return json({error:'invalid_topic_or_consent'},400);
-  if(publicWeb){
+  if(!value||(publicFollowup&&(value.mode!=='reflection'||value.topic==='general')))return json({error:'invalid_topic_or_consent'},400);
+  if(publicFollowup){
     // This is a public, synthetic-only path, not an authenticated data API.
     // Scoped keys keep this traffic separate from partner sharing; the shared
     // durable provider counter is the hard bound even across many IPs/PoPs.
@@ -240,7 +243,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     const scene=reflect ? {fictionalScenario:REFLECTION[value.topic]} : {catalogueTopic:value.topic,availableGuideIds:guides.map(g=>g.id)};
     const result=await generate(env,value.mode,scene,fetchImpl);
     if(result?.retryType===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429,{'Retry-After':String(result.after)});
-    const noQuestion=reason=>json({error:'provider_unavailable',...(publicWeb?{reason}:{})},502);
+    const noQuestion=reason=>json({error:'provider_unavailable',...(publicFollowup?{reason}:{})},502);
     if(result?.reason)return noQuestion(result.reason);
     if(reflect) {
       const reply=cleanQuestion(result);

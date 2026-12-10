@@ -37,6 +37,8 @@ public final class Main extends Activity {
  private LoomUpdates updates;
  private final AtomicBoolean previewPending=new AtomicBoolean();
  private String pendingExport;
+ private Object nativeBackCallback;
+ private boolean backInFlight;
  private final AtomicReference<byte[]> pendingReplay=new AtomicReference<>();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -54,6 +56,7 @@ public final class Main extends Activity {
   }
   setContentView(root);
   openPackagedHome();
+  if(Build.VERSION.SDK_INT>=33)BackApi33.register(this);
  }
  private void configureWebView(){
   web=new WebView(this);
@@ -307,13 +310,20 @@ public final class Main extends Activity {
   private final WebView previewView;
   Bridge(WebView previewView){this.previewView=previewView;}
   @JavascriptInterface public boolean requestAiPreview(String id,String ownerCode,String mode,String topic){
-   if(!LoomAiPreviewTransport.requestId(id)||!LoomAiPreviewTransport.allowed(ownerCode,mode,topic))return false;
-   if(!previewPending.compareAndSet(false,true))return false;
+   if(!LoomAiPreviewTransport.allowed(ownerCode,mode,topic))return false;
+   return startAiRequest(id,ownerCode,mode,topic);
+  }
+  @JavascriptInterface public boolean requestAiFollowup(String id,String topic){
+   if(!LoomAiPreviewTransport.allowedFollowup(topic))return false;
+   return startAiRequest(id,null,"reflection",topic);
+  }
+  private boolean startAiRequest(String id,String ownerCode,String mode,String topic){
+   if(!LoomAiPreviewTransport.requestId(id)||!previewPending.compareAndSet(false,true))return false;
    try{
     new Thread(()->{
      LoomAiPreviewTransport.Result r;
      try{
-      r=LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
+      r=ownerCode==null?LoomAiPreviewTransport.followup(topic):LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
       if(r.status!=0){
        JSONTokener parsed=new JSONTokener(r.json);
        if(!(parsed.nextValue() instanceof JSONObject)||parsed.nextClean()!=0)r=LoomAiPreviewTransport.failed();
@@ -438,9 +448,38 @@ public final class Main extends Activity {
    web.evaluateJavascript("window.loomImportEnd?.()",null);
   });
  }
- @Override public void onBackPressed(){
-  if(web==null||loadFailure!=null||booting){super.onBackPressed();return;}
-  web.evaluateJavascript("window.loomBack?.() || false",v->{if(!"true".equals(v))super.onBackPressed();});
+ private void leaveOnBack(){
+  if(isDestroyed()||isFinishing())return;
+  if(Build.VERSION.SDK_INT<33){super.onBackPressed();return;}
+  if(isTaskRoot())moveTaskToBack(true);else finishAfterTransition();
  }
- @Override protected void onDestroy(){disposeWebView();super.onDestroy();}
+ private void handleLoomBack(){
+  if(isDestroyed()||isFinishing()||backInFlight)return;
+  if(web==null||loadFailure!=null||booting){leaveOnBack();return;}
+  final WebView expected=web;
+  backInFlight=true;
+  expected.evaluateJavascript("window.loomBack?.() || false",answer->{
+   backInFlight=false;
+   if(web==expected&&!"true".equals(answer))leaveOnBack();
+  });
+ }
+ @Override public void onBackPressed(){handleLoomBack();}
+ // Keep newer framework symbols isolated from startup on older Android versions.
+ private static final class BackApi33 {
+  static void register(Main owner){
+   android.window.OnBackInvokedCallback callback=owner::handleLoomBack;
+   owner.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+   owner.nativeBackCallback=callback;
+  }
+  static void unregister(Main owner){
+   if(owner.nativeBackCallback instanceof android.window.OnBackInvokedCallback){
+    owner.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback)owner.nativeBackCallback);
+    owner.nativeBackCallback=null;
+   }
+  }
+ }
+ @Override protected void onDestroy(){
+  if(Build.VERSION.SDK_INT>=33)BackApi33.unregister(this);
+  disposeWebView();super.onDestroy();
+ }
 }

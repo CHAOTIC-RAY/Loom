@@ -1,3 +1,4 @@
+import {renderGameHistory} from './loom-play-history.js';
 import {dailyCardCopy,aiReflectionQuestion,isAiReflectionDay} from './daily-for-you.js';
 import {casualReflection,casualUnlocked,followupsEnabled,webFollowup} from './loom-casual-client.js';
 import {floralIcon} from './floral-icons.js';
@@ -47,6 +48,7 @@ export function renderDailyForYou({data,node,add,button,article},day=M.dateKey()
  const heading=Object.assign(node('h2',headline),{id:'loom-daily-for-you-title'});
  const copy=node('p',tip);
  const eyebrow=node('p','Today’s For You','eyebrow');
+ const read=button('Read guide',()=>article(g.id,item.reason),'quiet loom-daily-for-you-link');
  if(home&&!data.settings.demo&&dailyAiAllowed()&&isAiReflectionDay(day)){
   // Render the curated tip immediately; only request an optional reflection when the card is reached.
   const visible=new IntersectionObserver(rows=>{
@@ -54,16 +56,22 @@ export function renderDailyForYou({data,node,add,button,article},day=M.dateKey()
    visible.disconnect();
    dailyAi(day).then(question=>{
     if(!question||!card.isConnected||!dailyAiAllowed()||document.visibilityState==='hidden'||M.dateKey()!==day)return;
-    eyebrow.textContent='Today’s For You · AI reflection';heading.textContent='A question to sit with';copy.textContent=question;
-    read.textContent='Read the related guide';
+    const label=node('span','AI reflection','loom-daily-for-you-kind');
+    card.querySelector('.loom-daily-for-you-head').append(label);
+    copy.textContent=question;read.textContent='Read related guide';
    });
   },{threshold:.25});
   visible.observe(card);
   const cleanup=new MutationObserver(()=>{if(!card.isConnected){visible.disconnect();cleanup.disconnect()}});
   queueMicrotask(()=>{if(card.parentElement)cleanup.observe(card.parentElement,{childList:true});else visible.disconnect()});
  }
+ if(home){
+  heading.textContent='Today’s For You';
+  card.setAttribute('aria-labelledby',heading.id);
+  return add(card,add(node('header',null,'loom-daily-for-you-head'),heading),
+   add(node('div',null,'loom-daily-for-you-copy'),copy),read);
+ }
  const mark=floralIcon('guides','loom-daily-for-you-mark');mark.setAttribute('aria-hidden','true');
- const read=button('Read the guide',()=>article(g.id,item.reason),'quiet loom-daily-for-you-link');
  const attribution=add(node('div',null,'loom-daily-for-you-attribution'),
   node('p','Educational · Source: '+g.publisher,'muted'),node('p',g.status,'muted'));
  card.setAttribute('aria-labelledby',heading.id);
@@ -85,10 +93,19 @@ export function selectFeaturedForYou(data,day=M.dateKey()){
  return [...new Set([...preferredGuideIds(data),likely,...related,'cycle-days','journal','questions'])]
   .filter(candidate=>candidate!==id).map(guide).filter(Boolean).slice(0,2);
 }
-export function renderFeaturedForYou({data,node,add,button,article},day=M.dateKey()){
+const featuredHomeTitles={
+ 'cycle-days':'Counting cycle days',flow:'Understanding flow',products:'Period products',changes:'Changes in your cycle',
+ cramps:'When cramps start',comfort:'Cramp comfort',heavy:'Heavy flow','pill-record':'Your pill record',
+ bleeding:'Bleeding on the pill',journal:'Looking back',questions:'Questions for your clinician',
+ intimacy:'Comfort and intimacy','research-cycle-mood':'Cycle and mood','research-cycle-variation':'Cycle length and ovulation',
+ 'sexual-health-communication-book':'Sex and boundaries','marriage-communication-book':'Checking in with your partner',
+ 'emotional-intimacy-book':'Asking for support'
+};
+export function renderFeaturedForYou({data,node,add,button,article},day=M.dateKey(),home=false){
  const featured=selectFeaturedForYou(data,day);
  if(!featured.length)return null;
  const panel=node('section',null,'loom-featured-for-you');panel.setAttribute('aria-labelledby','loom-featured-for-you-title');
+ if(home)panel.classList.add('loom-featured-home');
  const heading=Object.assign(node('h2','Featured for You'),{id:'loom-featured-for-you-title'});
  const grid=node('div',null,'loom-featured-for-you-grid');
  for(const g of featured){
@@ -96,7 +113,8 @@ export function renderFeaturedForYou({data,node,add,button,article},day=M.dateKe
   b.dataset.featuredGuide=g.id;
   const mark=floralIcon('guides','loom-featured-for-you-mark');mark.setAttribute('aria-hidden','true');
   const arrow=floralIcon('next','loom-featured-for-you-arrow');arrow.setAttribute('aria-hidden','true');
-  grid.append(add(b,mark,add(node('span',null,'loom-featured-for-you-text'),node('strong',g.title),node('small','Source: '+g.publisher)),arrow));
+  const name=home?(Object.hasOwn(featuredHomeTitles,g.id)?featuredHomeTitles[g.id]:g.title):g.title;
+  grid.append(add(b,home?null:mark,add(node('span',null,'loom-featured-for-you-text'),node('strong',name),home?null:node('small','Source: '+g.publisher)),arrow));
  }
  return add(panel,heading,grid);
 }
@@ -152,5 +170,5 @@ export function renderDashboard(H){
  const emptyHero=isEmpty?add(node('section',null,'panel loom-insights-empty'),
   Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:76,height:76}),
   add(node('div'),node('p','GETTING STARTED','eyebrow'),node('h2','Your patterns will bloom here'),node('p','Log a first period date, pill dose, or quick check-in with Loom to start building your timeline.','muted'),primary('Check in with Loom',()=>checkin(now)))):null;
- add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,patternsPanel,calendar,daily,featured,foot);
+ add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,patternsPanel,calendar,renderGameHistory(H,now),daily,featured,foot);
 }
