@@ -159,7 +159,7 @@ function page(next,noFocus=false){clearTimeout(toastTimer);live.classList.remove
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 const dockMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let centerScrollFrame=0;
+let centerScrollFrame=0,disposeCenterMascot=()=>{};
 const scrollEase=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
 function updateCenterSticker(){
  centerScrollFrame=0;
@@ -191,6 +191,7 @@ function renderNav(){
  const frame=mobile?'mobile':'rail';
  tabs.dataset.layout=layout;
  if(tabs.dataset.frame!==frame){
+  disposeCenterMascot();disposeCenterMascot=()=>{};
   tabs.dataset.frame=frame;
   const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');
   tabs.replaceChildren(rail);
@@ -212,8 +213,14 @@ function renderNav(){
   todayButton.classList.toggle('loom-center-tab',center);
   if(center){
    todayButton.id='loom-center-tab';
-   todayButton.replaceChildren(add(node('span',null,'loom-center-hit'),Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false})),label);
+   const poster=Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false});
+   const canvas=Object.assign(node('canvas',null,'loom-center-art'),{width:256,height:256,hidden:true});
+   canvas.setAttribute('aria-hidden','true');
+   const stage=add(node('span',null,'loom-center-hit'),poster,canvas);
+   todayButton.replaceChildren(stage,label);
+   disposeCenterMascot=mountMascot(stage,()=>resolveMascotAppearance(data,selected).mood,()=>data.settings.reduced,{compact:true});
   }else{
+   disposeCenterMascot();disposeCenterMascot=()=>{};
    todayButton.removeAttribute('id');
    todayButton.setAttribute('aria-label','Today');
    todayButton.replaceChildren(floralIcon('today','tab-glyph'),label);
@@ -227,7 +234,10 @@ function renderNav(){
   if(b.classList.contains('loom-center-tab')){
    b.setAttribute('aria-label',route==='Today'?'Today: check in with Loom':'Today');
    const art=b.querySelector('img'),src=resolveMascotAppearance(data,selected).src;
-   if(art.getAttribute('src')!==src)art.src=src;
+   if(art.getAttribute('src')!==src){
+    art.src=src;
+    b.querySelector('.loom-center-hit').dispatchEvent(new Event('loom:mascot-update'));
+   }
   }
  }
  const prompt=tabs.querySelector('.loom-center-prompt');
@@ -997,7 +1007,7 @@ function journal(){
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
  main.append(header,front,filters,list,dock);
 }
-function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeTools();disposeSticker=disposeMascot=disposeTools=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Checkin','NightSounds'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route!=='Checkin')delete main.dataset.checkinLayout;if(route==='Partner'){mountPartnerSettings(main,{goBack:()=>page('Settings'),suggestedMood:data.settings.discreet?null:data.entries[today()]?.mood});return;}if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='NightSounds'){showNightSounds();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data)return;applyTheme();if((route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeTools();disposeSticker=disposeMascot=disposeTools=()=>{};const priorReduced=document.documentElement.dataset.reduced;document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Setup','GuideReader','Checkin','NightSounds'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();if(priorReduced!==document.documentElement.dataset.reduced)tabs.querySelector('.loom-center-hit')?.dispatchEvent(new Event('loom:mascot-update'));main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route!=='Checkin')delete main.dataset.checkinLayout;if(route==='Partner'){mountPartnerSettings(main,{goBack:()=>page('Settings'),suggestedMood:data.settings.discreet?null:data.entries[today()]?.mood});return;}if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='NightSounds'){showNightSounds();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Tools:showTools,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

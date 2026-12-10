@@ -650,15 +650,16 @@ export function createMascotGaze(){
  };
 }
 
-export function mountMascot(stage, getMood, getReduced) {
+export function mountMascot(stage, getMood, getReduced, {compact=false}={}) {
  const canvas=stage.querySelector('canvas'),portrait=stage.querySelector('img'),ctx=canvas.getContext('2d');
  if(!ctx)return ()=>{};
  const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now()),gaze=createMascotGaze();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'), narrow=matchMedia('(max-width:560px)');
  const dialog=document.querySelector('#sheet'), isHome=stage.classList.contains('bloom-stage');
+ const pauseForDialog=isHome||compact;
  let inView=false,frame=0,timer=0,active='',nowMood=1,phase=2,dirty=true,waiting=null, measured=null;
  const formFor=()=>skinFor(getMood());
- const paused=()=>!stage.isConnected||document.hidden||!inView||stage.dataset.docked==='true'||(isHome&&dialog?.open);
+ const paused=()=>!stage.isConnected||document.hidden||!inView||stage.dataset.docked==='true'||(pauseForDialog&&dialog?.open);
  function stop(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=frame=0}
  function queue(wait=0){if(timer||frame||signal.aborted)return;if(wait)timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(render)},wait);else frame=requestAnimationFrame(render)}
  function wake(){stop();dirty=true;measured=null;if(paused()){gaze.reset();stage.dataset.motionState='paused';return}queue()}
@@ -678,7 +679,7 @@ export function mountMascot(stage, getMood, getReduced) {
   if(measured===null){
    const cssSize=(canvas.hidden?portrait:canvas).getBoundingClientRect().width||stage.clientWidth;
    // Allow near-native original texture detail on Retina without a full 3x fill at each frame.
-   measured=clamp(Math.ceil(Math.max(1,cssSize)*Math.min(devicePixelRatio||1,2.6)/32)*32,256,832);
+   measured=clamp(Math.ceil(Math.max(1,cssSize)*Math.min(devicePixelRatio||1,2.6)/32)*32,256,compact?384:832);
    if(canvas.width!==measured||canvas.height!==measured)canvas.width=canvas.height=measured;
    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   }
@@ -693,14 +694,14 @@ export function mountMascot(stage, getMood, getReduced) {
   }
   dirty=false;
   if(!still){
-   const fps=narrow.matches?24:look.moving?45:30;
+   const fps=compact?24:narrow.matches?24:look.moving?45:30;
    queue(Math.max(0,1000/fps-(performance.now()-now)-7));
   }
  }
  const intersections=new IntersectionObserver(items=>{inView=items[0]?.isIntersecting??false;wake()},{threshold:.04});
  intersections.observe(stage);
  const resized=new ResizeObserver(wake);resized.observe(stage);
- const state=new MutationObserver(wake);state.observe(stage,{attributes:true,attributeFilter:['data-docked']});if(isHome&&dialog)state.observe(dialog,{attributes:true,attributeFilter:['open']});
+ const state=new MutationObserver(wake);state.observe(stage,{attributes:true,attributeFilter:['data-docked']});if(pauseForDialog&&dialog)state.observe(dialog,{attributes:true,attributeFilter:['open']});
  stage.addEventListener('loom:mascot-update',wake,{signal});
  stage.addEventListener('click',()=>{if(!reduced.matches&&!getReduced()){const t=performance.now();idle.reset(t,phase);idle.trigger(t,nowMood,phase);wake()}},{signal});
  const canTrack=e=>e.pointerType!=='touch'&&!reduced.matches&&!getReduced();

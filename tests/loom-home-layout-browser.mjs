@@ -62,6 +62,18 @@ try{
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  assert.ok(await js('import("./mascot-pixels.js").then(m=>m.getSpriteKernel()).then(Boolean)'));
  await js('document.fonts.ready.then(()=>true)');
+ const mascot=()=>js('(()=>{const s=document.querySelector(".loom-center-hit"),c=s?.querySelector("canvas");return c&&!c.hidden&&s.dataset.rendered==="peony"&&s.dataset.motionState==="playing"})()');
+ const mascotFrame=()=>js('document.querySelector(".loom-center-hit canvas").toDataURL()');
+ await wait(mascot);
+ const firstFrame=await mascotFrame();
+ await wait(async()=>await mascotFrame()!==firstFrame);
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
+ await wait(()=>js('document.querySelector(".loom-center-hit").dataset.motionState==="still"'));
+ const stillFrame=await mascotFrame();
+ await delay(240);
+ assert.equal(await mascotFrame(),stillFrame);
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'no-preference'}]});
+ await wait(mascot);
  for(const [w,h] of [[320,480],[320,568],[360,640],[393,791],[430,892],[740,355],[768,950],[1024,768],[1440,900]]){
   const compact=w<900;
   await metrics(w,h,compact);
@@ -70,7 +82,8 @@ try{
   await delay(100);
   assert.ok(await noHorizontal());
   if(compact){
-   const badge=await rect('.loom-center-art'),nav=await rect('#tabs');
+   await wait(()=>js('!!document.querySelector(".loom-center-art:not([hidden])")'));
+   const badge=await rect('.loom-center-art:not([hidden])'),nav=await rect('#tabs');
    const faceY=badge.top+badge.height*.65,faceX=(badge.left+badge.right)/2;
    assert.ok(badge.width>=86&&Math.abs(faceX-w/2)<2,JSON.stringify({w,h,badge}));
    assert.ok(faceY<nav.top&&faceY>0,JSON.stringify({w,h,faceY,nav}));
@@ -102,15 +115,15 @@ try{
    assert.ok(!(await js('document.querySelector(".loom-center-prompt").hidden')));
    await js('scrollTo(0,70)');
    await wait(()=>js('document.querySelector(".loom-center-prompt").hidden'));
-   const mid=await rect('.loom-center-art');
+   const mid=await rect('.loom-center-art:not([hidden])');
    await js('scrollTo(0,160)');
    await wait(()=>js('document.querySelector("#tabs").style.getPropertyValue("--loom-center-scroll")==="1"'));
-   const small=await rect('.loom-center-art'),dock=await rect('#tabs');
+   const small=await rect('.loom-center-art:not([hidden])'),dock=await rect('#tabs');
    assert.ok(mid.width<badge.width&&mid.width>small.width);
    assert.ok(small.width<badge.width*.53&&Math.abs(nav.top-dock.top)<1);
    await js('scrollTo(0,0)');
    await wait(()=>js('!document.querySelector(".loom-center-prompt").hidden'));
-   assert.ok(Math.abs((await rect('.loom-center-art')).width-badge.width)<1);
+   assert.ok(Math.abs((await rect('.loom-center-art:not([hidden])')).width-badge.width)<1);
    await js('document.querySelector("#test-scroll-space").remove()');
    console.log(w+'x'+h+': mascot shrinks and speech hides, then both return');
   }else{

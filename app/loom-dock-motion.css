@@ -81,7 +81,7 @@ main[data-page=Today] .loom-dock-message{
   position:absolute;inset-inline:0;inset-block-end:18px;block-size:var(--loom-center-art);
   transform-origin:center bottom;transform:translate3d(0,var(--loom-center-drop),0) scaleY(var(--loom-center-scale));
  }
- #tabs .loom-center-tab img{
+ #tabs .loom-center-tab .loom-center-art{
   position:absolute;inset-block-end:0;left:50%;transform-origin:center bottom;
   transform:translateX(-50%) scaleX(var(--loom-center-scale));
   inline-size:var(--loom-center-art);block-size:var(--loom-center-art);
@@ -89,7 +89,7 @@ main[data-page=Today] .loom-dock-message{
   filter:drop-shadow(0 5px 9px #25112159);
  }
  #tabs .loom-center-tab[aria-current=page]>span{color:var(--accent)}
- #tabs .loom-center-tab:active img{scale:.96}
+ #tabs .loom-center-tab:active .loom-center-art{scale:.96}
  #tabs .loom-center-tab>span:not(.loom-center-hit){position:relative}
  #app:has(>#tabs[data-layout=center]:not([hidden])){padding-block-end:calc(142px + env(safe-area-inset-bottom))}
  #app>#main[data-page=Today]{padding-block-end:24px}
