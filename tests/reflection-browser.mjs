@@ -40,7 +40,10 @@ await ev('document.querySelector("[aria-label=\\\"Private access code\\\"]").val
 await click('Unlock AI preview','#main');await waitText('Suggest an AI question');
 const speak=async m=>{await set('reflection-intent',m);await click('Reply','#main')};
 await speak('hi');await waitText('How are you feeling today?');
-await speak('im feeling low today');await waitText('Has something been weighing on you');
+await speak('im feeling loow');await waitText('Has something been weighing on you');
+assert.equal(await ev('Array.from(document.querySelectorAll(".loom-chat-reflection-thread .is-you")).at(-1).textContent.replace(/^You/,"")'),'im feeling loow');
+await speak('another question');
+assert.equal(await ev('Array.from(document.querySelectorAll(".loom-chat-reflection-thread .is-you")).at(-1).textContent'),'another question');
 await speak('not sure why');await waitText('not to know why');
 assert.equal(await ev('window.loomSyntheticRequests.length'),0);
 await click('Suggest an AI question','#main');

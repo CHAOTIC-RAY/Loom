@@ -88,7 +88,7 @@ export function reflectionIntent(value){
  if(has(/\b(?:what (?:can|could|should|do) i do(?: now| next| first)?|where (?:do|should|can) i start|something i can do|next (?:small )?step|make a plan|first move|need to get started|help me get started|feeling stuck|i feel stuck|im stuck)\b/u))
   return {focus:1,cue:'next'};
  if(has(/\b(?:stress(?:ed|ing(?: out)?|ful)?|anxious|anxiety|worri\w*|on edge|panick\w*|panic|scared|afraid|nervous|tense|uneasy)\b/u))return {focus:0,cue:'worry'};
- if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|feel(?:ing)? (?:really |pretty |a bit |a little )?low\b|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
+ if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|feel(?:ing)? (?:really |pretty |a bit |a little )?lo+w\b|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
  if(has(/\b(?:angry|anger|frustrat\w*|irritat\w*|annoyed|embarrass\w*|ashamed|guilty|resent\w*|fed up)\b/u))return {focus:0,cue:'frustrated'};
  if(has(/\b(?:happy|grateful|relieved|great day|good day|feel(?:ing)? good|feel(?:ing)? calm|im proud|feel(?:ing)? proud|excited|good news)\b/u))return {focus:0,cue:'positive'};
  if(has(/\b(?:feel(?:ing|ings)?|emotions?|mixed up|needed to vent|want to vent|let it out|reflect on|wanna talk about (?:something|it)|not sure what i feel)\b/u))return {focus:0,cue:'feelings'};
@@ -166,7 +166,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const send=Object.assign(node('button','Reply','primary'),{type:'submit'});
   const typedStatus=node('p','','loom-chat-reflection-status loom-chat-bubble muted');typedStatus.setAttribute('role','status');
   add(composer,add(node('label',null,'field'),node('span','Reply in your own words'),field),send);
-  function choose(kind){
+  function choose(kind,original=null){
    typedStatus.textContent='';
    const inferred=kind&&typeof kind=== 'object'?kind:null;
    const isTopic=Number.isInteger(kind)||Boolean(inferred);
@@ -187,7 +187,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     const lines=acknowledgments[cue],index=session.ackCounts[cue]??0;
     ack=lines[index%lines.length];session.ackCounts[cue]=index+1;
    }
-   session.turns.push({focus,id,action:action?.key??null,inferred:Boolean(inferred),ack});
+   session.turns.push({focus,id,action:action?.key??null,inferred:Boolean(inferred),ack,user:original});
    if(session.turns.length>3)session.turns.shift();
    draw();
    const latest=thread.querySelector('.is-loom:last-child h2');
@@ -202,7 +202,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     const prompt=prompts[turn.focus];
     const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
-    add(thread,add(node('div',null,'loom-chat-turn is-you'),node('p',label,'loom-chat-bubble')),
+    add(thread,add(node('div',null,'loom-chat-turn is-you'),node('p',turn.user??label,'loom-chat-bubble')),
      add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),turn.ack&&node('p',turn.ack,'loom-chat-reflection-ack'),answer)));
    }
    if(session.focus===null){
@@ -244,22 +244,22 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   }
   composer.addEventListener('submit',event=>{
    event.preventDefault();if(waiting)return;
-   const message=field.value.trim();if(!message)return;
+   const message=field.value;if(!message.trim())return;
    const picked=reflectionIntent(message);
    field.value='';session.clinical=false;typedStatus.textContent='';
    const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
    const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:repeated&&!session.lastWasFollowup});
-   if(turn.action==='journal'){writeJournal();return}
+   if(turn.action==='journal'){putTurn({user:message,reply:'Opening your private Journal.'});writeJournal();return}
    if(turn.action==='urgent'){
-    typedStatus.textContent='If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.';
+    putTurn({user:message,reply:'If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.'});
     return;
    }
-   if(turn.action==='clinical'){medicalNotice();return;}
+   if(turn.action==='clinical'){medicalNotice();putTurn({user:message,reply:typedStatus.textContent});typedStatus.textContent='';return;}
    if(turn.action==='enough'){
-    typedStatus.textContent="We can leave it there for now. You can come back whenever you want.";
+    putTurn({user:message,reply:"We can leave it there for now. You can come back whenever you want."});
     return;
    }
-   if(turn.action==='prompt'){choose(turn.picked);return}
+   if(turn.action==='prompt'){choose(turn.picked,message);return}
    if(turn.cue)session.lastCue=turn.cue;
    if(Number.isInteger(turn.focus))session.focus=turn.focus;
    session.lastWasFollowup=Boolean(repeated&&!session.lastWasFollowup);
