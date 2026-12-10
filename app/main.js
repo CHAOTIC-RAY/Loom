@@ -1,3 +1,4 @@
+import {createCloudBackupSettings} from './loom-cloud-backup.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {casualConsent,casualGreetingDeck,casualSupported as cloudPreviewSupported,setCasualConsent} from './loom-casual-client.js';
@@ -360,7 +361,12 @@ function showSettings(){
   });consent.id='casual-preview-setting';consent.setAttribute('aria-pressed',String(casualConsent()));
   appendGroup(prefs,'AI reflection preview','Optional private testing. Take a moment stays on-device unless you enable and unlock the preview.',consent);
  }
- appendGroup(prefs,'Journal & backups','Loom does not sync. Save a backup before clearing app data or switching phones.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'));
+ const backups=appendGroup(prefs,'Journal & backups','Export a copy before clearing app data or switching devices. Cloud backup is optional and never automatic.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'));
+ if(!demo)backups.append(createCloudBackupSettings({
+  getJournal:read,
+  restoreJournal:async choice=>{data=await restore(choice);selected=today();reconcileReminder();page('Today');checkUpdates();toast('Encrypted backup restored')},
+  saveLocalBackup:exportBackup
+ }));
  if(native?.checkForUpdates&&native.updatesSupported?.()!==false&&!demo){
   const cached=native.availableVersion?.();if(cached&&nowUpdate.state==='idle')nowUpdate={state:'available',version:cached};
   const update=node('p',null,'muted');update.id='loom-update-state';update.setAttribute('role','status');

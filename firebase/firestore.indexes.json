@@ -1,0 +1,8 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "loomCloudBackups", "fieldPath": "ciphertext", "indexes": [] },
+    { "collectionGroup": "loomCloudBackups", "fieldPath": "salt", "indexes": [] },
+    { "collectionGroup": "loomCloudBackups", "fieldPath": "iv", "indexes": [] }
+  ]
+}

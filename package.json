@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
-    "test": "node --test tests/model.test.mjs tests/partner-share.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/partner-share.test.mjs tests/cloud-backup.test.mjs",
     "test:ui": "node tests/browser.mjs",
     "build:android": "node scripts/android.mjs"
   }
