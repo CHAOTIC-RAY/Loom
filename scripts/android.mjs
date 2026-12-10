@@ -18,10 +18,11 @@ const w=fs.mkdtempSync(path.join(base,'debug-'));
 const make=(...p)=>{const q=path.join(w,...p);fs.mkdirSync(q,{recursive:true});return q};
 const compiled=make('classes'),dex=make('dex'),res=make('res','drawable'), assets=make('assets','web');
 const unit=make('unit');
-run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/src/LoomWebAssets.java',
- 'android/src/LoomAiPreviewTransport.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
+run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/src/LoomWebAssets.java','android/src/LoomBoot.java',
+ 'android/src/LoomAiPreviewTransport.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomBootTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomReleasePolicyTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomWebAssetsTest');
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomBootTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomAiPreviewTransportTest');
 for(const required of ['index.html','main.js','loom.css','knowledge-catalog.json']){
  const file=path.join('dist',required);

@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.*;
@@ -15,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
@@ -24,6 +26,12 @@ public final class Main extends Activity {
  private WebView web;
  private FrameLayout root;
  private View loadFailure;
+ private View bootCover;
+ private boolean booting,inlineBoot;
+ private volatile String inlinePayload;
+ private volatile WebView inlineOwner;
+ private int bootGeneration;
+ private String directFailureCode;
  private String installedVersion="";
  private LoomUpdates updates;
  private final AtomicBoolean previewPending=new AtomicBoolean();
@@ -69,9 +77,12 @@ public final class Main extends Activity {
   web.addJavascriptInterface(new Bridge(web),"LoomAndroid");
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
+    if(ownInlineRequest(v,request))return null;  // Only native's byte-for-byte internal bootstrap.
     return offlineResponse(request);
    }
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
+    if(v!=web)return true;
+    if(ownInlineRequest(v,request))return false;
     Uri u=request.getUrl();
     if(LoomWebAssets.isLocal(u.toString()))return request.isForMainFrame()&&!LoomWebAssets.isHome(u.toString());
     if(request.isForMainFrame()&&request.hasGesture()&&"https".equals(u.getScheme()))
@@ -79,17 +90,22 @@ public final class Main extends Activity {
     return true;
    }
    @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
-    if(v==web&&loadFailure==null&&request.isForMainFrame())
-     showStartupFailure("Loom could not open its offline screen (WebView error "+error.getErrorCode()+"). Retry without clearing your journal.");
+    if(request.isForMainFrame())bootFailed(v,"B-W"+error.getErrorCode());
    }
    @Override public void onReceivedHttpError(WebView v,WebResourceRequest request,WebResourceResponse response){
-    if(v==web&&request.isForMainFrame())
-     showStartupFailure("The offline screen could not load (status "+response.getStatusCode()+"). Retry, or install a signed Loom update over this one.");
+    if(request.isForMainFrame())bootFailed(v,"B-H"+response.getStatusCode());
+   }
+   @Override public void onReceivedError(WebView v,int code,String description,String failingUrl){
+    bootFailed(v,"B-W"+code);
+   }
+   @Override public void onReceivedSslError(WebView v,SslErrorHandler handler,SslError error){
+    handler.cancel(); // Never bypass the provider's TLS checks.
+    if(LoomWebAssets.isHome(error.getUrl()))bootFailed(v,"B-T"+error.getPrimaryError());
    }
    @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
     if(v==web){
      disposeWebView();
-     showStartupFailure("Android WebView stopped. Retry to reopen Loom without clearing your journal.");
+     showStartupFailure("Android WebView stopped (B-RENDER). Tap Retry without clearing your journal.");
     }
     return true;
    }
@@ -101,18 +117,93 @@ public final class Main extends Activity {
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   if(loadFailure!=null){root.removeView(loadFailure);loadFailure=null;}
   if(!checkPackagedEntry("web/index.html","L01")||!checkPackagedEntry("web/main.js","L02"))return;
+  directFailureCode=null;
+  startLocalBoot(false);
+ }
+ private boolean ownInlineRequest(WebView requester,WebResourceRequest request){
+  return requester==inlineOwner&&LoomBoot.isInlineRequest(request.getUrl().toString(),request.getMethod(),
+    request.isForMainFrame(),request.hasGesture(),request.isRedirect(),inlinePayload);
+ }
+ private void removeBootCover(){
+  if(bootCover!=null){root.removeView(bootCover);bootCover=null;}
+ }
+ private void startLocalBoot(boolean useInline){
+  if(isDestroyed())return;
+  final int attempt=++bootGeneration;
+  booting=true;inlineBoot=useInline;inlineOwner=null;inlinePayload=null;
+  disposeWebView();
+  removeBootCover();
   try{
-   if(web==null)configureWebView();
-   web.setVisibility(View.VISIBLE);
-   // Navigate to the actual HTTPS storage origin and let offlineResponse supply
-   // the document. Android's loadDataWithBaseURL can issue an intercepted data:
-   // request, which this HTTPS-only asset policy intentionally rejects.
-   web.loadUrl(LoomWebAssets.START);
-   applyScreenshotPreference();
+   configureWebView();
+   final WebView opening=web;
+   boolean dark=getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode());
+   TextView loading=new TextView(this);
+   loading.setText("Opening Loom…");
+   loading.setTextColor(dark?Color.rgb(245,232,245):Color.rgb(49,36,51));
+   loading.setBackgroundColor(dark?Color.rgb(33,26,38):Color.rgb(249,244,234));
+   loading.setGravity(Gravity.CENTER);
+   loading.setTextSize(18);
+   bootCover=loading;
+   root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+   if(useInline){
+    String packaged=readPackagedHome();
+    inlinePayload=LoomBoot.payload(packaged);
+    inlineOwner=opening;
+    // Android assigns the existing HTTPS security origin and history URL.
+    // No DNS request is needed for the fallback's opening document.
+    opening.loadDataWithBaseURL(LoomWebAssets.START,packaged,"text/html",null,LoomWebAssets.START);
+   }else opening.loadUrl(LoomWebAssets.START);
+   root.postDelayed(()->checkBootReady(opening,attempt),240);
+   root.postDelayed(()->{
+    if(bootIsCurrent(opening,attempt))bootFailed(opening,"B-TIME");
+   },12000);
+  }catch(IOException e){
+   showStartupFailure("Loom could not read its offline startup screen (B-PACKAGE). Tap Retry without clearing your journal.");
   }catch(RuntimeException e){
    disposeWebView();
-   showStartupFailure("Android WebView could not start. Enable or update Android System WebView, then retry. Your journal has not been reset.");
+   showStartupFailure("Android WebView could not start (B-INIT). Update Android System WebView, then retry without clearing your journal.");
   }
+ }
+ private String readPackagedHome()throws IOException{
+  try(InputStream in=getAssets().open("web/index.html")){
+   ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+   byte[] buffer=new byte[4096];
+   for(int n;(n=in.read(buffer))!=-1;){
+    if(bytes.size()+n>256*1024)throw new IOException("Offline startup document too large");
+    bytes.write(buffer,0,n);
+   }
+   if(bytes.size()==0)throw new IOException("Offline startup document is empty");
+   return new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+  }
+ }
+ private boolean bootIsCurrent(WebView opening,int attempt){
+  return !isDestroyed()&&booting&&web==opening&&bootGeneration==attempt;
+ }
+ private void checkBootReady(WebView opening,int attempt){
+  if(!bootIsCurrent(opening,attempt))return;
+  try{
+   opening.evaluateJavascript(LoomBoot.READY,result->{
+    if(!bootIsCurrent(opening,attempt))return;
+    if("true".equals(result)){
+     booting=false;inlineOwner=null;inlinePayload=null;
+     removeBootCover();
+     applyScreenshotPreference();
+    }else root.postDelayed(()->checkBootReady(opening,attempt),300);
+   });
+  }catch(RuntimeException e){bootFailed(opening,"B-CHECK");}
+ }
+ private void bootFailed(WebView failed,String code){
+  final int attempt=bootGeneration;
+  root.post(()->{
+   if(isDestroyed()||web!=failed||loadFailure!=null||bootGeneration!=attempt)return;
+   if(booting&&!inlineBoot){
+    directFailureCode=code;
+    startLocalBoot(true);
+   }else{
+    String diagnostic=directFailureCode==null?code:directFailureCode+"/"+code;
+    showStartupFailure("Loom could not open its offline screen ("+diagnostic+"). Tap Retry without clearing your journal.");
+   }
+  });
  }
  private boolean checkPackagedEntry(String file,String code){
   String source;
@@ -136,6 +227,8 @@ public final class Main extends Activity {
  }
  private void showStartupFailure(String explanation){
   if(isDestroyed())return;
+  booting=false;inlineOwner=null;inlinePayload=null;bootGeneration++;
+  removeBootCover();
   if(web!=null)web.setVisibility(View.GONE);
   if(loadFailure!=null)root.removeView(loadFailure);
   boolean dark=getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode());
@@ -171,6 +264,7 @@ public final class Main extends Activity {
   catch(ActivityNotFoundException e){notice("No browser available.");}
  }
  private void disposeWebView(){
+  inlineOwner=null;inlinePayload=null;
   if(web==null)return;
   WebView old=web;web=null;
   root.removeView(old);old.destroy();
@@ -311,7 +405,7 @@ public final class Main extends Activity {
   });
  }
  @Override public void onBackPressed(){
-  if(web==null||loadFailure!=null){super.onBackPressed();return;}
+  if(web==null||loadFailure!=null||booting){super.onBackPressed();return;}
   web.evaluateJavascript("window.loomBack?.() || false",v->{if(!"true".equals(v))super.onBackPressed();});
  }
  @Override protected void onDestroy(){disposeWebView();super.onDestroy();}
