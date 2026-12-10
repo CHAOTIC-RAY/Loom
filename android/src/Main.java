@@ -15,7 +15,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
@@ -32,6 +31,7 @@ public final class Main extends Activity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
   try{
    String declared=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
    if(declared!=null)installedVersion=declared;
@@ -79,10 +79,12 @@ public final class Main extends Activity {
     return true;
    }
    @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
-    if(v==web&&request.isForMainFrame())showStartupFailure("Loom could not open its offline screen. Try reopening it without clearing your journal.");
+    if(v==web&&loadFailure==null&&request.isForMainFrame())
+     showStartupFailure("Loom could not open its offline screen (WebView error "+error.getErrorCode()+"). Retry without clearing your journal.");
    }
    @Override public void onReceivedHttpError(WebView v,WebResourceRequest request,WebResourceResponse response){
-    if(v==web&&request.isForMainFrame())showStartupFailure("The bundled Loom screen is unavailable. Retry, or install the latest signed Loom update over this one.");
+    if(v==web&&request.isForMainFrame())
+     showStartupFailure("The offline screen could not load (status "+response.getStatusCode()+"). Retry, or install a signed Loom update over this one.");
    }
    @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
     if(v==web){
@@ -95,17 +97,11 @@ public final class Main extends Activity {
  }
  private void openPackagedHome(){
   if(isDestroyed())return;
+  // Secure the window before discarding a capturable error panel or showing web content.
+  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   if(loadFailure!=null){root.removeView(loadFailure);loadFailure=null;}
-  String index;
   try(InputStream html=getAssets().open("web/index.html");InputStream entry=getAssets().open("web/main.js")){
-   ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-   byte[] buffer=new byte[8192];int n;
-   while((n=html.read(buffer))!=-1){
-    if(bytes.size()+n>1024*1024)throw new IOException("Bundled index too large");
-    bytes.write(buffer,0,n);
-   }
-   if(bytes.size()==0||entry.read()==-1)throw new IOException("Missing bundled entry");
-   index=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+   if(html.read()==-1||entry.read()==-1)throw new IOException("Missing bundled entry");
   }catch(IOException e){
    showStartupFailure("This APK is missing the bundled app files. Install the latest signed update over this one; do not uninstall Loom.");
    return;
@@ -113,9 +109,11 @@ public final class Main extends Activity {
   try{
    if(web==null)configureWebView();
    web.setVisibility(View.VISIBLE);
-   // The document is supplied by the APK, not loaded from the network. Retain the exact
-   // existing HTTPS origin for IndexedDB and let relative imports use the local responder.
-   web.loadDataWithBaseURL(LoomWebAssets.START,index,"text/html","UTF-8",LoomWebAssets.START);
+   // Navigate to the actual HTTPS storage origin and let offlineResponse supply
+   // the document. Android's loadDataWithBaseURL can issue an intercepted data:
+   // request, which this HTTPS-only asset policy intentionally rejects.
+   web.loadUrl(LoomWebAssets.START);
+   applyScreenshotPreference();
   }catch(RuntimeException e){
    disposeWebView();
    showStartupFailure("Android WebView could not start. Enable or update Android System WebView, then retry. Your journal has not been reset.");
@@ -148,6 +146,19 @@ public final class Main extends Activity {
   Button retry=new Button(this);retry.setText("Retry");retry.setOnClickListener(v->openPackagedHome());message.addView(retry);
   loadFailure=message;
   root.addView(message,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+  // Do not remove protection until the native error has replaced the hidden journal view.
+  message.postOnAnimation(()->message.postOnAnimation(()->{
+   if(loadFailure==message)applyScreenshotPreference();
+  }));
+ }
+ private boolean allowScreenshots(){
+  return getPreferences(MODE_PRIVATE).getBoolean("allowScreenshots",false);
+ }
+ private void applyScreenshotPreference(){
+  if(isDestroyed())return;
+  if(loadFailure!=null||(allowScreenshots()&&web!=null)){
+   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  }else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  }
  private void openInBrowser(Uri uri){
   try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
@@ -209,6 +220,15 @@ public final class Main extends Activity {
     },"Loom AI preview").start();
     return true;
    }catch(RuntimeException ignored){previewPending.set(false);return false;}
+  }
+  @JavascriptInterface public boolean screenshotsAllowed(){return allowScreenshots();}
+  @JavascriptInterface public void setScreenshotsAllowed(boolean allowed){
+   runOnUiThread(()->{
+    if(isDestroyed()||previewView!=web||loadFailure!=null||!LoomWebAssets.isHome(previewView.getUrl()))return;
+    getPreferences(MODE_PRIVATE).edit().putBoolean("allowScreenshots",allowed).apply();
+    applyScreenshotPreference();
+    previewView.evaluateJavascript("window.dispatchEvent(new Event('loom:screenshot-privacy'))",null);
+   });
   }
   @JavascriptInterface public boolean systemDark(){return systemDarkMode();}
   @JavascriptInterface public void setDarkTheme(boolean dark){runOnUiThread(()->applyDarkChrome(dark,true));}

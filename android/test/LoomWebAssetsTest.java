@@ -3,6 +3,8 @@ package com.chaosstudio.loom;
 public final class LoomWebAssetsTest {
  public static void main(String[] args){
   equal(LoomWebAssets.START,"https://loom.local/index.html");
+  equal(path(LoomWebAssets.START,true),"web/index.html");
+  equal(LoomWebAssets.packagedPath("data:text/html;base64,PGgxPkxvb208L2gxPg==","GET",true),null);
   equal(path("https://loom.local/",true),"web/index.html");
   equal(path("https://loom.local/index.html#main",true),"web/index.html");
   equal(path("https://loom.local/main.js",false),"web/main.js");

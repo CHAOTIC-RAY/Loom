@@ -355,6 +355,25 @@ function showSettings(){
   !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));
  appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on Today and pauses reading history. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Partner sharing',()=>page('Partner')));
+ if(!demo&&typeof native?.screenshotsAllowed==='function'&&typeof native?.setScreenshotsAllowed==='function'){
+  const capture=button('Allow screenshots',()=>{
+   if(native.screenshotsAllowed()){native.setScreenshotsAllowed(false);return;}
+   openSheet('DEVICE PRIVACY','Allow screenshots?',node('p','Screenshots and screen recordings can contain journal entries or health information. Only turn this on if you are comfortable with that.'),
+    primary('Allow screenshots',()=>{native.setScreenshotsAllowed(true);sheet.close();capture.focus();}));
+  });
+  capture.id='android-screenshots-setting';
+  const status=node('p','','muted');status.setAttribute('role','status');
+  const update=()=>{
+   const allowed=native.screenshotsAllowed();
+   capture.setAttribute('aria-pressed',String(allowed));
+   status.textContent=allowed?'Screenshots are allowed on this device.':'Screenshots of your journal are blocked.';
+  };
+  update();addEventListener('loom:screenshot-privacy',function refreshCapture(){
+   if(!capture.isConnected){removeEventListener('loom:screenshot-privacy',refreshCapture);return;}
+   update();
+  });
+  appendGroup(prefs,'Screenshots','You can share the startup error screen without making your journal capturable.',capture,status);
+ }
  if(webFollowupsSupported()&&!demo){
   const focus=()=>main.querySelector('#loom-ai-followup-setting')?.focus({preventScroll:true});
   const apply=value=>{if(!setFollowupsEnabled(value)){toast('This device could not save your preference.');return;}if(value)sheet.close();render();focus();};
