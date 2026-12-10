@@ -1,5 +1,3 @@
-:root[data-loom-partner] #tabs .tab[aria-current=page]{background:var(--plum);color:var(--paper)}
-:root[data-loom-partner] #tabs .tab:not([aria-current=page]){background:transparent}
 .loom-partner-view{width:min(100%,690px);margin-inline:auto}
 .loom-partner-view .title{margin-block:22px 18px}
 .partner-hero{position:relative;text-align:center;isolation:isolate;overflow:hidden;border-radius:28px;padding:14px 20px 23px;background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--rose) 82%,transparent),transparent 74%),var(--white)}
@@ -43,3 +41,22 @@
 .companion-delete-confirm{border-block-start:1px solid var(--journal-edge);padding-block-start:8px}
 @media(max-width:359px){.companion-journal-front{align-items:flex-start}.companion-journal-front .companion-journal-mascot{width:48px}}
 @media(min-width:900px){:root[data-loom-partner] #tabs{grid-template-columns:1fr}}
+
+.partner-loom-shortcuts{max-inline-size:min(360px,calc(100% - 24px));padding:20px;border:1px solid var(--rule);border-radius:24px;background:var(--white);color:var(--ink)}
+.partner-loom-shortcuts .quiet{display:block;width:100%;margin-block-start:8px;min-block-size:44px}
+.partner-loom-float{position:fixed;z-index:9;inset-inline-end:max(12px,env(safe-area-inset-right));inset-block-end:calc(77px + env(safe-area-inset-bottom));width:66px;height:66px;padding:0;border:0;background:transparent}
+.partner-loom-float[hidden]{display:none}
+.partner-loom-float img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 5px 9px #25112145)}
+@media(min-width:900px){.partner-loom-float{inset-block-end:22px}}
+@media(max-width:899px){
+ :root[data-loom-partner] #main[data-page=PartnerToday]{padding-block-end:38px}
+ :root[data-loom-partner] #main:not([data-page=PartnerToday]){padding-block-end:75px}
+}
+
+@media(max-width:899px){
+ .loom-partner-view .partner-hero .partner-portrait{display:none}
+ .loom-partner-view .partner-hero{padding-block-start:23px}
+}
+@media(max-width:899px){
+ :root[data-loom-partner] #tabs[data-layout]{grid-template-columns:repeat(5,minmax(0,1fr))}
+}

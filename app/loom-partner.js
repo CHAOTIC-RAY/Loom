@@ -124,8 +124,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
  let canLeaveJournal=()=>true;
- const switchPage=name=>{
-  if(page===name||page==='Journal'&&!canLeaveJournal())return;
+ const switchPage=(name,guarded=false)=>{
+  if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
   page=name;render();main.focus({preventScroll:true});window.scrollTo(0,0);
  };
  const exitPreview=()=>{if(page!=='Journal'||canLeaveJournal())onExit?.()};
@@ -136,15 +136,58 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  }
  device.addEventListener('change',theme);theme();
  const root=el('div',null,'loom-partner-view');
- tabs.replaceChildren(...['Today','Guides','Journal','Settings'].map(name=>{
-  const b=btn('',()=>switchPage(name),'tab');
-  b.dataset.tab=name;b.setAttribute('aria-label',name);return add(b,floralIcon(name.toLowerCase(),'tab-glyph'),el('span',name));
- }));
+ const desktop=matchMedia('(min-width:900px)'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ const mascot='./assets/peony.webp';
+ const shortcut=add(el('dialog',null,'partner-loom-shortcuts'),Object.assign(el('h2','With Loom'),{id:'partner-loom-shortcuts-title'}),
+  el('p','Start with what was shared, or find a way to help.','muted'));
+ shortcut.setAttribute('aria-labelledby','partner-loom-shortcuts-title');
+ for(const [name,title] of [['Insights','See shared insights'],['Guides','Find ways to help'],['Journal','Open my private journal']]){
+  shortcut.append(btn(title,()=>{if(page==='Journal'&&name!==page&&!canLeaveJournal())return;shortcut.close();switchPage(name,true)}));
+ }
+ shortcut.append(btn('Close',()=>shortcut.close()));
+ document.body.append(shortcut);
+ const openShortcuts=()=>{if(!shortcut.open)shortcut.showModal()};
+ const floating=btn('',openShortcuts,'partner-loom-float');
+ floating.setAttribute('aria-label','Open Loom shortcuts');floating.setAttribute('aria-haspopup','dialog');
+ const avatar=()=>Object.assign(el('img',null,'loom-center-art'),{src:mascot,alt:'',width:144,height:144,draggable:false});
+ floating.append(avatar());
+ const order=()=>desktop.matches?['Today','Insights','Guides','Journal','Tools']:['Insights','Guides','Today','Journal','Tools'];
+ let frame='',paintedCenter=false,scrollFrame=0;
+ function paintScroll(){
+  scrollFrame=0;
+  if(tabs.dataset.layout!=='center')return;
+  const y=Math.max(0,window.scrollY),limit=Math.min(132,Math.max(0,document.documentElement.scrollHeight-innerHeight))||132;
+  const t=Math.min(1,Math.max(0,(y-10)/Math.max(1,limit-10)));
+  const v=reduce.matches||document.documentElement.dataset.reduced==='true'?Number(t>=.5):t*t*(3-2*t);
+  tabs.style.setProperty('--loom-center-scroll',String(Math.round(v*1000)/1000));
+ }
+ const scheduleScroll=()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(paintScroll)};
+ function paintNav(){
+  const next=desktop.matches?'rail':'mobile',center=next==='mobile'&&page==='Today';
+  tabs.dataset.layout=center?'center':next;tabs.dataset.frame='partner-'+next;
+  if(frame!==next||paintedCenter!==center){
+   frame=next;paintedCenter=center;
+   const track=el('span',null,'tab-track');track.setAttribute('aria-hidden','true');
+   tabs.replaceChildren(track,...order().map(name=>{
+    const isMascot=name==='Today'&&center;
+    const b=btn('',()=>name===page&&isMascot?openShortcuts():switchPage(name),'tab');
+    b.dataset.tab=name;b.setAttribute('aria-label',isMascot?'Today, open Loom shortcuts':name);
+    if(isMascot){b.classList.add('loom-center-tab');b.setAttribute('aria-haspopup','dialog')}
+    return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar()):floralIcon(name.toLowerCase(),'tab-glyph'),el('span',name));
+   }));
+  }
+  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(page)));
+  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===page?'page':'false');
+  floating.hidden=center;scheduleScroll();
+ }
+ desktop.addEventListener('change',paintNav);reduce.addEventListener('change',scheduleScroll);
+ window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
-  for(const b of tabs.children)b.setAttribute('aria-current',b.dataset.tab===page?'page':'false');
+  paintNav();
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
   canLeaveJournal=()=>true;
+  root.append(floating);
   if(preview)root.append(add(el('aside',null,'partner-preview-banner'),
    add(el('div'),el('strong','Partner preview'),el('p','Sample data only. Nothing is shared.','muted')),
    btn('Exit preview',exitPreview)));
@@ -161,11 +204,21 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     shelf.append(add(el('details'),el('summary','Understand cycle days'),el('p',g.short,'muted'),...g.body.map(text=>el('p',text,'muted')),a));
    }root.append(shelf);return;
   }
-  if(page==='Settings'){
+  if(page==='Insights'){
+   const current=snapshot?.day===stamp()?snapshot:null;
+   root.append(heading('SHARED WITH YOU','Partner insights','Only what your partner chose to share for today.'),
+    panel('Cycle',el('p',current?.cycleDay?'Cycle day '+current.cycleDay:'No cycle day shared today.'),
+     current?.stage==='period-recorded'&&el('p','A period was recorded for today.','muted')),
+    panel('Logged energy',el('p',current?.energy||'No energy check-in shared today.')),
+    panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')));
+   if(!preview)root.append(btn('Refresh update',()=>load()));
+   return;
+  }
+  if(page==='Tools'){
    const select=el('select');for(const mode of ['system','light','dark']){
     const o=el('option',mode[0].toUpperCase()+mode.slice(1));o.value=mode;select.append(o)}
    select.value=darkMode;select.onchange=()=>{darkMode=select.value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme()};
-   root.append(heading('PARTNER VIEW','Settings','No access to your partner’s journal, memory, cycle logs or profile.'),
+   root.append(heading('PARTNER VIEW','Tools & settings','No access to your partner’s journal, memory, cycle logs or profile.'),
     panel('Appearance',label('Theme',select)));
    if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
    else{
@@ -193,9 +246,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   try{const z=await exchange('read',p);const next=z.snapshot?await decryptUpdate(p,z.snapshot):null;if(current!==generation)return;
    snapshot=next;msg=next?.day===stamp()?'':'No current cycle or energy update has been shared.'}
   catch(err){if(current!==generation)return;snapshot=null;msg=err.message}
-  finally{if(current===generation){busy=false;if(page==='Today')render()}}
+  finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
- const back=()=>{if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const onVisible=()=>{if(!document.hidden)load()};
  let timer;
@@ -203,7 +256,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  render();if(!preview)load();
  return ()=>{
   generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
-  device.removeEventListener('change',theme);
+  device.removeEventListener('change',theme);desktop.removeEventListener('change',paintNav);reduce.removeEventListener('change',scheduleScroll);
+  window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
+  shortcut.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   if(window.loomBack===back)window.loomBack=previousBack;
   delete document.documentElement.dataset.loomPartner;
  };

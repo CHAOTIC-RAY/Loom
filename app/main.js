@@ -165,7 +165,7 @@ let centerScrollFrame=0;
 const scrollEase=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
 function updateCenterSticker(){
  centerScrollFrame=0;
- if(tabs.hidden||tabs.dataset.layout!=='center')return;
+ if(document.documentElement.dataset.loomPartner||tabs.hidden||tabs.dataset.layout!=='center')return;
  const y=Math.max(0,window.scrollY),home=route==='Today';
  const still=dockMotion.matches||document.documentElement.dataset.reduced==='true';
  const available=Math.max(0,document.documentElement.scrollHeight-innerHeight);
