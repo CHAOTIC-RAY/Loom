@@ -1,5 +1,5 @@
 export const moods=['Happy','Steady','Tender','Low energy'];
-export const symptoms=['Cramps','Headache','Tender breasts','Bloating','Acne','Fatigue','Back pain','Nausea','Mood changes','Spotting','Changes in discharge','Sleep changes'];
+export const symptoms=['Cramps','Headache','Tender breasts','Bloating','Acne','Fatigue','Back pain','Nausea','Mood changes','Spotting','Changes in discharge','Sleep changes','Diarrhea','Irritation'];
 export const forms={Happy:'Peony',Steady:'Tulip',Tender:'Poppy','Low energy':'Cosmos'};
 export const flows=['Light','Medium','Heavy'];
 export function dateKey(d=new Date()){return [String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}

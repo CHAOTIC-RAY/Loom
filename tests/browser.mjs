@@ -42,7 +42,7 @@ await delay(450);
 assert.ok(await ev('document.querySelector(".loom-dock").getBoundingClientRect().bottom < document.querySelector("nav").getBoundingClientRect().top'));
 assert.ok(await ev('document.querySelector(".loom-home-dock").getBoundingClientRect().top<60 && document.querySelector(".loom-dock-message").textContent.trim().length>0'));
 await snap('Loom Floating Sticker 390');
-await ev('document.querySelector(".loom-home-dock").click()');await waitText('What would you like to log right now?');assert.equal(await ev('!!document.querySelector(".bloom-stage")'),false);const pausedFrames=await ev('window.__loomCanvas["bloom-stage"]');await delay(260);assert.equal(await ev('window.__loomCanvas["bloom-stage"]'),pausedFrames);await wait(()=>ev('window.__loomCanvas["talk-mascot"]>2'));await endChat();
+await ev('document.querySelector(".loom-home-dock").click()');await waitText('Have you noticed any symptoms today?');assert.equal(await ev('!!document.querySelector(".bloom-stage")'),false);const pausedFrames=await ev('window.__loomCanvas["bloom-stage"]');await delay(260);assert.equal(await ev('window.__loomCanvas["bloom-stage"]'),pausedFrames);await wait(()=>ev('window.__loomCanvas["talk-mascot"]>2'));await endChat();
 await ev('scrollTo(0,0)');await wait(()=>ev('document.querySelector(".loom-dock").hidden'));
 assert.equal(await ev('document.querySelector(".bloom-stage").tabIndex'),0);
 

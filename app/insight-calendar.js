@@ -92,7 +92,7 @@ export function mountInsightCalendar(H){
    addRow('Pill',status+(pack?' · Pack day '+pack.day+' of '+pack.total:''));
   }
   if(check){
-   addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Flow',check.flow);addRow('Symptoms',check.symptoms?.join(', '));
+   addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Flow',check.flow);addRow('Symptoms',Array.isArray(check.symptoms)?check.symptoms.join(', ')||'None recorded':undefined);
   }
   detail.append(list.childElementCount?list:node('p',check?.notes?'Private note saved.':'No records for this date.','muted'));
   if(check?.notes)detail.append(add(node('details',null,'cal-note'),node('summary','Show private note'),node('p',check.notes)));

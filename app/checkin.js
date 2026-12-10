@@ -6,7 +6,7 @@ import {mountMascot,resolveMascotAppearance} from './mascot.js';
 const topics=[
  ['mood','Mood','♡','How are you feeling today?'],
  ['energy','Energy','ϟ','How much energy do you have today?'],
- ['symptoms','Symptoms','✧','What have you noticed in your body?'],
+ ['symptoms','Symptoms','✧','Have you noticed any symptoms today?'],
  ['flow','Flow','◒','How would you describe your flow?'],
  ['notes','A private note','✎','What would you like to remember?'],
  ['pill','Pill','⊞','Did you take your pill?'],
@@ -41,6 +41,7 @@ export function parseCheckinReply(input,key,allowDesire=false){
  const moodPhrase=text.replace(/^(?:today )?(?:i feel |i'm feeling |i am feeling |feeling |i'm |i am |my mood is )/u,'').replace(/ today$/u,'');
  const moodValue=M.moods.find(item=>normalizeReply(item)===moodPhrase);
  if(moodValue&&(key!=='energy'||moodPhrase!==text))return {key:'mood',values:[moodValue]};
+ if(key==='symptoms'&&/^(?:no|none|none of these|no symptoms|nothing|nothing today)$/u.test(text))return {key:'symptoms',values:[]};
  const symptomPhrase=text.replace(/^(?:i(?:'ve| have) got |i have |i feel |i'm having |i am having |feeling |symptoms:? )/u,'').replace(/^(?:log|track|record) /u,'').replace(/ today$/u,'');
  const parts=symptomPhrase.split(/\s*(?:,|\band\b)\s*/u).filter(Boolean);
  const matched=parts.map(part=>M.symptoms.find(item=>normalizeReply(item)===part.replace(/^(?:a|some) /u,'')));
@@ -198,7 +199,7 @@ export function launchCheckin(date,H,startTopic){
   tiles.setAttribute('role','group');tiles.setAttribute('aria-label','Quick replies');
   const talk=button('Just talk',event=>{if(openReflection)openReflection(event);else casual()},'talk-tile checkin-just-talk');
   talk.prepend(floralIcon('journal','talk-glyph'));tiles.append(talk);
-  const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Boolean(current.symptoms?.length),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
+  const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
    const t=title==='Period dates'&&openMode()==='pill'?'Bleeding dates':title;
    const b=button('',()=>{echo(t);ask(id)},'talk-tile '+id);b.setAttribute('aria-label',t);if(logged[id])b.setAttribute('aria-description','Saved for this date');
@@ -265,8 +266,8 @@ export function launchCheckin(date,H,startTopic){
  }
  function patchValue(key,val){return x=>{
   const row={...(x.entries[date]||{})};
-  if((Array.isArray(val)&&!val.length)||val==='')delete row[key];else row[key]=val;
-  if(row.mood||row.energy||row.flow||row.notes||row.desire||row.symptoms?.length)x.entries[date]=row;else delete x.entries[date];
+  if(val===''||(Array.isArray(val)&&!val.length&&key!=='symptoms'))delete row[key];else row[key]=val;
+  if(row.mood||row.energy||row.flow||row.notes||row.desire||Array.isArray(row.symptoms))x.entries[date]=row;else delete x.entries[date];
  }}
  function ask(key,part=0,typedValues=null,noteDraft){
   if(key==='desire'&&!canLogDesire()){if(journalMode)journalComposer();else choose();return}
@@ -325,25 +326,34 @@ export function launchCheckin(date,H,startTopic){
    form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note')};
   }else{
    const multiple=key==='symptoms', vals=multiple?M.symptoms:choices[key];
-   const fieldset=node('fieldset',null,'talk-choices'+(multiple?' many':''));fieldset.setAttribute('aria-label',title);
-   if(multiple)form.append(node('p','Choose any that apply.','talk-hint'));
+   const fieldset=node('fieldset',null,'talk-choices'+(multiple?' many loom-symptom-choices':''));fieldset.setAttribute('aria-label',title);
+   if(multiple)form.append(node('p','Choose any that apply, or select None today. Your answers stay on this device.','talk-hint'));
+   let none;
+   const symptomIcon=value=>({'None today':'close','Tender breasts':'mood','Fatigue':'energy','Spotting':'flow','Mood changes':'mood','Headache':'personal','Sleep changes':'moon'}[value]||'symptoms');
+   if(multiple){
+    none=field('checkbox','no-symptoms','yes');
+    none.checked=typedValues?typedValues.length===0:Array.isArray(current.symptoms)&&current.symptoms.length===0;
+    none.onchange=()=>{if(none.checked)for(const input of fieldset.querySelectorAll('[name=symptom]'))input.checked=false};
+    fieldset.append(add(node('label',null,'choice'),none,floralIcon('close','symptom-glyph'),node('span','None today')));
+   }
    if(key==='desire'){
     const hint=node('p','Optional. Choose what feels right for you, or skip. Saved only on this device.','talk-hint');hint.id='talk-desire-hint';fieldset.setAttribute('aria-describedby',hint.id);form.append(hint);
    }
    for(const value of !multiple&&current[key]?[...vals,'']:vals){
     const i=field(multiple?'checkbox':'radio',multiple?'symptom':key,value);
-    i.checked=typedValues?(typedValues.includes(value)||multiple&&Boolean(current.symptoms?.includes(value))):multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
+    i.checked=typedValues?(typedValues.includes(value)||multiple&&typedValues.length>0&&Boolean(current.symptoms?.includes(value))):multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
+    if(multiple)i.onchange=()=>{if(i.checked)none.checked=false};
     if(i.checked&&typedValues&&key==='mood')mood=i.value;
     if(key==='mood')i.onchange=()=>{if(i.checked){mood=i.value;stage.dispatchEvent(new Event('loom:mascot-update'))}};
-    add(fieldset,add(node('label',null,'choice'),i,node('span',value||'Clear entry')));
+    add(fieldset,add(node('label',null,'choice'),i,multiple&&floralIcon(symptomIcon(value),'symptom-glyph'),node('span',value||'Clear entry')));
    }
    form.append(fieldset);
    if(typedValues?.length)form.append(node('p','Check that this matches what you meant, then save if it looks right.','talk-hint'));
    form.onsubmit=e=>{
     e.preventDefault();const f=new FormData(form), value=multiple?f.getAll('symptom'):f.get(key);
-    if(value===null||multiple&&!value.length&&!current.symptoms?.length){error.textContent=multiple?'Pick a symptom, or go back to skip this.':'Pick an answer, or go back to skip this.';return}
+    if(value===null||multiple&&!value.length&&!none.checked){error.textContent=multiple?'Pick a symptom, choose None today, or go back to skip.':'Pick an answer, or go back to skip this.';return}
     if(key==='desire'&&value!==''&&!vals.includes(value)){error.textContent='Choose an answer, or skip.';return}
-    const text=key==='desire'?(value?'Sex drive saved':'Sex drive entry cleared'):multiple?(value.join(', ')||'Symptoms cleared'):value||'Entry cleared';
+    const text=key==='desire'?(value?'Sex drive saved':'Sex drive entry cleared'):multiple?(value.join(', ')||'No symptoms logged'):value||'Entry cleared';
     commit(patchValue(key,value),text,action,key,key==='desire'?'A private check-in':text);
    };
   }

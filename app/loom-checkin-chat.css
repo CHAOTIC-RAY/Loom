@@ -125,3 +125,8 @@
 }
 
 @media(min-width:900px){ .loom-checkin-background[data-source=Journal] .journal-dock {bottom:max(18px,env(safe-area-inset-bottom))} .loom-checkin-background[data-source=Journal] .journal-feed {gap:24px} }
+
+/* A short, tappable answer grid for the symptom question. */
+.talk-choices.loom-symptom-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(108px,100%),1fr));gap:8px}
+.talk-choices.loom-symptom-choices .choice{min-height:74px;gap:5px;flex-direction:column;justify-content:center;text-align:center;line-height:1.2;padding:8px}
+.loom-symptom-choices .symptom-glyph{width:22px;height:22px}

@@ -118,10 +118,12 @@ function showToday(){
  if(cyclePhase)garden.dataset.phase=cyclePhase;
  if(!discreet&&(mood||log?.energy))garden.dataset.aura=mood?mood.toLowerCase().replace(/\s+/g,'-'):'logged';
  const pillDue=pill&&pack?.scheduled&&!dose&&selected===now;
- const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':p?.kind==='period'&&!log&&d?'Day '+d.day+' — want to log flow, cramps, or how you feel?':!log&&d&&!pill?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
+ const askSymptoms=!discreet&&!pill&&selected===now&&!Array.isArray(log?.symptoms);
+ const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':askSymptoms?'Have you noticed any symptoms today?':!log&&d&&!pill?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
  garden.dataset.form=form;
  const tapTarget=pillDue?()=>checkin(now,'pill'):openCheckin;
- const b=button(speech,tapTarget,'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
+ const speechAction=askSymptoms?()=>checkin(now,'symptoms'):tapTarget;
+ const b=button(speech,speechAction,'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
  const stage=button('',tapTarget,'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
  const canvas=Object.assign(node('canvas'),{width:480,height:480,hidden:true});canvas.setAttribute('aria-hidden','true');
  const art=Object.assign(node('img'),{src,alt:''});
@@ -129,7 +131,7 @@ function showToday(){
  const aura=garden.dataset.aura?add(node('span',null,'bloom-aura'),node('i'),node('i'),node('i')):null;
  if(aura)aura.setAttribute('aria-hidden','true');
  add(stage,shadow,aura,canvas,art);add(garden,b,stage);
- const dock=button('',tapTarget,'loom-dock loom-home-dock');
+ const dock=button('',speechAction,'loom-dock loom-home-dock');
  dock.hidden=true;dock.setAttribute('aria-label','Check in with Loom. '+speech);
  dock.append(node('span',speech,'loom-dock-message'),Object.assign(node('img'),{src:art.src,alt:'',width:64,height:64}));
  const notebook=section('YOUR RECORDS',selected===now?'Today’s notebook':selectedLabel+' notebook',node('p',!discreet&&log?'Your check-in is saved in Journal.':'Your records stay on this device.','muted'),button('Open Journal',()=>page('Journal')));
@@ -632,7 +634,7 @@ function journal(){
   return add(node('article',null,'journal-entry journal-paper'),category,node('h3',titleText),...content);
  }
  if(['All','Check-ins'].includes(journalFilter))for(const [day,row] of Object.entries(data.entries)){
-  const metrics=[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',row.desire&&'Sex drive: '+row.desire,...(row.symptoms||[])].filter(Boolean);
+  const metrics=[row.energy&&row.energy+' energy',row.flow&&row.flow+' flow',row.desire&&'Sex drive: '+row.desire,...(row.symptoms||[]),Array.isArray(row.symptoms)&&!row.symptoms.length&&'No symptoms'].filter(Boolean);
   const meta=metrics.length?add(node('ul',null,'journal-metrics'),...metrics.map(m=>node('li',m))):null;
   const note=row.notes&&add(node('details',null,'cal-note journal-note-fold'),node('summary','Show private note'),node('p',row.notes));
   const edit=button('Edit check-in',()=>checkin(day,'journal'));edit.id='journal-edit-'+day;
