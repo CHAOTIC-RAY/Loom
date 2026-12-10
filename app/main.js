@@ -19,6 +19,7 @@ import {renderGuideReader} from './loom-guide-reader.js';
 import {guideDepth} from './loom-guide-depth.js';
 import {guideDiagram} from './loom-guide-diagrams.js';
 import {floralIcon} from './floral-icons.js';
+import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
 import {read,transact,erase,startSample,exitSample,restore,recoverRaw,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour} from './storage.js';
@@ -246,22 +247,17 @@ loomDesktop.addEventListener('change',()=>{
  if(route==='Today')render();else renderNav();
  window.scrollTo(0,y);
 });
+let todayWeekSlide=0;
 function showToday(){
  const now=today(),discreet=data.settings.discreet,log=data.entries[selected],d=M.cycle(data,selected),pack=M.packDay(data,selected),p=M.periodOn(data,selected),pill=data.settings.mode==='pill',pastOrToday=selected<=now;
  const selectedLabel=M.pretty(selected,{weekday:'long',month:'short',day:'numeric'});
- const visit=date=>{selected=date;render();main.querySelector('.week [aria-pressed=true]')?.focus({preventScroll:true})};
- const dayStrip=node('div',null,'week bloom-week');dayStrip.setAttribute('role','group');dayStrip.setAttribute('aria-label','Week · choose a date');
- for(const date of M.week(selected)){
-  const bleeding=!discreet&&M.periodOn(data,date),dose=!discreet&&data.pills[date],entry=!discreet&&data.entries[date];
-  const b=button('',()=>visit(date),'day'+(bleeding?' recorded':'')+(date===now?' current':''));
-  b.setAttribute('aria-pressed',String(date===selected));if(date===now)b.setAttribute('aria-current','date');
-  const flags=[date===now?'today':null,bleeding?(bleeding.kind==='period'?'period logged':'bleeding logged'):null,dose?'pill '+dose:null,entry?'check-in saved':null];
-  b.setAttribute('aria-label',[M.pretty(date,{weekday:'long',month:'long',day:'numeric'}),...flags.filter(Boolean)].join(', '));
-  const marks=node('span',null,'week-marks');marks.setAttribute('aria-hidden','true');
-  if(bleeding)marks.append(node('i',null,'bleed'));if(dose||entry)marks.append(node('i',null,dose||'check'));
-  add(b,node('span',M.pretty(date,{weekday:'short'}),'bloom-weekday'),node('b',String(Number(date.slice(-2))),'bloom-day-number'),marks);dayStrip.append(b);
- }
- const weekPanel=add(node('section',null,'bloom-week-panel'),dayStrip);
+ const visit=(date,{slide=0,focus=true}={})=>{
+  selected=date;todayWeekSlide=slide;render();
+  const target=typeof focus==='string'?document.getElementById(focus):focus?main.querySelector('.bloom-week [aria-pressed=true]'):null;
+  target?.focus({preventScroll:true});
+ };
+ const weekPanel=mountWeekCalendar({data,selected,now,node,add,button,visit,slide:todayWeekSlide});
+ todayWeekSlide=0;
  const welcome=loomPresence(data,new Date());
  const hero=title(M.pretty(now,{weekday:'long',month:'short',day:'numeric'}),welcome.greet);hero.classList.add('greeting','bloom-greeting');
  const h=hero.querySelector('h1');

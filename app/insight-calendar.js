@@ -1,15 +1,14 @@
 import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
+import {calendarLogs,calendarLogTypes,calendarLogIcon,calendarLogMarks} from './calendar-log-icons.js';
 import {motionAllowed} from './motion.js';
 
 let insightDay=null;
 const monthTitle={month:'long',year:'numeric'}, fullDate={weekday:'long',day:'numeric',month:'long',year:'numeric'};
-const dotInfo={bleed:['Period / bleeding','●'],taken:['Pill taken','✓'],skipped:['Pill skipped','–'],check:['Check-in','◆']};
 
 export function timelineDay(data,date){
  const check=data.entries[date],bleed=M.periodOn(data,date),dose=data.pills[date],pack=M.packDay(data,date);
- const badges=[bleed?'bleed':null,dose==='taken'||dose==='skipped'?dose:null,check?'check':null].filter(Boolean);
- return {check,bleed,dose,pack,badges};
+ return {check,bleed,dose,pack,logs:calendarLogs(data,date)};
 }
 export function mountInsightCalendar(H){
  const {data,node,add,button,primary,checkin}=H;
@@ -28,10 +27,7 @@ export function mountInsightCalendar(H){
  const grid=node('div',null,'calendar-grid');
  grid.setAttribute('role','group');
  const legend=node('ul',null,'cal-legend'); legend.setAttribute('aria-label','Calendar key');
- for(const [k,[name,symbol]] of Object.entries(dotInfo)){
-  const mark=node('span',symbol,'cal-tag '+k);mark.setAttribute('aria-hidden','true');
-  legend.append(add(node('li'),mark,node('span',name)));
- }
+ for(const [key,{label}] of Object.entries(calendarLogTypes))legend.append(add(node('li'),calendarLogIcon(key),node('span',label)));
  const detail=node('section',null,'calendar-detail');detail.setAttribute('aria-labelledby','calendar-date-label');
  const announcement=node('p',null,'calendar-announcement');announcement.setAttribute('role','status');announcement.setAttribute('aria-live','polite');announcement.setAttribute('aria-atomic','true');
  add(panel,titleBar,summary,bar,grid,legend,detail,announcement);
@@ -44,7 +40,7 @@ export function mountInsightCalendar(H){
   selected=insightDay=date;draw();
   const cell=grid.querySelector('[data-date="'+date+'"]');
   if(focus)cell?.focus({preventScroll:true});
-  const flags=timelineDay(data,date).badges.map(k=>dotInfo[k][0]);
+  const flags=timelineDay(data,date).logs.map(({label})=>label);
   announcement.textContent=M.pretty(date,fullDate)+'. '+(flags.length?flags.join(', ')+'.':'No records for this date.');
   if(reveal)showDetail();else if(focus)cell?.scrollIntoView({block:'nearest',behavior:'instant'});
  }
@@ -71,11 +67,9 @@ export function mountInsightCalendar(H){
    if(status.bleed)classes.push('has-bleed');
    const b=button('',()=>select(d,true,true),classes.join(' '));b.dataset.date=d;b.tabIndex=d===selected?0:-1;b.setAttribute('aria-pressed',String(d===selected));
    if(d===now)b.setAttribute('aria-current','date');
-   const flags=[d===now?'Today':'',status.bleed?(status.bleed.kind==='period'?'Period logged':'Bleeding logged'):'',status.dose==='taken'?'Pill taken':status.dose==='skipped'?'Pill skipped':'',status.check?'Check-in saved':''].filter(Boolean);
+   const flags=[...(d===now?['Today']:[]),...status.logs.map(({label})=>label)];
    b.setAttribute('aria-label',[M.pretty(d,fullDate),...flags].join(', '));
-   const marks=node('span',null,'cal-marks');marks.setAttribute('aria-hidden','true');
-   for(const k of status.badges)marks.append(node('span',dotInfo[k][1],'cal-tag '+k));
-   add(b,node('span',String(Number(d.slice(-2))),'cal-number'),marks);
+   add(b,node('span',String(Number(d.slice(-2))),'cal-number'),calendarLogMarks(node,status.logs));
    b.onkeydown=e=>{const rtl=document.documentElement.dir==='rtl', offset={ArrowLeft:rtl?1:-1,ArrowRight:rtl?-1:1,ArrowUp:-7,ArrowDown:7}[e.key];if(offset){e.preventDefault();select(M.shift(d,offset),true)}};
    grid.append(b);
   }
@@ -94,7 +88,7 @@ export function mountInsightCalendar(H){
   if(check){
    addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Flow',check.flow);addRow('Symptoms',Array.isArray(check.symptoms)?check.symptoms.join(', ')||'None recorded':undefined);
   }
-  detail.append(list.childElementCount?list:node('p',check?.notes?'Private note saved.':'No records for this date.','muted'));
+  detail.append(list.childElementCount?list:node('p',check?.notes?'Private note saved.':check?.desire?'Private check-in saved.':'No records for this date.','muted'));
   if(check?.notes)detail.append(add(node('details',null,'cal-note'),node('summary','Show private note'),node('p',check.notes)));
   if(d<=now){const log=primary('Log this day with Loom',()=>checkin(d));log.id='calendar-log-selected';detail.append(log);}
  }

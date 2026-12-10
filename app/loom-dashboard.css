@@ -22,8 +22,6 @@ main[data-page=Today] .bloom-week{margin:3px 0 0;gap:0}
 .bloom-week .recorded:not([aria-pressed=true]) .bloom-day-number{background:var(--loom-blossom-soft)}
 .bloom-week .day[aria-pressed=true] .bloom-day-number{background:var(--loom-day-fill);color:var(--loom-day-ink);border-color:var(--loom-day-fill)}
 .bloom-week .day[aria-pressed=true] .bloom-weekday{color:var(--ink);font-weight:750}
-.bloom-week .recorded .week-marks .bleed{background:var(--loom-dot)}
-:root[data-theme=dark] .bloom-week .week-marks :is(.taken,.skipped,.check){background:#f2cbc8}
 .bloom-summary{position:relative;isolation:isolate;display:grid;gap:3px;margin-block:8px;padding:11px 14px 10px;background:radial-gradient(ellipse at 92% 12%,var(--loom-blossom),var(--loom-blossom-soft) 58%,var(--white) 105%);border-color:var(--loom-blossom-line);overflow:hidden}
 .bloom-summary h2{font-size:clamp(1.3rem,5.4vw,1.82rem);line-height:1.05;letter-spacing:-.035em}
 .bloom-summary .eyebrow{color:var(--quiet)}
@@ -352,3 +350,17 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 @media(min-width:900px) {
  #main[data-page=Today] .loom-petals-shortcut {grid-column:1;margin:0}
 }
+
+.bloom-week .day{min-height:57px}
+.bloom-week .calendar-log-marks{padding-inline:1px}
+.bloom-week-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:2px;justify-items:center;padding:0}
+.bloom-week-head .bloom-week-arrow{display:grid;place-items:center;inline-size:44px;block-size:44px;padding:0;border:0;background:transparent}
+.bloom-week-head .bloom-week-arrow svg{width:16px;height:16px}
+.bloom-week-state{text-align:center;color:var(--ink);font-size:.72rem}
+.bloom-week{touch-action:pan-y pinch-zoom}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-reduced=true]) .bloom-week[data-week-slide]{animation:loom-week-swap .22s ease-out both}
+ .bloom-week[data-week-slide=forward]{--loom-week-entry:16px}
+ .bloom-week[data-week-slide=back]{--loom-week-entry:-16px}
+}
+@keyframes loom-week-swap{from{opacity:.45;transform:translateX(var(--loom-week-entry,0px))}}

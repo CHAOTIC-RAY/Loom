@@ -138,10 +138,6 @@ button.insight-day.has-bleed{background:#efdce4}
 button.insight-day.current{border-color:#976887}
 button.insight-day[aria-pressed=true]{background:#513650;color:#fffaf3;border-color:#513650}
 button.insight-day:focus-visible{outline-offset:1px}
-.cal-marks,.cal-legend li{display:flex;align-items:center;justify-content:center;gap:3px}
-.cal-tag{display:inline-grid;align-items:center;justify-items:center;color:#69395c;font-size:.65rem;font-weight:700;line-height:1}
-.cal-tag.taken{color:#2b6250}.cal-tag.skipped{color:#9b462f}.cal-tag.check{color:#573c85;font-size:.48rem}
-[aria-pressed=true] .cal-tag{color:#fff4e9}
 .cal-legend{list-style:none;display:flex;gap:5px 11px;flex-wrap:wrap;padding:0;margin:4px 0;font-size:.72rem;color:var(--quiet)}
 .calendar-detail{display:grid;gap:8px;background:#f4ece7;border:1px solid #e5d7d3;border-radius:14px;padding:12px}
 .calendar-detail h3{font:500 1.11rem Georgia,serif;color:var(--ink);margin:0}
@@ -175,11 +171,6 @@ dialog:modal{overscroll-behavior:contain}dialog::backdrop{background:#30213b65;o
 .greeting-line h1{min-width:0;overflow-wrap:normal}
 .home-viewing{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block:4px 8px;color:var(--quiet);font-size:.81rem}
 .home-viewing .quiet{flex:none;font-size:.76rem;padding-inline:9px}
-.day .week-marks{display:flex;align-items:center;justify-content:center;gap:3px;height:6px}
-.day .week-marks i{background:#864363;height:5px;width:5px}
-.day .week-marks .taken{background:#3c6344;border-radius:1px}
-.day .week-marks .skipped{background:#a24730;width:7px;height:2px;border-radius:1px}
-.day .week-marks .check{background:#664684;transform:rotate(45deg);border-radius:1px;width:4px;height:4px}
 @media(max-width:360px){
  .greeting-line{gap:6px}
  .greeting h1{font-size:clamp(1.6rem,9.8vw,2.03rem)}
@@ -211,3 +202,16 @@ dialog.talk-sheet{background-color:var(--paper);bottom:var(--talk-viewport-botto
 .sample-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:13px 16px;margin-block-end:18px;border:1px solid currentColor;border-radius:16px}
 .sample-notice p{margin:3px 0 0}
 #sheet input[type="file"]{max-width:100%;font:inherit}
+
+/* Shared compact markers: shape does the work, not color. */
+.calendar-log-marks,.cal-legend li{display:flex;align-items:center;justify-content:center;gap:2px}
+.calendar-log-marks{min-height:12px;white-space:nowrap}
+.calendar-log-icon{width:11px;height:11px;flex:none;stroke-width:2.35}
+.cal-legend .calendar-log-icon{width:13px;height:13px;stroke-width:2}
+.calendar-log-overflow{font-size:.58rem;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+:where(.cal-legend,.calendar-log-marks) .log-cycle{color:#973964}
+:where(.cal-legend,.calendar-log-marks) .log-mood{color:#613889}
+:where(.cal-legend,.calendar-log-marks) .log-taken{color:#285f49}
+:where(.cal-legend,.calendar-log-marks) .log-skipped{color:#9d412d}
+
+button.insight-day[aria-pressed=true] .calendar-log-icon{color:inherit}

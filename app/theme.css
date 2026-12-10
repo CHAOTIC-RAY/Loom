@@ -28,11 +28,6 @@
 :root[data-theme=dark] button.insight-day.other-month{background:transparent}
 :root[data-theme=dark] button.insight-day.has-bleed{background:#4d3147}
 :root[data-theme=dark] button.insight-day[aria-pressed=true]{background:var(--plum);border-color:var(--plum);color:var(--night-on-accent)}
-:root[data-theme=dark] .cal-tag{color:#f3b3d5}
-:root[data-theme=dark] .cal-tag.taken{color:#a9e0bb}
-:root[data-theme=dark] .cal-tag.skipped{color:#ffc1ab}
-:root[data-theme=dark] .cal-tag.check{color:#e1c5ff}
-:root[data-theme=dark] [aria-pressed=true] .cal-tag{color:#2b1930}
 :root[data-theme=dark] dialog::backdrop{background:#100a14bf}
 :root[data-theme=dark] dialog.talk-sheet{background-image:radial-gradient(ellipse 76% 46% at 50% 30%,#57374e95,transparent 100%)}
 :root[data-theme=dark] :is(.talk-bubble,.talk-bubble::before,button.talk-tile,.loom-dock){background:var(--white);border-color:var(--rule)}
@@ -51,3 +46,9 @@
 .settings-section .settings-actions{margin-block-start:4px}
 .settings-section .settings-actions>p{font-size:.85rem}
 .settings-section select:focus-visible{outline-offset:2px}
+
+:root[data-theme=dark] :where(.cal-legend,.calendar-log-marks) .log-cycle{color:#f3b3d5}
+:root[data-theme=dark] :where(.cal-legend,.calendar-log-marks) .log-mood{color:#e1c5ff}
+:root[data-theme=dark] :where(.cal-legend,.calendar-log-marks) .log-taken{color:#a9e0bb}
+:root[data-theme=dark] :where(.cal-legend,.calendar-log-marks) .log-skipped{color:#ffc1ab}
+:root[data-theme=dark] button.insight-day[aria-pressed=true] .calendar-log-icon{color:inherit}
