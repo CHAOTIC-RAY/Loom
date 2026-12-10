@@ -62,7 +62,7 @@ export function launchCheckin(date,H,startTopic){
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
- let talkCue=null,reflectionAbort=null,talkSafety=false,activeFollowup=null;
+ let talkCue=null,reflectionAbort=null,talkSafety=false;
  const recentTalkReplies=[];
  let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
@@ -104,20 +104,20 @@ export function launchCheckin(date,H,startTopic){
   const line=replyInput.value.trim();if(!line)return;
   replyInput.value='';replySend.disabled=true;handleReply(line);
  });
+ const activeMessage=add(node('div',null,'checkin-message is-loom'),add(node('div',null,'checkin-bubble'),node('p','Loom','eyebrow'),question));
  const active=add(node('section',null,'checkin-active'),
-  add(node('div',null,'checkin-message is-loom'),add(node('div',null,'checkin-bubble'),node('p','Loom','eyebrow'),question)),
+  activeMessage,
   add(node('div',null,'checkin-composer'),answers,error,footer));
  add(body,stage,transcript,active);add(scene,header,body,replyDock);scene.setAttribute('aria-labelledby',heading.id);
  const reduce=()=>getData().settings.reduced||matchMedia('(prefers-reduced-motion: reduce)').matches;
  function close(){if(!pending)onExit()}
  function echo(text){
   if(!text)return;
-  for(const [author,message,style] of [['Loom',question.textContent,'is-loom'],['Loom · AI follow-up',activeFollowup,'is-loom'],['You',text,'is-you']]){
+  for(const [author,message,style] of [['Loom',question.textContent,'is-loom'],['You',text,'is-you']]){
    if(!message)continue;
    transcript.append(add(node('div',null,'checkin-message '+style),
     add(node('div',null,'checkin-bubble'),node('p',author,'eyebrow'),node('p',message))));
   }
-  activeFollowup=null;
   while(transcript.childElementCount>12)transcript.firstElementChild.remove();
  }
  const canLogDesire=()=>{const goals=getData().settings.profile?.goals;return Boolean(current.desire)||(Array.isArray(goals)&&goals.includes('desire'))};
@@ -273,9 +273,11 @@ export function launchCheckin(date,H,startTopic){
     picked==='gentle'?'Is there a part of this you’d rather take slowly?':'What would you like me to understand better?':
    turn.reply;
   if(turn?.cue)talkCue=turn.cue;
-  recentTalkReplies.push(prompt);if(recentTalkReplies.length>12)recentTalkReplies.shift();
+  const topic=!opening&&!talkSafety&&typed.length<=350&&globalThis.navigator?.onLine!==false&&talkFollowupsOn()&&!followupsCoolingDown()
+   ? automaticQuestionTopic(picked,turn,typed) : null;
   if(typed)echo(typed);
-  display(prompt,'talk');
+  display(topic?'':prompt,'talk');
+  if(!topic)rememberTalkReply(prompt);
   const controls=replyChips;
   if(action!=='urgent'){
    controls.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null)},'talk-tile'));
@@ -286,46 +288,34 @@ export function launchCheckin(date,H,startTopic){
    }
   }
   controls.append(button('Back to check-in',backToLogging,'quiet talk-tile'));
-  if(!opening&&!talkSafety&&typed.length<=350&&globalThis.navigator?.onLine!==false){
-   const topic=automaticQuestionTopic(picked,turn,typed);
-   if(topic){
-    if(talkFollowupsOn()){
-     if(!followupsCoolingDown())void addTalkFollowup(topic,turn);
-     else replyHelp.textContent=webFollowupStatus()||'AI couldn’t add a question right now. This reply is on-device.';
-    }
-   }
-  }
+  if(topic)void answerTalkWithAI(topic,prompt);
  }
- async function addTalkFollowup(topic,turn){
-  const request=new AbortController();reflectionAbort=request;
-  const resultSlot=node('div',null,'loom-reflection-typing');
-  answers.prepend(resultSlot);
-  resultSlot.append(createLoomLoader('Loom is thinking of a follow-up…',{compact:true}));
-  try{
-   // Both transports take an allowlisted topic ID only. The composer text and
-   // previous replies remain private, including when a request fails.
-   const result=await topicFollowup(topic,request.signal);
-   if(!scene.isConnected||request.signal.aborted)return;
-   if(!talkFollowupsOn()||!usableAiQuestion(result)){
-    replyHelp.textContent=result?.pending?'AI is still finishing an earlier question. This reply is on-device.':
-     webFollowupStatus()||'AI couldn’t add a question. This reply is on-device.';
-    resultSlot.remove();return;
-   }
-   activeFollowup=result.reply;
-   // Keep a direct acknowledgement for a low mood, but let AI ask the one
-   // follow-up instead of putting two questions in the same turn.
-   if(turn?.cue==='low'&&!turn.smallTalk)
-    question.textContent=question.textContent.match(/^[^.!?]+[.!]/u)?.[0]||"I'm sorry today feels hard.";
-   resultSlot.classList.remove('loom-reflection-typing');
-   resultSlot.classList.add('loom-auto-question','checkin-talk-followup');
-   resultSlot.replaceChildren(node('p','AI follow-up','eyebrow'),node('p',result.reply));
-  }catch{
-   if(scene.isConnected&&!request.signal.aborted){
-    resultSlot.remove();
-    replyHelp.textContent='AI couldn’t add a question. This reply is on-device.';
-   }
-  }finally{
-   if(reflectionAbort===request)reflectionAbort=null;
+ function rememberTalkReply(text){
+  recentTalkReplies.push(text);
+  if(recentTalkReplies.length>12)recentTalkReplies.shift();
+ }
+ function showTalkReply(text,source){
+  question.textContent=text;
+  question.dataset.replySource=source;
+  activeMessage.style.display='';
+  rememberTalkReply(text);
+  question.scrollIntoView({block:'nearest'});
+ }
+ async function answerTalkWithAI(topic,localReply){
+  const request=new AbortController(),revision=screenRevision;
+  reflectionAbort=request;
+  const loader=createLoomLoader('Loom is thinking…',{compact:true});
+  answers.prepend(loader);
+  let result;
+  try{result=await topicFollowup(topic,request.signal);}catch{}
+  finally{if(reflectionAbort===request)reflectionAbort=null;}
+  if(!scene.isConnected||request.signal.aborted||screenRevision!==revision)return;
+  loader.remove();
+  if(talkFollowupsOn()&&usableAiQuestion(result,recentTalkReplies)){
+   showTalkReply(result.reply,'ai');
+  }else{
+   showTalkReply(localReply,'local');
+   if(talkFollowupsOn())replyHelp.textContent='AI is unavailable right now. This reply was made on this device.';
   }
  }
  function backToLogging(){talkCue=null;talkSafety=false;recentTalkReplies.length=0;choose();}
@@ -358,14 +348,14 @@ export function launchCheckin(date,H,startTopic){
   ask(next.key,0,next.values,next.draft);
  }
  function display(prompt,key='home'){
-  cancelReflection();activeFollowup=null;screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
   replyTopic=key;replyDock.hidden=journalMode||key==='notes';
   replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';
   scene.classList.toggle('has-reply',!replyDock.hidden);
   scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
-  question.textContent=prompt;replyChips.replaceChildren();answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
+  question.textContent=prompt;question.dataset.replySource=prompt?'local':'';activeMessage.style.display=prompt?'':'none';replyChips.replaceChildren();answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
   answers.className='talk-answers';
-  if(scene.isConnected){updateMascot();question.focus({preventScroll:true});choiceMotion(question);
+  if(scene.isConnected){updateMascot();if(prompt){question.focus({preventScroll:true});choiceMotion(question);}
    if(transcript.childElementCount)requestAnimationFrame(()=>{if(scene.isConnected&&!sheet.open)question.scrollIntoView({block:'nearest'});});
   }
  }

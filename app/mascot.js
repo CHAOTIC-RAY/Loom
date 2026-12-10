@@ -533,7 +533,7 @@ function createPlushAvatar() {
   return {
     draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gazeFocus, gesture, moodIndex, phaseTints, accentY, homeLighting }) {
       if (sprites.has(name) && name !== target) {
-        previous = target ? mixture(now) : [];
+        previous = target && strength > 0 ? mixture(now) : [];
         target = name;
         changeAt = now;
       }

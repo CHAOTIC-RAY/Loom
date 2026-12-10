@@ -64,32 +64,43 @@ try{
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
  await reply('hi');assert.match(await js('document.querySelector("#talk-question").textContent'),/How are you feeling today/);
  await js('window.nativeFollowups=[];window.LoomAndroid={requestAiFollowup(id,topic){nativeFollowups.push([id,topic]);return true;}}');
+ await reply('I like you');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/kind of you/i);
+ assert.equal(await js('nativeFollowups.length'),0);
+ assert.equal(await js('document.querySelectorAll(".checkin-active .is-loom").length'),1);
  await reply('Im feeling good how are u');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/glad you're feeling good/i);
  assert.match(await js('document.querySelector("#talk-question").textContent'),/asking about me/i);
  await reply('Tell me how u feel');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/don't have feelings/);
+ assert.equal(await js('nativeFollowups.length'),0);
+ await reply('I feel happy');
+ await wait(()=>js('nativeFollowups.length===1'));
+ assert.equal(await js('document.querySelector("#talk-question").textContent'),'');
+ assert.ok(await js('!!document.querySelector(".talk-answers .loom-loader")'));
+ await reply('I feel worried');
  assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive']);
  const finishNative=async(index,raw,status=200)=>js('window.loomAiPreviewResult(nativeFollowups['+index+'][0],'+status+','+JSON.stringify(raw)+')');
- const sample=JSON.stringify({kind:'reply',reply:'What has been a good part of your day so far?'});
- await finishNative(0,sample);
+ const sample=JSON.stringify({kind:'reply',reply:'What would make the next small step feel a little more manageable?'});
+ await finishNative(0,JSON.stringify({kind:'reply',reply:'What was the best part of your day so far?'}));
  await wait(()=>js('nativeFollowups.length===2'));
- assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive','feelings']);
+ assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive','worry']);
+ assert.equal(await js('document.querySelector(".checkin-page").textContent.includes("What was the best part")'),false);
  if(process.env.LOOM_TEST_LIVE_AI==='1'){
   // Synthetic topic IDs only, matching the fixed Android transport.
-  const response=await fetch('https://loom.chaoticstudio.workers.dev/api/loom-followups',{method:'POST',headers:{Origin:'https://loom.local','X-Loom-Native':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic:'feelings',consent:true}),signal:AbortSignal.timeout(15000)});
+  const response=await fetch('https://loom.chaoticstudio.workers.dev/api/loom-followups',{method:'POST',headers:{Origin:'https://loom.local','X-Loom-Native':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic:'worry',consent:true}),signal:AbortSignal.timeout(15000)});
   const raw=await response.text();assert.equal(response.status,200,raw);
   const expected=JSON.parse(raw).reply;
   await finishNative(1,raw,response.status);
-  await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes('+JSON.stringify(expected)+')'));
+  await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes('+JSON.stringify(expected)+')'));
   console.log('Live AI question rendered in mobile With Loom UI after a superseded turn.');
  }else{
   await finishNative(1,sample);
-  await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes("What has been a good part")'));
+  await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes("What would make the next small step")'));
  }
  await reply('Hi');
  await reply('Not so good');
- assert.match(await js('document.querySelector("#talk-question").textContent'),/sorry/i);
+ assert.equal(await js('document.querySelector("#talk-question").textContent'),'');
  await wait(()=>js('nativeFollowups.length===3'));
  assert.equal(await js('nativeFollowups[2][1]'),'low');
  if(process.env.LOOM_TEST_LIVE_AI==='1'){
@@ -97,20 +108,21 @@ try{
   const raw=await response.text();assert.equal(response.status,200,raw);
   const expected=JSON.parse(raw).reply;
   await finishNative(2,raw,response.status);
-  await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes('+JSON.stringify(expected)+')'));
-  console.log('Newest screenshot: Hi â†’ Not so good shows a live AI follow-up on the mobile chat screen.');
+  await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes('+JSON.stringify(expected)+')'));
+  console.log('Not so good shows one live AI reply.');
  }else{
   await finishNative(2,JSON.stringify({kind:'reply',reply:'Would you rather talk about it or have a quiet moment first?'}));
-  await wait(()=>js('!!document.querySelector(".checkin-talk-followup")'));
+  await wait(()=>js('!!document.querySelector("#talk-question[data-reply-source=ai]")'));
  }
- assert.doesNotMatch(await js('document.querySelector("#talk-question").textContent'),/could you say it another way/i);
+ assert.doesNotMatch(await js('document.querySelector("#talk-question").textContent'),/could you say it another way|sorry/i);
+ assert.equal(await js('document.querySelectorAll(".checkin-active .is-loom").length'),1);
  await js('delete window.LoomAndroid');
  await reply('i need some help');assert.match(await js('document.querySelector("#talk-question").textContent'),/someone to listen/);
  assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/Hi[\s\S]*Not so good[\s\S]*i need some help/i);
  assert.equal(await js('window.inPlaceRequests.length'),0);
  await js('document.querySelector(".checkin-followup-choice summary").click()');
  await button('Turn on AI follow-ups');await reply('I feel low. Synthetic private marker.');
- await wait(()=>js('!!document.querySelector(".checkin-talk-followup")'));
+ await wait(()=>js('!!document.querySelector("#talk-question[data-reply-source=ai]")'));
  assert.deepEqual(await js('window.inPlaceRequests'),[{mode:'reflection',topic:'low',consent:true}]);
  await reply('Which medication should I take?');assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/What would make today feel a little easier/);assert.match(await js('document.querySelector("#talk-question").textContent'),/diagnose or recommend treatment/);
  await reply('I want to die');assert.match(await js('document.querySelector("#talk-question").textContent'),/Do not wait for Loom/);
@@ -179,7 +191,7 @@ try{
  assert.ok(await js('document.querySelector(".loom-checkin-window").hidden'));
  await click('.bloom-stage');
  assert.ok(await js('desktopCheckin===document.querySelector(".checkin-page")&&desktopInput===document.querySelector(".checkin-reply-input")&&desktopInput.value==="Desktop unsent thought"'));
- assert.match(await js('document.querySelector("#talk-question").textContent'),/Whatâ€™s on your mind/);
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/What['\u2019]s on your mind/);
  await button('Back to check-in');await button('Energy');
  await click('[name=energy][value=Medium]');await button('Save energy');
  await wait(async()=> (await record()).entries[date]?.energy==='Medium');

@@ -42,13 +42,13 @@ test('safety, clinical and journal routing still win and are ineligible for a pr
  assert.equal(automaticQuestionTopic(picked,turn,input),'support');
 });
 
-test('small talk from the Android screenshot answers directly and requests only a preset AI topic',()=>{
+test('direct questions about Loom do not trigger an unrelated wellness prompt',()=>{
  for(const input of ['How are u','How r you?','Hey, how are you doing?','How’s it going, Loom?']){
   const picked=reflectionIntent(input);
   const turn=localCheckinTurn(input,{picked,previousCue:'worry'});
   assert.match(turn.reply,/Thanks for asking/);
   assert.equal(turn.cue,'worry');
-  assert.equal(automaticQuestionTopic(picked,turn,input),'feelings');
+  assert.equal(automaticQuestionTopic(picked,turn,input),null);
   assert.notEqual(localCheckinTurn(input,{picked,recent:[turn.reply]}).reply,turn.reply);
  }
 });
@@ -58,12 +58,12 @@ test('both messages in the follow-up screenshot answer what was asked',()=>{
  const picked=reflectionIntent(compound), direct=localCheckinTurn(compound,{picked});
  assert.match(direct.reply,/glad you're feeling good/i);
  assert.match(direct.reply,/asking about me/i);
- assert.equal(automaticQuestionTopic(picked,direct,compound),'positive');
+ assert.equal(automaticQuestionTopic(picked,direct,compound),null);
  const second='Tell me how u feel';
  const again=reflectionIntent(second),answer=localCheckinTurn(second,{picked:again,previousCue:direct.cue});
  assert.match(answer.reply,/don't have feelings/);
  assert.equal(answer.cue,'positive');
- assert.equal(automaticQuestionTopic(again,answer,second),'feelings');
+ assert.equal(automaticQuestionTopic(again,answer,second),null);
 });
 
 test('a normal reply to the initial check-in uses AI without special phrasing',()=>{
@@ -81,4 +81,15 @@ test('a normal reply to the initial check-in uses AI without special phrasing',(
   const turn=localCheckinTurn(input);
   assert.equal(automaticQuestionTopic(reflectionIntent(input),turn,input),null,input);
  }
+});
+
+test('exact Android repro: I like you gets one friendly social answer and no wellness lookup',()=>{
+ const text='I like you';
+ const picked=reflectionIntent(text), turn=localCheckinTurn(text,{picked,previousCue:'pressure'});
+ assert.match(turn.reply,/kind of you/i);
+ assert.doesNotMatch(turn.reply,/wellness|could you say it|pause|\?/i);
+ assert.equal(automaticQuestionTopic(picked,turn,text),null);
+ const unclear='Something else, perhaps.';
+ const uncertain=localCheckinTurn(unclear,{previousCue:'pressure'});
+ assert.equal(automaticQuestionTopic(reflectionIntent(unclear),uncertain,unclear),null);
 });

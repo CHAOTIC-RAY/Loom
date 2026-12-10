@@ -219,7 +219,7 @@ export function setGuideDraftsEnabled(on){
 }
 function usableGuideDraft(value,topic){
  const plain=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max&&!/[<>\p{C}]/u.test(v);
- if(value?.kind!=='guide-draft'||value.topic!==topic||!plain(value.title,140)||!Array.isArray(value.sections)||
+ if(!['guide-draft','source-guide'].includes(value?.kind)||value.topic!==topic||!plain(value.title,140)||!Array.isArray(value.sections)||
     value.sections.length<2||value.sections.length>3||!Array.isArray(value.references)||!value.references.length||
     value.references.length>3)return false;
  if(!value.references.every(({index,title,url}={},i)=>{

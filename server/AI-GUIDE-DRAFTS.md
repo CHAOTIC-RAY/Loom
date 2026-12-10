@@ -17,9 +17,10 @@ is labelled AI-assembled, not clinically reviewed, and general education only.
 No event is persisted as a journal or reviewed library entry.
 
 The existing shared finite free-provider cap, strict provider admission,
-and a per-IP rate scope apply. There is no paid fallback. Unusable AI output,
-unavailable free route, no source, withdrawn/stale evidence, and unclear queries
-do not generate a claim. Nearby local topics remain available.
+and a per-IP rate scope apply. There is no paid fallback. If the free route is unavailable, out of quota, or returns unusable output,
+Loom serves the short checked reading without an AI label. Unsupported topics
+and withdrawn or expired evidence never generate a claim. Nearby local topics
+remain available.
 
 The reported “Side effects of birth control” wording uses NHS hormonal and
 non-hormonal overviews and optional copper-IUD information checked 2026-12-10.

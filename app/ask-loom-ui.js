@@ -2,6 +2,7 @@ import {createLoomLoader} from './loom-loader.js';
 import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,openRouterGuide,openRouterGuideTopic,openRouterUnlocked,
  requestGuideDraft,setGuideDraftsEnabled} from './loom-casual-client.js';
 import {guideDraftTopic,nearbyDraftTopics} from './loom-ai-guide.js';
+import {bundledSourceGuide} from './loom-guide-evidence.js';
 import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCache} from './loom-guide-search.js';
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
@@ -28,45 +29,58 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   const settings=getData?.()?.settings;
   return !settings?.demo&&!settings?.discreet&&guideDraftsSupported()&&navigator.onLine!==false;
  }
+ function eligibleTopic(query){
+  const topic=guideDraftTopic(query);
+  return topic&&(canDraft()||bundledSourceGuide(topic))?topic:'';
+ }
  const nearby=query=>nearbyDraftTopics[guideDraftTopic(query)]||['Period pain','Cycle basics'];
  const noGuideText='I couldn’t find a matching guide. Here are a few nearby topics to try.';
  function draftFallback(turn,topic,announce=()=>{}){
   const result=node('div',null,'stack loom-guide-draft-result');
-  result.setAttribute('aria-live','polite');
-  function present(value){
-   if(!result.isConnected)return;
-   if(!value||!canDraft()||!guideDraftsEnabled()){
-    result.replaceChildren(node('p','I couldn’t assemble a source-backed guide right now. The related topics above are still available.','muted'));
-    return;
-   }
+  const content=node('div',null,'stack');
+  result.append(content);content.setAttribute('aria-live','polite');
+  const fallback=bundledSourceGuide(topic);
+  let consentOptions;
+  function show(value){
+   const generated=value.kind==='guide-draft';
    const sections=value.sections.map(({heading,text,reference})=>add(node('section',null,'loom-guide-draft-section'),
     node('h4',heading),node('p',text+' ['+reference+']')));
    const citations=add(node('ol',null,'loom-guide-draft-sources'),...value.references.map(({title,url})=>
     add(node('li'),sourceLink(title+' ↗',url))));
    const card=add(node('article',null,'stack loom-local-record loom-guide-chat-card loom-guide-draft'),
-    node('p','AI-assembled guide','eyebrow'),node('h3',value.title),
-    node('p','General education from the sources below. This assembled guide is not clinically reviewed or personal medical advice.','muted'),
+    node('p',generated?'AI-assembled guide':'Source-backed guide','eyebrow'),node('h3',value.title),
+    node('p','For general education. This guide is not clinically reviewed or personal medical advice.','muted'),
     ...sections,node('h4','References'),citations);
-   result.replaceChildren(card);announce(value.title+' is ready.');
+   card.dataset.guideOrigin=generated?'ai':'sources';
+   content.replaceChildren(card);
   }
+  // Local checked evidence is immediately useful, including on an older Worker,
+  // with the shared AI quota exhausted, or offline. Never label it AI-generated.
+  if(fallback)show(fallback);
   function generate(){
    if(!result.isConnected||!canDraft()||!guideDraftsEnabled()||!topic||isPrivateGuideQuery(turn.query))return;
-   result.replaceChildren(node('p','Putting together a short guide from checked sources…','muted'));
+   consentOptions?.remove();
+   if(!fallback)content.replaceChildren(node('p','Putting together a short guide from checked sources…','muted'));
    turn.draftRequest??=requestGuideDraft(topic);
-   void turn.draftRequest.then(present);
+   void turn.draftRequest.then(value=>{
+    if(!result.isConnected||!guideDraftsEnabled()||!canDraft())return;
+    if(value){
+     if(value.kind==='guide-draft'||!fallback){show(value);announce(value.title+' is ready.')}
+    }else if(!fallback)content.replaceChildren(node('p','I couldn’t find enough checked material to make a short guide right now. The related topics above are still available.','muted'));
+   });
   }
-  if(guideDraftsEnabled())queueMicrotask(generate);
-  else{
+  if(canDraft()&&guideDraftsEnabled())queueMicrotask(generate);
+  else if(canDraft()){
    const consent=button('Allow AI guides',()=>{
     if(!setGuideDraftsEnabled(true)){
-     result.replaceChildren(node('p','Your choice couldn’t be saved on this device. No AI request was sent.','muted'));return;
+     consentOptions.replaceChildren(node('p','Your choice couldn’t be saved on this device. No AI request was sent.','muted'));return;
     }
     generate();
    },'quiet');
-   const options=add(node('details',null,'loom-guide-chat-fold'),node('summary','Try an AI-assembled guide'),
+   consentOptions=add(node('details',null,'loom-guide-chat-fold'),node('summary','Try an AI-assembled guide'),
     node('p',guideDraftDisclosure,'muted'),consent);
-   options.open=true;
-   result.append(options);
+   consentOptions.open=!fallback;
+   result.append(consentOptions);
   }
   return result;
  }
@@ -252,7 +266,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
      ...nearby(turn.query).map(text=>chip(text,()=>sendGuide(text)))
     ])));
     if(matches.length)wrapper.append(add(node('div',null,'loom-guide-chat-materials'),...matches.map(g=>itemCard(g,turn))));
-    const fallbackTopic=!matches.length&&canDraft()?guideDraftTopic(turn.query):'';
+    const fallbackTopic=!matches.length?eligibleTopic(turn.query):'';
     if(fallbackTopic)wrapper.append(draftFallback(turn,fallbackTopic,message=>{status.textContent=message}));
     const topic=matches.length&&!getData?.()?.settings?.demo&&!getData?.()?.settings?.discreet&&openRouterUnlocked()?openRouterGuideTopic(turn.query):null;
     if(topic){
@@ -396,7 +410,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    if(!matches.length){
     const choices=add(node('div',null,'loom-local-examples'),...nearby(lastQuery).map(text=>
      button(text,()=>{query.value=text;run();query.focus()},'quiet')));
-    const fallbackTopic=canDraft()?guideDraftTopic(lastQuery):'';
+    const fallbackTopic=eligibleTopic(lastQuery);
     if(lastDraft?.query!==lastQuery)lastDraft={query:lastQuery};
     output.replaceChildren(...[said,replied(noGuideText),choices,fallbackTopic&&draftFallback(lastDraft,fallbackTopic)].filter(Boolean));return;
    }

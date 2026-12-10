@@ -61,10 +61,16 @@ await waitText('Your words, journal, cycle and health information stay on this d
 await click('Turn on AI follow-ups','#main');
 await wait(()=>ev('localStorage.getItem("loom-ai-followups-consent-v1")==="1"'));
 await ev('window.loomHoldRequest=true');
+const aiBefore=await ev('document.querySelectorAll(".loom-chat-reflection-thread .is-loom").length');
 await speak('I feel low. Private synthetic marker.');
 await wait(()=>ev('!!document.querySelector(".loom-reflection-typing:not([hidden]) .loom-loader")'));
+assert.ok(await ev('!document.querySelector(".loom-chat-reflection-thread").textContent.includes("Has something been weighing")'));
+assert.equal(await ev('document.querySelector(".loom-chat-reflection-thread").lastElementChild.classList.contains("is-you")'),true);
 await ev('window.loomHoldRequest=false;window.loomReleaseRequest()');
-await wait(()=>ev('!!document.querySelector(".loom-auto-question")'));
+await wait(()=>ev('!!document.querySelector(".loom-chat-reflection-thread [data-reply-source=ai]")'));
+assert.equal(await ev('document.querySelector(".loom-chat-reflection-thread .is-loom:last-child h2").textContent'),'What would make today feel a little easier?');
+assert.ok(await ev('document.querySelectorAll(".loom-chat-reflection-thread .is-loom").length')<=aiBefore+1);
+assert.equal(await ev('!!document.querySelector(".loom-auto-question")'),false);
 assert.equal(await ev('document.querySelector(".loom-reflection-typing").hidden'),true);
 assert.deepEqual(await ev('window.loomSyntheticRequests.at(-1)'),{mode:'reflection',topic:'low',consent:true});
 assert.equal(await ev('JSON.stringify(window.loomSyntheticRequests).includes("Private synthetic marker")'),false);
@@ -76,14 +82,20 @@ assert.equal(await ev('document.querySelector(".loom-reflection-typing").hidden'
 await speak('I am worried about my period');
 assert.equal(await ev('window.loomSyntheticRequests.length'),autoCount);
 await go(base);
+await wait(()=>ev('["Setup","Today","Guides"].includes(document.querySelector("#main").dataset.page)'));
+if(await ev('document.querySelector("#main").dataset.page==="Setup"')){
+ await waitText('Make Loom yours');await click('Skip setup','#main');
+}
 await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
 await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
 await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
-await click('Take a private moment','#main');await waitText('Loom · On this device');
+await click('Take a private moment','#main');await waitText('Loom · Private chat with AI replies');
 await ev('window.loomFakeRateLimit="provider_rate_limited"');
 await speak('i need some help');
 await wait(()=>ev('sessionStorage.getItem("loom-ai-followups-cooldown-v1")?.includes("provider_rate_limited")'));
 assert.equal(await ev('document.querySelector(".loom-reflection-typing").hidden'),true);
+assert.equal(await ev('document.querySelectorAll(".loom-chat-reflection-thread .is-loom").length'),1);
+assert.equal(await ev('document.querySelector(".loom-chat-reflection-thread .is-loom:last-child").dataset.replySource'),'local');
 assert.equal(await ev('window.loomSyntheticRequests.at(-1).topic'),'support');
 assert.equal(await has('OpenRouter is rate-limiting AI follow-ups'),false);
 assert.equal(await has('Only broad topics are shared'),false);
@@ -91,11 +103,15 @@ assert.ok(await ev('JSON.parse(sessionStorage.getItem("loom-ai-followups-cooldow
 const limitedCount=await ev('window.loomSyntheticRequests.length');
 await speak('I feel worried');assert.equal(await ev('window.loomSyntheticRequests.length'),limitedCount);
 await go(base);
+await wait(()=>ev('["Setup","Today","Guides"].includes(document.querySelector("#main").dataset.page)'));
+if(await ev('document.querySelector("#main").dataset.page==="Setup"')){
+ await waitText('Make Loom yours');await click('Skip setup','#main');
+}
 await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Tools]")'));await click('Tools','#tabs');await click('Settings','#main');
-await waitText('OpenRouter is limiting requests.');
+await waitText('The AI service is busy.');
 await click('Turn off AI follow-ups','#main');
 assert.equal(await ev('sessionStorage.getItem("loom-ai-followups-cooldown-v1")'),null);
-assert.equal(await ev('localStorage.getItem("loom-ai-followups-consent-v1")'),null);
+assert.equal(await ev('localStorage.getItem("loom-ai-followups-consent-v1")'),'0');
 await click('Guides','#tabs');await click('Ask Loom');
 await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
 await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');

@@ -46,10 +46,10 @@ try{
  const topic='contraception-effects';
  const guide=composeGuideDraft(topic,guideDraftEvidence(topic,null,Date.parse('2026-12-10')),'["intro","basics","context"]');
  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:
-  'const original=window.fetch.bind(window);window.guideRequests=[];window.failDraft=false;'+
+  'const original=window.fetch.bind(window);window.guideRequests=[];window.failDraft=false;const launched=Date.now();const epoch=Date.parse("2026-12-10");const wall=Date.now.bind(Date);Date.now=()=>epoch+wall()-launched;'+
   'window.fetch=(input,opts)=>{if(input==="/api/loom-followups"){'+
   'window.guideRequests.push({body:JSON.parse(opts.body),credentials:opts.credentials,headers:opts.headers});'+
-  'return Promise.resolve(window.failDraft?Response.json({error:"provider_unavailable"},{status:503}):Response.json('+JSON.stringify(guide)+'));'+
+  'return Promise.resolve(window.failDraft?Response.json({error:"quota_exhausted"},{status:429}):Response.json('+JSON.stringify(guide)+'));'+
   '}return original(input,opts)};' });
  await cdp('Page.navigate',{url:base+'?ask=1'});
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
@@ -60,9 +60,9 @@ try{
  const output=()=>js('document.querySelector(".loom-guide-search-results").innerText');
  await open();
  await send('Birth control');assert.match(await output(),/The combined pill/);assert.equal(await requestCount(),0);
- await send('Side effects of birth control');assert.match(await output(),/Try an AI-assembled guide/);
+ await send('Birth control side effects');assert.match(await output(),/Source-backed guide/i);assert.match(await output(),/Try an AI-assembled guide/);
  assert.equal(await requestCount(),0);
- await button('Allow AI guides');
+ await click('.loom-guide-draft-result summary');await button('Allow AI guides');
  await wait(async()=>/AI-ASSEMBLED GUIDE/i.test(await output()));
  assert.match(await output(),/Hormonal methods.*Non-hormonal methods.*References/s);
  assert.equal(await js('Array.from(document.querySelectorAll(".loom-guide-draft a")).filter(a=>a.href.startsWith("https://www.nhs.uk/")).length'),3);
@@ -73,15 +73,19 @@ try{
  await send('My side effects of birth control');await send('Does birth control make me faint?');await send('Fictional unsupported topic');
  assert.equal(await requestCount(),2);
  await js('window.failDraft=true');
- await send('Side effects of birth control');await wait(async()=>/couldn.t assemble a source-backed guide/.test(await output()));
- assert.equal(await requestCount(),3);
- const last=await js('document.querySelector(".loom-guide-chat-exchange:last-child").innerText');assert.doesNotMatch(last,/AI-ASSEMBLED GUIDE/);
+ await send('Birth control side effects');await wait(async()=>await requestCount()===3);
+ const last=()=>js('document.querySelector(".loom-guide-chat-exchange:last-child").innerText');
+ assert.match(await last(),/Source-backed guide/i);assert.doesNotMatch(await last(),/AI-ASSEMBLED GUIDE|couldn.t assemble/i);
+ await js('Object.defineProperty(navigator,"onLine",{configurable:true,value:false})');
+ await send('Birth control side effects');
+ assert.match(await last(),/Source-backed guide/i);assert.equal(await requestCount(),3);
+ await js('delete navigator.onLine');
  await metrics(320,568,true);
  assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true);
  await js('window.loomBack()');await button('Tools');await button('Settings');
  await button('Turn off AI guides');
  assert.equal(await js('localStorage.getItem("loom-ai-guide-drafts-v1")'),null);
  await button('Guides');await open();await send('Side effects of birth control');
- assert.match(await output(),/Try an AI-assembled guide/);assert.equal(await requestCount(),3);
- console.log('Mobile Ask Loom verified: local match first, exact no-match query, opt-in then automatic draft, no private fields or unsupported sends, source-linked answer, graceful failure, 320px width and Settings opt-out.');
+ assert.match(await output(),/Source-backed guide/i);assert.match(await output(),/Try an AI-assembled guide/);assert.equal(await requestCount(),3);
+ console.log('Mobile Ask Loom verified: local match first, exact no-match query, opt-in then automatic draft, no private fields or unsupported sends, source-linked answer even offline or with quota exhausted, 320px width and Settings opt-out.');
 }finally{ws?.close();chrome.kill();server.kill()}

@@ -3,9 +3,12 @@ import test from 'node:test';
 import {guideDraftTopic} from '../app/loom-ai-guide.js';
 import {searchLoomGuides} from '../app/loom-guide-search.js';
 import {composeGuideDraft,guideDraftEvidence} from '../server/guide-draft.mjs';
+import {bundledSourceGuide} from '../app/loom-guide-evidence.js';
 
 test('reported query has no local guide, maps to its own approved public topic; generic birth control stays local',()=>{
  assert.equal(searchLoomGuides('Side effects of birth control').length,0);
+ assert.equal(searchLoomGuides('Birth control side effects').length,0);
+ assert.equal(guideDraftTopic('Birth control side effects'),'contraception-effects');
  assert.equal(guideDraftTopic('Side effects of birth control'),'contraception-effects');
  assert.equal(guideDraftTopic('What side effects does the birth control pill have?'),'contraception-effects');
  assert.ok(searchLoomGuides('Birth control').some(guide=>guide.title==='The combined pill'));
@@ -28,4 +31,14 @@ test('review date removes unchecked static evidence; configured cards control ex
  assert.equal(answer.sections.length,2);assert.equal(answer.references.length,2);
  assert.equal(answer.sections[0].text,vetted.cards[0].text);
  assert.equal(answer.references[1].url,vetted.cards[1].source.url);
+});
+
+
+test('bundled checked evidence renders locally with references and never masquerades as AI',()=>{
+ const now=Date.parse('2026-12-10');
+ const reading=bundledSourceGuide('contraception-effects',now);
+ assert.equal(reading.kind,'source-guide');assert.equal(reading.sections.length,2);
+ assert.deepEqual(reading.sections.map(s=>s.reference),[1,2]);
+ assert.equal(bundledSourceGuide('pcos',now),null);
+ assert.equal(bundledSourceGuide('contraception-effects',Date.parse('2027-01-31')),null);
 });
