@@ -63,6 +63,28 @@ function page(next,noFocus=false){clearTimeout(toastTimer);live.classList.remove
  if(prior!==next&&!['GuideReader','Ask','Checkin'].includes(prior)&&!['GuideReader','Ask','Checkin'].includes(next)){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
+const dockMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let centerScrollFrame=0;
+const scrollEase=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+function updateCenterSticker(){
+ centerScrollFrame=0;
+ if(tabs.hidden||tabs.dataset.layout!=='center')return;
+ const y=Math.max(0,window.scrollY),home=route==='Today';
+ const still=dockMotion.matches||document.documentElement.dataset.reduced==='true';
+ const set=(name,n)=>{const value=String(Math.round(n*1000)/1000);if(tabs.style.getPropertyValue(name)!==value)tabs.style.setProperty(name,value)};
+ set('--loom-center-scroll',!home?1:still?Number(y>=68):scrollEase((y-10)/122));
+ const fade=!home?1:still?Number(y>18):scrollEase((y-6)/56);
+ set('--loom-center-prompt-alpha',1-fade);
+ const prompt=tabs.querySelector('.loom-center-prompt');
+ if(prompt){
+  const hide=fade>=1||!prompt.textContent;
+  if(hide&&document.activeElement===prompt)tabs.querySelector('.loom-center-tab')?.focus({preventScroll:true});
+  prompt.hidden=hide;
+ }
+}
+function queueCenterSticker(){if(!centerScrollFrame)centerScrollFrame=requestAnimationFrame(updateCenterSticker)}
+window.addEventListener('scroll',queueCenterSticker,{passive:true});
+dockMotion.addEventListener('change',queueCenterSticker);
 function renderNav(){
  const mobile=!loomDesktop.matches,layout=mobile?'center':'rail';
  const order=mobile?['Insights','Guides','Today','Journal','Settings']:tabNames;
@@ -77,11 +99,13 @@ function renderNav(){
     if(center){b.focus({preventScroll:true});main.querySelector('.bloom-garden .bloom-stage')?.click();}
    },center?'tab loom-center-tab':'tab');
    b.dataset.tab=name;
+   if(center)b.id='loom-center-tab';
    b.setAttribute('aria-label',name);
    add(b,center?Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false}):
     floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));
    tabs.append(b);
   }
+  if(mobile)tabs.append(Object.assign(node('button',null,'quiet loom-center-prompt'),{type:'button',hidden:true,id:'loom-center-prompt'}));
  }
  const current=tabFor(route==='Checkin'?(checkinState?.from==='Ask'?chatState?.source:checkinState?.from)||'Today':isLoomChatPanel()?(chatState?.source||'Guides'):route),ix=order.indexOf(current);
  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*Math.max(0,ix)));
@@ -94,6 +118,9 @@ function renderNav(){
    if(art.getAttribute('src')!==src)art.src=src;
   }
  }
+ const prompt=tabs.querySelector('.loom-center-prompt');
+ if(prompt&&route!=='Today')prompt.hidden=true;
+ queueCenterSticker();
 }
 loomDesktop.addEventListener('change',()=>{
  if(!data||tabs.hidden||['Ask','Checkin'].includes(route))return;
@@ -153,6 +180,17 @@ function showToday(){
  garden.dataset.form=form;
  const tapTarget=pillDue?()=>checkin(now,'pill'):openCheckin;
  const speechAction=askSymptoms?()=>checkin(now,'symptoms'):tapTarget;
+ const prompt=tabs.querySelector('.loom-center-prompt');
+ if(prompt&&route==='Today'){
+  const notes={Happy:'What made today feel good?',Steady:'What would you like to remember about today?',Tender:'Is there something you’d like to get off your chest?',
+   'Low energy':'Want to write one line about how today feels?',Overwhelmed:'What’s one thing you’d like to put into words?',Frustrated:'Want to write about what got to you today?'};
+  const available=!discreet&&!data.settings.demo;
+  const write=available&&selected===now&&Boolean(mood);
+  prompt.textContent=!available?'Want a moment to check in?':write?(notes[mood]||'What would you like to write about today?'):
+   pillDue||selected!==now?speech:'How are you feeling today?';
+  prompt.onclick=e=>{e.currentTarget.focus({preventScroll:true});if(write)checkin(now,'journal');else tapTarget()};
+  queueCenterSticker();
+ }
  const b=button(speech,speechAction,'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
  const stage=button('',tapTarget,'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
  const canvas=Object.assign(node('canvas'),{width:480,height:480,hidden:true});canvas.setAttribute('aria-hidden','true');
