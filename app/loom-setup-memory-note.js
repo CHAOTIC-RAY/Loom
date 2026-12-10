@@ -10,31 +10,19 @@ export function appendSetupMemoryNote(existing='',addition=''){
  return combined;
 }
 
-export function renderSetupMemoryNote({node,add,button,previous,state}){
+export const remainingSetupNoteSpace=(existing='')=>Math.max(0,maxLoomMemoryNote-(existing?existing.length+2:0));
+
+export function renderSetupMemoryNote({node,add,previous,state}){
  const panel=node('section',null,'loom-setup-memory');
+ const limit=remainingSetupNoteSpace(previous);
+ if(!limit)return add(panel,node('p','Your private notes are full. You can edit them in Settings.','muted'));
  const text=Object.assign(node('textarea'),{
-  id:'loom-setup-memory-text',rows:3,maxLength:maxLoomMemoryNote,autocomplete:'off',spellcheck:false,
-  value:state.text,placeholder:'Something you want Loom to keep for later'
+  id:'loom-setup-memory-text',rows:4,maxLength:limit,autocomplete:'off',
+  value:state.text,placeholder:'Anything you’d like to track or keep in mind?',name:'setup-memory-note',dir:'auto'
  });
- text.setAttribute('name','setup-memory-note');
- text.setAttribute('autocorrect','off');
- const title=Object.assign(node('label','Write a private note','loom-setup-memory-title'),{htmlFor:text.id});
- const status=node('p',null,'loom-setup-memory-status muted');status.id='loom-setup-memory-status';status.setAttribute('role','status');
- const info=node('p',previous?'This adds to your existing note only if you choose Add note and finish. Your old note stays.':'Only added to Loom memory after you choose Add note and finish. It stays on this device.','muted');
- info.id='loom-setup-memory-note-info';text.setAttribute('aria-describedby',info.id+' '+status.id);
- const confirm=button('Add note to memory',()=>{
-  const next=text.value.trim();
-  if(!next){status.textContent='Write a note first.';return;}
-  try{appendSetupMemoryNote(previous,next);}
-  catch(error){status.textContent=error.message;return;}
-  state.staged=next;update();
- },'quiet');
- const remove=button('Don’t add this note',()=>{state.staged=null;update();text.focus()},'quiet');
- function update(){
-  remove.hidden=!state.staged;
-  status.textContent=state.staged?'Ready to add when you finish setup.':'';
- }
- text.addEventListener('input',()=>{state.text=text.value;state.staged=null;update()});
- update();
- return add(panel,title,info,text,add(node('div',null,'loom-setup-memory-actions'),confirm,remove),status);
+ const title=Object.assign(node('label','In your own words (optional)','loom-setup-memory-title'),{htmlFor:text.id});
+ const info=Object.assign(node('p','Saved as a private note on this device when you finish setup.','muted'),{id:'loom-setup-memory-note-info'});
+ text.setAttribute('aria-describedby',info.id);
+ text.addEventListener('input',()=>{state.text=text.value});
+ return add(panel,title,text,info);
 }

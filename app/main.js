@@ -138,7 +138,7 @@ function showToday(){
  dock.append(node('span',speech,'loom-dock-message'),Object.assign(node('img'),{src:art.src,alt:'',width:64,height:64}));
  const notebook=section('YOUR RECORDS',selected===now?'Today’s notebook':selectedLabel+' notebook',node('p',!discreet&&log?'Your check-in is saved in Journal.':'Your records stay on this device.','muted'),button('Open Journal',()=>page('Journal')));
  notebook.classList.add('home-notebook');
- add(main,hero,weekPanel,viewing,summary,featuredCard,garden,insightsCard,notebook,dock);
+ add(main,hero,weekPanel,viewing,garden,summary,featuredCard,insightsCard,notebook,dock);
  disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
  disposeSticker=connectSticker({stage,dock,bubble:b,onReduce:()=>data.settings.reduced});
 }
@@ -497,7 +497,7 @@ let chatState=null, minimizedChat=null, chatSequence=0;
 const isLoomChatPanel=()=>route==='Ask'&&loomDesktop.matches&&!chatState?.expanded;
 const chatRoot=state=>{while(state?.previous)state=state.previous;return state};
 const newConversationId=()=>globalThis.crypto?.randomUUID?.()||('loom-'+Date.now()+'-'+chatSequence);
-const chatHistoryAllowed=()=>loomDesktop.matches&&!data.settings.discreet&&!data.settings.demo;
+const chatHistoryAllowed=()=>!data.settings.discreet&&!data.settings.demo;
 function keepLoomChatDraft(state){
  const chat=main.querySelector('.loom-chat');
  if(!state||!chat)return;
@@ -621,10 +621,38 @@ function showLoomChat(sec){
    });
   }
  }
+ let mobileHistory=null;
+ if(!desktop){
+  mobileHistory=node('dialog',null,'loom-mobile-history');
+  mobileHistory.id='loom-mobile-history';
+  mobileHistory.setAttribute('aria-labelledby','loom-conversations-label');
+  const toggle=chatIcon('Conversation history','history',()=>{
+   mobileHistory.showModal();
+   toggle.setAttribute('aria-expanded','true');
+  });
+  toggle.setAttribute('aria-controls',mobileHistory.id);
+  toggle.setAttribute('aria-expanded','false');
+  const close=button('Close history',()=>mobileHistory.close(),'quiet loom-history-close');
+  close.autofocus=true;
+  mobileHistory.addEventListener('close',()=>toggle.setAttribute('aria-expanded','false'));
+  mobileHistory.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation()});
+  mobileHistory.addEventListener('click',e=>{
+   if(e.target!==mobileHistory)return;
+   const r=mobileHistory.getBoundingClientRect();
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)mobileHistory.close();
+  });
+  const closeThen=action=>(...args)=>{mobileHistory.close();action(...args)};
+  conversations=mountConversationHistory({node,add,button,state,getData,
+   reopen:closeThen(openLoomHistoryEntry),startNew:closeThen(newLoomConversation),
+   onClear:()=>{minimizedChat=null},expanded:true});
+  add(mobileHistory,close,conversations);
+  controls=toggle;
+ }
  const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,casualSupported:cloudPreviewSupported()&&!data.settings.demo&&!data.settings.discreet,
   openHealthGuides:()=>enterLoomChat('guide',{focusSearch:true}),
   writeJournal:()=>{keepLoomChatDraft(state);checkin(today(),'journal')}});
- if(conversations)host.append(conversations);
+ if(mobileHistory)host.append(mobileHistory);
+ else if(conversations)host.append(conversations);
  if(state.kind==='reflection'){fillLoomChatDraft(shell,state);return}
  const openArticle=(...args)=>{keepLoomChatDraft(state);article(...args)};
  const open=mountAskLoom({container:body,present:content=>body.append(content),node,add,button,sourceLink,article:openArticle,getAvatar,getPresence,getData,

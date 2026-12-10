@@ -78,3 +78,31 @@
  .loom-chat-icon[aria-expanded=true] {background:var(--lav);border-color:var(--plum)}
  .loom-desktop-chat-toolbar .loom-chat-icon {min-block-size:42px}
 }
+
+/* Mobile history is an in-app drawer. The open chat stays behind it. */
+@media(max-width:899px) {
+ .loom-chat-top .loom-chat-icon {
+  display:grid;place-items:center;flex:none;margin-inline-start:auto;width:44px;min-height:44px;
+  padding:8px;border-radius:12px;color:var(--ink);background:var(--paper);border-color:var(--rule);
+ }
+ .loom-chat-top .loom-chat-icon svg {
+  width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;
+  stroke-linecap:round;stroke-linejoin:round;
+ }
+ dialog.loom-mobile-history {
+  position:fixed;inset-block:0;inset-inline: auto 0;margin:0;
+  inline-size:min(86vw,340px);max-inline-size:100%;block-size:100dvh;max-block-size:none;
+  padding:max(13px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom));
+  border:0;border-inline-start:1px solid var(--rule);border-radius:0;
+  background:var(--white);color:var(--ink);overflow:auto;overscroll-behavior:contain;
+ }
+ dialog.loom-mobile-history[open] {display:grid;align-content:start;gap:12px}
+ dialog.loom-mobile-history::backdrop {background:#1c122a7a}
+ .loom-history-close {justify-self:end;min-block-size:44px}
+ .loom-mobile-history .loom-desktop-conversations,
+ .loom-mobile-history .loom-conversation-list-content,
+ .loom-mobile-history .loom-conversation-list {display:grid;align-content:start;gap:8px}
+ .loom-mobile-history .loom-conversation-item {display:grid;text-align:start;gap:2px;min-block-size:44px}
+ .loom-mobile-history .loom-conversation-item[aria-current=true] {border-color:var(--accent);background:var(--lav)}
+ .loom-mobile-history .loom-conversation-history-status:empty {display:none}
+}

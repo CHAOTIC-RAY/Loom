@@ -281,7 +281,11 @@ public final class Main extends Activity {
   int bg=dark?Color.rgb(33,26,38):Color.rgb(249,244,234);
   root.setBackgroundColor(bg);
   if(web!=null)web.setBackgroundColor(bg);
-  if(Build.VERSION.SDK_INT<35){getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);}
+  if(Build.VERSION.SDK_INT<35)getWindow().setStatusBarColor(bg);
+  // Paint behind the system navigation inset with Loom's theme, not a system scrim.
+  // Keep the gesture handle and three-button navigation available to Android.
+  if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
+  getWindow().setNavigationBarColor(Build.VERSION.SDK_INT>=30?Color.TRANSPARENT:bg);
   if(Build.VERSION.SDK_INT>=30){
    WindowInsetsController c=getWindow().getInsetsController();
    int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;

@@ -45,8 +45,8 @@ main[data-page=Today] .bloom-garden[data-phase] .speech{border-color:color-mix(i
 .bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:42px;margin-top:10px;margin-bottom:4px}
 main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,420px);height:clamp(220px,31dvh,335px);margin-block:-2px 0;isolation:isolate;overflow:visible}
 @media(max-width:899px){
- main[data-page=Today] .bloom-garden{margin-block:4px 20px}
- main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(260px,35dvh,340px);margin-block:2px 0}
+ main[data-page=Today] .bloom-garden{margin-block:2px 10px}
+ main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(144px,min(32dvh,65vw),302px);margin-block:-4px 0}
 }
 main[data-page=Today] .bloom-garden .bloom-stage :is(canvas,img){width:auto;height:100%;max-width:100%;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;filter:drop-shadow(0 7px 9px color-mix(in srgb,var(--loom-ground) 42%,transparent))}
 .bloom-stage::before,.bloom-ground{position:absolute;display:block;pointer-events:none;content:"";inset:1% 2% 0;z-index:-1;background:radial-gradient(ellipse 49% 45% at 50% 53%,color-mix(in srgb,var(--bloom-halo,var(--loom-halo)) 62%,transparent) 0%,color-mix(in srgb,var(--bloom-halo,var(--loom-halo)) 34%,transparent) 43%,transparent 100%)}
@@ -85,8 +85,24 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  .bloom-week .day{min-height:48px}
  .bloom-summary{padding-block:9px 8px;gap:3px;margin-block:6px}
  main[data-page=Today] .bloom-garden{margin-top:5px}
- main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(172px,calc(54dvh - 128px),249px);margin-top:-11px}
+ main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(112px,min(29dvh,62vw),213px);margin-top:-6px}
  main[data-page=Today] .bloom-garden[data-docked=true] .bloom-stage{height:12px}
+}
+
+/* Keep the face clear of the floating tabs on very short viewports. */
+@media(max-height:520px) and (max-width:899px){
+ #main[data-page=Today]{padding-block-start:7px}
+ main[data-page=Today] .bloom-greeting h1{font-size:clamp(1.65rem,6vw,2.15rem)}
+ main[data-page=Today] .bloom-garden .speech{margin-block:3px 1px}
+ main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(88px,29dvh,145px);margin-block:-3px 0}
+ main[data-page=Today] .bloom-garden[data-docked=true] .bloom-stage{height:12px}
+}
+
+@media(max-height:440px) and (min-width:540px) and (max-width:899px){
+ #main[data-page=Today]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:0 14px}
+ #main[data-page=Today]>:not(.bloom-week-panel,.bloom-garden){grid-column:1/-1}
+ #main[data-page=Today] .bloom-week-panel{grid-column:1}
+ #main[data-page=Today] .bloom-garden{grid-column:2}
 }
 
 /* Today’s For You: the reading itself is visible; its guide remains optional. */

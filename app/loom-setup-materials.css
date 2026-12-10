@@ -24,14 +24,12 @@
 
 .loom-setup-material-scroll-tip {display:none}
 .loom-setup-memory {
- display:grid;gap:6px;padding:12px;min-inline-size:0;
- border:1px solid var(--rule);border-radius:14px;background:var(--white);
+ display:grid;gap:6px;min-inline-size:0;
+ border:0;border-radius:0;background:none;padding:6px 0 0;
 }
 .loom-setup-memory-title {font:500 1.2rem/1.14 Georgia,serif}
 .loom-setup-memory p {font-size:.83rem;line-height:1.4}
 .loom-setup-memory textarea {width:100%;min-inline-size:0;resize:vertical}
-.loom-setup-memory-actions {display:flex;flex-wrap:wrap;gap:5px}
-.loom-setup-memory-status:empty {display:none}
 @media(max-width:759px) {
  .loom-setup-material-topics {
   display:flex;flex-wrap:nowrap;width:100%;min-inline-size:0;

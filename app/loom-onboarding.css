@@ -178,67 +178,38 @@
 
 /* Setup dialogue: the question, suggested cards and typed reply share one turn. */
 .loom-profile-setup .loom-profile-prompt {gap:7px}
-.loom-profile-sender{display:flex;align-items:center;gap:7px;min-width:0;color:var(--ink)}
-.loom-profile-sender-avatar{
- display:block;width:35px;height:35px;aspect-ratio:1;object-fit:contain;flex:none;
- border:1px solid var(--rule);border-radius:50%;background:var(--rose);
-}
-.loom-profile-sender>strong{font-size:.86rem}
-.loom-profile-sender .eyebrow{margin-inline-start:auto;text-align:end;line-height:1.25}
-.loom-profile-message{
- display:grid;gap:5px;min-width:0;padding:9px 11px;
- border:1px solid var(--rule);border-radius:4px 17px 17px 17px;
- background:color-mix(in srgb,var(--white) 86%,var(--rose));
-}
-[dir=rtl] .loom-profile-message{border-radius:17px 4px 17px 17px}
-.loom-profile-message .loom-profile-question{font-size:clamp(1.36rem,4.9vw,2.3rem)}
-.loom-profile-message>p.muted{font-size:.81rem;line-height:1.34}
-.loom-profile-message>p.loom-profile-privacy,.loom-profile-message>p.loom-profile-memory-note{font-size:.72rem}
-.loom-profile-message .loom-profile-option{min-height:46px;padding-block:5px}
-.loom-profile-reply-area{display:grid;gap:5px;min-width:0}
-.loom-profile-receipt{
- justify-self:end;max-width:min(100%,31rem);display:grid;gap:1px;margin:0;
- padding:5px 10px;border:1px solid var(--rule);border-radius:13px 13px 4px 13px;
- background:var(--lav);font-size:.76rem;line-height:1.35;overflow-wrap:anywhere;
-}
-.loom-profile-receipt>strong{font-size:.65rem;color:var(--quiet)}
-.loom-profile-reply{display:grid;gap:4px;min-width:0}
-.loom-profile-reply-label{color:var(--ink);font-size:.78rem;font-weight:650}
-.loom-profile-reply-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;min-width:0}
-.loom-profile-reply-input{width:100%;min-width:0;font-size:1rem;scroll-margin-block:75px 56px}
-.loom-profile-reply-send{padding-inline:11px}
-.loom-profile-reply-hint,.loom-profile-reply-feedback{margin:0;font-size:.72rem;line-height:1.32}
-.loom-profile-reply-feedback{color:var(--quiet);border-inline-start:2px solid var(--accent);padding-inline-start:7px}
-.loom-profile-reply-feedback:empty{display:none}
-#main[data-page=Setup]:has(.loom-profile-reply-input:focus) :is(.loom-profile-header,.loom-profile-footer){position:static}
+.loom-profile-fields{display:grid;gap:6px;min-width:0}
+.loom-profile-fields .loom-profile-question{font-size:clamp(1.36rem,4.9vw,2.3rem)}
+.loom-profile-fields>p.muted{font-size:.81rem;line-height:1.34}
+.loom-profile-fields>p.loom-profile-privacy,.loom-profile-fields>p.loom-profile-memory-note{font-size:.72rem}
+.loom-profile-fields .loom-profile-option{min-height:46px;padding-block:5px}
 @media (max-width:759px){
  .loom-profile-setup .loom-profile-character{display:none}
  .loom-profile-setup .loom-profile-footer{position:static}
  .loom-profile-setup{padding-block-start:8px}
  .loom-profile-content>.loom-profile-progress{max-inline-size:none}
- .loom-profile-message .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){
+ .loom-profile-fields .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){
   grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
  }
- .loom-profile-message .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]) .loom-profile-option:last-child:nth-child(odd){grid-column:1/-1}
- .loom-profile-message .loom-profile-option{padding:5px 6px;gap:5px;font-size:.81rem}
- .loom-profile-message .loom-profile-symbol{width:23px;height:23px;border-radius:8px}
- .loom-profile-message .loom-profile-symbol svg{width:15px;height:15px}
- .loom-profile-message .loom-profile-option input{width:15px;height:15px}
+ .loom-profile-fields .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]) .loom-profile-option:last-child:nth-child(odd){grid-column:1/-1}
+ .loom-profile-fields .loom-profile-option{padding:5px 6px;gap:5px;font-size:.81rem}
+ .loom-profile-fields .loom-profile-symbol{width:23px;height:23px;border-radius:8px}
+ .loom-profile-fields .loom-profile-symbol svg{width:15px;height:15px}
+ .loom-profile-fields .loom-profile-option input{width:15px;height:15px}
 }
 @media (max-width:310px){
- .loom-profile-message .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){grid-template-columns:1fr}
+ .loom-profile-fields .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){grid-template-columns:1fr}
 }
 @media (min-width:760px) and (max-height:600px){
  .loom-profile-setup .loom-profile-prompt,.loom-profile-setup .loom-profile-content{gap:5px}
- .loom-profile-message{padding-block:7px;gap:4px}
- .loom-profile-message .loom-profile-question{font-size:clamp(1.44rem,5vh,1.93rem)}
- .loom-profile-message .loom-profile-option{min-height:44px}
- .loom-profile-sender-avatar{width:29px;height:29px}
+ .loom-profile-fields{padding-block:7px;gap:4px}
+ .loom-profile-fields .loom-profile-question{font-size:clamp(1.44rem,5vh,1.93rem)}
+ .loom-profile-fields .loom-profile-option{min-height:44px}
 }
 
 @media (min-width:760px) and (max-height:600px){
  .loom-profile-setup{padding-block:5px}
- .loom-profile-message .loom-profile-choices{margin-block:0}
+ .loom-profile-fields .loom-profile-choices{margin-block:0}
 }
 
 @media (max-width:759px) and (max-height:490px){
@@ -274,14 +245,6 @@
 .loom-profile-celebration i:nth-child(1){inset:16% auto auto 10%;rotate:-10deg}
 .loom-profile-celebration i:nth-child(2){inset:auto 9% 24% auto;animation-delay:.14s;rotate:10deg}
 .loom-profile-celebration i:nth-child(3){inset:8% 14% auto auto;animation-delay:.28s;scale:.7}
-.loom-profile-sender-avatar[data-pose=focused]{background:var(--sage);rotate:2deg}
-.loom-profile-sender-avatar[data-pose=gentle]{background:color-mix(in srgb,var(--rose) 56%,var(--gold));rotate:-4deg}
-.loom-profile-sender-avatar[data-pose=reflective]{background:var(--lav);rotate:-6deg}
-.loom-profile-sender-avatar[data-pose=celebrate]{
- background:radial-gradient(circle at 37% 26%,var(--gold),var(--rose));
- border-color:color-mix(in srgb,var(--accent) 54%,var(--rule));
- rotate:7deg;box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 50%,transparent);
-}
 @keyframes loom-portrait-nod {
  0%,100%{transform:translateY(0) rotate(0)}
  22%{transform:translateY(3px) rotate(2deg)}
@@ -335,17 +298,23 @@
 .loom-profile-name p{grid-column:1/-1;margin:0;font-size:.72rem;line-height:1.32;overflow-wrap:anywhere}
 .loom-profile-name .error:empty{display:none}
 @media (min-width:900px) and (max-height:600px){
- .loom-profile-message .loom-profile-choices[data-question=goals]{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
- .loom-profile-message .loom-profile-choices[data-question=goals] .loom-profile-option:last-child:nth-child(odd){grid-column:auto}
- .loom-profile-message .loom-profile-choices[data-question=goals] .loom-profile-option{gap:5px;padding-inline:6px}
- .loom-profile-message .loom-profile-choices[data-question=goals] .loom-profile-symbol{width:24px;height:24px}
- .loom-profile-message .loom-profile-choices[data-question=goals] .loom-profile-symbol svg{width:15px;height:15px}
+ .loom-profile-fields .loom-profile-choices[data-question=goals]{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-option:last-child:nth-child(odd){grid-column:auto}
+ .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-option{gap:5px;padding-inline:6px}
+ .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-symbol{width:24px;height:24px}
+ .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-symbol svg{width:15px;height:15px}
  .loom-profile-name{padding-block:3px}
- .loom-profile-setup[data-step=goals] :is(.loom-profile-prompt,.loom-profile-message){gap:3px}
+ .loom-profile-setup[data-step=goals] :is(.loom-profile-prompt,.loom-profile-fields){gap:3px}
  .loom-profile-setup[data-step=goals] .loom-profile-footer{padding-block:1px 4px}
 }
 
 @media (max-width:759px) and (min-height:491px) and (max-height:680px){
  .loom-profile-setup[data-step=goals] .loom-profile-footer{position:sticky}
- .loom-profile-setup[data-step=goals]:has(#loom-setup-first-name:focus) .loom-profile-footer{position:static}
+ .loom-profile-setup[data-step=goals]:has(#loom-setup-first-name:focus,#loom-setup-memory-text:focus) .loom-profile-footer{position:static}
+}
+
+@media (min-width:900px) and (max-height:600px){
+ .loom-profile-fields{padding-block:0}
+ .loom-setup-memory{padding-block-start:0;gap:4px}
+ .loom-setup-memory textarea{block-size:52px;min-block-size:44px}
 }

@@ -34,39 +34,6 @@ const setupPortrait=Object.freeze({
  memoryTopics:{form:'peony',pose:'celebrate',companion:'journal'},
 });
 
-// Only exact options and deliberately listed synonyms can change the draft.
-const replyAliases={
- goals:{cycle:['cycle','periods'],pills:['pill','pills'],mood:['mood','energy'],desire:['sex drive','libido'],hormones:['hormones']},
- pillTracking:{true:['yes','yes please'],false:['no','no thanks']},
- context:{
-  pcos:["I was diagnosed with PCOS","My clinician diagnosed me with PCOS"],
-  'hormonal-bc':['I use hormonal birth control','I take hormonal contraception'],
-  'clinician-care':["I'm getting care for another hormone-related condition","I am getting care for another hormone-related condition"],
- },
- checkinStyle:{brief:['brief','short'],reflective:['reflective','reflect']},
- memoryTopics:{cycle:['cycle','periods'],pills:['pill','pills'],mood:['mood','energy'],desire:['sexual desire','sex drive'],hormones:['hormones']},
-};
-const replyKey=value=>value.normalize('NFC').toLowerCase().replace(/[’‘]/g,"'").trim().replace(/\s+/gu,' ').replace(/[.!]$/u,'').trim();
-export function parseSetupReply(raw,{key,multi,options}){
- if(typeof raw!=='string'||!(raw=raw.trim())||raw.length>280)return {kind:'unknown'};
- const normalized=replyKey(raw);
- const skip=normalized==='skip'||normalized==='prefer not to answer'||normalized==='skip question'||
-  multi&&normalized==='none'||key==='memoryTopics'&&normalized==='keep memory as is';
- if(skip)return {kind:'skip'};
- const accepted=new Map();
- for(const [value,label] of options){
-  const aliases=Object.hasOwn(replyAliases,key)?replyAliases[key][String(value)]??[]:[];
-  for(const phrase of [label,...aliases]){
-   const token=replyKey(phrase);
-   if(!accepted.has(token))accepted.set(token,value);
-   else if(accepted.get(token)!==value)accepted.set(token,undefined);
-  }
- }
- const tokens=multi?raw.split(',').map(replyKey):[normalized];
- if(tokens.some(token=>!accepted.has(token)||accepted.get(token)===undefined))return {kind:'unknown'};
- return {kind:'match',values:[...new Set(tokens.map(token=>accepted.get(token)))]};
-}
-
 /** The draft lives in this page only. Finishing is the only operation that saves answers. */
 export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,casualReflectionDisclosure=null}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
@@ -74,7 +41,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
  let firstNameDraft=savedMemory.name;
  const normalizedFirstName=()=>normalizeMemory({name:firstNameDraft}).name;
- const noteDraft={text:'',staged:null};
+ const noteDraft={text:''};
  let reflectionOptIn=casualReflectionConsent===true;
  const scene=node('section',null,'loom-profile-setup');
  const guide=node('figure',null,'loom-profile-character');
@@ -88,7 +55,6 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  const error=node('p','','error');
  error.setAttribute('role','alert');
  let index=0,pending=false;
- const replyDrafts=new Map();
  const isCurrent=()=>main.dataset.page==='Setup'&&main.contains(scene);
  function lockChoices(busy){
   for(const control of scene.querySelectorAll('button,input,textarea'))control.disabled=busy;
@@ -173,17 +139,6 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   rows.setAttribute('aria-describedby',hint.id+' '+privacy.id);
   rows.dataset.question=key;
   const visibleOptions=options.filter(([value])=>key!=='memoryTopics'||!savedTopics.includes(value));
-  const controls=[];
-  const feedback=node('p',null,'loom-profile-reply-feedback');
-  feedback.id='loom-profile-reply-status';feedback.setAttribute('role','status');feedback.setAttribute('aria-atomic','true');
-  const receipt=node('p',null,'loom-profile-receipt');
-  function reflect(){
-   const chosen=multi?draft[key]:[draft[key]];
-   for(const [value,input] of controls)input.checked=chosen.includes(value);
-   const names=visibleOptions.filter(([value])=>chosen.includes(value)).map(([,name])=>name);
-   receipt.hidden=!names.length;
-   receipt.replaceChildren(node('strong','You chose'),node('span',names.join(', ')));
-  }
   for(const [value,name,optionGlyph] of visibleOptions){
    const input=Object.assign(node('input'),{
     type:multi?'checkbox':'radio',name:'loom-profile-'+key,value:String(value),
@@ -192,65 +147,33 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
    input.addEventListener('change',()=>{
     if(multi)draft[key]=input.checked?[...draft[key],value]:draft[key].filter(x=>x!==value);
     else if(input.checked)draft[key]=value;
-    feedback.textContent='';reflect();
    });
-   controls.push([value,input]);
    rows.append(add(node('label',null,'loom-profile-option'),
     add(node('span',null,'loom-profile-symbol'),floralIcon(optionGlyph)),node('span',name),input));
   }
-  const replyWrap=node('div',null,'loom-profile-reply-area');
-  if(visibleOptions.length||last){
-   const reply=Object.assign(node('input',null,'loom-profile-reply-input'),{
-    id:'loom-profile-reply',type:'text',maxLength:280,autocomplete:'off',spellcheck:false,
-    value:replyDrafts.get(key)??'',placeholder:visibleOptions.length?'Type a choice…':'Keep memory as is…'
-   });
-   reply.setAttribute('autocorrect','off');reply.setAttribute('enterkeyhint','send');
-   const replyLabel=Object.assign(node('label',key==='memoryTopics'?'Type topics to remember':'Or reply to Loom','loom-profile-reply-label'),{htmlFor:reply.id});
-   const replyHint=Object.assign(node('p',!visibleOptions.length?'You can reply “keep memory as is”.':key==='pillTracking'?'Type yes, no, or a choice above.':multi?'Use the choices above. Separate multiple choices with commas.':'Type one of the choices above.','loom-profile-reply-hint muted'),{id:'loom-profile-reply-hint'});
-   reply.setAttribute('aria-describedby',replyHint.id+' '+feedback.id);
-   reply.addEventListener('input',()=>{replyDrafts.set(key,reply.value);feedback.textContent=''});
-   const send=Object.assign(node('button','Send reply','quiet loom-profile-reply-send'),{type:'submit'});
-   const composer=add(node('form',null,'loom-profile-reply'),replyLabel,add(node('div',null,'loom-profile-reply-controls'),reply,send),replyHint);
-   composer.addEventListener('submit',e=>{
-    e.preventDefault();if(pending)return;
-    const result=parseSetupReply(reply.value,{key,multi,options:visibleOptions});
-    if(result.kind==='unknown'){
-     feedback.textContent=!visibleOptions.length?'These topics are already saved. You can reply “keep memory as is”.':multi?'I can only match the choices shown here. Try an exact label, or separate multiple choices with commas.':'I can only match the choices shown here. Try an exact label, or tap a card.';
-     return;
-    }
-    draft[key]=result.kind==='skip'?(multi?[]:null):multi?Array.from(new Set([...(draft[key]||[]),...result.values])):result.values[0];
-    reply.value='';replyDrafts.delete(key);reflect();
-    feedback.textContent=result.kind==='skip'?'No answer selected. Continue when you’re ready.':last?'Choices updated. Save when you’re ready.':'Choices updated. Continue when you’re ready.';
-   });
-   replyWrap.append(receipt,composer,feedback);
-  }
-  reflect();
   const advance=()=>{
    if(pending||nameQuestion&&!nameQuestion.validate())return;
-   if(last){void complete(draft,draft.memoryTopics,true,noteDraft.staged);return;}
+   if(last){void complete(draft,draft.memoryTopics,true,noteDraft.text.trim());return;}
    index++;step();
   };
-  const leaveBlank=()=>{if(pending||nameQuestion&&!nameQuestion.validate())return;draft[key]=multi?[]:null;if(last)noteDraft.staged=null;advance()};
+  const leaveBlank=()=>{if(pending||nameQuestion&&!nameQuestion.validate())return;draft[key]=multi?[]:null;advance()};
   const actions=add(node('div',null,'loom-profile-actions'),
    index>0&&button('Back',()=>{if(!pending){index--;step();}}),
    primary(last?(redoing?'Save changes':'Finish setup'):'Continue',advance)
   );
   const skips=add(node('div',null,'loom-profile-skips'),
-   button(index===0?'Skip question':last?'Keep memory as is':'Prefer not to answer',leaveBlank,'quiet loom-profile-text'),
+   button(index===0?'Skip question':last?'Skip topics':'Prefer not to answer',leaveBlank,'quiet loom-profile-text'),
    !editing&&button('Skip setup',()=>void complete(emptyProfile(),[],false),'quiet loom-profile-text')
   );
   const memoryNote=last?node('p',savedTopics.length===options.length?
    'All these topics are already in Loom memory. You can change them in Settings.':
    'Select any topics you want to add. Previously saved topics stay unchanged.','muted loom-profile-memory-note'):null;
   error.textContent='';
-  const avatar=Object.assign(node('img',null,'loom-profile-sender-avatar'),{src:portraitSrc,width:38,height:38,alt:''});
-  avatar.dataset.pose=portrait.pose;avatar.dataset.form=portrait.form;
-  const sender=add(node('div',null,'loom-profile-sender'),avatar,node('strong','Loom'),phase);
-  const message=add(node('div',null,'loom-profile-message'),heading,hint,privacy,rows.childElementCount&&rows,memoryNote);
+  const questionFields=add(node('div',null,'loom-profile-fields'),heading,hint,privacy,rows.childElementCount&&rows,memoryNote);
   content.replaceChildren(rail,
-   add(node('div',null,'loom-profile-prompt'),sender,nameQuestion?.content,message,replyWrap.childElementCount&&replyWrap,
+   add(node('div',null,'loom-profile-prompt'),phase,nameQuestion?.content,questionFields,
+    index===0&&renderSetupMemoryNote({node,add,previous:savedMemory.notes,state:noteDraft}),
     key==='context'&&renderSetupMaterials({node,add,button,sourceLink}),
-    last&&renderSetupMemoryNote({node,add,button,previous:savedMemory.notes,state:noteDraft}),
     last&&casualReflectionSupported&&reflectionChoice()),
    add(node('footer',null,'loom-profile-footer'),error,actions,skips));
   window.scrollTo(0,0);
