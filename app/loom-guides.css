@@ -239,3 +239,10 @@
 
 .guide-result-copy,.guide-shelf-card-copy {display:grid;gap:4px;min-inline-size:0}
 .guide-result-kind {color:var(--quiet);font:600 .66rem/1.25 Plex,monospace;letter-spacing:.02em}
+
+.loom-guide-draft-result{min-width:0}
+.loom-guide-draft{border-inline-start:3px solid var(--accent);overflow-wrap:anywhere}
+.loom-guide-draft h4{margin:0;font-size:1rem}
+.loom-guide-draft-section{display:grid;gap:5px}
+.loom-guide-draft-sources{display:grid;gap:5px;margin:0;padding-inline-start:1.4rem}
+.loom-guide-draft-sources a{display:inline-flex;align-items:center;min-height:44px;text-align:start}

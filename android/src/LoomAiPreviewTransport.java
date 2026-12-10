@@ -48,6 +48,18 @@ final class LoomAiPreviewTransport {
   }
  }
  static boolean allowedFollowup(String topic){return reflectionTopic(topic)&&!"general".equals(topic);}
+ static boolean allowedGuideDraft(String topic){
+  if(topic==null)return false;
+  switch(topic){
+   case "cycles":case "mood":case "pill":case "pcos":case "libido":case "symptoms":case "contraception-effects":return true;
+   default:return false;
+  }
+ }
+ static Result guideDraft(String topic){return guideDraft(topic,url->(HttpsURLConnection)url.openConnection());}
+ static Result guideDraft(String topic,ConnectionFactory connections){
+  if(!allowedGuideDraft(topic))return failed();
+  return exchangeFixed(null,"guide-draft",topic,FOLLOWUP_ENDPOINT,connections);
+ }
  static Result followup(String topic){return followup(topic,url->(HttpsURLConnection)url.openConnection());}
  static Result followup(String topic,ConnectionFactory connections){
   if(!allowedFollowup(topic))return failed();

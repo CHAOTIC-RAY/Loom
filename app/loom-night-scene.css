@@ -1,0 +1,10 @@
+.loom-night-scene{
+ box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;
+ width:100%;min-width:0;aspect-ratio:8/5;margin:0;
+ background:#271c3a;border:1px solid #9e77965c;border-radius:clamp(14px,4vw,24px)
+}
+.loom-night-scene :is(.loom-night-scene-poster,.loom-night-scene-motion){
+ position:absolute;inset:0;inline-size:100%;block-size:100%;
+ object-fit:cover;image-rendering:pixelated;pointer-events:none
+}
+.loom-night-scene-motion{z-index:1}

@@ -40,8 +40,12 @@ public final class Main extends Activity {
  private Object nativeBackCallback;
  private boolean backInFlight;
  private final AtomicReference<byte[]> pendingReplay=new AtomicReference<>();
+ private volatile boolean nightUiResumed;
+ private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  rememberNightSoundsIntent(getIntent());
+  setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
   setScreenshotProtection(!allowScreenshots());
   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
   try{
@@ -193,6 +197,7 @@ public final class Main extends Activity {
      booting=false;inlineOwner=null;inlinePayload=null;
      removeBootCover();
      applyScreenshotPreference();
+     offerNightSoundsRoute();
     }else root.postDelayed(()->checkBootReady(opening,attempt),300);
    });
   }catch(RuntimeException e){bootFailed(opening,"B-CHECK");}
@@ -317,13 +322,17 @@ public final class Main extends Activity {
    if(!LoomAiPreviewTransport.allowedFollowup(topic))return false;
    return startAiRequest(id,null,"reflection",topic);
   }
+  @JavascriptInterface public boolean requestAiGuideDraft(String id,String topic){
+   if(!LoomAiPreviewTransport.allowedGuideDraft(topic))return false;
+   return startAiRequest(id,null,"guide-draft",topic);
+  }
   private boolean startAiRequest(String id,String ownerCode,String mode,String topic){
    if(!LoomAiPreviewTransport.requestId(id)||!previewPending.compareAndSet(false,true))return false;
    try{
     new Thread(()->{
      LoomAiPreviewTransport.Result r;
      try{
-      r=ownerCode==null?LoomAiPreviewTransport.followup(topic):LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
+      r=ownerCode==null?("guide-draft".equals(mode)?LoomAiPreviewTransport.guideDraft(topic):LoomAiPreviewTransport.followup(topic)):LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
       if(r.status!=0){
        JSONTokener parsed=new JSONTokener(r.json);
        if(!(parsed.nextValue() instanceof JSONObject)||parsed.nextClean()!=0)r=LoomAiPreviewTransport.failed();
@@ -339,6 +348,16 @@ public final class Main extends Activity {
     return true;
    }catch(RuntimeException ignored){previewPending.set(false);return false;}
   }
+  @JavascriptInterface public boolean startNightSounds(String settings){
+   return nightUiResumed&&LoomNightSoundsService.begin(Main.this,settings);
+  }
+  @JavascriptInterface public boolean updateNightSounds(String settings,boolean restartTimer){
+   return nightUiResumed&&LoomNightSoundsService.update(settings,restartTimer);
+  }
+  @JavascriptInterface public boolean pauseNightSounds(){return LoomNightSoundsService.pause();}
+  @JavascriptInterface public void stopNightSounds(){LoomNightSoundsService.stop();}
+  @JavascriptInterface public String nightSoundsState(){return LoomNightSoundsService.state();}
+  @JavascriptInterface public boolean consumeNightSoundsRoute(){return nightRouteRequest.getAndSet(false);}
   @JavascriptInterface public boolean screenshotsAllowed(){return allowScreenshots();}
   @JavascriptInterface public void setScreenshotsAllowed(boolean allowed){
    runOnUiThread(()->{
@@ -479,6 +498,23 @@ public final class Main extends Activity {
    }
   }
  }
+ private void rememberNightSoundsIntent(Intent intent){
+  if(intent!=null&&LoomNightSoundsService.OPEN_PLAYER.equals(intent.getAction()))nightRouteRequest.set(true);
+ }
+ private void offerNightSoundsRoute(){
+  if(!nightRouteRequest.get()||!nightUiResumed||web==null||booting||loadFailure!=null)return;
+  final WebView expected=web;
+  expected.evaluateJavascript("typeof window.loomOpenNightSounds==='function' && window.loomOpenNightSounds() === true",answer->{
+   if(web==expected&&"true".equals(answer))nightRouteRequest.set(false);
+  });
+ }
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);setIntent(intent);rememberNightSoundsIntent(intent);offerNightSoundsRoute();
+ }
+ @Override protected void onResume(){
+  super.onResume();nightUiResumed=true;offerNightSoundsRoute();
+ }
+ @Override protected void onPause(){nightUiResumed=false;super.onPause();}
  @Override protected void onDestroy(){
   if(Build.VERSION.SDK_INT>=33)BackApi33.unregister(this);
   disposeWebView();super.onDestroy();

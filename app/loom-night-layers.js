@@ -8,10 +8,40 @@ const loops={
  hearth:{seconds:18,seed:90254,rms:.052},
  meadow:{seconds:22,seed:72109,rms:.052}
 };
+export const nightThunderTimeline=Object.freeze({seconds:42,cues:Object.freeze([4.5,17.75,31])});
+
 function rng(seed){
  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 }
+// Rounded, heavily low-passed rolling thunder. The signal is intentionally zero
+// between rumbles, so its first possible change and the loop seam are unambiguous.
+function shapeDistantThunder(sampleRate){
+ const {seconds,cues}=nightThunderTimeline;
+ const data=new Float32Array(Math.round(seconds*sampleRate));
+ const lowPass=hz=>1-Math.exp(-TAU*hz/sampleRate);
+ const dc=lowPass(16),deep=lowPass(45),body=lowPass(95),air=lowPass(185);
+ const ease=value=>{const x=Math.max(0,Math.min(1,value));return x*x*(3-2*x)};
+ for(const [index,onset] of cues.entries()){
+  const rand=rng(202625+index*6031),start=Math.round(onset*sampleRate);
+  const span=[6.5,7.2,6.8][index],attack=[.86,1.18,.94][index],level=[.92,1,.84][index];
+  let a=0,b=0,c=0,d=0;
+  for(let tick=0;tick<Math.round(span*sampleRate);tick++){
+   const t=tick/sampleRate,w=2*rand()-1;
+   a+=air*(w-a);b+=body*(a-b);c+=deep*(b-c);d+=dc*(c-d);
+   const envelope=ease(t/attack)*ease((span-t)/(span*.65));
+   const rolls=.59+.23*Math.sin(t*1.72+index*.9)**2+.18*Math.sin(t*4.12+index*1.18)**2;
+   const rumble=(c-d)*.94+(b-c)*.41+(a-b)*.09;
+   data[start+tick]=rumble*envelope*rolls*level;
+  }
+ }
+ let sumSquares=0;
+ for(const value of data)sumSquares+=value*value;
+ const gain=.043/Math.sqrt(sumSquares/data.length),limit=.21;
+ for(let i=0;i<data.length;i++)data[i]=limit*Math.tanh(data[i]*gain/limit);
+ return data;
+}
 export function shapeNightAmbience(id,sampleRate){
+ if(id==='thunder')return shapeDistantThunder(sampleRate);
  const spec=loops[id];
  if(!spec)throw new RangeError('Unknown ambience');
  const length=Math.round(spec.seconds*sampleRate),overlap=Math.round(sampleRate*.74);

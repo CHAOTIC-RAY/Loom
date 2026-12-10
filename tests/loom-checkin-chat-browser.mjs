@@ -87,9 +87,26 @@ try{
   await finishNative(1,sample);
   await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes("What has been a good part")'));
  }
+ await reply('Hi');
+ await reply('Not so good');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/sorry/i);
+ await wait(()=>js('nativeFollowups.length===3'));
+ assert.equal(await js('nativeFollowups[2][1]'),'low');
+ if(process.env.LOOM_TEST_LIVE_AI==='1'){
+  const response=await fetch('https://loom.chaoticstudio.workers.dev/api/loom-followups',{method:'POST',headers:{Origin:'https://loom.local','X-Loom-Native':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic:'low',consent:true}),signal:AbortSignal.timeout(15000)});
+  const raw=await response.text();assert.equal(response.status,200,raw);
+  const expected=JSON.parse(raw).reply;
+  await finishNative(2,raw,response.status);
+  await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes('+JSON.stringify(expected)+')'));
+  console.log('Newest screenshot: Hi → Not so good shows a live AI follow-up on the mobile chat screen.');
+ }else{
+  await finishNative(2,JSON.stringify({kind:'reply',reply:'Would you rather talk about it or have a quiet moment first?'}));
+  await wait(()=>js('!!document.querySelector(".checkin-talk-followup")'));
+ }
+ assert.doesNotMatch(await js('document.querySelector("#talk-question").textContent'),/could you say it another way/i);
  await js('delete window.LoomAndroid');
  await reply('i need some help');assert.match(await js('document.querySelector("#talk-question").textContent'),/someone to listen/);
- assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/Just talk[\s\S]*hi[\s\S]*i need some help/);
+ assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/Hi[\s\S]*Not so good[\s\S]*i need some help/i);
  assert.equal(await js('window.inPlaceRequests.length'),0);
  await js('document.querySelector(".checkin-followup-choice summary").click()');
  await button('Turn on AI follow-ups');await reply('I feel low. Synthetic private marker.');

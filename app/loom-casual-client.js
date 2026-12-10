@@ -1,3 +1,4 @@
+import {draftTopics} from './loom-ai-guide.js';
 const key='loom-casual-preview-consent-v1';
 const codePattern=/^[A-Za-z0-9_-]{43}$/u;
 const topics=new Set(['pressure','focus','next','worry','low','frustrated','positive','support','alone','feelings','general']);
@@ -19,7 +20,7 @@ function nativeRequest(code,mode,topic='',publicTopic=false){
    catch(e){reject(e)}
   });
   try{
-   const started=publicTopic?globalThis.LoomAndroid.requestAiFollowup(id,topic):globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic);
+   const started=publicTopic?(mode==='guide-draft'?globalThis.LoomAndroid.requestAiGuideDraft(id,topic):globalThis.LoomAndroid.requestAiFollowup(id,topic)):globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic);
    if(started)return;
   }catch{}
   finish();reject(new Error('AI request unavailable'));
@@ -204,4 +205,47 @@ export async function openRouterGuide(topic){
  if(!r.ok||!openRouterUnlocked())return null;
  const body=await r.json();
  return body.kind==='guide'&&knownGuides.has(body.guide?.id)?body.guide.id:null;
+}
+
+
+const GUIDE_DRAFT_CONSENT='loom-ai-guide-drafts-v1';
+export const guideDraftDisclosure='When a general guide search has no match, Loom can send an approved topic and public educational material to its AI service. Your typed question, records and journal are never sent. You can turn this off in Settings.';
+export const guideDraftsSupported=()=>!globalThis.LoomAndroid||typeof globalThis.LoomAndroid?.requestAiGuideDraft==='function';
+export const guideDraftsEnabled=()=>{
+ try{return guideDraftsSupported()&&localStorage.getItem(GUIDE_DRAFT_CONSENT)==='1'}catch{return false}
+};
+export function setGuideDraftsEnabled(on){
+ try{if(on)localStorage.setItem(GUIDE_DRAFT_CONSENT,'1');else localStorage.removeItem(GUIDE_DRAFT_CONSENT);return true}catch{return false}
+}
+function usableGuideDraft(value,topic){
+ const plain=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max&&!/[<>\p{C}]/u.test(v);
+ if(value?.kind!=='guide-draft'||value.topic!==topic||!plain(value.title,140)||!Array.isArray(value.sections)||
+    value.sections.length<2||value.sections.length>3||!Array.isArray(value.references)||!value.references.length||
+    value.references.length>3)return false;
+ if(!value.references.every(({index,title,url}={},i)=>{
+  if(index!==i+1||!plain(title,180)||!plain(url,300))return false;
+  try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='www.nhs.uk'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&u.pathname!=='/'}
+  catch{return false}
+ }))return false;
+ return value.sections.every(({heading,text,reference}={})=>plain(heading,140)&&plain(text,500)&&Number.isInteger(reference)&&reference>0&&reference<=value.references.length);
+}
+export async function requestGuideDraft(topic,signal){
+ if(!guideDraftsEnabled()||!draftTopics.includes(topic)||signal?.aborted)return null;
+ try{
+  let r;
+  if(globalThis.LoomAndroid){
+   if(nativeFollowupInFlight)return null;
+   const pending=nativeRequest('','guide-draft',topic,true);nativeFollowupInFlight=pending;
+   try{r=await pending;}finally{if(nativeFollowupInFlight===pending)nativeFollowupInFlight=null;}
+  }else{
+   const timeout=AbortSignal.timeout(11200);
+   r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',
+    signal:signal?AbortSignal.any([signal,timeout]):timeout,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({mode:'guide-draft',topic,consent:true})});
+  }
+  if(!r.ok||signal?.aborted||!guideDraftsEnabled())return null;
+  const raw=await r.text();if(raw.length>4096)return null;
+  const value=JSON.parse(raw);
+  return usableGuideDraft(value,topic)?value:null;
+ }catch{return null}
 }

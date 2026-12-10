@@ -1,5 +1,7 @@
 import {createLoomLoader} from './loom-loader.js';
-import {openRouterGuide,openRouterGuideTopic,openRouterUnlocked} from './loom-casual-client.js';
+import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,openRouterGuide,openRouterGuideTopic,openRouterUnlocked,
+ requestGuideDraft,setGuideDraftsEnabled} from './loom-casual-client.js';
+import {guideDraftTopic,nearbyDraftTopics} from './loom-ai-guide.js';
 import {isPrivateGuideQuery,SEARCH_EXAMPLES,searchLoomGuides,syncGuideSearchCache} from './loom-guide-search.js';
 import {answerLocalQuestion,applyLocalLog,isPersonalAsk,previewLocalLog} from './loom-local-answers.js';
 
@@ -22,6 +24,52 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
  showLauncher=true,searchOnOpen=false,mode='default',renderReading,present,chatState,getAvatar=()=> './assets/peony.webp'}){
  if(!container)return;
  let refreshOpenSearch;
+ function canDraft(){
+  const settings=getData?.()?.settings;
+  return !settings?.demo&&!settings?.discreet&&guideDraftsSupported()&&navigator.onLine!==false;
+ }
+ const nearby=query=>nearbyDraftTopics[guideDraftTopic(query)]||['Period pain','Cycle basics'];
+ const noGuideText='I couldn’t find a matching guide. Here are a few nearby topics to try.';
+ function draftFallback(turn,topic,announce=()=>{}){
+  const result=node('div',null,'stack loom-guide-draft-result');
+  result.setAttribute('aria-live','polite');
+  function present(value){
+   if(!result.isConnected)return;
+   if(!value||!canDraft()||!guideDraftsEnabled()){
+    result.replaceChildren(node('p','I couldn’t assemble a source-backed guide right now. The related topics above are still available.','muted'));
+    return;
+   }
+   const sections=value.sections.map(({heading,text,reference})=>add(node('section',null,'loom-guide-draft-section'),
+    node('h4',heading),node('p',text+' ['+reference+']')));
+   const citations=add(node('ol',null,'loom-guide-draft-sources'),...value.references.map(({title,url})=>
+    add(node('li'),sourceLink(title+' ↗',url))));
+   const card=add(node('article',null,'stack loom-local-record loom-guide-chat-card loom-guide-draft'),
+    node('p','AI-assembled guide','eyebrow'),node('h3',value.title),
+    node('p','General education from the sources below. This assembled guide is not clinically reviewed or personal medical advice.','muted'),
+    ...sections,node('h4','References'),citations);
+   result.replaceChildren(card);announce(value.title+' is ready.');
+  }
+  function generate(){
+   if(!result.isConnected||!canDraft()||!guideDraftsEnabled()||!topic||isPrivateGuideQuery(turn.query))return;
+   result.replaceChildren(node('p','Putting together a short guide from checked sources…','muted'));
+   turn.draftRequest??=requestGuideDraft(topic);
+   void turn.draftRequest.then(present);
+  }
+  if(guideDraftsEnabled())queueMicrotask(generate);
+  else{
+   const consent=button('Allow AI guides',()=>{
+    if(!setGuideDraftsEnabled(true)){
+     result.replaceChildren(node('p','Your choice couldn’t be saved on this device. No AI request was sent.','muted'));return;
+    }
+    generate();
+   },'quiet');
+   const options=add(node('details',null,'loom-guide-chat-fold'),node('summary','Try an AI-assembled guide'),
+    node('p',guideDraftDisclosure,'muted'),consent);
+   options.open=true;
+   result.append(options);
+  }
+  return result;
+ }
  container.addEventListener('loom:readings',()=>{syncGuideSearchCache();refreshOpenSearch?.()});
  const launch=button('Ask Loom',open,'guide-library-path');
  launch.setAttribute('aria-haspopup','dialog');
@@ -198,13 +246,15 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    }else{
     const matches=searchLoomGuides(turn.query);
     message=matches.length?'I found '+matches.length+(matches.length===1?' matching guide.':' matching guides.'):
-     'I did not find a match. Try a shorter keyword, a topic, or an exact guide ID.';
+     noGuideText;
     wrapper.append(add(node('div',null,'loom-chat-turn is-you'),add(node('p',null,'loom-chat-bubble'),
      node('span','You: ','loom-chat-sr'),node('span',turn.query))),loomMessage(message,matches.length?null:quick('Try another guide topic',[
-     chip('Period pain',()=>sendGuide('Period pain')),chip('Cycle basics',()=>sendGuide('Cycle basics'))
+     ...nearby(turn.query).map(text=>chip(text,()=>sendGuide(text)))
     ])));
     if(matches.length)wrapper.append(add(node('div',null,'loom-guide-chat-materials'),...matches.map(g=>itemCard(g,turn))));
-    const topic=!getData().settings.demo&&!getData().settings.discreet&&openRouterUnlocked()?openRouterGuideTopic(turn.query):null;
+    const fallbackTopic=!matches.length&&canDraft()?guideDraftTopic(turn.query):'';
+    if(fallbackTopic)wrapper.append(draftFallback(turn,fallbackTopic,message=>{status.textContent=message}));
+    const topic=matches.length&&!getData?.()?.settings?.demo&&!getData?.()?.settings?.discreet&&openRouterUnlocked()?openRouterGuideTopic(turn.query):null;
     if(topic){
      const result=node('div',null,'stack');result.setAttribute('aria-live','polite');
      const ask=button('Ask AI to pick a source-linked guide',async()=>{
@@ -235,7 +285,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    chatState.askGuideMode=guide;
    query.placeholder=guide?'Message Loom':'Ask about your records';
    label.textContent=guide?'Guide keyword, tag, or ID':'Question about your saved records';
-   advisory.textContent=guide?'Guide search stays on this device.':'Record lookups stay on this device.';
+   advisory.textContent=guide?(guideDraftsEnabled()?'Guide search stays on this device. AI fallback shares only an approved public topic.':'Guide search stays on this device.'):'Record lookups stay on this device.';
   }
   function switchMode(guide){
    setMode(guide);
@@ -331,7 +381,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   const picks=add(node('div',null,'loom-local-examples'),...SEARCH_EXAMPLES.map(tag=>
    button(tag,()=>{query.value=tag;run();query.focus()},'quiet')));
   picks.setAttribute('role','group');picks.setAttribute('aria-label','Search guide topics');
-  let lastQuery='';
+  let lastQuery='',lastDraft=null;
   refreshOpenSearch=()=>{if(section.isConnected&&lastQuery&&lastQuery===query.value.trim())run()};
   function run(){
    lastQuery=query.value.trim();
@@ -344,7 +394,11 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    }
    const matches=searchLoomGuides(lastQuery);
    if(!matches.length){
-    output.replaceChildren(...[said,replied('No guides match that search. Try a shorter keyword, topic tag or an exact guide ID.')].filter(Boolean));return;
+    const choices=add(node('div',null,'loom-local-examples'),...nearby(lastQuery).map(text=>
+     button(text,()=>{query.value=text;run();query.focus()},'quiet')));
+    const fallbackTopic=canDraft()?guideDraftTopic(lastQuery):'';
+    if(lastDraft?.query!==lastQuery)lastDraft={query:lastQuery};
+    output.replaceChildren(...[said,replied(noGuideText),choices,fallbackTopic&&draftFallback(lastDraft,fallbackTopic)].filter(Boolean));return;
    }
    const rows=matches.map(g=>{
     const citations=add(node('div',null,'loom-local-source muted'),
@@ -360,7 +414,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    });
    output.replaceChildren(...[said,replied(matches.length+(matches.length===1?' matching guide':' matching guides')),...rows].filter(Boolean));
   }
-  query.addEventListener('input',()=>{lastQuery='';if(chatState){chatState.query=query.value;chatState.submitted=false}output.replaceChildren()});
+  query.addEventListener('input',()=>{lastQuery='';lastDraft=null;if(chatState){chatState.query=query.value;chatState.submitted=false}output.replaceChildren()});
   form.addEventListener('submit',event=>{event.preventDefault();run()});
   const hint=node('p','Search titles, topic tags, or a guide ID. Search stays on this device. These are readings, not personal medical advice.','muted');
   const field=add(node('label',null,'field'),node('span','Guide keyword, tag, or ID'),query);

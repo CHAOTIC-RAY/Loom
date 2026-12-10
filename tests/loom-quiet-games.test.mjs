@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- allLoopsClosed,applyColoringEdits,coloringCategories,coloringPages,coloringReplayPace,compactColoringHistory,loopRoutes,makeGardenPath,makePetalLoops,mountQuietGames,pathRoutes,readColoringHistory,reachablePath,rotatePath,shufflePairs
+ allLoopsClosed,applyColoringEdits,coloringCategories,coloringPages,coloringReplayPace,compactColoringHistory,loopRoutes,makeGardenPath,makePetalLoops,mountQuietGames,pathRoutes,readColoringHistory,readColoringPageState,reachablePath,rotatePath,shufflePairs
 } from '../app/loom-quiet-games.js';
 
 test('all garden boards start unsolved and are solved using rotations only',()=>{
@@ -259,5 +259,48 @@ test('Continue coloring shows the most recent unfinished pages and restores thei
   click(resume()[0]);assert.equal(back(),true);
   assert.equal(document.activeElement,resume()[0]);
   assert.notEqual(document.activeElement,category);
+ }finally{Object.assign(globalThis,previous)}
+});
+
+test('finished status migrates full legacy pages without making intentionally reopened or erased pages finished',()=>{
+ const edits=Array.from({length:11},(_,i)=>[i,'#ed96b0']);
+ assert.equal(readColoringPageState(JSON.stringify({edits,updatedAt:400})).completedAt,400);
+ assert.equal(readColoringPageState(JSON.stringify({edits,finished:false,completedAt:400})).finished,false);
+ assert.equal(readColoringPageState(JSON.stringify({edits:[[0,'#ed96b0']],finished:true,completedAt:400})).finished,true);
+ assert.equal(readColoringPageState(JSON.stringify({edits:[[0,'#ed96b0'],[0,'#fff7ee']],finished:true})).finished,false);
+ assert.equal(readColoringPageState(JSON.stringify({edits:[[0,'not a color']],finished:true})).finished,false);
+});
+
+test('a finished page opens from the painted gallery and Reopen moves it back without losing any colors',()=>{
+ const previous={document:globalThis.document,localStorage:globalThis.localStorage};
+ globalThis.document={createElementNS:(_,tag)=>node(tag)};
+ const data=new Map();
+ globalThis.localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)};
+ const start=()=>{
+  const app=mountQuietGames({node,add,button});
+  click(find(app.root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);return app;
+ };
+ try{
+  let {root,back}=start();
+  const gallery=()=>find(root,e=>e.dataset.colorGallery==='open')[0];
+  const completed=()=>find(root,e=>e.dataset.finishedColorPage);
+  const region=(i)=>find(root,e=>e.getAttribute('data-region')===String(i))[0];
+  click(gallery());assert.equal(completed().length,0);assert.equal(back(),true);assert.equal(document.activeElement,gallery());
+  click(choose(root,'quick-flower'));assert.ok(byText(root,'Finish').disabled);
+  click(region(0));click(byText(root,'Finish'));assert.equal(back(),true);
+  assert.equal(find(root,e=>e.dataset.resumeColorPage).length,0);
+  ({root,back}=start());
+  click(gallery());assert.equal(completed().length,1);
+  assert.match(decodeURIComponent(find(completed()[0],e=>e.tag==='img')[0].src),/fill="#ed96b0" fill-opacity="1"/);
+  click(completed()[0]);assert.equal(region(0).getAttribute('fill'),'#ed96b0');click(region(1));assert.equal(back(),true);
+  assert.equal(document.activeElement,completed()[0]);
+  click(completed()[0]);click(byText(root,'Reopen'));assert.equal(back(),true);
+  assert.equal(completed().length,0);assert.equal(back(),true);
+  assert.equal(find(root,e=>e.dataset.resumeColorPage).length,1);
+  click(find(root,e=>e.dataset.resumeColorPage)[0]);assert.equal(region(1).getAttribute('fill'),'#ed96b0');
+  for(let i=2;i<11;i++)click(region(i));
+  assert.equal(byText(root,'Reopen').getAttribute('aria-label'),'Move to in progress');
+  click(byText(root,'Reopen'));assert.equal(back(),true);
+  assert.equal(find(root,e=>e.dataset.resumeColorPage).length,1,'a fully painted page can be deliberately reopened');
  }finally{Object.assign(globalThis,previous)}
 });

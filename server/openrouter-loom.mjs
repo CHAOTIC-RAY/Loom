@@ -1,4 +1,6 @@
 import { validGuide } from '../knowledge/validate.mjs';
+import { draftTopics } from '../app/loom-ai-guide.js';
+import { composeGuideDraft,guideDraftEvidence,guideDraftPrompt } from './guide-draft.mjs';
 import { isStandaloneQuestion,nvidiaFollowupConfigured,nvidiaSyntheticFollowup } from './casual-reflection.mjs';
 import { nvidiaVoice as genericLoomVoice } from './loom-nvidia-voice.mjs';
 
@@ -108,6 +110,7 @@ function requestType(raw) {
   try {
     const r=JSON.parse(raw);
     if(!r||typeof r!=='object'||Array.isArray(r)||Object.keys(r).length!==3||r.consent!==true||typeof r.topic!=='string')return null;
+    if(r.mode==='guide-draft')return draftTopics.includes(r.topic)?r:null;
     if(r.mode==='guide')return Object.hasOwn(GUIDES,r.topic)?r:null;
     if(r.mode==='reflection')return Object.hasOwn(REFLECTION,r.topic)?r:null;
     return null;
@@ -158,7 +161,7 @@ async function generate(env,mode,scene,fetchImpl,signal=AbortSignal.timeout(1050
       reasoning:{effort:'minimal',exclude:true},
       provider:{only:[ENDPOINT],allow_fallbacks:false,data_collection:'deny',zdr:true,require_parameters:true,
         max_price:{prompt:0,completion:0}},
-      messages:[{role:'system',content:reflection?REFLECTION_PROMPT:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
+      messages:[{role:'system',content:reflection?REFLECTION_PROMPT:mode==='guide-draft'?guideDraftPrompt:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
     }),
   });
   }catch(error){return upstreamFailure(error?.name==='TimeoutError'?'provider_timeout':'provider_connection');}
@@ -235,7 +238,28 @@ async function publicFollowupReply(env,topic,fetchImpl) {
   return json({error:'provider_unavailable',...(originalStatus===502?{reason}:{})},originalStatus);
 }
 
-export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge}={}) {
+async function publicGuideDraft(env,topic,fetchImpl,loadKnowledge,now){
+  if(!configured(env))return json({error:'provider_unavailable'},503);
+  const deadline=AbortSignal.timeout(9400);
+  const limit=ms=>AbortSignal.any([deadline,AbortSignal.timeout(ms)]);
+  try{
+    // No third-party model call or budget reservation without authoritative evidence.
+    const evidence=guideDraftEvidence(topic,null,now)??guideDraftEvidence(topic,await loadKnowledge?.(),now);
+    if(!evidence)return json({error:'guide_sources_unavailable'},404);
+    if(!await eligibleNow(fetchImpl,limit(1500)))return json({error:'provider_unavailable'},503);
+    const reserved=await reserve(env,limit(650));
+    if(reserved!==204)return quotaResponse(reserved);
+    // Only public, selected evidence goes upstream, never an ID, date or details
+    // about the person and never a query, logs, journal or other user data.
+    const cards=evidence.cards.map(({id,core,heading,text})=>({id,core,heading,text}));
+    const selected=await generate(env,'guide-draft',{publicReading:evidence.title,cards},fetchImpl,limit(4200));
+    if(selected?.retryType===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429,{'Retry-After':String(selected.after)});
+    const value=composeGuideDraft(topic,evidence,selected);
+    return value?json(value):json({error:'provider_unavailable'},502);
+  }catch{return json({error:'provider_unavailable'},503)}
+}
+
+export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge,now=Date.now}={}) {
   const url = new globalThis.URL(request.url);
   const publicFollowup=url.pathname===PUBLIC_PATH;
   if((!publicFollowup&&url.pathname!==PATH)||url.search||url.hash||!['GET','POST'].includes(request.method)||!sameAdmission(request,url))return json({error:'not_found'},404);
@@ -253,7 +277,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
   }
   if(!/^application\/json(?:\s*;\s*charset\s*=\s*utf-8)?$/iu.test(request.headers.get('content-type')??'')||request.headers.has('content-encoding'))return json({error:'invalid_content_type'},415);
   const value=requestType(await boundedText(request,128));
-  if(!value||(publicFollowup&&(value.mode!=='reflection'||value.topic==='general')))return json({error:'invalid_topic_or_consent'},400);
+  if(!value||(publicFollowup&&!((value.mode==='reflection'&&value.topic!=='general')||value.mode==='guide-draft'))||(!publicFollowup&&value.mode==='guide-draft'))return json({error:'invalid_topic_or_consent'},400);
   if(publicFollowup){
     // This is a public, synthetic-only path, not an authenticated data API.
     // Scoped keys keep this traffic separate from partner sharing; the shared
@@ -261,11 +285,11 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     const ip=request.headers.get('CF-Connecting-IP');
     if(!ip||!/^[0-9a-f:.]{3,45}$/iu.test(ip))return json({error:'unavailable'},503);
     try{
-      const gate=await env.LOOM_PARTNER_RATE.limit({key:'loom-followups:'+ip});
+      const gate=await env.LOOM_PARTNER_RATE.limit({key:(value.mode==='guide-draft'?'loom-guide-draft:':'loom-followups:')+ip});
       if(gate?.success===false)return json({error:'client_rate_limited'},429,{'Retry-After':'60'});
       if(gate?.success!==true)return json({error:'unavailable'},503);
     }catch{return json({error:'unavailable'},503);}
-    return publicFollowupReply(env,value.topic,fetchImpl);
+    return value.mode==='guide-draft'?publicGuideDraft(env,value.topic,fetchImpl,loadKnowledge,now()):publicFollowupReply(env,value.topic,fetchImpl);
   }
   if(!await eligibleNow(fetchImpl))return json({error:'provider_unavailable'},503);
   let guides=[];

@@ -1,4 +1,6 @@
-import {shapeNightAmbience} from './loom-night-layers.js';
+import {createNativeNightMixer} from './loom-native-night-mixer.js';
+import {bindNightScene} from './loom-night-visual-link.js';
+import {nightThunderTimeline,shapeNightAmbience} from './loom-night-layers.js';
 
 export const nightSoundGroups=Object.freeze([
  {id:'rain',name:'Rain'},
@@ -9,6 +11,7 @@ export const nightSoundGroups=Object.freeze([
 export const nightSoundTracks=Object.freeze([
  {id:'window',name:'Window Rain',detail:'Light, steady rainfall',tone:'rain',level:65,pan:-.18},
  {id:'canopy',name:'Canopy Rain',detail:'Low, leafy patter',tone:'rain',level:50,pan:.18},
+ {id:'thunder',name:'Distant Thunder',detail:'Soft, low rumbles with quiet in between',tone:'rain',level:44,pan:0},
  {id:'waves',name:'Distant Waves',detail:'Gentle surf that swells and recedes',tone:'outside',level:52,pan:-.08},
  {id:'wind',name:'Cabin Wind',detail:'A low breeze heard from indoors',tone:'outside',level:48,pan:.12},
  {id:'hearth',name:'Quiet Fireplace',detail:'Soft ember rustle, without sharp pops',tone:'outside',level:45,pan:-.13},
@@ -67,21 +70,31 @@ function addTone(data,n,start,volume,envelope,partials){
   }
  }
 }
+const padChords=[[48,55,59,64],[45,52,55,60],[41,48,52,57],[43,50,55,60]];
+const padChordStarts=[0,6,12,18];
+const bellMelody=[[.7,52],[5.8,59],[11.7,62],[18.3,55],[23.1,64]];
+const keyMelody=[[0,64],[2.9,67],[6.1,60],[9.8,64],[12.4,57],[15.2,60],[18.1,62],[21.2,67]];
+const cueTimeline=(seconds,cues)=>Object.freeze({seconds,cues:Object.freeze(cues)});
+export const nightSoundTimelines=Object.freeze({
+ thunder:nightThunderTimeline,
+ pad:cueTimeline(24,[...padChordStarts]),
+ bells:cueTimeline(27,bellMelody.map(([start])=>start)),
+ keys:cueTimeline(24,keyMelody.map(([start])=>start))
+});
+
 function musicBuffer(id){
- const data=new Float32Array((id==='bells'?27:24)*sampleRate);
- const chords=[[48,55,59,64],[45,52,55,60],[41,48,52,57],[43,50,55,60]];
+ const data=new Float32Array(nightSoundTimelines[id].seconds*sampleRate);
  if(id==='pad'){
   const swell=shape(8.1,(t,d)=>Math.sin(Math.PI*t/d)**1.45);
-  chords.forEach((chord,i)=>chord.forEach((n,j)=>addTone(data,n,i*6+j*.16,j===0?.074:.036,swell,[[1,1],[1.002,.21],[2,.13]])));
+  padChords.forEach((chord,i)=>chord.forEach((n,j)=>addTone(data,n,padChordStarts[i]+j*.16,j===0?.074:.036,swell,[[1,1],[1.002,.21],[2,.13]])));
  }else if(id==='bells'){
   const hush=shape(6.8,(t,d)=>Math.min(1,t/.29)*Math.exp(-.64*t)*Math.min(1,(d-t)/1.7));
-  [[.7,52],[5.8,59],[11.7,62],[18.3,55],[23.1,64]].forEach(([at,n],i)=>
+  bellMelody.forEach(([at,n],i)=>
    addTone(data,n,at,.115-(i%2)*.018,hush,[[1,1],[1.5,.15],[2.71,.13],[3.97,.036]]));
  }else{
   const pluck=(t,d)=>Math.min(1,t/.04)*Math.exp(-.82*t)*Math.min(1,(d-t)/.42);
   const main=shape(3.4,pluck),echo=shape(2.4,pluck);
-  const melody=[[0,64],[2.9,67],[6.1,60],[9.8,64],[12.4,57],[15.2,60],[18.1,62],[21.2,67]];
-  melody.forEach(([at,n],i)=>{
+  keyMelody.forEach(([at,n],i)=>{
    addTone(data,n,at,i%2===0?.13:.105,main,[[1,1],[2,.23],[3,.076]]);
    addTone(data,n,at+.48,.018,echo,[[1,1],[2,.14]]);
   });
@@ -92,7 +105,7 @@ function musicBuffer(id){
 export function renderNightTrack(id){
  const track=tracks.find(t=>t.id===id);
  if(!track)throw new RangeError('Unknown Night Sounds layer');
- const samples=track.tone==='rain'?rainBuffer(id):track.tone==='music'?musicBuffer(id):shapeNightAmbience(id,sampleRate);
+ const samples=id==='window'||id==='canopy'?rainBuffer(id):track.tone==='music'?musicBuffer(id):shapeNightAmbience(id,sampleRate);
  return {sampleRate,samples};
 }
 
@@ -102,8 +115,8 @@ export function createNightMixer({
 }={}){
  const selected=new Set(['window','pad']),levels=new Map(tracks.map(x=>[x.id,x.level]));
  const buffers=new Map(),voices=new Map(),listeners=new Set();
- let context,master,timer=null,deadline=0,minutes=0,playing=false,starting=false,version=0,error='';
- const read=()=>({playing,starting,error,deadline,minutes,active:selected.size,selected:new Set(selected),levels:new Map(levels)});
+ let context,master,timer=null,deadline=0,minutes=0,playing=false,paused=false,starting=false,version=0,error='',mixStarted=0;
+ const read=()=>({playing,paused,starting,error,deadline,minutes,active:selected.size,selected:new Set(selected),levels:new Map(levels)});
  const emit=()=>{for(const fn of listeners)fn();};
  const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
  const clock=()=>context.currentTime;
@@ -116,13 +129,16 @@ export function createNightMixer({
  }
  function drop(id,vo,delay=.22){
   voices.delete(id);
+  if(paused){
+   vo.source.stop();vo.source.disconnect();vo.gain.disconnect();vo.pan?.disconnect();return;
+  }
   slide(vo.gain.gain,0,delay);
   vo.source.stop(clock()+delay+.01);
  }
  function halt(reason=''){
   version++;clear();deadline=0;playing=false;starting=false;error=reason;
   for(const [id,voice] of voices)drop(id,voice,.32);
-  emit();
+  paused=false;emit();
  }
  // Budget gain only for enabled tracks with audible volume. Preserve relative volume,
  // and keep plenty of headroom even when someone mixes the entire library at 100%.
@@ -137,23 +153,29 @@ export function createNightMixer({
  }
  function attach(id){
   if(voices.has(id))return;
-  let buffer=buffers.get(id);
-  if(!buffer){
-   const clip=renderNightTrack(id);buffer=context.createBuffer(1,clip.samples.length,clip.sampleRate);
-   buffer.getChannelData(0).set(clip.samples);buffers.set(id,buffer);
+  let audio=buffers.get(id);
+  if(!audio){
+   const clip=renderNightTrack(id),buffer=context.createBuffer(1,clip.samples.length,clip.sampleRate);
+   buffer.getChannelData(0).set(clip.samples);
+   audio={buffer,loopMs:clip.samples.length/clip.sampleRate*1000};buffers.set(id,audio);
   }
-  const source=context.createBufferSource();source.loop=true;source.buffer=buffer;
+  const source=context.createBufferSource();source.loop=true;source.buffer=audio.buffer;
   const gain=context.createGain(),pan=context.createStereoPanner?.();
   gain.gain.setValueAtTime(0,clock());source.connect(gain);
   if(pan){pan.pan.value=tracks.find(t=>t.id===id).pan;gain.connect(pan);pan.connect(master);}
   else gain.connect(master);
   source.onended=()=>{source.disconnect();gain.disconnect();pan?.disconnect();};
-  voices.set(id,{source,gain});
-  source.start();
+  const started=clock();
+  voices.set(id,{source,gain,pan,started,loopMs:audio.loopMs});
+  source.start(started);
   slide(gain.gain,trackGain(id),.42);
  }
  function schedule(){
   clear();
+  if(paused){
+   if(deadline)timer=after(()=>{if(paused&&deadline&&deadline<=now())halt();else if(paused)schedule();},Math.max(1,deadline-now()+10));
+   return;
+  }
   if(!playing)return;
   const t=clock(),left=(deadline-now())/1000;
   if(deadline&&left<=0){halt();return;}
@@ -182,7 +204,7 @@ export function createNightMixer({
  }
  async function play(){
   if(playing||starting||!selected.size)return;
-  const attempt=++version; starting=true;error='';emit();
+  const attempt=++version, wasPaused=paused; starting=true;error='';emit();
   try{
    if(!context){
     context=makeContext();
@@ -192,19 +214,27 @@ export function createNightMixer({
    await context.resume();
    if(attempt!==version)return;
    if(!selected.size){halt();return;}
-   starting=false;playing=true;deadline=minutes?now()+minutes*60000:0;
+   if(wasPaused&&deadline&&deadline<=now()){halt();return;}
+   starting=false;paused=false;playing=true;
+   if(!wasPaused){mixStarted=clock();deadline=minutes?now()+minutes*60000:0;}
    for(const id of selected)attach(id);
    schedule();emit();
   }catch{
    if(attempt===version)halt('Audio couldn’t start. Check your device volume or try again.');
   }
  }
+ function pause(){
+  if(!playing||!context?.suspend)return false;
+  const turn=++version;playing=false;paused=true;schedule();emit();
+  void context.suspend().catch(()=>{if(turn===version&&paused)halt("Couldn't pause audio. Try again.");});
+  return true;
+ }
  function toggle(id){
   if(!levels.has(id))return;
   error='';
   if(selected.delete(id)){
    if(voices.has(id))drop(id,voices.get(id));
-   if(!selected.size&&(playing||starting)){halt();return;}
+   if(!selected.size&&(playing||paused||starting)){halt();return;}
   }else {
    selected.add(id);
    if(playing)try{attach(id)}catch{selected.delete(id);error='Couldn’t open that sound. Try again.';}
@@ -221,15 +251,32 @@ export function createNightMixer({
  function setTimer(value){
   if(!timers.includes(value))return;
   minutes=value;
-  deadline=playing&&minutes?now()+minutes*60000:0;
+  deadline=(playing||paused)&&minutes?now()+minutes*60000:0;
   schedule();emit();
  }
- return {read,subscribe,play,stop:()=>halt(),toggle,volume,setTimer,restoreClock};
+ function timeline(){
+  if(!playing||!context||context.state&&context.state!=='running')return null;
+  // Map the running audio clock to the device output timeline where Web Audio
+  // offers it; otherwise subtract the context's known presentation latency.
+  const measured=now(),stamp=context.getOutputTimestamp?.();
+  const heard=stamp?.contextTime>0?stamp.contextTime+Math.max(0,performance.now()-stamp.performanceTime)/1000:
+   Math.max(0,clock()-(context.outputLatency||context.baseLatency||0));
+  const positionsMs={};
+  for(const [id,voice] of voices)if((levels.get(id)||0)>0&&heard>=voice.started&&voice.loopMs>0)
+   positionsMs[id]=((heard-voice.started)*1000)%voice.loopMs;
+  return {positionMs:Math.max(0,(heard-mixStarted)*1000),positionsMs,sampledAt:measured,receivedAt:measured};
+ }
+ return {read,subscribe,play,pause,stop:()=>halt(),toggle,volume,setTimer,restoreClock,timeline};
 }
-const mixer=createNightMixer();
+const nativeNight=globalThis.window?.LoomAndroid;
+const hasNativeNight=nativeNight&&['startNightSounds','updateNightSounds','pauseNightSounds','stopNightSounds','nightSoundsState'].every(name=>typeof nativeNight[name]==='function');
+const mixer=hasNativeNight?createNativeNightMixer(nativeNight,tracks):createNightMixer();
 export function getNightSoundStatus(){
- const {playing,active}=mixer.read();return {playing,active};
+ const {playing,paused=false,active,deadline,meter}=mixer.read();return {playing,paused,active,deadline,...(meter===undefined?{}:{meter})};
 }
+export const pauseNightSoundMix=()=>mixer.pause?.();
+export const stopNightSoundMix=()=>mixer.stop();
+export const getNightSoundTimeline=()=>mixer.timeline();
 export const subscribeNightSounds=mixer.subscribe;
 if(typeof document!=='undefined'){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)mixer.restoreClock();});
@@ -238,6 +285,7 @@ function showTime(ms){
  const n=Math.max(0,Math.ceil(ms/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 const icons={
+ thunder:'M6 14a4 4 0 0 1-.2-8 6 6 0 0 1 10.4 1.1A3.5 3.5 0 0 1 18 14m-7.4 1-2.1 3h3.2L10 21m5.2-6-1 1.7h2.4L15 19',
  window:'M8 13c1.8-2.4 3.1-4.2 4-7 1 2.8 2.2 4.6 4 7a4 4 0 1 1-8 0Z M4 11l1-2m14 2 1-2',
  canopy:'M3 12c4.8-.1 7.5-2.4 9-7 1.5 4.6 4.2 6.9 9 7-2 2-4.6 2-7 1.2L12 21l-2-7.8c-2.4.8-5 .8-7-1.2Z',
  keys:'M5 8h14v11H5z M10 8v6m4-6v6m-4 2v3m4-3v3',
@@ -257,8 +305,11 @@ function icon(id){
  for(const [k,v] of Object.entries({d:icons[id],fill:'none',stroke:'currentColor','stroke-width':'1.55','stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
  svg.append(path);return svg;
 }
-export function mountNightSounds({node,add,button,primary}){
+export function mountNightSounds({node,add,button,primary,scene=null,actionInHeader=false}){
  const root=node('div',null,'loom-night-sounds');
+ const artwork=scene&&add(node('div',null,'night-player-artwork'),scene.root);
+ const sceneLink=scene&&bindNightScene(scene,{timelines:nightSoundTimelines,readTimeline:getNightSoundTimeline});
+ if(scene)root.classList.add('has-scene');
  const live=node('p',null,'night-sounds-status');live.setAttribute('role','status');
  const countdown=node('span',null,'night-sounds-countdown');countdown.setAttribute('role','timer');countdown.setAttribute('aria-label','Time left on sleep timer');
  const layerGroup=node('div',null,'night-sounds-catalog');
@@ -286,11 +337,21 @@ export function mountNightSounds({node,add,button,primary}){
  for(const m of timers)timerControl.append(Object.assign(node('option',m?m+' min':'Off'),{value:String(m)}));
  timerControl.addEventListener('change',()=>mixer.setTimer(Number(timerControl.value)));
  const timerLabel=add(node('label',null,'night-sounds-timer-label'),node('span','Sleep timer'),timerControl);
- const action=primary('Play mix',()=>{const state=mixer.read();state.playing||state.starting?mixer.stop():void mixer.play();});
- const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),add(node('div',null,'night-sounds-controls'),timerLabel,countdown,action),live);
- add(root,add(node('div',null,'night-sounds-intro'),node('p','Make a bedtime mix','night-sounds-kicker'),
-  node('p','Layer any sounds, adjust their volume, and set a timer to fade out.','night-sounds-note')),consoleBar,layerGroup);
- let unsubscribe=()=>{}, interval=0;
+ const action=primary('Play',()=>{
+  const current=mixer.read();
+  if(current.starting)mixer.stop();
+  else if(current.playing)mixer.pause?.();
+  else void mixer.play();
+ });
+ action.classList.add('loom-night-primary');
+ const endMix=button('Stop',()=>mixer.stop(),'quiet night-sounds-end');
+ endMix.setAttribute('aria-label','Stop mix');
+ const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),
+  add(node('div',null,'night-sounds-controls'),timerLabel,countdown,endMix,actionInHeader?null:action),live);
+ const intro=scene?null:add(node('div',null,'night-sounds-intro'),node('p','Make a bedtime mix','night-sounds-kicker'),
+  node('p','Layer any sounds, adjust their volume, and set a timer to fade out.','night-sounds-note'));
+ add(root,artwork,intro,consoleBar,layerGroup);
+ let unsubscribe=()=>{}, interval=0,disposed=false;
  const render=()=>{
   const state=mixer.read();
   for(const {track,row,toggle,amount,badge,percent} of ui){
@@ -303,8 +364,12 @@ export function mountNightSounds({node,add,button,primary}){
   }
   timerControl.value=String(state.minutes);
   action.disabled=!state.active;
-  action.textContent=state.playing?'Stop mix':state.starting?'Cancel':'Play mix';
-  const message=state.error||(!state.active?'Choose a sound to start.':state.playing?'Playing '+state.active+(state.active===1?' layer':' layers'):state.starting?'Opening audio…':'Stays on as you move around Loom.');
+  const verb=state.starting?'Cancel':state.playing?'Pause':state.paused?'Resume':'Play';
+  action.textContent=verb;
+  action.setAttribute('aria-label',verb+' Night Sounds');
+  endMix.hidden=!(state.playing||state.paused||state.starting);
+  sceneLink?.update(state);
+  const message=state.error||(state.paused&&!state.starting?"Mix paused.":!state.active?'Choose a sound to start.':state.playing?'Playing '+state.active+(state.active===1?' layer':' layers'):state.starting?'Opening audio…':hasNativeNight?'Keep listening while your phone is locked.':'Stays on as you move around Loom.');
   if(live.textContent!==message)live.textContent=message;
   countdown.hidden=!state.deadline;
   if(state.deadline)countdown.textContent=showTime(state.deadline-Date.now());
@@ -315,7 +380,7 @@ export function mountNightSounds({node,add,button,primary}){
   },1000);
   if(!state.deadline&&interval){clearInterval(interval);interval=0;}
  };
- function stop(){unsubscribe();clearInterval(interval);interval=0;}
+ function stop(){if(disposed)return;disposed=true;unsubscribe();clearInterval(interval);interval=0;sceneLink?.destroy();}
  unsubscribe=mixer.subscribe(render);render();
- return {root,stop};
+ return {root,stop,action};
 }

@@ -94,6 +94,8 @@ export function reflectionIntent(value){
   return {focus:1,cue:'next'};
  if(has(/\b(?:stress(?:ed|ing(?: out)?|ful)?|anxious|anxiety|worri\w*|on edge|panick\w*|panic|scared|afraid|nervous|tense|uneasy)\b/u))return {focus:0,cue:'worry'};
  if(has(/\b(?:not feel(?:ing)? (?:very )?(?:well|good|okay|ok|great)|feel(?:ing)? (?:unwell|sick))\b/u))return {focus:0,cue:'unwell'};
+ if(has(/^(?:well |honestly )?(?:(?:im |i am |ive been )?(?:not (?:so|too|that|very|really) (?:good|great|okay|ok|well)|not my best|could be better|been better|hanging in there|not doing (?:so |that |too )?(?:good|great|well)|a bit rough|pretty rough)(?: today| lately)?|(?:im |i am )?not doing so hot)$/u))
+  return {focus:0,cue:'low'};
  if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|(?:feel(?:ing)?|geeling|feling|feelin) (?:really |pretty |a bit |a little )?lo+w\b|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
  if(has(/\b(?:angry|anger|frustrat\w*|irritat\w*|annoyed|embarrass\w*|ashamed|guilty|resent\w*|fed up)\b/u))return {focus:0,cue:'frustrated'};
  if(has(/\b(?:happy|grateful|relieved|great day|good day|feel(?:ing)? good|feel(?:ing)? calm|im proud|feel(?:ing)? proud|excited|good news)\b/u))return {focus:0,cue:'positive'};
@@ -134,7 +136,18 @@ export function automaticQuestionTopic(picked,turn,original=''){
  if(turn?.smallTalk&&!turn?.action&&asksAboutLoom(original)){
   const topic=casualTopic({cue:turn.smallTalkCue==='relationship'?'support':turn.smallTalkCue});return topic==='general'?'feelings':topic;
  }
- if(!picked||typeof picked!=='object'||turn?.action||turn?.cue!==picked.cue||picked.cue==='unwell')return null;
+ if(turn?.action||turn?.cue==='unwell')return null;
+ // For unclassified prose, send only a fixed generic cue. Do not require
+ // the exact mood vocabulary to ask an optional cloud follow-up.
+ if(picked===null){
+  const text=toSmallTalkText(original);
+  if(/^(?:hi|hey|hello|hiya|good (?:morning|afternoon|evening))(?: loom)?$/u.test(text))return null;
+  if(/^(?:not sure|dont know)$/u.test(text)&&!turn?.cue)return null;
+  if(text.split(' ').length<2&&!/^(?:meh|ugh|fine|okay|ok)$/u.test(text))return null;
+  const topic=casualTopic({cue:turn?.cue==='relationship'?'support':turn?.cue});
+  return topic==='general'?'feelings':topic;
+ }
+ if(typeof picked!=='object'||turn?.cue!==picked.cue||picked.cue==='unwell')return null;
  const topic=casualTopic({cue:picked.cue==='relationship'?'support':picked.cue});
  return topic==='general'?null:topic;
 }
@@ -148,7 +161,7 @@ export function localReflectionTurn(value,{picked=reflectionIntent(value),previo
   return {cue:aboutUser?cue??previousCue:previousCue,smallTalk:true,smallTalkCue:aboutUser?cue:null,reply:smallTalkAck(aboutUser?cue:null)};
  }
  if(/^(?:(?:hi|hey|hello|hiya|good morning|good afternoon|good evening)(?: loom)?)$/u.test(text))
-  return {cue:null,reply:'Hi. I’m here. How are you feeling today?'};
+  return {cue:null,greeting:true,reply:'Hi. I’m here. How are you feeling today?'};
  if(/\b(?:feeling better|feel better now|not feeling low anymore|not feeling down anymore|not sad anymore)\b/u.test(text))
   return {cue:'positive',reply:'I’m glad things feel a little better. Do you know what helped?'};
  if(/\b(?:nothing in particular|no clear reason|not sure why|dont know why|it just is)\b/u.test(text)&&previousCue)
@@ -178,6 +191,7 @@ export function localCheckinTurn(value,{picked=reflectionIntent(value),previousC
  const text=typed.toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
  const base=localReflectionTurn(typed,{picked,previousCue,repeat:Boolean(picked?.cue&&picked.cue===previousCue)});
  if(base.action)return base;
+ if(base.greeting)return recent.includes(base.reply)?{...base,reply:"Hey, I'm listening. What's on your mind?"}:base;
  if(base.smallTalk)return recent.includes(base.reply)?{...base,reply:"Still here with you. We can just chat."}:base;
  let reply;
  if(picked===null){

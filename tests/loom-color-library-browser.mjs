@@ -115,7 +115,35 @@ try{
  await button('Reset colors');assert.equal(await getFill(0),'#a4c9e2');
  await button('Confirm reset');assert.equal(await getFill(0),outline);
  await js('window.loomBack()');await click(page('alpine-lake'));assert.equal(await getFill(0),'#9fc296');
- console.log('23 offline previews, category filtering, genuine art fill, persisted independent resume, native back steps and narrow/landscape layout verified.');
+ for(const [color,areas] of [['Sky',[1,2,3,4,5,6]],['Lilac',[7,9,12,17]],['Sage',[8,13,18,20]],['Butter',[10,14,19]],['Rose',[11,15,16]]]){
+  await button(color);for(const i of areas)await paint(i);
+ }
+ await button('Finish coloring');
+ assert.equal(await getFill(0),'#9fc296');
+ await js('window.loomBack()');
+ await click('button[data-color-category=all]');await click(page('quick-flower'));
+ for(const [color,areas] of [['Sage',[0,1]],['Lilac',[2,4,6,8]],['Rose',[3,5,7,9]],['Butter',[10]]]){
+  await button(color);for(const i of areas)await paint(i);
+ }
+ assert.equal(await js('document.querySelector(".quiet-games-color-finish").dataset.finished'),'true','all areas automatically finish a drawing');
+ await js('window.loomBack()');await click('[data-color-gallery=open]');
+ assert.equal(await selected(),'Finished gallery');assert.equal(await shown('[data-finished-color-page=alpine-lake]'),true);
+ await wait(()=>js('document.querySelector("[data-finished-color-page=alpine-lake] img").naturalWidth>0'));
+ assert.equal(await js('decodeURIComponent(document.querySelector("[data-finished-color-page=alpine-lake] img").src).includes("#9fc296")'),true);
+ await metrics(393,791,true);await photo('Loom - Finished coloring gallery');
+ await cdp('Page.reload',{ignoreCache:true});await wait(()=>shown('#main[data-page=Today'));
+ await openColor();assert.equal(await shown('[data-resume-color-page=alpine-lake]'),false);
+ await click('[data-color-gallery=open]');await click('[data-finished-color-page=alpine-lake]');
+ assert.equal(await getFill(0),'#9fc296');
+ await button('Rose');await paint(1);
+ assert.equal(await js('window.loomBack()'),true);assert.equal(await selected(),'Finished gallery');
+ assert.equal(await js('document.activeElement.dataset.finishedColorPage'),'alpine-lake');
+ await click('[data-finished-color-page=alpine-lake]');assert.equal(await getFill(1),'#ed96b0');
+ await button('Move to in progress');await js('window.loomBack()');
+ assert.equal(await selected(),'Finished gallery');assert.equal(await shown('[data-finished-color-page=alpine-lake]'),false);
+ await js('window.loomBack()');assert.equal(await selected(),'Coloring library');
+ assert.equal(await shown('[data-resume-color-page=alpine-lake]'),true);
+ console.log('Library and Gallery verified: offline design art, mode/viewport fit, native Back, true-color preview, reload persistence, continued editing, and return to in progress.');
 }finally{
  ws?.close();
  const closed=new Promise(resolve=>chrome.once('exit',resolve));

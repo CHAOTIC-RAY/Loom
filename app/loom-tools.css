@@ -63,3 +63,61 @@
 .loom-petals-week [data-stamped="true"] .loom-petals-mark {background:var(--accent);border-color:var(--accent)}
 .loom-petals-week [aria-current="date"] .loom-petals-day {font-weight:700;color:var(--ink)}
 .loom-petals .primary {justify-self:start}
+
+/* Night Sounds is a regular route. Mixer state lives outside either screen. */
+#main[data-page=NightSounds]{min-block-size:100dvh;max-inline-size:none;padding:0}
+#app:has(>#main[data-page=NightSounds]){max-inline-size:none;padding:0}
+.loom-night-page{display:grid;gap:16px;min-block-size:100dvh;width:min(100%,760px);margin-inline:auto;
+ padding:clamp(16px,3vw,32px) max(16px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));align-content:start}
+.loom-night-page-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;padding-block:5px 4px}
+.loom-night-page-head h1{font-size:clamp(1.65rem,5.5vw,2.75rem);line-height:1.08;margin:2px 0 0}
+.loom-night-page-back{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding-inline:9px}
+.loom-night-page-back svg{width:16px;height:16px;transform:rotate(180deg)}
+[dir=rtl] .loom-night-page-back svg{transform:none}
+.loom-night-page .loom-night-sounds{width:100%}
+.loom-night-page .night-sounds-mixer-bar{top:max(6px,env(safe-area-inset-top));z-index:2}
+.loom-night-now[hidden]{display:none}
+.loom-night-now{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;
+ padding:4px 8px 4px 4px;margin-block:10px 4px;background:color-mix(in srgb,var(--lav) 28%,var(--white));border:1px solid var(--rule);border-radius:16px}
+.loom-night-now-open{display:flex;align-items:center;gap:9px;text-align:start;min-width:0;padding:4px 8px;min-height:46px;border-color:transparent}
+.loom-night-now-open>span:last-child{display:grid;gap:0;min-width:0}
+.loom-night-now-open strong{font-size:.91rem}
+.loom-night-now-sub{color:var(--quiet);font-size:.73rem}
+.loom-night-now-icon{width:31px;height:31px;flex:0 0 31px;border-radius:10px;display:grid;place-items:center;background:var(--lav);color:var(--accent)}
+.loom-night-now-icon svg{width:17px;height:17px}
+.loom-night-now-stop{min-height:44px;padding-inline:12px}
+
+/* Full-bleed artwork stays behind the scrolling drawer. */
+.loom-night-page{isolation:isolate;position:relative;row-gap:0;padding-block-start:0;
+ padding-block-end:calc(90px + env(safe-area-inset-bottom));scroll-padding-bottom:90px}
+.loom-night-page-head{position:sticky;top:0;z-index:4;
+ grid-template-columns:auto minmax(0,1fr);gap:12px;min-block-size:60px;
+ padding-block:max(8px,env(safe-area-inset-top)) 8px;
+ background:color-mix(in srgb,var(--paper) 89%,transparent);border-block-end:1px solid var(--rule)}
+.loom-night-page-head h1{font-size:clamp(1.26rem,5vw,2.1rem)}
+.loom-night-page-head .eyebrow{font-size:.63rem;letter-spacing:.11em;margin:0}
+.loom-night-page .loom-night-sounds.has-scene{padding-block-start:clamp(258px,53svh,600px)}
+.night-player-artwork{position:fixed;inset:0;z-index:0;min-width:0;overflow:hidden;
+ border:0;border-radius:0;isolation:isolate;pointer-events:none;background:var(--paper)}
+.night-player-artwork .loom-night-scene{position:absolute;inset:0 0 auto;width:100%;height:min(77svh,820px);
+ aspect-ratio:auto;border:0;border-radius:0}
+.night-player-artwork .loom-night-scene > :is(img,canvas){object-position:59% 50%}
+.night-player-artwork::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(to bottom,transparent 36%,color-mix(in srgb,var(--paper) 38%,transparent) 55%,var(--paper) 76%);z-index:2}
+.loom-night-page .has-scene .night-sounds-mixer-bar{position:relative;top:auto;margin-block-start:0;z-index:2;background:var(--paper)}
+.loom-night-page .has-scene .night-sounds-catalog{position:relative;z-index:2;background:var(--paper);border-radius:16px 16px 0 0;padding:12px 0 8px}
+.loom-night-player-float{position:fixed;z-index:6;inset-inline:0;inset-block-end:max(14px,calc(env(safe-area-inset-bottom) + 10px));
+ display:grid;justify-content:center;pointer-events:none}
+.loom-night-player-float .loom-night-primary{pointer-events:auto;min-height:48px;min-inline-size:100px;padding-inline:26px;
+ border-radius:999px;box-shadow:0 6px 22px color-mix(in srgb,var(--ink) 20%,transparent)}
+.night-sounds-end[hidden]{display:none}
+.night-sounds-end{min-height:40px;padding-inline:9px}
+@media(max-width:380px){
+ .loom-night-page{padding-inline:max(10px,env(safe-area-inset-left))}
+ .loom-night-page-back{padding-inline:6px}
+ .loom-night-page .night-sounds-controls{column-gap:5px}
+}
+@media (orientation:landscape) and (max-height:440px) {
+ .loom-night-page-head{min-block-size:54px}
+ .loom-night-page .loom-night-sounds.has-scene{padding-block-start:57svh}
+}

@@ -210,10 +210,10 @@
 }
 
 /* The library and artwork have separate layouts and back targets. */
-#sheet .loom-quiet-games[data-screen=play]:has(.quiet-games-view[data-color-stage=library]){max-width:min(100%,820px);width:100%}
-.quiet-games-view[data-color-stage=library]{gap:13px}
+#sheet .loom-quiet-games[data-screen=play]:has(.quiet-games-view:is([data-color-stage=library],[data-color-stage=gallery])){max-width:min(100%,820px);width:100%}
+.quiet-games-view:is([data-color-stage=library],[data-color-stage=gallery]){gap:13px}
 .quiet-games-view[data-game=color] .quiet-games-heading h3:focus{outline:0}
-.quiet-games-view[data-color-stage=library] .quiet-game-bar{
+.quiet-games-view:is([data-color-stage=library],[data-color-stage=gallery]) .quiet-game-bar{
  position:sticky;top:calc(-12px - env(safe-area-inset-top));z-index:2;
  background:var(--paper);padding-block:9px;border-block-end:1px solid var(--rule)
 }
@@ -250,3 +250,21 @@
 .quiet-games-color-resume .quiet-games-color-card-copy strong{font-size:.87rem}
 @container(max-width:315px){.quiet-games-color-resumes{grid-template-columns:1fr}}
 @media(hover:hover){.quiet-games-color-resume:hover{border-color:var(--accent)}}
+
+.quiet-games-color-gallery{display:grid;gap:14px;min-width:0}
+.quiet-games-color-gallery>.quiet-games-note{max-width:42ch}
+.quiet-games-color-gallery-button{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ width:100%;min-height:58px;padding:7px 12px;border:1px solid var(--rule);border-radius:15px;
+ text-align:start;color:var(--ink);background:color-mix(in srgb,var(--rose) 26%,var(--white))
+}
+.quiet-games-color-gallery-button .quiet-games-color-card-copy{padding:0}
+.quiet-games-color-gallery-button .quiet-games-color-card-copy strong{font-size:1.1rem}
+.quiet-games-color-gallery-count{
+ display:grid;min-width:29px;height:29px;place-items:center;border-radius:50%;
+ background:var(--white);border:1px solid var(--rule);font-size:.77rem;font-weight:650
+}
+.quiet-games-color-controls .quiet-games-color-finish[data-finished=false]:not(:disabled){
+ color:var(--white);background:var(--plum);border-color:var(--plum);font-weight:650
+}
+:root[data-theme=dark] .quiet-games-color-controls .quiet-games-color-finish[data-finished=false]:not(:disabled){color:var(--night-on-accent)}

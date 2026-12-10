@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNightMixer,nightSoundGroups,nightSoundTracks,renderNightTrack} from '../app/loom-night-sounds.js';
+import {createNightMixer,nightSoundGroups,nightSoundTimelines,nightSoundTracks,renderNightTrack} from '../app/loom-night-sounds.js';
 
 function rig(resume){
  let wall=100000,created=0,sourceCount=0;
@@ -24,11 +24,11 @@ function rig(resume){
  return {mix,context,gains,sources,scheduled,created:()=>created,sourceCount:()=>sourceCount,jump(ms){wall+=ms;},
   fire(){const events=[...scheduled.values()];scheduled.clear();for(const event of events)event.fn();}};
 }
-test('eleven finite, non-silent original loops are grouped and meet at the repeat seam',()=>{
+test('twelve finite, non-silent original loops are grouped and meet at the repeat seam',()=>{
  const clips=nightSoundTracks.map(({id})=>renderNightTrack(id));
- assert.equal(clips.length,11);
- assert.equal(new Set(nightSoundTracks.map(t=>t.id)).size,11);
- assert.deepEqual(nightSoundGroups.map(g=>nightSoundTracks.filter(t=>t.tone===g.id).length),[2,4,2,3]);
+ assert.equal(clips.length,12);
+ assert.equal(new Set(nightSoundTracks.map(t=>t.id)).size,12);
+ assert.deepEqual(nightSoundGroups.map(g=>nightSoundTracks.filter(t=>t.tone===g.id).length),[3,4,2,3]);
  for(const {sampleRate,samples} of clips){
   assert.equal(sampleRate,16000);
   assert.ok(samples.length>=sampleRate*12);
@@ -117,4 +117,43 @@ test('cancel while opening suppresses a delayed or failed audio context',async()
  const blocked=rig(()=>Promise.reject(new Error('Autoplay blocked')));
  await blocked.mix.play();assert.equal(blocked.mix.read().playing,false);
  assert.match(blocked.mix.read().error,/couldn’t start/i);
+});
+
+
+test('thunder has three measured, soft rumble onsets exactly on the published 42-second timeline',()=>{
+ const {sampleRate,samples}=renderNightTrack('thunder');
+ const {seconds,cues}=nightSoundTimelines.thunder;
+ assert.equal(seconds,42);
+ assert.deepEqual(cues,[4.5,17.75,31]);
+ assert.equal(samples.length,sampleRate*seconds);
+ assert.deepEqual(samples,renderNightTrack('thunder').samples);
+ const onsets=[];
+ let silent=true,silence=Infinity,peak=0,highestJump=0,prev=0;
+ for(let i=0;i<samples.length;i++){
+  const x=samples[i];
+  peak=Math.max(peak,Math.abs(x));highestJump=Math.max(highestJump,Math.abs(x-prev));prev=x;
+  if(x===0)silence++;else{if(silent)onsets.push(i);silence=0}
+  silent=silence>=sampleRate;
+ }
+ assert.deepEqual(onsets,cues.map(time=>time*sampleRate+1),'first nonzero sample follows each zero crossing at the given cue');
+ assert.equal(samples[0],0);assert.equal(samples.at(-1),0);
+ assert.ok(peak>.10&&peak<.211,{peak});
+ assert.ok(highestJump<.04,{highestJump});
+ const energy=(start,end)=>samples.subarray(start*sampleRate,end*sampleRate).reduce((sum,x)=>sum+x*x,0)/(Math.round(end*sampleRate)-Math.round(start*sampleRate));
+ for(const time of cues){
+  assert.ok(energy(time+.7,time+1.4)>energy(time,time+.16)*35,'onset ramps up gently');
+  assert.equal(energy(time-.4,time),0,'the track is quiet just before the flash cue');
+ }
+ assert.ok(!rig().mix.read().selected.has('thunder'),'thunder is opt-in');
+});
+
+test('shared music cue timings describe the actual generated loop lengths',()=>{
+ assert.deepEqual(nightSoundTimelines.pad.cues,[0,6,12,18]);
+ assert.deepEqual(nightSoundTimelines.keys.cues,[0,2.9,6.1,9.8,12.4,15.2,18.1,21.2]);
+ assert.deepEqual(nightSoundTimelines.bells.cues,[.7,5.8,11.7,18.3,23.1]);
+ for(const [id,{seconds,cues}] of Object.entries(nightSoundTimelines)){
+  const {samples,sampleRate}=renderNightTrack(id);
+  assert.equal(samples.length,seconds*sampleRate);
+  assert.ok(cues.every((t,i)=>t>=0&&t<seconds&&(!i||t>cues[i-1])));
+ }
 });

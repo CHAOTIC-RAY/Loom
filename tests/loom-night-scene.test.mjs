@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,stat} from 'node:fs/promises';
+import {mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
+const state=(levels,playing=true)=>({playing,selected:new Set(Object.keys(levels)),levels:new Map(Object.entries(levels))});
+
+test('pixel art follows strongest track, ignores muted layers, and resists slider jitter',()=>{
+ assert.equal(pickNightScene(state({window:65,pad:41})),'cabin');
+ assert.equal(pickNightScene(state({hearth:85,waves:48})),'camp');
+ assert.equal(pickNightScene(state({waves:70,fan:0})),'shore');
+ assert.equal(pickNightScene(state({bells:52,keys:41,thunder:8})),'quiet');
+ assert.equal(pickNightScene(state({thunder:72})),'cabin');
+ assert.equal(pickNightScene(state({hearth:0,wind:0})),'quiet');
+ assert.equal(pickNightScene(state({window:41,waves:45}),'cabin'),'cabin');
+ assert.equal(pickNightScene(state({window:41,waves:49}),'cabin'),'shore');
+});
+test('local lossless WebP artwork is tiny, distinct, and native-width',async()=>{
+ const assets=['cabin','camp','shore','quiet'].map(id=>new URL('../app/assets/night-scene/'+id+'.webp',import.meta.url));
+ const clips=await Promise.all(assets.map(f=>readFile(f)));
+ assert.ok(clips.reduce((sum,clip)=>sum+clip.length,0)<50000);
+ for(const clip of clips){
+  assert.equal(clip.subarray(8,16).toString(),'WEBPVP8L');
+  const dims=clip.readUInt32LE(21);
+  assert.equal((dims&0x3fff)+1,192);
+  assert.equal(((dims>>14)&0x3fff)+1,120);
+ }
+ assert.equal(new Set(clips.map(clip=>clip.toString('base64'))).size,4);
+});
+function fakeCanvas(){
+ const ops=[];
+ const ctx={ops,globalAlpha:1,fillStyle:'',clearRect(){ops.push(['clear']);},fillRect(x,y,w,h){ops.push([this.fillStyle,x,y,w,h,this.globalAlpha]);},
+ beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){ops.push(['polygon',this.fillStyle,this.globalAlpha]);}};
+ return ctx;
+}
+test('audio cue has a smooth bounded rise, does not appear before its timestamp, and cannot stack to a flash',()=>{
+ assert.equal(nightSceneCueEnvelope('thunder',-5),0);
+ assert.equal(nightSceneCueEnvelope('thunder',0),0);
+ assert.equal(nightSceneCueEnvelope('thunder',225),1);
+ assert.equal(nightSceneCueEnvelope('thunder',880),0);
+ const ctx=fakeCanvas(),cue={kind:'thunder',at:1000,strength:1};
+ paintNightScene(ctx,'cabin',500,[cue],999);
+ assert.ok(!ctx.ops.some(([col])=>col==='#a993d2'));
+ ctx.ops.length=0;
+ paintNightScene(ctx,'cabin',500,[cue,cue,cue],1225);
+ const glow=ctx.ops.filter(([col])=>col==='#a993d2');
+ assert.ok(glow.length>10);assert.ok(glow.every(op=>op.at(-1)<=.14));
+ ctx.ops.length=0;paintNightScene(ctx,'quiet',500,[cue],1225);
+ const lit=ctx.ops.filter(([col])=>col==='#a993d2');
+ assert.equal(lit.length,1);
+ assert.deepEqual(lit[0].slice(1,5),[108,20,47,35]);
+ assert.ok(lit[0].at(-1)<=.1);
+ const dry=fakeCanvas(),wet=fakeCanvas();
+ paintNightScene(dry,'cabin',500,[],500,0);paintNightScene(wet,'cabin',500,[],500,1);
+ assert.ok(wet.ops.length>dry.ops.length+100);
+});
+test('hero loads only its active poster, settles before replacing it, and shuts down animations',async t=>{
+ const old={},who={listeners:new Map()},pref={listeners:new Map(),matches:false};
+ for(const o of [who,pref]){
+  o.addEventListener=(key,fn)=>o.listeners.set(key,fn);o.removeEventListener=key=>o.listeners.delete(key);
+ }
+ who.hidden=false;who.documentElement={dataset:{}};
+ let now=0,sequence=0;
+ const frames=new Map(),timers=new Map(),loads=[];
+ const context=fakeCanvas();
+ const node=tag=>{
+  const n={tag,attributes:{},dataset:{},append(...kids){this.kids=kids},setAttribute(k,v){this.attributes[k]=v;}};
+  if(tag==='canvas')n.getContext=()=>context;
+  if(tag==='img')Object.defineProperty(n,'src',{set:url=>loads.push(url)});
+  return n;
+ };
+ for(const [key,value] of Object.entries({
+  document:who,matchMedia:()=>pref,
+  requestAnimationFrame:fn=>{frames.set(++sequence,fn);return sequence},
+  cancelAnimationFrame:id=>frames.delete(id),
+  setTimeout:fn=>{timers.set(++sequence,fn);return sequence},
+  clearTimeout:id=>timers.delete(id),
+ })){
+  old[key]=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{configurable:true,value});
+ }
+ t.mock.method(performance,'now',()=>now);
+ let dispose=()=>{};
+ t.after(()=>{dispose();for(const [key,desc] of Object.entries(old)){if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key];}});
+ const step=time=>{now=time;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn(now));};
+ const flush=()=>{const pending=[...timers.values()];timers.clear();pending.forEach(fn=>fn());};
+ const hero=mountNightScene({node});dispose=hero.destroy;
+ hero.update(state({window:70,pad:25},false));
+ assert.equal(loads.length,1);assert.match(loads[0],/cabin.webp$/u);
+ assert.equal(frames.size,0);
+ hero.update(state({window:70,pad:25}));step(20);
+ assert.equal(frames.size,1);
+ assert.equal(hero.cue({kind:'thunder',at:150,strength:.6}),true);
+ step(140);assert.ok(!context.ops.some(op=>op[0]==='#a993d2'));
+ step(350);assert.ok(context.ops.some(op=>op[0]==='#a993d2'));
+ hero.update(state({window:70,waves:74}));
+ assert.equal(timers.size,0);
+ hero.update(state({window:65,waves:90}));
+ assert.equal(timers.size,1);assert.equal(loads.length,1);
+ flush();assert.equal(hero.root.dataset.scene,'shore');
+ assert.match(loads.at(-1),/shore.webp$/u);
+ pref.matches=true;pref.listeners.get('change')();
+ assert.equal(frames.size,0);assert.equal(hero.cue({kind:'wave',at:400}),false);
+ pref.matches=false;pref.listeners.get('change')();
+ who.hidden=true;who.listeners.get('visibilitychange')();
+ assert.equal(frames.size,0);
+ who.hidden=false;who.listeners.get('visibilitychange')();assert.equal(frames.size,1);
+ hero.update(state({waves:0}));assert.equal(frames.size,0);
+ hero.destroy();assert.equal(pref.listeners.size,0);assert.equal(who.listeners.size,0);
+});

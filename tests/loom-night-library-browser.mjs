@@ -38,12 +38,12 @@ const button=text=>js('Array.from(document.querySelectorAll("button")).find(b=>b
 const exists=selector=>js('!!document.querySelector('+JSON.stringify(selector)+')');
 const layer=id=>'[data-sound='+id+']';
 const status=()=>js('document.querySelector(".night-sounds-status")?.textContent');
-async function photo(){
+async function photo(name='Loom - Night Sounds'){
  const dir=process.env.SCREENSHOTS;if(!dir)return;
  await mkdir(dir,{recursive:true});
  await js('document.fonts.ready.then(()=>true)');
  const snap=await cdp('Page.captureScreenshot',{format:'png'});
- await writeFile(join(dir,'Loom - Night Sounds.png'),Buffer.from(snap.data,'base64'));
+ await writeFile(join(dir,name+'.png'),Buffer.from(snap.data,'base64'));
 }
 
 try{
@@ -55,31 +55,65 @@ try{
  await cdp('Page.enable');await metrics(393,791,true);
  await cdp('Page.navigate',{url:base});
  await wait(()=>exists('#main[data-page=Setup]'));await button('Skip setup');await wait(()=>exists('#main[data-page=Today]'));
- await click('[data-tab=Tools]');await click('[data-tool=night]');await wait(()=>exists('#sheet .loom-night-sounds'));
+ assert.equal(await js('document.querySelector(".loom-night-now").hidden'),true);
+ await click('[data-tab=Tools]');await click('[data-tool=night]');await wait(()=>exists('#main[data-page=NightSounds] .loom-night-sounds'));
+ assert.equal(await js('document.querySelector("#sheet").open||!document.querySelector("#tabs").hidden'),false);
  assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-sound-group]"),e=>e.dataset.soundGroup)'),['rain','outside','steady','music']);
- assert.equal(await js('document.querySelectorAll(".night-sounds-layer").length'),11);
+ assert.equal(await js('document.querySelectorAll(".night-sounds-layer").length'),12);
  assert.equal(await js('document.querySelectorAll(".night-sounds-layer[data-selected=true]").length'),2);
+ await photo('Loom - Full-screen Night Sounds');
  await js('document.querySelector("[data-sound-group=outside]").scrollIntoView({block:"start"})');
  await photo();
  await js('document.querySelector("[data-sound-group=music]").scrollIntoView({block:"end"})');
- assert.equal(await js('(()=>{const p=document.querySelector(".night-sounds-mixer-bar").getBoundingClientRect(),s=document.querySelector("#sheet").getBoundingClientRect();return p.top>=s.top-1&&p.bottom<=s.bottom+1})()'),true);
+ assert.equal(await js('(()=>{const p=document.querySelector(".loom-night-primary").getBoundingClientRect(),s=innerHeight;return p.top>=0&&p.bottom<=s})()'),true);
  await cdp('Network.enable');
  await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
- await button('Play mix');
+ await button('Play Night Sounds');
  await wait(async()=>await status()==='Playing 2 layers');
+ await js('scrollTo({top:0,behavior:"instant"})');
+ await wait(()=>js('document.querySelector(".loom-night-scene")?.dataset.scene==="cabin"'));
+ assert.equal(await js('(()=>{const art=document.querySelector(".night-player-artwork"),r=art.getBoundingClientRect(),stage=art.querySelector("figure");return r.top===0&&Math.abs(r.width-innerWidth)<2&&r.bottom>=innerHeight-1&&getComputedStyle(stage).borderRadius==="0px"})()'),true);
+ assert.equal(await js('Array.from(document.querySelectorAll(".night-sounds-layer")).every(card=>card.querySelector("button")&&card.querySelector("input[type=range]"))'),true);
+ await js('window.thunderCues=[];document.querySelector(".loom-night-scene").addEventListener("loom:night-cue",e=>{if(e.detail.kind==="thunder")window.thunderCues.push(e.detail)})');
+ await click(layer('thunder')+' button');
+ await wait(()=>js('window.thunderCues.length>0'));
+ await click(layer('thunder')+' button');
+ await wait(async()=>await status()==='Playing 2 layers');
+ await button('Pause Night Sounds');
+ await wait(async()=>await status()==='Mix paused.');
+ await button('Resume Night Sounds');
+ await wait(async()=>await status()==='Playing 2 layers');
+ await click(layer('waves')+' button');
+ await js('(()=>{const x=document.querySelector("[data-sound=waves] input");x.value="100";x.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ await wait(()=>js('document.querySelector(".loom-night-scene")?.dataset.scene==="shore"'));
+ await photo('Loom - Moonlit Shore player');
+ await click(layer('waves')+' button');
+ await wait(()=>js('document.querySelector(".loom-night-scene")?.dataset.scene==="cabin"'));
  await click(layer('fan')+' button');
  await wait(async()=>await status()==='Playing 3 layers');
  const vol=await js('(()=>{const bar=document.querySelector("[data-sound=fan] input");bar.value="20";bar.dispatchEvent(new Event("input",{bubbles:true}));return document.querySelector("[data-sound=fan] .night-sounds-percent").textContent})()');
  assert.equal(vol,'20%');
  await js('(()=>{const select=document.querySelector(".night-sounds-timer-label select");select.value="15";select.dispatchEvent(new Event("change",{bubbles:true}))})()');
  assert.match(await js('document.querySelector(".night-sounds-countdown").textContent'),/^(15:00|14:59)$/);
- await js('window.loomBack()');await wait(()=>js('!document.querySelector("#sheet").open'));
+ assert.equal(await js('window.loomBack()'),true);await wait(()=>exists('#main[data-page=Tools]'));
  assert.equal(await js('document.querySelector(".loom-tools").dataset.soundPlaying'),'true');
- await click('[data-tool=night]');await wait(async()=>await status()==='Playing 3 layers');await button('Stop mix');
- assert.equal(await js('document.querySelector(".night-sounds-countdown").hidden'),true);
- await metrics(320,568,true);
- assert.equal(await js('document.querySelector("#sheet").scrollWidth<=innerWidth'),true);
- console.log('Mobile library: all four groups and 11 layers, offline playback with a new mixed layer, independent volume, timer, continued playback after closing, and sticky controls verified.');
+ await click('[data-tab=Today]');
+ await wait(()=>js('!document.querySelector(".loom-night-now")?.hidden'));
+ assert.equal(await js('document.querySelector(".loom-night-now").nextElementSibling.classList.contains("loom-featured-home")'),true);
+ await js('document.querySelector(".loom-night-now").scrollIntoView({block:"center",behavior:"instant"})');
+ await photo('Loom - Today Night Sounds widget');
+ await button('Open Night Sounds');await wait(async()=>await status()==='Playing 3 layers');
+ assert.equal(await js('document.querySelector(".night-sounds-countdown").hidden'),false);
+ for(const [w,h] of [[320,568],[360,640],[740,355]]){
+  await metrics(w,h,true);
+  await js('document.querySelector("[data-sound=bells]").scrollIntoView({block:"end",behavior:"instant"})');
+  assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true);
+  assert.equal(await js('(()=>{const b=document.querySelector(".loom-night-primary").getBoundingClientRect();return b.top>=0&&b.bottom<innerHeight&&b.bottom>innerHeight-42&&b.right<=innerWidth&&b.height>=44&&document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2)===document.querySelector(".loom-night-primary")})()'),true);
+ }
+ assert.equal(await js('window.loomBack()'),true);await wait(()=>exists('#main[data-page=Today]'));
+ await button('Stop Night Sounds');
+ await wait(()=>js('document.querySelector(".loom-night-now")?.hidden'));
+ console.log('Full-page Night Sounds, offline mix continuity across Back, and Today now-playing and stop controls verified.');
 }finally{
  ws?.close();
  const closed=new Promise(resolve=>chrome.once('exit',resolve));

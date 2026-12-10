@@ -15,14 +15,19 @@ import java.util.zip.ZipFile;
 
 public final class LoomApkAssetsTest {
  private static void require(boolean condition,String failure){if(!condition)throw new AssertionError(failure);}
- public static void main(String[] args)throws Exception{
-  require(args.length==2,"Usage: signed.apk web-dist-directory");
-  Path web=Paths.get(args[1]);
-  Map<String,Path> sources=new HashMap<>();
-  try(Stream<Path> files=Files.walk(web)){
-   files.filter(Files::isRegularFile).forEach(p->sources.put("assets/web/"+
-     web.relativize(p).toString().replace(File.separatorChar,'/'),p));
+ private static int collect(Map<String,Path> sources,Path root,String prefix)throws Exception{
+  int size=sources.size();
+  try(Stream<Path> files=Files.walk(root)){
+   files.filter(Files::isRegularFile).forEach(p->sources.put(prefix+
+     root.relativize(p).toString().replace(File.separatorChar,'/'),p));
   }
+  return sources.size()-size;
+ }
+ public static void main(String[] args)throws Exception{
+  require(args.length==2||args.length==3,"Usage: signed.apk web-dist-directory [night-sound-directory]");
+  Map<String,Path> sources=new HashMap<>();
+  collect(sources,Paths.get(args[1]),"assets/web/");
+  if(args.length==3)require(collect(sources,Paths.get(args[2]),"assets/night-sounds/")>0,"No native Night Sounds assets");
   for(String core:new String[]{"index.html","main.js","loom.css","knowledge-catalog.json"}){
    Path required=sources.get("assets/web/"+core);
    require(required!=null&&Files.size(required)>0,"Empty or missing web source "+core);
@@ -53,6 +58,6 @@ public final class LoomApkAssetsTest {
    }
   }
   require(sources.isEmpty(),"Missing APK assets: "+sources.keySet());
-  System.out.println("Signed APK archive has "+actual+" canonical Android asset paths, all byte-for-byte identical to dist.");
+  System.out.println("Signed APK archive has "+actual+" canonical Android asset paths, all byte-for-byte identical to the staged sources.");
  }
 }

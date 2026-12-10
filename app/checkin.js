@@ -284,13 +284,13 @@ export function launchCheckin(date,H,startTopic){
    const topic=automaticQuestionTopic(picked,turn,typed);
    if(topic){
     if(talkFollowupsOn()){
-     if(!followupsCoolingDown())void addTalkFollowup(topic);
+     if(!followupsCoolingDown())void addTalkFollowup(topic,turn);
      else replyHelp.textContent=webFollowupStatus()||'AI couldn’t add a question right now. This reply is on-device.';
     }
    }
   }
  }
- async function addTalkFollowup(topic){
+ async function addTalkFollowup(topic,turn){
   const request=new AbortController();reflectionAbort=request;
   const resultSlot=node('div',null,'loom-reflection-typing');
   answers.prepend(resultSlot);
@@ -306,6 +306,10 @@ export function launchCheckin(date,H,startTopic){
     resultSlot.remove();return;
    }
    activeFollowup=result.reply;
+   // Keep a direct acknowledgement for a low mood, but let AI ask the one
+   // follow-up instead of putting two questions in the same turn.
+   if(turn?.cue==='low'&&!turn.smallTalk)
+    question.textContent=question.textContent.match(/^[^.!?]+[.!]/u)?.[0]||"I'm sorry today feels hard.";
    resultSlot.classList.remove('loom-reflection-typing');
    resultSlot.classList.add('loom-auto-question','checkin-talk-followup');
    resultSlot.replaceChildren(node('p','AI follow-up','eyebrow'),node('p',result.reply));

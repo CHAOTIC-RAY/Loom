@@ -65,3 +65,20 @@ test('both messages in the follow-up screenshot answer what was asked',()=>{
  assert.equal(answer.cue,'positive');
  assert.equal(automaticQuestionTopic(again,answer,second),'feelings');
 });
+
+test('a normal reply to the initial check-in uses AI without special phrasing',()=>{
+ for(const input of ['Not so good','Not too great today.','Honestly, could be better','Been better','Not doing so good']){
+  const turn=localCheckinTurn(input);
+  assert.equal(turn.cue,'low',input);
+  assert.match(turn.reply,/sorry/);
+  assert.equal(automaticQuestionTopic(reflectionIntent(input),turn,input),'low',input);
+ }
+ for(const input of ['Meh','A bit of a mixed day.']){
+  const turn=localCheckinTurn(input);
+  assert.equal(automaticQuestionTopic(reflectionIntent(input),turn,input),'feelings',input);
+ }
+ for(const input of ['Hi','Hi Loom','My cramps are bad','I want to die']){
+  const turn=localCheckinTurn(input);
+  assert.equal(automaticQuestionTopic(reflectionIntent(input),turn,input),null,input);
+ }
+});

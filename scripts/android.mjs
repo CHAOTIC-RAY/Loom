@@ -1,3 +1,4 @@
+import {stageNightSoundAssets} from './stage-night-sound-assets.mjs';
 import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';
 const project=fileURLToPath(new URL('../',import.meta.url));process.chdir(project);
 const windows=process.platform==='win32',ext=windows?'.exe':'', kit=path.join(os.homedir(),'Loom Android SDK');
@@ -19,17 +20,21 @@ const make=(...p)=>{const q=path.join(w,...p);fs.mkdirSync(q,{recursive:true});r
 const compiled=make('classes'),dex=make('dex'),res=make('res','drawable'), assets=make('assets','web');
 const unit=make('unit');
 run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/src/LoomWebAssets.java','android/src/LoomBoot.java',
- 'android/src/LoomAiPreviewTransport.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomBootTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
+ 'android/src/LoomAiPreviewTransport.java','android/src/LoomNightMix.java','android/test/LoomNightMixTest.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomBootTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomReleasePolicyTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomWebAssetsTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomBootTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomAiPreviewTransportTest');
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomNightMixTest');
 for(const required of ['index.html','main.js','loom.css','knowledge-catalog.json']){
  const file=path.join('dist',required);
  if(!fs.existsSync(file)||!fs.statSync(file).size)throw Error('APK is missing its offline app asset: '+required);
 }
 fs.copyFileSync('app/assets/loom-192.png',path.join(res,'loom.png'));
 fs.cpSync('dist',assets,{recursive:true});
+const nightAssetDir=make('assets','night-sounds');
+const nightAudio=stageNightSoundAssets(nightAssetDir);
+console.log('Offline Night Sounds: '+nightAudio.count+' layers, '+nightAudio.bytes+' PCM bytes');
 const preview=process.env.LOOM_CI_PREVIEW==='1', releaseStore=process.env.LOOM_ANDROID_RELEASE_KEYSTORE;
 if(preview&&releaseStore)throw Error('A CI Preview must not use the release signing key.');
 if(releaseStore){
@@ -39,6 +44,12 @@ if(releaseStore){
  if(!fs.existsSync(releaseStore))throw Error('Configured release keystore does not exist.');
 }
 const sourceManifest=fs.readFileSync('android/AndroidManifest.xml','utf8');
+const nativePlaybackService=sourceManifest.match(/<service[^>]*LoomNightSoundsService[^>]*>/)?.[0]||'';
+if(!nativePlaybackService.includes('android:foregroundServiceType="mediaPlayback"')||
+ !nativePlaybackService.includes('android:exported="false"')||
+ !['FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','WAKE_LOCK'].every(name=>sourceManifest.includes('android.permission.'+name+'"')))
+ throw Error('Android manifest must register the private Night Sounds foreground playback service and permissions.');
+
 let manifest=path.join(project,'android','AndroidManifest.xml');
 if(preview||releaseStore){
  manifest=path.join(w,'AndroidManifest.xml');
@@ -73,6 +84,6 @@ if(releaseStore){
 }
 run(java('java'),'-jar',path.join(bt,'lib','apksigner.jar'),'sign',...args,'--out',apk,aligned);
 run(android('zipalign'),'-c','4',apk);
-run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomApkAssetsTest',apk,path.join(project,'dist'));
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomApkAssetsTest',apk,path.join(project,'dist'),nightAssetDir);
 run(java('java'),'-jar',path.join(bt,'lib','apksigner.jar'),'verify','--verbose','--print-certs',apk);
 run(android('aapt2'),'dump','badging',apk);console.log('APK: '+apk);

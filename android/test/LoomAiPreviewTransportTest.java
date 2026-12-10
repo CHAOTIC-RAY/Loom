@@ -57,6 +57,13 @@ public final class LoomAiPreviewTransportTest {
    equal(LoomAiPreviewTransport.followup(bad,noConnect),0,"{}");
    expect(noConnect.count==0);
   }
+  Fixture draft=new Fixture(200,"{\"kind\":\"guide-draft\"}");draft.endpoint=LoomAiPreviewTransport.FOLLOWUP_ENDPOINT;
+  equal(LoomAiPreviewTransport.guideDraft("contraception-effects",draft),200,"{\"kind\":\"guide-draft\"}");
+  expect("{\"mode\":\"guide-draft\",\"topic\":\"contraception-effects\",\"consent\":true}".equals(new String(draft.conn.sent.toByteArray(),StandardCharsets.UTF_8)));
+  expect(draft.conn.getRequestProperty("Authorization")==null&&draft.conn.getRequestProperty("Cookie")==null);
+  Fixture privateDraft=new Fixture(200,"{}");
+  equal(LoomAiPreviewTransport.guideDraft("Side effects of birth control",privateDraft),0,"{}");
+  expect(privateDraft.count==0);
   Fixture forbidden=new Fixture(403,"{\"error\":\"unavailable\"}");
   equal(LoomAiPreviewTransport.exchange(CODE,"capability","",forbidden),403,"{\"error\":\"unavailable\"}");
   expect(forbidden.conn.errorRead);

@@ -1,6 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.chaosstudio.loom" android:versionCode="35" android:versionName="0.1.34">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.chaosstudio.loom" android:versionCode="36" android:versionName="0.1.35">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="content" android:mimeType="application/vnd.android.package-archive"/></intent></queries>
@@ -8,6 +11,7 @@
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 <application android:label="Loom" android:icon="@drawable/loom" android:allowBackup="false" android:usesCleartextTraffic="false" android:debuggable="true" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
  <activity android:name=".Main" android:enableOnBackInvokedCallback="true" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+ <service android:name=".LoomNightSoundsService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>
  <provider android:name=".LoomUpdateFile" android:authorities="com.chaosstudio.loom.updates" android:exported="false" android:grantUriPermissions="true"/>
  <receiver android:name=".Reminder" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
 </application></manifest>

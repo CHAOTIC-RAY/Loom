@@ -196,14 +196,30 @@ export function compactColoringHistory(edits,page=simplePage){
  const start=applyColoringEdits(edits.slice(0,split),page).flatMap((fill,i)=>fill===BLANK?[]:[[i,fill]]);
  return [...start,...edits.slice(split)];
 }
+export function readColoringPageState(raw,page=simplePage){
+ const {history,compacted}=readColoringHistory(raw,page);
+ const fills=applyColoringEdits(history,page);
+ const count=fills.filter(fill=>fill!==BLANK).length;
+ let updatedAt=0,completedAt=0,marked;
+ const validStamp=stamp=>Number.isFinite(stamp)&&stamp>0&&stamp<=Date.now()+86400000;
+ if(history.length)try{
+  const saved=JSON.parse(raw);
+  if(validStamp(saved.updatedAt))updatedAt=saved.updatedAt;
+  if(validStamp(saved.completedAt))completedAt=saved.completedAt;
+  if(typeof saved.finished==='boolean')marked=saved.finished;
+ }catch{}
+ const finished=count>0&&(marked??count===page.regions.length);
+ return {history,compacted,fills,count,updatedAt,finished,completedAt:finished?(completedAt||updatedAt):0};
+}
+
 const coloringKey=page=>page===simplePage?COLOR_HISTORY_KEY:COLOR_HISTORY_KEY+':'+page.id;
 function resumeColoring(page){
- try{return readColoringHistory(localStorage.getItem(coloringKey(page)),page)}
- catch{return {history:[],compacted:false}}
+ try{return readColoringPageState(localStorage.getItem(coloringKey(page)),page)}
+ catch{return readColoringPageState(null,page)}
 }
-function preserveColoring(history,compacted,page){
+function preserveColoring(history,compacted,page,finished,completedAt){
  try{
-  if(history.length)localStorage.setItem(coloringKey(page),JSON.stringify({edits:history,compacted,updatedAt:Date.now()}));
+  if(history.length)localStorage.setItem(coloringKey(page),JSON.stringify({edits:history,compacted,updatedAt:Date.now(),finished,completedAt}));
   else localStorage.removeItem(coloringKey(page));
   return true;
  }catch{return false}
@@ -318,10 +334,10 @@ async function saveColoringVideo(blob,signal){
  }
 }
 function coloringEditor({page,node,add,button,onPlay}){
- let {history,compacted}=resumeColoring(page),regions=[];
+ let {history,compacted,count,finished,completedAt}=resumeColoring(page),regions=[];
  let color=COLORING[0],action=null,zoomed=false,confirmClear=false;
  const palette=uiBoard(node,'quiet-games-palette','Coloring palette');
- const status=liveLine(node,history.length?'Pick up where you left off.':'Pick a color, then tap the picture.');
+ const status=liveLine(node,finished?'Saved in your finished gallery. You can still edit it.':history.length?'Pick up where you left off.':'Pick a color, then tap the picture.');
  const historyNote=node('p','Earlier edits are condensed. The replay keeps your most recent strokes.','quiet-games-note quiet-games-color-help');
  const paper=node('div',null,'quiet-games-color-paper');
  const type=formatAvailable();
@@ -341,15 +357,31 @@ function coloringEditor({page,node,add,button,onPlay}){
  },'quiet');
  const undo=button('Undo',()=>{
   if(!history.length)return;
-  history.pop();confirmClear=false;persist();paint();status.textContent='Last color undone.';updateTools();
+  history.pop();confirmClear=false;const saved=storeEdits();paint();status.textContent=saved?'Last color undone.':'Last color undone here, but changes couldn’t be saved.';updateTools();
  },'quiet');
  const clear=button('Reset colors',()=>{
   if(!confirmClear){confirmClear=true;status.textContent='Tap Confirm reset to clear colors on this page only.';updateTools();return}
-  history=[];compacted=false;confirmClear=false;const saved=persist();paint();
+  history=[];compacted=false;confirmClear=false;const saved=storeEdits();paint();
   status.textContent=saved?'Colors cleared.':'Colors cleared here, but changes could not be saved.';updateTools();
  },'quiet');
+ const finish=button('Finish',()=>{
+  if(!count||action)return;
+  const next=!finished,stamp=next?Date.now():0;
+  const saved=preserveColoring(history,compacted,page,next,stamp);
+  if(saved){finished=next;completedAt=stamp;confirmClear=false}
+  status.textContent=saved?(next?'Finished. See it in your gallery.':'Moved back to Continue coloring.'):'Couldn’t update the gallery on this device.';
+  updateTools();
+ },'quiet quiet-games-color-finish');
  const fallback=type?null:node('p','You can watch replays here. Video export isn’t available on this device.','quiet-games-note quiet-games-color-help');
- function persist(){return preserveColoring(history,compacted,page)}
+ function storeEdits(){
+  const before=count;
+  count=applyColoringEdits(history,page).filter(fill=>fill!==BLANK).length;
+  if(count===0){finished=false;completedAt=0}
+  else if(!finished&&before<page.regions.length&&count===page.regions.length){
+   finished=true;completedAt=Date.now();
+  }
+  return preserveColoring(history,compacted,page,finished,completedAt);
+ }
  function paint(fills=applyColoringEdits(history,page)){
   regions.forEach((region,i)=>{
    const fill=fills[i],name=COLORING.find(item=>item[1]===fill)?.[0];
@@ -363,6 +395,9 @@ function coloringEditor({page,node,add,button,onPlay}){
   regions.forEach(region=>region.setAttribute('aria-disabled',String(!!action)));
   playback.disabled=!history.length;playback.textContent=action?(action.export?'Cancel video':'Stop replay'):'Replay coloring';
   download.hidden=!type;download.disabled=!history.length||!!action;clear.disabled=!history.length||!!action;historyNote.hidden=!compacted;
+  finish.textContent=finished?'Reopen':'Finish';finish.disabled=!count||!!action;
+  finish.setAttribute('aria-label',finished?'Move to in progress':'Finish coloring');
+  finish.dataset.finished=String(finished);
   clear.textContent=confirmClear?'Confirm reset':'Reset colors';
   undo.disabled=!history.length||!!action;undo.hidden=false;
   zoom.hidden=!isDetailed(page);zoom.textContent=zoomed?'Zoom out':'Zoom in';
@@ -373,11 +408,11 @@ function coloringEditor({page,node,add,button,onPlay}){
   confirmClear=false;
   history.push([i,color[1]]);onPlay?.();
   if(history.length>COLOR_HISTORY_LIMIT){history=compactColoringHistory(history,page);compacted=true}
-  const saved=persist();
+  const wasFinished=finished,saved=storeEdits();
   regions[i].setAttribute('fill',color[1]);
   const name=color[1]===BLANK?'uncolored':color[0];
   regions[i].setAttribute('aria-label',page.regions[i].label+', '+name);
-  status.textContent=name+'.'+(saved?'':' This page can’t be saved on this device.');updateTools();
+  status.textContent=!saved?name+'. This page can’t be saved on this device.':!wasFinished&&finished?'All areas colored. Saved to your finished gallery.':name+'.';updateTools();
  }
  function mountArt(){
   const art=makeColoringArt(page);regions=art.regions;paper.replaceChildren(art.svg);
@@ -413,29 +448,39 @@ function coloringEditor({page,node,add,button,onPlay}){
   }finally{action=null;paint();updateTools()}
  }
  mountArt();
- const controls=add(node('div',null,'quiet-games-color-controls'),playback,download,undo,clear);
+ const controls=add(node('div',null,'quiet-games-color-controls'),finish,playback,download,undo,clear);
  const view=add(node('div',null,'quiet-games-play quiet-games-color'),palette,paper,
   add(node('div',null,'quiet-games-color-meta'),status,zoom),controls,historyNote,fallback);
  return {view,stop};
 }
 
-const previewImages=new Map();
-function coloringThumbnail(page){
- if(previewImages.has(page.id))return previewImages.get(page.id);
- const tint=coloringCategories.find(category=>category.id===page.category)?.ink||INK;
+const previewImages=new Map(),coloredPreviews=new Map();
+export function coloringThumbnail(page,fills=null){
+ const painted=fills?.some(fill=>fill!==BLANK);
+ const signature=painted?fills.join(','):'';
+ if(painted&&coloredPreviews.get(page.id)?.signature===signature)return coloredPreviews.get(page.id).src;
+ if(!painted&&previewImages.has(page.id))return previewImages.get(page.id);
+ const tint=painted?INK:coloringCategories.find(category=>category.id===page.category)?.ink||INK;
  const path=(d,a)=>'<path d="'+d+'" '+a+'/>';
  let strokes;
- if(page.ink)strokes=path(page.ink,'fill="'+tint+'" fill-rule="evenodd"');
- else{
+ if(page.ink){
+  const colors=painted?page.regions.map(({d},i)=>fills[i]===BLANK?'':path(d,'fill="'+fills[i]+'" fill-rule="evenodd"')).join(''):'';
+  strokes=colors+path(page.ink,'fill="'+tint+'" fill-rule="evenodd"');
+ }else{
   const stem=isDetailed(page)?'':path(STEM,'fill="none" stroke="'+tint+'" stroke-width="2"');
-  const parts=page.regions.map(({d,angle},i)=>path(d,'fill="'+(i%7===3?tint:'none')+'" fill-opacity=".18" stroke="'+tint+'" stroke-width="2"'+
-   (angle?' transform="rotate('+angle+' 160 134)"':''))).join('');
+  const parts=page.regions.map(({d,angle},i)=>{
+   const fill=painted?(fills[i]===BLANK?'none':fills[i]):(i%7===3?tint:'none');
+   return path(d,'fill="'+fill+'" fill-opacity="'+(painted?'1':'.18')+'" fill-rule="evenodd" stroke="'+tint+'" stroke-width="2"'+
+    (angle?' transform="rotate('+angle+' 160 134)"':''));
+  }).join('');
   const accents=page.lines?.length?path(page.lines.join(''),'fill="none" stroke="'+tint+'" stroke-width="1.6"'):'';
   strokes=stem+parts+accents;
  }
  const markup='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><rect width="320" height="320" fill="#fff8ef"/>'+strokes+'</svg>';
  const src='data:image/svg+xml,'+encodeURIComponent(markup);
- previewImages.set(page.id,src);return src;
+ if(painted)coloredPreviews.set(page.id,{signature,src});
+ else previewImages.set(page.id,src);
+ return src;
 }
 
 function coloringLibrary(deps){
@@ -444,10 +489,17 @@ function coloringLibrary(deps){
  const shelf=node('div',null,'quiet-games-color-library');
  const filters=uiBoard(node,'quiet-games-color-filters','Coloring library categories');
  const list=node('div',null,'quiet-games-color-shelves');
+ const gallery=node('section',null,'quiet-games-color-gallery');
  const title=node('p','Pick a drawing. Your colors are saved as you go, on this device.','quiet-games-note');
- shelf.append(title,filters,list);
- let category='all',selected=null,selectedOrigin='category',editor=null,lastScroll=0;
- const cardMap=new Map(), filterMap=new Map();
+ const galleryCount=node('span','0','quiet-games-color-gallery-count');
+ galleryCount.setAttribute('aria-hidden','true');
+ const galleryButton=add(button('',showGallery,'quiet-games-color-gallery-button'),
+  add(node('span',null,'quiet-games-color-card-copy'),node('strong','Finished gallery'),node('span','The pages you’ve made your own.')),galleryCount);
+ galleryButton.setAttribute('aria-label','Finished gallery');
+ galleryButton.dataset.colorGallery='open';
+ shelf.append(title,galleryButton,filters,list);
+ let category='all',selected=null,selectedOrigin='category',editor=null,lastScroll=0,inGallery=false,libraryScroll=0;
+ const cardMap=new Map(),filterMap=new Map();
  const allCategories=[{id:'all',title:'All pages'},...coloringCategories];
  for(const group of allCategories){
   const filter=button(group.filter||group.title,()=>{
@@ -457,35 +509,52 @@ function coloringLibrary(deps){
   filter.dataset.colorCategory=group.id;
   filters.append(filter);
  }
+ const getProgress=()=>new Map(coloringPages.map(page=>[page.id,resumeColoring(page)]));
+ const thumbnail=(src,size)=>Object.assign(node('img'),{src,alt:'',loading:'lazy',decoding:'async',width:size,height:size});
+ function showGallery(){
+  const dialog=root.closest?.('dialog');
+  if(dialog&&!inGallery)libraryScroll=dialog.scrollTop;
+  inGallery=true;root.replaceChildren(gallery);drawGallery();onColorStage(null,null,'gallery');
+ }
+ function drawGallery(){
+  const progress=getProgress(),cards=node('div',null,'quiet-games-color-cards');
+  const completed=coloringPages.filter(page=>progress.get(page.id).finished)
+   .sort((a,b)=>progress.get(b.id).completedAt-progress.get(a.id).completedAt);
+  cardMap.clear();
+  gallery.replaceChildren(node('p',completed.length?'Your finished pages stay here. Open one to make changes.':
+   'Nothing here yet. Tap Finish on any page you’ve started, or fill all its areas.','quiet-games-note'));
+  if(completed.length)gallery.append(cards);
+  for(const page of completed){
+   const {fills}=progress.get(page.id);
+   const choose=button('',()=>open(page,'gallery'),'quiet-games-color-card');
+   choose.dataset.finishedColorPage=page.id;
+   choose.setAttribute('aria-label','Open finished '+page.title);
+   const preview=add(node('span',null,'quiet-games-color-preview'),thumbnail(coloringThumbnail(page,fills),160));
+   cards.append(add(choose,preview,add(node('span',null,'quiet-games-color-card-copy'),node('strong',page.title))));
+   cardMap.set('gallery:'+page.id,choose);
+  }
+ }
  function drawShelf(){
-  const progress=new Map(coloringPages.map(page=>{
-   let raw=null,updatedAt=0;
-   try{raw=localStorage.getItem(coloringKey(page));}catch{}
-   const {history}=readColoringHistory(raw,page);
-   if(history.length){
-    try{const stamp=JSON.parse(raw).updatedAt;if(Number.isFinite(stamp)&&stamp>0&&stamp<=Date.now()+86400000)updatedAt=stamp}catch{}
-   }
-   return [page.id,{count:applyColoringEdits(history,page).filter(fill=>fill!==BLANK).length,updatedAt}];
-  }));
+  const progress=getProgress();
+  galleryCount.textContent=String([...progress.values()].filter(state=>state.finished).length);
   filterMap.forEach((el,id)=>el.setAttribute('aria-pressed',String(id===category)));
   list.replaceChildren();cardMap.clear();
   if(category==='all'){
-   const recent=coloringPages.filter(page=>{const count=progress.get(page.id).count;return count>0&&count<page.regions.length})
+   const recent=coloringPages.filter(page=>{const {count,finished}=progress.get(page.id);return count>0&&!finished})
     .sort((left,right)=>progress.get(right.id).updatedAt-progress.get(left.id).updatedAt).slice(0,4);
    if(recent.length){
     const cards=node('div',null,'quiet-games-color-resumes'),heading=node('h4','Continue coloring');
-    const shelf=add(node('section',null,'quiet-games-color-category quiet-games-color-continue'),
+    const section=add(node('section',null,'quiet-games-color-category quiet-games-color-continue'),
      add(node('header',null,'quiet-games-color-category-head'),heading),cards);
     for(const page of recent){
-     const {count}=progress.get(page.id),resume=button('',()=>open(page,'resume'),'quiet-games-color-resume');
+     const {count,fills}=progress.get(page.id),resume=button('',()=>open(page,'resume'),'quiet-games-color-resume');
      const summary=count+' area'+(count===1?'':'s')+' colored';
-     const image=Object.assign(node('img'),{src:coloringThumbnail(page),alt:'',loading:'lazy',decoding:'async',width:48,height:48});
      resume.dataset.resumeColorPage=page.id;
      resume.setAttribute('aria-label','Continue '+page.title+', '+summary);
-     cards.append(add(resume,image,add(node('span',null,'quiet-games-color-card-copy'),node('strong',page.title),node('span',summary))));
+     cards.append(add(resume,thumbnail(coloringThumbnail(page,fills),48),add(node('span',null,'quiet-games-color-card-copy'),node('strong',page.title),node('span',summary))));
      cardMap.set('resume:'+page.id,resume);
     }
-    list.append(shelf);
+    list.append(section);
    }
   }
   const active=category==='all'?coloringCategories:coloringCategories.filter(c=>c.id===category);
@@ -496,13 +565,12 @@ function coloringLibrary(deps){
     add(node('header',null,'quiet-games-color-category-head'),node('h4',group.title),node('span',pages.length+' pages')),cards);
    section.dataset.colorCategory=group.id;
    for(const page of pages){
-    const {count}=progress.get(page.id);
+    const {count,finished}=progress.get(page.id);
     const choose=button('',()=>open(page),'quiet-games-color-card');
     choose.dataset.colorPage=page.id;
-    choose.setAttribute('aria-label',page.title+(count?', '+count+(count===1?' area colored':' areas colored'):''));
-    const image=Object.assign(node('img'),{src:coloringThumbnail(page),alt:'',loading:'lazy',decoding:'async',width:160,height:160});
-    const preview=add(node('span',null,'quiet-games-color-preview'),image);
-    if(count)preview.append(node('span',count===page.regions.length?'Colored':'In progress','quiet-games-color-badge'));
+    choose.setAttribute('aria-label',page.title+(count?', '+count+(count===1?' area colored':' areas colored'):'')+(finished?', finished':''));
+    const preview=add(node('span',null,'quiet-games-color-preview'),thumbnail(coloringThumbnail(page),160));
+    if(count)preview.append(node('span',finished?'Finished':'In progress','quiet-games-color-badge'));
     cards.append(add(choose,preview,add(node('span',null,'quiet-games-color-card-copy'),node('strong',page.title),node('span',page.hint))));
     cardMap.set('category:'+page.id,choose);
    }
@@ -512,15 +580,22 @@ function coloringLibrary(deps){
  function open(page,origin='category'){
   const dialog=root.closest?.('dialog');if(dialog)lastScroll=dialog.scrollTop;
   selected=page;selectedOrigin=origin;editor=coloringEditor({...deps,page});root.replaceChildren(editor.view);
-  onColorStage(page);
+  onColorStage(page,null,inGallery?'gallery':'library');
  }
  function back(){
-  if(!editor)return false;
-  editor.stop();editor=null;
-  root.replaceChildren(shelf);drawShelf();
-  onColorStage(null,cardMap.get(selectedOrigin+':'+selected.id)||cardMap.get('category:'+selected.id));
-  const dialog=root.closest?.('dialog');if(dialog)dialog.scrollTop=lastScroll;
-  selected=null;return true;
+  const dialog=root.closest?.('dialog');
+  if(editor){
+   editor.stop();editor=null;
+   root.replaceChildren(inGallery?gallery:shelf);
+   if(inGallery)drawGallery();else drawShelf();
+   onColorStage(null,cardMap.get(selectedOrigin+':'+selected.id)||cardMap.get('category:'+selected.id),inGallery?'gallery':'library');
+   if(dialog)dialog.scrollTop=lastScroll;
+   selected=null;return true;
+  }
+  if(!inGallery)return false;
+  inGallery=false;root.replaceChildren(shelf);drawShelf();onColorStage(null,galleryButton);
+  if(dialog)dialog.scrollTop=libraryScroll;
+  return true;
  }
  drawShelf();
  root.append(shelf);
@@ -635,12 +710,12 @@ export function mountQuietGames(deps){
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
    const tip={color:null,path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Flip cards to find six matching flower pairs.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
-   const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null){
-    view.dataset.colorStage=page?'page':'library';
-    head.textContent=page?page.title:'Coloring library';
-    backButton.textContent=page?'‹ Coloring library':'‹ All games';
+   const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library'){
+    view.dataset.colorStage=page?'page':from;
+    head.textContent=page?page.title:from==='gallery'?'Finished gallery':'Coloring library';
+    backButton.textContent=page&&from==='gallery'?'‹ Finished gallery':page||from==='gallery'?'‹ Coloring library':'‹ All games';
     const dlg=sheetParent();if(dlg)dlg.scrollTop=0;
-    if(focus)focus.focus({preventScroll:true});else if(page)focusHead(head);
+    if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
    }});
    add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note'))),activity.root||activity.view||activity);
    plays.set(game.id,{view,head,stop:activity.stop,back:activity.back});

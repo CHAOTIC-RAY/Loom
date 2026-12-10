@@ -52,10 +52,10 @@ function harness(){
     return Response.json({provider:replyProvider,model:replyModel,usage:{cost},choices:[
       {finish_reason:'stop',message:{role:'assistant',content:replacement}}]}, {status:responseStatus,headers:responseWait?{'Retry-After':responseWait}:{}});
   };
-  let load=()=>catalogue;
+  let load=()=>catalogue, clock=Date.now;
   return { env,nvidiaCalls,cache,cacheOn:()=>{cacheEnabled=true;},
     nvidia:()=>Object.assign(env,{LOOM_CASUAL_REFLECTION_ENABLED:'true',NVIDIA_NIM_API_KEY:nvidiaKey}),
-    nvidiaStatus:v=>{nvidiaStatus=v;},nvidiaOutput:v=>{nvidiaOutput=v;},handle:request=>handleOpenRouterLoom(request,env,{fetchImpl,loadKnowledge:()=>load()}),
+    nvidiaStatus:v=>{nvidiaStatus=v;},nvidiaOutput:v=>{nvidiaOutput=v;},handle:request=>handleOpenRouterLoom(request,env,{fetchImpl,loadKnowledge:()=>load(),now:()=>clock()}),clock:v=>{clock=()=>v},
     providerCalls,authCalls,checks:()=>registryChecks,upstream:v=>{upstream=v},output:v=>{replacement=v},
     responseStatus:v=>{responseStatus=v},responseWait:v=>{responseWait=v},reservation:v=>{reservation=v},replyProvider:v=>{replyProvider=v},replyModel:v=>{replyModel=v},cost:v=>{cost=v},load:v=>{load=v} };
 }
@@ -314,4 +314,61 @@ test('only a previously validated synthetic question can be recovered from cache
   assert.equal((await h.handle(nativeFollowup('feelings'))).status,429);
   h.cache.set('https://loom-casual-reflection-budget.internal/question/positive','What in this fictional scene do you want to see again?');
   assert.equal((await h.handle(nativeFollowup('positive'))).status,429);
+});
+
+test('guide drafts require strict public consent and never send questions, records, IP or URL upstream',async()=>{
+  const h=harness(), gates=[];
+  h.clock(Date.parse('2026-12-10'));
+  h.env.LOOM_PARTNER_RATE={limit:async ({key})=>{gates.push(key);return {success:true}}};
+  const draft={mode:'guide-draft',topic:'contraception-effects',consent:true};
+  for(const body of [{...draft,consent:false},{...draft,message:'Private note'},
+    {...draft,topic:'Side effects of birth control'},{...draft,topic:'unsourced'},
+    {...draft,logs:['something private']}]){
+    assert.equal((await h.handle(nativeFollowup(null,body))).status,400);
+  }
+  assert.equal((await h.handle(req({body:draft}))).status,400,'separate from private route');
+  assert.deepEqual(h.providerCalls,[]);assert.deepEqual(gates,[]);
+  h.load(()=>{throw Error('the checked-in evidence should not depend on Turso')});
+  h.output('["intro","basics","context"]');
+  const response=await h.handle(nativeFollowup(null,draft));
+  assert.equal(response.status,200);
+  const answer=await response.json();
+  assert.equal(answer.kind,'guide-draft');assert.equal(answer.title,'Side effects of birth control');
+  assert.deepEqual(gates,['loom-guide-draft:192.0.2.77']);
+  assert.match(answer.sections[0].heading,/Hormonal/);
+  assert.match(answer.sections[0].text,/not enough evidence/);
+  assert.match(answer.sections[1].heading,/Non-hormonal/);
+  assert.match(answer.sections[1].text,/copper IUD/);
+  assert.deepEqual(answer.sections.map(s=>s.reference),[1,2,3]);
+  assert.ok(answer.references.every(r=>r.url.startsWith('https://www.nhs.uk/')));
+  const call=h.providerCalls[0], outbound=JSON.stringify(call);
+  assert.deepEqual(call.provider.max_price,{prompt:0,completion:0});assert.equal(call.provider.allow_fallbacks,false);
+  assert.doesNotMatch(outbound,/192\.0\.2\.77|mock-|https?:\/\/|Private note|logs/);
+  assert.equal(h.nvidiaCalls.length,0);assert.deepEqual(h.authCalls.map(r=>r.name),['loom-openrouter-v1']);
+});
+
+test('stale, absent, duplicate or unapproved sources cannot trigger provider; arbitrary provider words never become a guide',async()=>{
+  const h=harness();
+  h.env.LOOM_PARTNER_RATE={limit:async()=>({success:true})};
+  const draft={mode:'guide-draft',topic:'pcos',consent:true};
+  const template=structuredClone(catalogue);
+  const today=new Date().toISOString().slice(0,10);
+  template.items.forEach(r=>{r.verifiedOn=today});
+  const fresh=template.items.find(r=>r.id==='pcos-pmos-basics');
+  for(const items of [[],[{...fresh,verifiedOn:'2000-01-01'}],[{...fresh,sourceUrl:'https://untrusted.test/facts'}],
+    [{...fresh,revision:999}],[fresh,fresh]]){
+    h.load(()=>({version:1,items}));
+    assert.equal((await h.handle(nativeFollowup(null,draft))).status,404);
+  }
+  assert.equal(h.providerCalls.length,0);assert.equal(h.checks(),0);assert.equal(h.authCalls.length,0);
+  h.load(()=>template);
+  for(const output of ['{"claim":"unsourced instruction"}','["intro","http://evil.test"]','["intro","intro"]','["intro","basics","unknown"]']){
+    h.output(output);
+    const fail=await h.handle(nativeFollowup(null,draft));assert.equal(fail.status,502);
+    assert.deepEqual(await fail.json(),{error:'provider_unavailable'});
+  }
+  h.output('["intro","basics"]');
+  h.upstream({data:[]});
+  assert.equal((await h.handle(nativeFollowup(null,draft))).status,503);
+  assert.equal(h.providerCalls.length,4);
 });
