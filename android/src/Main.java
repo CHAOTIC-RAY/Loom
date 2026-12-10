@@ -38,7 +38,7 @@ public final class Main extends Activity {
  private String pendingExport;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
-  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  setScreenshotProtection(!allowScreenshots());
   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
   try{
    String declared=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
@@ -113,8 +113,8 @@ public final class Main extends Activity {
  }
  private void openPackagedHome(){
   if(isDestroyed())return;
-  // Secure the window before discarding a capturable error panel or showing web content.
-  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  // Respect an explicit opt-out before showing web content again.
+  setScreenshotProtection(!allowScreenshots());
   if(loadFailure!=null){root.removeView(loadFailure);loadFailure=null;}
   if(!checkPackagedEntry("web/index.html","L01")||!checkPackagedEntry("web/main.js","L02"))return;
   directFailureCode=null;
@@ -251,13 +251,15 @@ public final class Main extends Activity {
   }));
  }
  private boolean allowScreenshots(){
-  return getPreferences(MODE_PRIVATE).getBoolean("allowScreenshots",false);
+  return getPreferences(MODE_PRIVATE).getBoolean("allowScreenshots",true);
  }
  private void applyScreenshotPreference(){
   if(isDestroyed())return;
-  if(loadFailure!=null||(allowScreenshots()&&web!=null)){
-   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-  }else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  setScreenshotProtection(loadFailure==null&&!allowScreenshots());
+ }
+ private void setScreenshotProtection(boolean block){
+  if(block)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
  }
  private void openInBrowser(Uri uri){
   try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
