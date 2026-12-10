@@ -364,38 +364,11 @@ test('stale, absent, duplicate or unapproved sources cannot trigger provider; ar
   h.load(()=>template);
   for(const output of ['{"claim":"unsourced instruction"}','["intro","http://evil.test"]','["intro","intro"]','["intro","basics","unknown"]']){
     h.output(output);
-    const response=await h.handle(nativeFollowup(null,draft));assert.equal(response.status,200);
-    const checked=await response.json();
-    assert.equal(checked.kind,'source-guide');assert.equal(checked.sections.length,2);
-    assert.equal(checked.sections[0].text,fresh.summary);
-    assert.doesNotMatch(JSON.stringify(checked),/unsourced instruction|evil.test|unknown/);
+    const fail=await h.handle(nativeFollowup(null,draft));assert.equal(fail.status,502);
+    assert.deepEqual(await fail.json(),{error:'provider_unavailable'});
   }
   h.output('["intro","basics"]');
   h.upstream({data:[]});
-  assert.equal((await (await h.handle(nativeFollowup(null,draft))).json()).kind,'source-guide');
+  assert.equal((await h.handle(nativeFollowup(null,draft))).status,503);
   assert.equal(h.providerCalls.length,4);
-});
-
-
-test('guide draft still returns a short honest source guide on the exact daily quota rejection, provider 429 and missing credentials',async()=>{
-  const h=harness();h.clock(Date.parse('2026-12-10'));
-  h.env.LOOM_PARTNER_RATE={limit:async()=>({success:true})};
-  const draft={mode:'guide-draft',topic:'contraception-effects',consent:true};
-  h.reservation(429);
-  const exhausted=await h.handle(nativeFollowup(null,draft));
-  assert.equal(exhausted.status,200);
-  const checked=await exhausted.json();
-  assert.equal(checked.kind,'source-guide');
-  assert.equal(checked.title,'Side effects of birth control');
-  assert.deepEqual(checked.sections.map(v=>v.heading),['Hormonal methods','Non-hormonal methods']);
-  assert.ok(checked.references.every(ref=>ref.url.startsWith('https://www.nhs.uk/')));
-  assert.equal(h.providerCalls.length,0);
-  h.reservation(204);h.responseStatus(429);
-  assert.deepEqual(await (await h.handle(nativeFollowup(null,draft))).json(),checked);
-  assert.equal(h.providerCalls.length,1);
-  delete h.env.OPENROUTER_API_KEY;
-  assert.deepEqual(await (await h.handle(nativeFollowup(null,draft))).json(),checked);
-  assert.equal(h.providerCalls.length,1);assert.equal(h.nvidiaCalls.length,0);
-  h.clock(Date.parse('2027-01-31'));
-  assert.equal((await h.handle(nativeFollowup(null,draft))).status,404,'expired sources never display, even when provider is down');
 });

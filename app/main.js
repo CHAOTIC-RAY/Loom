@@ -7,7 +7,8 @@ import {mountNightNowPlaying} from './loom-night-player-ui.js';
 import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
 import {createCloudBackupSettings} from './loom-cloud-backup.js';
-import {isPartnerView,mountPartnerSettings,mountPartnerView} from './loom-partner.js';
+import {createPartnerBackupSettings} from './partner-backup-settings.js';
+import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
@@ -39,7 +40,7 @@ import {renderDashboard,renderDailyForYou,renderFeaturedForYou} from './dashboar
 import {secondary} from './secondary.js';
 const main=document.querySelector('#main'), sheet=document.querySelector('#sheet'), tabs=document.querySelector('#tabs'), live=document.querySelector('#live');
 let disposeSticker=()=>{}, disposeMascot=()=>{}, disposeReader=()=>{}, disposeCheckin=()=>{}, disposeTools=()=>{};
-let reader=null,readerSequence=0;
+let reader=null,readerSequence=0,stopPartnerPreview=null,stopPartnerSettings=null;
 const today=M.dateKey, $=id=>document.getElementById(id);
 let data, route='Today', selected=today(), journalFilter='All', modalReturn=null, pillsDay=today(), toastTimer;
 const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e};
@@ -53,7 +54,7 @@ const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
 const loomDesktop=matchMedia('(min-width:900px)');
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
-async function save(fn,msg,opts={}){try{data=await transact(fn,{journalLog:opts.journalLog});reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
+async function save(fn,msg,opts={}){try{data=await transact(fn,{journalLog:opts.journalLog});reconcileReminder();if(opts.render===false)syncPartnerSharing(data);if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
 let sheetBack=null;
 sheet.addEventListener('cancel',event=>{if(sheetBack?.())event.preventDefault()});
 function openSheet(k,t,...content){
@@ -77,7 +78,7 @@ let nightReturn='Tools',nightHistory=0,activeNightRoute=0,showNightFromLaunch=fa
 function openNightSounds(from=route==='Today'?'Today':'Tools'){
  if(route==='NightSounds')return true;
  if(!data){showNightFromLaunch=true;return false;}
- if(route==='Setup'||isPartnerView())return false;
+ if(route==='Setup'||stopPartnerPreview||isPartnerView())return false;
  nightReturn=from==='Today'?'Today':'Tools';
  activeNightRoute=++nightHistory;
  try{window.history.pushState({...window.history.state,loomNight:activeNightRoute},'');}catch{}
@@ -160,7 +161,7 @@ function page(next,noFocus=false){clearTimeout(toastTimer);live.classList.remove
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 const dockMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let centerScrollFrame=0,disposeCenterMascot=()=>{};
+let centerScrollFrame=0;
 const scrollEase=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
 function updateCenterSticker(){
  centerScrollFrame=0;
@@ -192,7 +193,6 @@ function renderNav(){
  const frame=mobile?'mobile':'rail';
  tabs.dataset.layout=layout;
  if(tabs.dataset.frame!==frame){
-  disposeCenterMascot();disposeCenterMascot=()=>{};
   tabs.dataset.frame=frame;
   const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');
   tabs.replaceChildren(rail);
@@ -215,13 +215,11 @@ function renderNav(){
   if(center){
    todayButton.id='loom-center-tab';
    const poster=Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false});
-   const canvas=Object.assign(node('canvas',null,'loom-center-art'),{width:256,height:256,hidden:true});
-   canvas.setAttribute('aria-hidden','true');
-   const stage=add(node('span',null,'loom-center-hit'),poster,canvas);
+   // Keep this tiny fixed-position portrait on the original image. Live layered
+   // canvases remain on the full-size mascot and check-in, where they animate.
+   const stage=add(node('span',null,'loom-center-hit'),poster);
    todayButton.replaceChildren(stage,label);
-   disposeCenterMascot=mountMascot(stage,()=>resolveMascotAppearance(data,selected).mood,()=>data.settings.reduced,{compact:true});
   }else{
-   disposeCenterMascot();disposeCenterMascot=()=>{};
    todayButton.removeAttribute('id');
    todayButton.setAttribute('aria-label','Today');
    todayButton.replaceChildren(floralIcon('today','tab-glyph'),label);
@@ -235,10 +233,7 @@ function renderNav(){
   if(b.classList.contains('loom-center-tab')){
    b.setAttribute('aria-label',route==='Today'?'Today: check in with Loom':'Today');
    const art=b.querySelector('img'),src=resolveMascotAppearance(data,selected).src;
-   if(art.getAttribute('src')!==src){
-    art.src=src;
-    b.querySelector('.loom-center-hit').dispatchEvent(new Event('loom:mascot-update'));
-   }
+   if(art.getAttribute('src')!==src)art.src=src;
   }
  }
  const prompt=tabs.querySelector('.loom-center-prompt');
@@ -246,7 +241,7 @@ function renderNav(){
  queueCenterSticker();
 }
 loomDesktop.addEventListener('change',()=>{
- if(!data||tabs.hidden||['Ask','Checkin'].includes(route))return;
+ if(!data||stopPartnerPreview||tabs.hidden||['Ask','Checkin'].includes(route))return;
  const y=window.scrollY;
  if(route==='Today')render();else renderNav();
  window.scrollTo(0,y);
@@ -484,16 +479,56 @@ function packEditor(p){
 }
 function reconcileReminder(){if(onNative()&&data&&!data.settings.demo&&window.LoomAndroid.setDoseDate)window.LoomAndroid.setDoseDate(data.pills[today()]?today():'')}
 function reminder(){
- const permission=onNative()&&!data.settings.demo?window.LoomAndroid.permission():'web';
+ const native=onNative()&&!data.settings.demo?window.LoomAndroid:null;
  formSheet('REMINDERS','A discreet reminder',(f,err)=>{
   if(data.settings.demo){f.append(node('p','Sample mode does not change real reminders.','muted'));return}
-  if(permission==='web') {f.append(node('p','This web build does not schedule background reminders. Use the Android app or your phone’s clock.', 'muted'));return}
-  f.append(node('p','Android receives a private “Loom reminder” notification. It may arrive later than the selected time if the system delays it.','muted'));
-  if(permission!=='allowed'&&window.LoomAndroid.notificationSettings)f.append(button('Open Android notification settings',()=>window.LoomAndroid.notificationSettings()));
+  if(!native){f.append(node('p',"This web build does not schedule background reminders. Use the Android app or your phone's clock.",'muted'));return}
+  f.append(node('p','Loom sends a discreet reminder without journal details. Android may deliver it a little later than the time you choose.','muted'));
+  const state=node('p','','muted');state.setAttribute('role','status');
+  const settings=button('Open Android notification settings',()=>native.notificationSettings?.());
+  f.append(state,settings);
   const time=field('time','time',data.settings.reminder||'21:00',{required:true});
   f.append(label('Daily local time',time));
-  submit(f,'Enable reminder',async v=>{const ts=String(v.get('time'));const result=window.LoomAndroid.schedule(ts);if(result==='permission'){toast('Allow notifications, then save the reminder.');return}if(result!=='ok')throw Error('Android could not schedule the reminder.');await save(x=>x.settings.reminder=ts,'Reminder enabled',{close:true})},err);
-  if(data.settings.reminder)f.append(button('Cancel reminder',()=>{window.LoomAndroid.cancel();save(x=>x.settings.reminder=null,'Reminder cancelled',{close:true})}));
+  let pending=null;
+  const refresh=()=>{
+   const permission=native.permission();
+   state.textContent=permission==='allowed'?'Reminder notifications are allowed.':
+    permission==='request'?'Tap Enable reminder to ask Android to allow notifications.':
+      permission==='channel'?'The Daily reminder channel is off. Turn it on in Android settings.':
+        'Notifications are off for Loom. You can turn them on in Android settings.';
+   settings.hidden=permission==='allowed'||!native.notificationSettings;
+   return permission;
+  };
+  const enable=async ts=>{
+   const result=native.schedule(ts);
+   if(result==='permission'){refresh();throw Error('Allow notifications, then enable the reminder.');}
+   if(result!=='ok')throw Error('Android could not schedule the reminder.');
+   await save(x=>x.settings.reminder=ts,'Reminder enabled',{close:true});
+  };
+  const changed=e=>{
+   if(!f.isConnected||!sheet.open){pending=null;removeEventListener('loom:reminder-permission',changed);return;}
+   const permission=refresh();
+   if(e.detail!=='result'||pending===null)return;
+   const ts=pending;pending=null;
+   if(permission==='allowed')enable(ts).catch(ex=>{err.textContent=ex.message});
+   else err.textContent='Reminder not enabled. '+(permission==='request'?'Tap Enable reminder to try again.':'Change notification access in Android settings.');
+  };
+  addEventListener('loom:reminder-permission',changed);
+  sheet.addEventListener('close',()=>{pending=null;removeEventListener('loom:reminder-permission',changed);},{once:true});
+  refresh();
+  submit(f,'Enable reminder',async v=>{
+   const ts=String(v.get('time')),permission=refresh();
+   if(permission==='allowed'){await enable(ts);return;}
+   if(pending!==null)return;
+   if(permission==='request'&&typeof native.requestReminderPermission==='function'){
+    pending=ts;native.requestReminderPermission();return;
+   }
+   if(permission==='required'&&typeof native.requestReminderPermission!=='function'){
+    await enable(ts);return; // Older APKs start their Android prompt inside schedule().
+   }
+   throw Error('Open Android notification settings to enable reminders.');
+  },err);
+  if(data.settings.reminder)f.append(button('Cancel reminder',()=>{pending=null;native.cancel();save(x=>x.settings.reminder=null,'Reminder cancelled',{close:true})}));
  })
 }
 function confirmSheet(t,copy,action){openSheet('PLEASE CONFIRM',t,node('p',copy),add(node('div',null,'toolbar'),button('Cancel',()=>sheet.close()),button('Confirm',action,'danger')))}
@@ -1014,16 +1049,34 @@ function journal(){
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));
  main.append(header,front,filters,list,dock);
 }
-function render(){if(!data)return;applyTheme();if((route==='Welcome'&&main.querySelector('.loom-welcome-tour'))||(route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeTools();disposeSticker=disposeMascot=disposeTools=()=>{};const priorReduced=document.documentElement.dataset.reduced;document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Welcome','Setup','GuideReader','Checkin','NightSounds'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();if(priorReduced!==document.documentElement.dataset.reduced)tabs.querySelector('.loom-center-hit')?.dispatchEvent(new Event('loom:mascot-update'));main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route!=='Checkin')delete main.dataset.checkinLayout;if(route==='Partner'){mountPartnerSettings(main,{goBack:()=>page('Settings'),suggestedMood:data.settings.discreet?null:data.entries[today()]?.mood});return;}if(route==='Welcome'){showWelcomeTour();return;}if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='NightSounds'){showNightSounds();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
+function render(){if(!data||stopPartnerPreview)return;syncPartnerSharing(data);applyTheme();if((route==='Welcome'&&main.querySelector('.loom-welcome-tour'))||(route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeTools();disposeSticker=disposeMascot=disposeTools=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Welcome','Setup','GuideReader','Checkin','NightSounds'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();stopPartnerSettings?.();stopPartnerSettings=null;main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route!=='Checkin')delete main.dataset.checkinLayout;if(route==='Partner'){stopPartnerSettings=mountPartnerSettings(main,{goBack:()=>page('Settings'),getData:()=>data,onPreview:openPartnerPreview});if(!data.settings.demo&&(!onNative()||typeof globalThis.LoomBackupNative?.postMessage==='function')) main.querySelector('.loom-partner-view')?.append(createPartnerBackupSettings('publisher'),createPartnerBackupSettings('reader'));return;}if(route==='Welcome'){showWelcomeTour();return;}if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='NightSounds'){showNightSounds();return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Tools:showTools,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
 function boot(){read().then(async x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;route=await hasPendingWelcomeTour().catch(()=>false)?'Welcome':'Setup';}reconcileReminder();render();if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
 window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Welcome'){welcomeBack();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route==='NightSounds'){backFromNightSounds();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
-const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs});
+function openPartnerPreview(){
+ if(stopPartnerPreview)return;
+ stopPartnerSettings?.();stopPartnerSettings=null;
+ delete tabs.dataset.frame;delete tabs.dataset.layout;
+ const end=mountPartnerView({main,tabs,preview:true,onExit:()=>{
+  stopPartnerPreview?.();stopPartnerPreview=null;page('Partner');
+  main.querySelector('.partner-preview-toggle')?.focus();
+ }});
+ if(end){stopPartnerPreview=end;main.focus({preventScroll:true});window.scrollTo(0,0)}
+}
+const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
 if(!inPartnerView)boot();
 // Only poll in a visible native Loom window. The bridge enforces the six-hour network interval.
 if(!inPartnerView&&onNative())setInterval(()=>{if(!document.hidden)checkUpdates()},15*60*1000);
 window.addEventListener('pageshow',e=>{if(e.persisted&&!inPartnerView)read().then(x=>{data=x;render()}).catch(()=>{})});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!inPartnerView){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render();checkUpdates()}}).catch(()=>{})}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!inPartnerView&&!stopPartnerPreview){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render();checkUpdates()}}).catch(()=>{})}});
+
+if(!inPartnerView){
+ const syncOpen=force=>{if(data&&!stopPartnerPreview&&!document.hidden)read().then(current=>syncPartnerSharing(current,force)).catch(()=>{})};
+ window.addEventListener('online',()=>syncOpen(true));
+ document.addEventListener('visibilitychange',()=>syncOpen(false));
+ window.addEventListener('storage',event=>{if(event.key?.startsWith('loom-partner-'))syncOpen(false)});
+ setInterval(()=>syncOpen(false),45_000);
+}

@@ -1,6 +1,6 @@
 {
   "name": "loom-local",
-  "version": "0.1.41",
+  "version": "0.1.42",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
-    "test": "node --test tests/model.test.mjs tests/partner-share.test.mjs tests/cloud-backup.test.mjs tests/reflection-conversation.test.mjs tests/guided-journal.test.mjs server/openrouter-loom.test.mjs tests/loom-night-sounds.test.mjs tests/loom-native-night-mixer.test.mjs tests/loom-night-cues.test.mjs tests/loom-night-scene.test.mjs tests/loom-quiet-games.test.mjs tests/loom-shade-game.test.mjs tests/loom-dream-grove.test.mjs tests/loom-meditation-morph.test.mjs tests/loom-play-history.test.mjs tests/loom-checkin-reflection.test.mjs tests/loom-native-followups.test.mjs tests/loom-ai-guide.test.mjs tests/loom-petals.test.mjs tests/mascot-energy.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/partner-share.test.mjs tests/partner-auto-sharing.test.mjs tests/cloud-backup.test.mjs tests/reflection-conversation.test.mjs tests/guided-journal.test.mjs server/openrouter-loom.test.mjs tests/loom-night-sounds.test.mjs tests/loom-native-night-mixer.test.mjs tests/loom-night-cues.test.mjs tests/loom-night-scene.test.mjs tests/loom-quiet-games.test.mjs tests/loom-shade-game.test.mjs tests/loom-dream-grove.test.mjs tests/loom-meditation-morph.test.mjs tests/loom-play-history.test.mjs tests/loom-checkin-reflection.test.mjs tests/loom-native-followups.test.mjs tests/loom-ai-guide.test.mjs tests/loom-petals.test.mjs tests/mascot-energy.test.mjs tests/loom-android-cloud-backup.test.mjs",
     "test:ui": "node tests/browser.mjs",
     "build:rust": "rustc --crate-type=cdylib --target=wasm32-unknown-unknown -O -C panic=abort -C link-arg=--strip-all rust/mascot-pixels.rs -o app/assets/mascot-pixels-v1.wasm",
     "build:android": "node scripts/android.mjs"

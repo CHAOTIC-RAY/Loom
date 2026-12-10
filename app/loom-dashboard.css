@@ -34,13 +34,13 @@ main[data-page=Today] .bloom-week{margin:3px 0 0;gap:0}
 .bloom-summary .bloom-history{border-color:transparent;background:transparent;color:var(--ink)}
 .bloom-summary .bloom-history:hover{background:var(--white);border-color:var(--loom-blossom-line)}
 main[data-page=Today] .bloom-garden{--bloom-halo:var(--loom-halo);width:100%;margin:7px 0 0;padding:2px 0 0;overflow:visible;background:none;z-index:1}
-main[data-page=Today] .bloom-garden[data-form=Tulip]{--bloom-halo:#afc38e}
-main[data-page=Today] .bloom-garden[data-form=Poppy]{--bloom-halo:#eca89c}
-main[data-page=Today] .bloom-garden[data-form=Cosmos]{--bloom-halo:#bca3e4}
-main[data-page=Today] .bloom-garden[data-phase=period]{--bloom-halo:#e89bb5}
-main[data-page=Today] .bloom-garden[data-phase=follicular]{--bloom-halo:#9fc79d}
-main[data-page=Today] .bloom-garden[data-phase=ovulation]{--bloom-halo:#c7a7ea}
-main[data-page=Today] .bloom-garden[data-phase=luteal]{--bloom-halo:#e6c385}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-form=Tulip]{--bloom-halo:#afc38e}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-form=Poppy]{--bloom-halo:#eca89c}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-form=Cosmos]{--bloom-halo:#bca3e4}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-phase=period]{--bloom-halo:#e89bb5}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-phase=follicular]{--bloom-halo:#9fc79d}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-phase=ovulation]{--bloom-halo:#c7a7ea}
+:is(main[data-page=Today] .bloom-garden,.loom-welcome-bloom-art)[data-phase=luteal]{--bloom-halo:#e6c385}
 main[data-page=Today] .bloom-garden[data-phase] .speech{border-color:color-mix(in srgb,var(--bloom-halo) 52%,var(--rule));background:color-mix(in srgb,var(--white) 90%,var(--bloom-halo))}
 .bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:42px;margin-top:10px;margin-bottom:4px}
 main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,420px);height:clamp(220px,31dvh,335px);margin-block:-2px 0;isolation:isolate;overflow:visible}

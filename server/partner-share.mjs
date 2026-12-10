@@ -23,20 +23,27 @@ export async function handlePartnerShare(request,env){
  const url=new URL(request.url);
  if(url.pathname!==route||url.search)return err('not_found',404);
  if(request.method!=='POST')return err('method_not_allowed',405);
- if(request.headers.get('Origin')!==url.origin||
-    !['same-origin',null].includes(request.headers.get('Sec-Fetch-Site')))return err('forbidden',403);
+ const origin=request.headers.get('Origin'),site=request.headers.get('Sec-Fetch-Site');
+ const website=origin===url.origin&&['same-origin',null].includes(site);
+ // Android uses a fixed native HTTPS relay. A cross-site browser request is
+ // still denied, and this endpoint never returns CORS opt-in headers.
+ const native=origin==='https://loom.local'&&site===null&&request.headers.get('X-Loom-Native')==='1';
+ if(!website&&!native)return err('forbidden',403);
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
  if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke'].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
- if(b.action==='publish'&&!validBlob(b))return err('invalid_request',400);
+ const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
+  b.action==='revoke'?['action','slot','owner']:['action','slot'];
+ if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
+ if(b.action==='publish'&&(b.protocol!==2||!validBlob(b)||('resumeOnly' in b&&typeof b.resumeOnly!=='boolean')))return err('invalid_request',400);
  try{
   const remote=request.headers.get('CF-Connecting-IP')||'local';
   const limit=await env.LOOM_PARTNER_RATE.limit({key:b.action+':'+remote});
   if(!limit.success)return err('rate_limited',429);
   const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
-  if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext}
+  if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext;data.protocol=2;data.resumeOnly=b.resumeOnly===true}
   const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
   return await stub.fetch(new Request('https://partner.internal/'+b.action,{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
@@ -52,18 +59,20 @@ export class PartnerShare {
    const store=this.state.storage,now=Date.now(),r=await store.get('share');
    if(action==='/read'){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
-    if(!r.snapshot||r.snapshot.until<=now)return reply({snapshot:null});
+    if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
     return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
    }
    if(!matches(b?.ownerHash,/^[0-9a-f]{64}$/u))return err('invalid_request',400);
    if(r&&(r.revoked||r.expires<=now||!same(r.ownerHash,b.ownerHash)))return err('not_found',404);
    if(action==='/revoke'){
-    if(r){await store.setAlarm(r.expires);await store.put('share',{revoked:true,expires:r.expires})}
+    const expires=r?.expires??now+shareLifetime;
+    await store.setAlarm(expires);await store.put('share',{revoked:true,expires});
     return reply({ok:true});
    }
-   if(action!=='/publish'||!validBlob(b))return err('invalid_request',400);
+   if(action!=='/publish'||b.protocol!==2||!validBlob(b))return err('invalid_request',400);
+   if(!r&&b.resumeOnly===true)return err('not_found',404);
    const expires=r?.expires??now+shareLifetime;
-   const record={ownerHash:b.ownerHash,expires,snapshot:{iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
+   const record={ownerHash:b.ownerHash,expires,snapshot:{protocol:2,iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
    await store.setAlarm(record.snapshot.until);await store.put('share',record);
    return reply({ok:true,expires});
   });

@@ -27,3 +27,26 @@ This is a **manual browser-only backup**, not account-required Loom, background 
 The v1 envelope uses browser Web Crypto AES-256-GCM, a fresh 96-bit nonce and 128-bit salt per write, and PBKDF2 HMAC-SHA-256 with 600,000 iterations. Authentication binds the envelope to the Firebase project, UID, and format. The browser validates decrypted data with the same parser as a local Loom JSON restore. Firestore rules restrict operations to the owner, deny listing, and enforce the envelope field names and sizes; they do not prove ciphertext contents are encrypted.
 
 References: [Firebase Web SDK](https://firebase.google.com/docs/web/alt-setup), [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin), [Auth persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence), [Firestore caching](https://firebase.google.com/docs/firestore/manage-data/enable-offline), [Firestore owner rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [Web Crypto AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
+
+### Optional connection-only backup
+
+The Partner Sharing screen has separate, collapsed controls for a sharing
+connection and a received connection. Real paired Settings can also expose the
+received-connection control. Preview mode never exposes either control. Each
+role saves one separate, explicitly encrypted envelope; neither journal,
+questionnaire, preview, received update nor cached profile is used as input.
+File exports retain their original data shape and never include connection keys.
+
+Connection documents live at `loomCloudBackups/{uid}/loomCloudBackups/{role}`,
+where the only allowed roles are `publisher` and `reader`. The existing index
+exemptions apply to the same collection group. The Firebase UID, project and
+role are bound to the authenticated ciphertext; a connection envelope cannot
+be substituted for a tracker journal or moved into the other role.
+
+Restore verifies the active connection through the existing relay, doesn't
+replace a different local connection, and never posts a mood or suggestion.
+Restored publisher credentials use resume-only publishing, so a missing or
+revoked/expired slot will not be re-created by the restored client. This does
+not extend the slot's normal lifetime. Deploy and verify the relay check and
+Firestore rules before publishing the web UI. A backup does not create or
+extend a sharing relationship.

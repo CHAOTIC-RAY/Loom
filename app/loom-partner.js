@@ -1,12 +1,14 @@
-import {getCode,parseCode,newShare,encryptUpdate,decryptUpdate,moods,support} from './partner-crypto.js';
+import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
+import {createPartnerPublisher,partnerSnapshot} from './partner-auto-sharing.js';
 import {guides} from './guides.js';
 import {floralIcon} from './floral-icons.js';
-const ownKey='loom-partner-publisher-v1', readerKey='loom-partner-reader-v1';
+import {mountCompanionJournal} from './loom-companion-journal.js';
+import {nativePartnerSupported,exchangeNativePartner} from './loom-partner-native.js';
+const readerKey='loom-partner-reader-v1';
 const relay='/api/partner-share', production='https://loom.chaoticstudio.workers.dev/';
 const stamp=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const remove=k=>{try{localStorage.removeItem(k)}catch{}};
-const safeStoredOwner=()=>{try{const p=JSON.parse(get(ownKey)||'null');return parseCode(getCode(p))&&/^[A-Za-z0-9_-]{43}$/u.test(p.owner)?p:null}catch{return null}};
 function el(tag,text,cl){const x=document.createElement(tag);if(text)x.textContent=text;if(cl)x.className=cl;return x}
 function add(x,...kids){x.append(...kids.filter(Boolean));return x}
 function btn(text,run,cls='quiet'){const x=el('button',text,cls);x.type='button';x.onclick=run;return x}
@@ -15,59 +17,82 @@ const panel=(title,...body)=>add(el('section',null,'panel'),el('h2',title),...bo
 const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
- const response=await fetch(relay,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
-  signal:AbortSignal.timeout(9000),headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({action,slot:p.slot,...(action==='read'?{}:{owner:p.owner}),...fields})});
- if(response.status===404){const e=Error('This sharing code has expired or was turned off.');e.code='expired';throw e}
- if(response.status===429)throw Error('Too many requests. Please try again in a minute.');
- if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Partner sharing is unavailable right now.');
- return response.json();
+ let status,data;
+ if(window.LoomAndroid){
+  ({status,data}=await exchangeNativePartner(action,p.slot,action==='read'?'':p.owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
+ }else{
+  const response=await fetch(relay,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+   signal:AbortSignal.timeout(9000),headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({action,slot:p.slot,...(action==='read'?{}:{owner:p.owner}),...fields})});
+  status=response.status;
+  if(response.ok&&response.headers.get('Content-Type')?.includes('application/json'))data=await response.json();
+ }
+ if(status===404){const e=Error('This sharing code has expired or was turned off.');e.code='expired';throw e}
+ if(status===429)throw Error('Too many requests. Please try again in a minute.');
+ if(status<200||status>=300||!data)throw Error('Partner sharing is unavailable right now.');
+ return data;
 }
 const copied=async(input,info)=>{
- try{await navigator.clipboard.writeText(input.value);info.textContent='Copied.'}
+ try{if(window.LoomAndroid?.copyPartnerCode?.(input.value)!==true)await navigator.clipboard.writeText(input.value);info.textContent='Copied.'}
  catch{input.focus();input.select();info.textContent='Selected. Copy the code to share it.'}
 };
-export function mountPartnerSettings(main,{goBack,suggestedMood}={}){
+const publisher=createPartnerPublisher({
+ storage:{getItem:get,setItem:(...args)=>localStorage.setItem(...args),removeItem:(...args)=>localStorage.removeItem(...args)},
+ exchange,
+ withLock:fn=>navigator.locks?.request?navigator.locks.request('loom-partner-publisher-v2',fn):fn(),
+ canWork:()=>!document.hidden&&!document.documentElement.hasAttribute('data-loom-partner')&&(!window.LoomAndroid||nativePartnerSupported()),
+});
+export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force);
+export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),btn('Back to Settings',goBack),
-  heading('YOUR CHOICE','Partner sharing','Choose exactly what Loom shows. Nothing from your journal or memory is shared.'));
+  heading('YOUR CHOICE','Partner sharing','Share a limited cycle update only if you turn it on. Moods, journals, memory and pill records are never shared.'));
  main.append(root);
- if(window.LoomAndroid){
-  root.append(panel('Open Loom in your browser',el('p','Partner sharing currently runs on Loom web. Your Android journal stays on your phone.','muted'),
+ if(onPreview)root.append(panel('Try partner view',el('p',"See a sample update and try the partner's private notebook. No code or real records are used.",'muted'),previewToggle(false,onPreview)));
+ if(window.LoomAndroid&&!nativePartnerSupported()){
+  root.append(panel('Open Loom in your browser',el('p','This version of the Android app does not support partner sharing. Use Loom web or update the app.','muted'),
    btn('Open Loom web',()=>window.LoomAndroid.openSource(production),'primary')));return;
  }
- const info=status(), shareBox=el('div'), form=el('form'), mood=el('select'), help=el('select');
- const addOptions=(select,items)=>{for(const [value,text] of items){const o=el('option',text);o.value=value;select.append(o)}};
- addOptions(mood,[['','Do not share a mood'],...moods.map(v=>[v,v])]);
- addOptions(help,[['','Do not share a suggestion'],...Object.entries(support)]);
- const preview=el('p','Choose a mood or a way your partner can support you.','muted');
- const describe=()=>{preview.textContent=[mood.value&&'Feeling: '+mood.value,help.value&&'How to help: '+support[help.value]].filter(Boolean).join(' · ')||'Choose a mood or a way your partner can support you.';send.disabled=!(mood.value||help.value)};
- const send=el('button','Share today’s update','primary');send.type='submit';
- form.append(label('How are you feeling?',mood),label('What would help?',help),el('p','What your partner will see','eyebrow'),preview,send);
- if(moods.includes(suggestedMood))form.insertBefore(btn('Use today’s logged mood',()=>{mood.value=suggestedMood;describe()}),form.children[1]);
- mood.onchange=help.onchange=describe;describe();
- function connection(){
+ const info=status(), shareBox=el('div'), consentBox=el('div',null,'stack');
+ const act=fn=>{
+  try{fn()}catch{info.textContent='This device could not save the sharing setting. No new information was shared.'}
+ };
+ let unsubscribe=()=>{};
+ const update=state=>{
+  if(!root.isConnected){unsubscribe();return}
+  const focus=root.contains(document.activeElement)?document.activeElement?.dataset?.partnerControl:null;
+  const data=getData?.(), display=el('div',null,'stack');
+  const intro=el('p','Loom adds a current cycle update when you log changes and while the app is open. Your cycle dates or energy will never be predicted.','muted');
+  if(data?.settings?.demo){
+   consentBox.replaceChildren(el('p','Exit sample mode to manage real sharing. Nothing from this sample is shared.','muted'));shareBox.replaceChildren();return;
+  }
+  const title=state.active?'Cycle sharing is on':'Cycle sharing is off';
+  const turningOff=btn(state.revoking?'Retry turning off code':'Turn off sharing',()=>{
+   if(!state.revoking&&!confirm('Turn off cycle and energy sharing? Your partner will lose access through this code.'))return;
+   act(()=>publisher.disable(getData?.()));
+  });
+  const previouslyAllowed=state.hasOwner&&!state.active&&!state.revoking;
+  const primary=btn(previouslyAllowed?'Turn on sharing for this code':'Turn on cycle sharing',()=>{
+   if(!confirm('Share your recorded cycle day and whether you recorded a period for today with anyone who has your code? You can turn this off later.'))return;
+   act(()=>publisher.enable(getData?.()));
+  },'primary');
+  const next=state.active||state.revoking?turningOff:primary;
+  display.append(el('h3',title),intro,next);
+  if(previouslyAllowed){display.append(el('p','Existing and restored codes do not turn on automatic sharing.','muted'),turningOff)}
+  if(state.active){
+   const energy=el('input');energy.type='checkbox';energy.checked=state.energy;energy.dataset.partnerControl='energy';
+   energy.onchange=()=>act(()=>publisher.changeEnergy(getData?.(),energy.checked));
+   const snapshot=partnerSnapshot(data,state.energy);
+   const todayText=[snapshot?.cycleDay&&('Cycle day '+snapshot.cycleDay),snapshot?.stage==='period-recorded'&&'Period recorded',snapshot?.energy&&('Energy: '+snapshot.energy.toLowerCase())].filter(Boolean).join(' · ');
+   display.append(label('Also share my logged energy today',energy),el('p',todayText||'No cycle or energy update to show today.','muted'));
+  }
+  consentBox.replaceChildren(display);info.textContent=state.message;
+  if(focus==='energy')consentBox.querySelector('[data-partner-control=energy]')?.focus({preventScroll:true});
   shareBox.replaceChildren();
-  const p=safeStoredOwner();if(!p)return;
-  const code=el('input',null,'partner-code');code.readOnly=true;code.value=getCode(p);code.spellcheck=false;code.autocomplete='off';
-  shareBox.append(panel('Your partner code',el('p','Send it privately to your partner. Anyone with this code can read the updates you share until you turn it off or it expires after 14 days.','muted'),
-   label('Sharing code',code),add(el('div',null,'toolbar'),btn('Copy code',()=>copied(code,info)),btn('Turn off sharing',async e=>{
-    if(!confirm('Turn off this partner code? They will no longer be able to view shared updates.'))return;
-    const button=e.currentTarget;button.disabled=true;
-    try{await exchange('revoke',p);remove(ownKey);connection();info.textContent='Sharing is off.'}
-    catch(err){if(err.code==='expired'){remove(ownKey);connection();info.textContent='This code is no longer active.'}else info.textContent=err.message}
-    finally{button.disabled=false}
-   }))));
- }
- form.onsubmit=async e=>{
-  e.preventDefault();if(!mood.value&&!help.value)return;
-  const original=send.textContent;send.disabled=mood.disabled=help.disabled=true;send.textContent='Sharing…';
-  try{
-   const p=safeStoredOwner()||newShare();
-   localStorage.setItem(ownKey,JSON.stringify(p));
-   await exchange('publish',p,await encryptUpdate(p,{mood:mood.value,help:help.value,day:stamp()}));
-   connection();info.textContent='Updated. Your partner can refresh Today to see it.';
-  }catch(err){if(err.code==='expired'){remove(ownKey);connection();info.textContent='Your old code expired. Select Share today’s update to create a new code.'}else info.textContent=err.message}
-  finally{mood.disabled=help.disabled=false;send.textContent=original;describe()}
+  if(state.code&&!state.revoking){
+   const code=el('input',null,'partner-code');code.readOnly=true;code.value=state.code;code.spellcheck=false;code.autocomplete='off';
+   shareBox.append(panel('Your partner code',el('p','Share privately. Anyone with this code can read your shared updates until you turn it off or it expires after 14 days.','muted'),
+    label('Sharing code',code),btn('Copy code',()=>copied(code,info))));
+  }
  };
  const join=el('form'),input=el('input',null,'partner-code'),joinStatus=status(),joinBtn=el('button','Open partner view','primary');
  input.autocomplete='off';input.spellcheck=false;input.maxLength=80;input.placeholder='Paste the code they shared';joinBtn.type='submit';join.append(label('Partner sharing code',input),joinBtn,joinStatus);
@@ -78,38 +103,55 @@ export function mountPartnerSettings(main,{goBack,suggestedMood}={}){
    localStorage.setItem(readerKey,getCode(p));location.reload()
   }catch(err){joinStatus.textContent=err.message}finally{joinBtn.disabled=false}
  };
- root.append(panel('Share a check-in',el('p','Your update lasts up to 48 hours. Loom never sends new updates automatically.','muted'),form,info),shareBox,
-  panel('Have a code from your partner?',el('p','Opening partner view keeps this device’s personal journal separate.','muted'),join));connection();
+ root.append(panel('Automatic cycle updates',consentBox,info),shareBox,
+  panel('Have a code from your partner?',el('p','Opening partner view keeps your own companion journal separate.','muted'),join));
+ unsubscribe=publisher.subscribe(update);
+ return unsubscribe;
 }
-const responseTips={
- 'Steady':'Ask how their day is going and what they’d enjoy doing together.',
- 'Happy':'Share the moment. Ask what made today feel good.',
- 'Low energy':'Offer something easy, like handling a small task, and ask what sounds best.',
- 'Irritable':'Give them room if they want it. Ask rather than guessing what is wrong.',
- 'Tender':'A quiet check-in or a little reassurance may be welcome. Ask first.',
- 'Overwhelmed':'Try a simple choice: would they like company, quiet, or practical help?'
-};
 const partnerGuides=[
- ['Check in without guessing','Try “How are you feeling right now?” and listen to the answer. A shared mood is a starting point, not a forecast.'],
+ ['Check in without guessing','Try “How are you feeling right now?” and listen to the answer. A shared cycle day or energy log is not a forecast of how someone feels.'],
  ['Offer one specific thing','Ask whether they’d prefer company, space, or a hand with a task. Make it easy to say no.']
 ];
-export function isPartnerView(){return Boolean(!window.LoomAndroid&&parseCode(get(readerKey)))}
-export function mountPartnerView({main,tabs}){
- const p=parseCode(get(readerKey));if(!p)return false;
- document.documentElement.dataset.loomPartner='true';tabs.hidden=false;tabs.inert=false;
- let page='Today',snapshot=null,msg='Checking for a shared update…',generation=0,busy=false,darkMode=get('loom-partner-theme')||'system';
+export function isPartnerView(){return Boolean((!window.LoomAndroid||nativePartnerSupported())&&parseCode(get(readerKey)))}
+function previewToggle(active,run){
+ const b=btn('Preview partner mode',run,'quiet partner-preview-toggle');
+ b.setAttribute('role','switch');b.setAttribute('aria-checked',String(active));return b;
+}
+export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup}){
+ const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
+ document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
+ const previousBack=window.loomBack;
+ let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
+  msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
+ let canLeaveJournal=()=>true;
+ const switchPage=name=>{
+  if(page===name||page==='Journal'&&!canLeaveJournal())return;
+  page=name;render();main.focus({preventScroll:true});window.scrollTo(0,0);
+ };
+ const exitPreview=()=>{if(page!=='Journal'||canLeaveJournal())onExit?.()};
  const device=matchMedia('(prefers-color-scheme: dark)');
- function theme(){document.documentElement.dataset.theme=(darkMode==='dark'||darkMode==='system'&&device.matches)?'dark':'light'}
+ function theme(){
+  const dark=darkMode==='dark'||darkMode==='system'&&(window.LoomAndroid?.systemDark?.()??device.matches);
+  document.documentElement.dataset.theme=dark?'dark':'light';if(!preview)window.LoomAndroid?.setDarkTheme?.(dark);
+ }
  device.addEventListener('change',theme);theme();
  const root=el('div',null,'loom-partner-view');
- tabs.replaceChildren(...['Today','Guides','Settings'].map(name=>{
-  const b=btn('',()=>{page=name;render();main.focus({preventScroll:true});window.scrollTo(0,0)},'tab');
+ tabs.replaceChildren(...['Today','Guides','Journal','Settings'].map(name=>{
+  const b=btn('',()=>switchPage(name),'tab');
   b.dataset.tab=name;b.setAttribute('aria-label',name);return add(b,floralIcon(name.toLowerCase(),'tab-glyph'),el('span',name));
  }));
  function render(){
   for(const b of tabs.children)b.setAttribute('aria-current',b.dataset.tab===page?'page':'false');
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
+  canLeaveJournal=()=>true;
+  if(preview)root.append(add(el('aside',null,'partner-preview-banner'),
+   add(el('div'),el('strong','Partner preview'),el('p','Sample data only. Nothing is shared.','muted')),
+   btn('Exit preview',exitPreview)));
+  if(page==='Journal'){
+   const journal=el('div',null,'companion-journal');root.append(journal);
+   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status});return;
+  }
   if(page==='Guides'){
    root.append(heading('PARTNER GUIDES','Small ways to show up','Support starts with a conversation.'));
    const shelf=panel('Support and cycle basics');shelf.classList.add('partner-guides');
@@ -122,32 +164,47 @@ export function mountPartnerView({main,tabs}){
   if(page==='Settings'){
    const select=el('select');for(const mode of ['system','light','dark']){
     const o=el('option',mode[0].toUpperCase()+mode.slice(1));o.value=mode;select.append(o)}
-   select.value=darkMode;select.onchange=()=>{darkMode=select.value;try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme()};
+   select.value=darkMode;select.onchange=()=>{darkMode=select.value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme()};
    root.append(heading('PARTNER VIEW','Settings','No access to your partner’s journal, memory, cycle logs or profile.'),
-    panel('Appearance',label('Theme',select)),panel('Connection',btn('Disconnect and return to my Loom',()=>{
-     if(!confirm('Disconnect this device from your partner’s updates?'))return;
+    panel('Appearance',label('Theme',select)));
+   if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
+   else{
+    root.append(panel('Connection',btn('Disconnect and return to my Loom',()=>{
+     if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
      remove(readerKey);location.reload();
-    })));return;
+    })));
+    const backup=makeConnectionBackup?.();if(backup)root.append(backup);
+   }
+   return;
   }
   const portrait=el('img',null,'partner-portrait');portrait.src='./assets/peony.webp';portrait.alt='';portrait.width=184;portrait.height=184;
-  const mood=snapshot?.mood,help=snapshot?.help, fresh=snapshot?.day===stamp();
+  const fresh=snapshot?.day===stamp(),cycleDay=fresh?snapshot.cycleDay:null,energy=fresh?snapshot.energy:null;
+  const recorded=fresh&&snapshot.stage==='period-recorded';
   root.append(heading('WITH LOOM','Partner Today','A little more understanding, one check-in at a time.'),
    add(el('section',null,'partner-hero'),portrait,el('p','A NOTE FROM LOOM','eyebrow'),
-    el('h2',mood?(fresh?'They shared that they’re feeling ':'Last shared mood: ')+mood.toLowerCase():help?'Your partner shared what would help.':'Let them tell you how they feel.'),
-    el('p',snapshot?(fresh?'Shared today. ':'Shared '+snapshot.day+'. ')+'Feelings can change. Check in before making plans.':'There is no shared mood to interpret.','muted')));
-  if(help)root.append(panel('How they’d like support',el('p',support[help])));
-  if(mood)root.append(panel('A way to check in',el('p',responseTips[mood])));
-  const live=status();live.textContent=msg;const refresh=btn('Refresh update',()=>load());refresh.disabled=busy;root.append(add(el('div',null,'toolbar'),refresh,live));
+    el('h2',cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
+    el('p',recorded?'A period was recorded for today.':'Shared records don’t predict how someone feels.','muted')));
+  if(energy)root.append(panel('Energy they logged today',el('p',energy)));
+  if(cycleDay||energy)root.append(panel('A way to check in',el('p','Ask how they’re doing and whether they’d like company, space or a hand with something.')));
+  if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh update',()=>load());refresh.disabled=busy;root.append(add(el('div',null,'toolbar'),refresh,live))}
  }
  async function load(){
   if(busy)return;busy=true;const current=++generation;
   try{const z=await exchange('read',p);const next=z.snapshot?await decryptUpdate(p,z.snapshot):null;if(current!==generation)return;
-   snapshot=next;msg=next?'':'No recent update has been shared.'}
+   snapshot=next;msg=next?.day===stamp()?'':'No current cycle or energy update has been shared.'}
   catch(err){if(current!==generation)return;snapshot=null;msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today')render()}}
  }
- window.loomBack=()=>{if(page==='Today')return false;page='Today';render();return true};
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
- setInterval(()=>{if(!document.hidden)load()},60_000);
- render();load();return true;
+ const back=()=>{if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ window.loomBack=back;
+ const onVisible=()=>{if(!document.hidden)load()};
+ let timer;
+ if(!preview){document.addEventListener('visibilitychange',onVisible);timer=setInterval(onVisible,60_000)}
+ render();if(!preview)load();
+ return ()=>{
+  generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
+  device.removeEventListener('change',theme);
+  if(window.loomBack===back)window.loomBack=previousBack;
+  delete document.documentElement.dataset.loomPartner;
+ };
 }

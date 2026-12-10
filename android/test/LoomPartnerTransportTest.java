@@ -1,0 +1,103 @@
+package com.chaosstudio.loom;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.CookieHandler;
+import java.net.URI;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.cert.Certificate;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Full transport contract, with all network I/O replaced by a synthetic fixture. */
+public final class LoomPartnerTransportTest {
+ private static final String SLOT="abcdefghijklmnopqrstuv", OWNER=SLOT+"abcdefghijklmnopqrstu", IV="abcdefghijklmnop", BLOB="abcdefghij0123456789_-abcd";
+ public static void main(String[] ignored){
+  check(LoomPartnerTransport.shareCode("loom1."+SLOT+"."+OWNER));
+  check(!LoomPartnerTransport.shareCode("loom1."+SLOT+"."+OWNER+"\n"));
+  Fixture read=new Fixture(200,"{\"snapshot\":null}");
+  result(read,"read","","","",false,200,"{\"snapshot\":null}");
+  check(read.body().equals("{\"action\":\"read\",\"slot\":\""+SLOT+"\"}"));
+  verifyHeaders(read);
+  Fixture publish=new Fixture(200,"{\"ok\":true}");
+  result(publish,"publish",OWNER,IV,BLOB,true,200,"{\"ok\":true}");
+  check(publish.body().equals("{\"action\":\"publish\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\",\"protocol\":2,\"iv\":\""+IV+"\",\"ciphertext\":\""+BLOB+"\",\"resumeOnly\":true}"));
+  verifyHeaders(publish);
+  Fixture revoke=new Fixture(200,"{\"ok\":true}");
+  result(revoke,"revoke",OWNER,"","",false,200,"{\"ok\":true}");
+  check(revoke.body().equals("{\"action\":\"revoke\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\"}"));
+  Fixture bad=new Fixture(200,"{}");
+  result(bad,"read",OWNER,"","",false,0,"{}");
+  result(bad,"read","","","",true,0,"{}");
+  result(bad,"publish",OWNER,IV,"private entry with spaces",false,0,"{}");
+  result(bad,"publish",OWNER,IV,new String(new char[641]).replace('\0','a'),false,0,"{}");
+  result(bad,"https://somewhere.example",OWNER,IV,BLOB,true,0,"{}");
+  result(bad,"revoke",OWNER,IV,BLOB,false,0,"{}");
+  check(bad.count==0);
+  Fixture expired=new Fixture(404,"{\"error\":\"not_found\"}");
+  result(expired,"read","","","",false,404,"{\"error\":\"not_found\"}");check(expired.conn.opened);
+  Fixture redirect=new Fixture(303,"{}");
+  result(redirect,"read","","","",false,0,"{}");check(!redirect.conn.opened&&!redirect.conn.getInstanceFollowRedirects());
+  Fixture error=new Fixture(502,"<html>Error</html>");error.type="text/html";
+  result(error,"read","","","",false,0,"{}");check(!error.conn.opened);
+  Fixture oversized=new Fixture(200,"{}");oversized.data=new byte[LoomPartnerTransport.MAX_RESPONSE_BYTES+1];Arrays.fill(oversized.data,(byte)'x');
+  result(oversized,"read","","","",false,0,"{}");check(oversized.conn.opened);
+  Fixture invalid=new Fixture(200,"{}");invalid.data=new byte[]{'{',(byte)0xC0,(byte)0x80,'}'};
+  result(invalid,"read","","","",false,0,"{}");
+  CookieHandler prior=CookieHandler.getDefault();
+  try{
+   CookieHandler.setDefault(new CookieHandler(){
+    @Override public Map<String,List<String>> get(URI uri,Map<String,List<String>> req){throw new AssertionError();}
+    @Override public void put(URI uri,Map<String,List<String>> resp){throw new AssertionError();}
+   });
+   result(bad,"read","","","",false,0,"{}");check(bad.count==0);
+  }finally{CookieHandler.setDefault(prior);}
+  System.out.println("Native partner relay passed: fixed TLS URL, encrypted bounded fields, no cookies or redirects, and bounded JSON results.");
+ }
+ private static void result(Fixture f,String action,String owner,String iv,String blob,boolean resume,int code,String json){
+  LoomPartnerTransport.Result r=LoomPartnerTransport.exchange(action,SLOT,owner,iv,blob,resume,f);
+  check(r.status==code&&json.equals(r.json));
+ }
+ private static void verifyHeaders(Fixture f){
+  check(f.count==1&&f.conn.closed&&f.conn.getDoOutput()&&!f.conn.getInstanceFollowRedirects()&&!f.conn.getUseCaches());
+  check(f.conn.getConnectTimeout()>0&&f.conn.getReadTimeout()>0);
+  check("POST".equals(f.conn.getRequestMethod())&&"https://loom.local".equals(f.conn.getRequestProperty("Origin")));
+  check("1".equals(f.conn.getRequestProperty("X-Loom-Native"))&&"application/json".equals(f.conn.getRequestProperty("Accept")));
+  for(String name:new String[]{"Cookie","Cookie2","Authorization","Sec-Fetch-Site","Referer"})check(f.conn.getRequestProperty(name)==null);
+ }
+ private static void check(boolean ok){if(!ok)throw new AssertionError("Native partner relay contract");}
+ private static final class Fixture implements LoomPartnerTransport.ConnectionFactory {
+  final int status;
+  int count;
+  String type="application/json; charset=utf-8";
+  byte[] data;
+  Connection conn;
+  Fixture(int code,String body){status=code;data=body.getBytes(StandardCharsets.UTF_8);}
+  @Override public HttpsURLConnection open(URL url){
+   check("https://loom.chaoticstudio.workers.dev/api/partner-share".equals(url.toExternalForm()));count++;return conn=new Connection(url,this);
+  }
+  String body(){return new String(conn.body.toByteArray(),StandardCharsets.UTF_8);}
+ }
+ private static final class Connection extends HttpsURLConnection {
+  final Fixture fixture;
+  final ByteArrayOutputStream body=new ByteArrayOutputStream();
+  boolean opened,closed;
+  Connection(URL url,Fixture f){super(url);fixture=f;}
+  @Override public InputStream getInputStream(){opened=true;return new ByteArrayInputStream(fixture.data);}
+  @Override public InputStream getErrorStream(){return getInputStream();}
+  @Override public OutputStream getOutputStream(){return body;}
+  @Override public int getResponseCode(){return fixture.status;}
+  @Override public String getContentType(){return fixture.type;}
+  @Override public void disconnect(){closed=true;}
+  @Override public boolean usingProxy(){return false;}
+  @Override public void connect(){}
+  @Override public String getCipherSuite(){return null;}
+  @Override public Certificate[] getLocalCertificates(){return null;}
+  @Override public Certificate[] getServerCertificates(){return null;}
+ }
+}

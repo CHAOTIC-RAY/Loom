@@ -1,0 +1,7 @@
+# Partner sharing on Android
+
+Use Tools > Settings > Partner sharing to publish a check-in, copy a code, or connect with a code. The sample Preview still works without a code, internet, or a partner connection.
+
+Android keeps the existing packaged WebView HTTPS origin and offline loading policy. The only new network capability is an asynchronous native HTTPS POST to the fixed production Partner Share route. The bridge accepts read, publish, or revoke with only the slot, an owner secret when required, encrypted fields for publish, and the optional restore-resume flag. The partner decryption key, notes, saved cycle records, and decrypted text do not go through the relay. The server still rate-limits each action and exposes no cross-origin browser access. The worker that admits the narrow native route must be deployed before publishing the Android build.
+
+Device smoke test with an installed same-signer build: in one test app publish a sample mood, copy the sharing code, and paste it into another test app or browser. Confirm Partner Today displays the authenticated, decrypted update; verify its Journal starts separately; turn off the owner code, then refresh the reader and verify it no longer displays the shared update. Do not use real health data. For offline checks, confirm the preview and preexisting local records still load in airplane mode and that the real reader handles unavailable updates gracefully. Build checks use a mock native HTTPS destination and test browser; they do not replace this device test.

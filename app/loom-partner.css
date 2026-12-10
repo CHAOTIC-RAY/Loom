@@ -1,4 +1,4 @@
-:root[data-loom-partner] #tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+:root[data-loom-partner] #tabs .tab[aria-current=page]{background:var(--plum);color:var(--paper)}
 :root[data-loom-partner] #tabs .tab:not([aria-current=page]){background:transparent}
 .loom-partner-view{width:min(100%,690px);margin-inline:auto}
 .loom-partner-view .title{margin-block:22px 18px}
@@ -11,4 +11,35 @@
 .partner-guides details{margin-block:10px}
 .partner-guides summary{cursor:pointer;font-weight:650;min-height:34px}
 .partner-guides details p{margin-top:8px}
+:root[data-loom-partner] #tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+.partner-preview-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center;padding:10px 13px;border:1px solid var(--rule);border-radius:15px;background:var(--lav);font-size:.83rem}
+.partner-preview-toggle::after{content:'Off';margin-inline-start:8px;font:650 .73rem/1.2 Plex,monospace;color:var(--quiet)}
+.partner-preview-toggle[aria-checked=true]::after{content:'On'}
+.companion-journal{
+ --journal-paper:color-mix(in srgb,var(--white) 95%,var(--rose));
+ --journal-wash:color-mix(in srgb,var(--white) 68%,var(--rose));
+ --journal-edge:var(--rule);
+ --journal-lining:color-mix(in srgb,var(--rule) 45%,transparent);
+ --journal-ink:var(--ink);
+}
+.companion-journal .title h1{font-style:italic}
+.companion-journal-workspace{display:grid;gap:15px}
+.companion-journal-front,.companion-journal-editor{
+ min-width:0;border:1px solid var(--journal-edge);border-radius:22px;padding:14px;
+ background:radial-gradient(ellipse at right top,var(--journal-wash),transparent 76%),var(--journal-paper);
+}
+.companion-journal-front{display:flex;align-items:center;gap:10px}
+.companion-journal-front-copy{flex:1;min-width:0}
+.companion-journal-front-copy h2{font:400 clamp(1.36rem,5vw,1.84rem)/1.12 Georgia,serif;margin-block-end:4px}
+.companion-journal-front-copy .toolbar,.companion-journal-entry .toolbar{margin-block-end:0}
+.companion-journal-mascot{display:block;inline-size:clamp(56px,16vw,108px);height:auto;object-fit:contain;flex:none}
+.companion-journal-exchange{display:flex;align-items:center;gap:10px;margin-block-end:8px}
+.companion-journal-prompt{font:400 clamp(1.04rem,4vw,1.3rem)/1.32 Georgia,serif;border:1px solid var(--journal-edge);border-radius:17px;padding:10px 12px;background:var(--white)}
+.companion-journal-editor textarea{display:block;width:100%;resize:vertical;min-height:120px;line-height:1.5}
+.companion-journal-editor .toolbar{margin-block-end:0}
+.companion-journal-note{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.loom-partner-view .companion-journal-status{min-height:0}
+.companion-journal-workspace .toolbar[hidden]{display:none}
+.companion-delete-confirm{border-block-start:1px solid var(--journal-edge);padding-block-start:8px}
+@media(max-width:359px){.companion-journal-front{align-items:flex-start}.companion-journal-front .companion-journal-mascot{width:48px}}
 @media(min-width:900px){:root[data-loom-partner] #tabs{grid-template-columns:1fr}}

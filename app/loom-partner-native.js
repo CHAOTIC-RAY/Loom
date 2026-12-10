@@ -1,0 +1,27 @@
+const pending=new Map();
+const deadline=16000;
+const failure=()=>Error(navigator.onLine===false?'Connect to the internet to use partner sharing.':'Partner sharing is unavailable right now.');
+window.loomPartnerShareResult=(id,status,json)=>{
+ const request=pending.get(id);if(!request)return;
+ pending.delete(id);clearTimeout(request.timer);
+ if(!Number.isInteger(status)||status<200||status>=600||(status>=300&&status<400)||typeof json!=='string'||json.length>2048){
+  request.no(failure());return;
+ }
+ try{
+  const data=JSON.parse(json);if(data===null||typeof data!=='object'||Array.isArray(data))throw Error();
+  request.ok({status,data});
+ }catch{request.no(failure())}
+};
+export const nativePartnerSupported=()=>typeof window.LoomAndroid?.requestPartnerShare==='function';
+export function exchangeNativePartner(action,slot,owner='',iv='',ciphertext='',resumeOnly=false){
+ if(!nativePartnerSupported())return Promise.reject(failure());
+ if(pending.size)return Promise.reject(Error('Partner sharing is already checking for an update. Try again in a moment.'));
+ return new Promise((ok,no)=>{
+  const id=crypto.randomUUID();
+  const cancel=()=>{pending.delete(id);clearTimeout(timer);no(failure())};
+  const timer=setTimeout(cancel,deadline);
+  pending.set(id,{ok,no,timer});
+  try{if(window.LoomAndroid.requestPartnerShare(id,action,slot,owner,iv,ciphertext,resumeOnly)!==true)cancel()}
+  catch{cancel()}
+ });
+}

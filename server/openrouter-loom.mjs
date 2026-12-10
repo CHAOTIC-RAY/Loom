@@ -1,6 +1,6 @@
 import { validGuide } from '../knowledge/validate.mjs';
 import { draftTopics } from '../app/loom-ai-guide.js';
-import { composeGuideDraft,composeSourceGuide,guideDraftEvidence,guideDraftPrompt } from './guide-draft.mjs';
+import { composeGuideDraft,guideDraftEvidence,guideDraftPrompt } from './guide-draft.mjs';
 import { isStandaloneQuestion,nvidiaFollowupConfigured,nvidiaSyntheticFollowup } from './casual-reflection.mjs';
 import { nvidiaVoice as genericLoomVoice } from './loom-nvidia-voice.mjs';
 
@@ -239,22 +239,24 @@ async function publicFollowupReply(env,topic,fetchImpl) {
 }
 
 async function publicGuideDraft(env,topic,fetchImpl,loadKnowledge,now){
-  let fallback;
+  if(!configured(env))return json({error:'provider_unavailable'},503);
   const deadline=AbortSignal.timeout(9400);
   const limit=ms=>AbortSignal.any([deadline,AbortSignal.timeout(ms)]);
   try{
     // No third-party model call or budget reservation without authoritative evidence.
-    const evidence=guideDraftEvidence(topic,topic==='contraception-effects'?null:await loadKnowledge?.(),now);
-    fallback=composeSourceGuide(topic,evidence);
-    if(!fallback)return json({error:'guide_sources_unavailable'},404);
-    if(!configured(env)||!await eligibleNow(fetchImpl,limit(1500)))return json(fallback);
+    const evidence=guideDraftEvidence(topic,null,now)??guideDraftEvidence(topic,await loadKnowledge?.(),now);
+    if(!evidence)return json({error:'guide_sources_unavailable'},404);
+    if(!await eligibleNow(fetchImpl,limit(1500)))return json({error:'provider_unavailable'},503);
     const reserved=await reserve(env,limit(650));
-    if(reserved!==204)return json(fallback);
-    // Only public, selected evidence goes upstream, never details about a person.
+    if(reserved!==204)return quotaResponse(reserved);
+    // Only public, selected evidence goes upstream, never an ID, date or details
+    // about the person and never a query, logs, journal or other user data.
     const cards=evidence.cards.map(({id,core,heading,text})=>({id,core,heading,text}));
     const selected=await generate(env,'guide-draft',{publicReading:evidence.title,cards},fetchImpl,limit(4200));
-    return json(composeGuideDraft(topic,evidence,selected)??fallback);
-  }catch{return fallback?json(fallback):json({error:'guide_sources_unavailable'},503)}
+    if(selected?.retryType===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429,{'Retry-After':String(selected.after)});
+    const value=composeGuideDraft(topic,evidence,selected);
+    return value?json(value):json({error:'provider_unavailable'},502);
+  }catch{return json({error:'provider_unavailable'},503)}
 }
 
 export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge,now=Date.now}={}) {
@@ -267,7 +269,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     const native=request.headers.get('X-Loom-Native')==='1';
     if(request.method!=='POST'||request.headers.has('Authorization')||(native&&request.headers.has('Cookie'))||
        (!native&&request.headers.get('Sec-Fetch-Site')!=='same-origin'))return json({error:'not_found'},404);
-    if(typeof env.LOOM_PARTNER_RATE?.limit!=='function')return json({error:'unavailable'},503);
+    if((!configured(env)&&!(env?.LOOM_OPENROUTER_ENABLED==='true'&&nvidiaFollowupConfigured(env)))||typeof env.LOOM_PARTNER_RATE?.limit!=='function')return json({error:'unavailable'},503);
   }else{
     const allowed=await admitted(request,env);
     if(request.method==='GET')return json({available:allowed && await eligibleNow(fetchImpl)});
@@ -277,8 +279,6 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
   const value=requestType(await boundedText(request,128));
   if(!value||(publicFollowup&&!((value.mode==='reflection'&&value.topic!=='general')||value.mode==='guide-draft'))||(!publicFollowup&&value.mode==='guide-draft'))return json({error:'invalid_topic_or_consent'},400);
   if(publicFollowup){
-    // Source-only guides do not depend on a configured model provider.
-    if(value.mode==='reflection'&&!configured(env)&&!(env?.LOOM_OPENROUTER_ENABLED==='true'&&nvidiaFollowupConfigured(env)))return json({error:'unavailable'},503);
     // This is a public, synthetic-only path, not an authenticated data API.
     // Scoped keys keep this traffic separate from partner sharing; the shared
     // durable provider counter is the hard bound even across many IPs/PoPs.

@@ -25,8 +25,12 @@ import org.json.JSONTokener;
 
 public final class Main extends Activity {
  private WebView web;
+ private Runnable closeFirebaseBackup;
  private FrameLayout root;
  private View loadFailure;
+ private static final int REMINDER_PERMISSION_REQUEST=42;
+ private static final String REMINDER_PERMISSION_ASKED="reminderNotificationPrompted";
+ private WebView reminderPermissionOwner;
  private View bootCover;
  private boolean booting,inlineBoot;
  private volatile String inlinePayload;
@@ -35,7 +39,7 @@ public final class Main extends Activity {
  private String directFailureCode;
  private String installedVersion="";
  private LoomUpdates updates;
- private final AtomicBoolean previewPending=new AtomicBoolean();
+ private final AtomicBoolean previewPending=new AtomicBoolean(),partnerPending=new AtomicBoolean();
  private String pendingExport;
  private Object nativeBackCallback;
  private boolean backInFlight;
@@ -84,6 +88,12 @@ public final class Main extends Activity {
    @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return offlineResponse(request);}
   });
   web.addJavascriptInterface(new Bridge(web),"LoomAndroid");
+  // The optional Firebase build registers its own origin-scoped WebMessageListener.
+  // The dependency-free Android build has no cloud backup bridge.
+  try {
+   closeFirebaseBackup=(Runnable)Class.forName("com.chaosstudio.loom.LoomFirebaseBackup")
+    .getMethod("attach", Activity.class, WebView.class).invoke(null,this,web);
+  } catch (ReflectiveOperationException | LinkageError ignored) {}
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
     if(ownInlineRequest(v,request))return null;  // Only native's byte-for-byte internal bootstrap.
@@ -276,6 +286,7 @@ public final class Main extends Activity {
   catch(ActivityNotFoundException e){notice("No browser available.");}
  }
  private void disposeWebView(){
+  if(closeFirebaseBackup!=null){closeFirebaseBackup.run();closeFirebaseBackup=null;}
   inlineOwner=null;inlinePayload=null;
   if(web==null)return;
   WebView old=web;web=null;
@@ -311,6 +322,25 @@ public final class Main extends Activity {
    Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0]));
  }
  private void notice(String text){runOnUiThread(()->Toast.makeText(this,text,Toast.LENGTH_SHORT).show());}
+ private boolean canUseReminderPermissionUi(WebView expected){
+  return !isDestroyed()&&expected!=null&&expected==web&&!booting&&loadFailure==null&&LoomWebAssets.isHome(expected.getUrl());
+ }
+ private String reminderPermissionState(){
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&
+    !getPreferences(MODE_PRIVATE).getBoolean(REMINDER_PERMISSION_ASKED,false))return "request";
+  return Reminder.notificationBlock(this);
+ }
+ private void reminderPermissionEvent(WebView expected,boolean result){
+  if(!canUseReminderPermissionUi(expected))return;
+  expected.evaluateJavascript("window.dispatchEvent(new CustomEvent('loom:reminder-permission',{detail:'"+(result?"result":"resume")+"'}))",null);
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+  super.onRequestPermissionsResult(code,permissions,grants);
+  if(code!=REMINDER_PERMISSION_REQUEST)return;
+  WebView expected=reminderPermissionOwner;reminderPermissionOwner=null;
+  if(grants.length==0)getPreferences(MODE_PRIVATE).edit().remove(REMINDER_PERMISSION_ASKED).apply();
+  reminderPermissionEvent(expected,true);
+ }
  public final class Bridge {
   private final WebView previewView;
   Bridge(WebView previewView){this.previewView=previewView;}
@@ -347,6 +377,46 @@ public final class Main extends Activity {
     },"Loom AI preview").start();
     return true;
    }catch(RuntimeException ignored){previewPending.set(false);return false;}
+  }
+  @JavascriptInterface public boolean requestPartnerShare(String id,String action,String slot,String owner,String iv,String ciphertext,boolean resumeOnly){
+   if(!LoomAiPreviewTransport.requestId(id)||!LoomPartnerTransport.allowed(action,slot,owner,iv,ciphertext,resumeOnly)||
+      !partnerPending.compareAndSet(false,true))return false;
+   try{
+    new Thread(()->{
+     LoomPartnerTransport.Result r;
+     try{
+      r=LoomPartnerTransport.exchange(action,slot,owner,iv,ciphertext,resumeOnly);
+      if(r.status!=0){
+       JSONTokener parsed=new JSONTokener(r.json);
+       if(!(parsed.nextValue() instanceof JSONObject)||parsed.nextClean()!=0)r=LoomPartnerTransport.failed();
+      }
+     }catch(Exception ignored){r=LoomPartnerTransport.failed();}
+     finally{partnerPending.set(false);}
+     final LoomPartnerTransport.Result result=r;
+     runOnUiThread(()->{
+      if(isDestroyed()||previewView!=web||loadFailure!=null||!LoomWebAssets.isHome(previewView.getUrl()))return;
+      previewView.evaluateJavascript("window.loomPartnerShareResult?.("+quote(id)+","+result.status+","+quote(result.json)+")",null);
+     });
+    },"Loom partner relay").start();
+    return true;
+   }catch(RuntimeException ignored){partnerPending.set(false);return false;}
+  }
+  @JavascriptInterface public boolean copyPartnerCode(String code){
+   if(!LoomPartnerTransport.shareCode(code))return false;
+   runOnUiThread(()->{
+    if(isDestroyed()||previewView!=web||loadFailure!=null||!LoomWebAssets.isHome(previewView.getUrl()))return;
+    try{
+     ClipboardManager clipboard=getSystemService(ClipboardManager.class);
+     if(clipboard==null)return;
+     ClipData clip=ClipData.newPlainText("Loom partner code",code);
+     if(Build.VERSION.SDK_INT>=33){
+      android.os.PersistableBundle extras=new android.os.PersistableBundle();
+      extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);clip.getDescription().setExtras(extras);
+     }
+     clipboard.setPrimaryClip(clip);
+    }catch(RuntimeException ignored){notice("Could not copy the partner code.");}
+   });
+   return true;
   }
   @JavascriptInterface public boolean startNightSounds(String settings){
    return nightUiResumed&&LoomNightSoundsService.begin(Main.this,settings);
@@ -389,15 +459,38 @@ public final class Main extends Activity {
     previewView.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
    });
   }
-  @JavascriptInterface public String permission(){return Reminder.allowed(Main.this)?"allowed":"required";}
+  @JavascriptInterface public String permission(){return reminderPermissionState();}
+  @JavascriptInterface public void requestReminderPermission(){
+   runOnUiThread(()->{
+    if(!canUseReminderPermissionUi(previewView)||reminderPermissionOwner!=null)return;
+    if(!"request".equals(reminderPermissionState())){reminderPermissionEvent(previewView,true);return;}
+    reminderPermissionOwner=previewView;
+    getPreferences(MODE_PRIVATE).edit().putBoolean(REMINDER_PERMISSION_ASKED,true).apply();
+    try{requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},REMINDER_PERMISSION_REQUEST);}
+    catch(RuntimeException unavailable){reminderPermissionOwner=null;reminderPermissionEvent(previewView,true);}
+   });
+  }
   @JavascriptInterface public String schedule(String time){
    if(time==null||!time.matches("([01][0-9]|2[0-3]):[0-5][0-9]"))return "error";
-   if(!Reminder.allowed(Main.this)){if(Build.VERSION.SDK_INT>=33)runOnUiThread(()->requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},42));return "permission";}
+   if(!Reminder.allowed(Main.this))return "permission";
    Reminder.store(Main.this,time);return "ok";
   }
   @JavascriptInterface public void cancel(){Reminder.cancel(Main.this);}
   @JavascriptInterface public void setDoseDate(String date){if(date!=null&&(date.isEmpty()||date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")))Reminder.doseDate(Main.this,date);}
-  @JavascriptInterface public void notificationSettings(){runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));}
+  @JavascriptInterface public void notificationSettings(){
+   runOnUiThread(()->{
+    if(!canUseReminderPermissionUi(previewView))return;
+    Intent settings=new Intent("channel".equals(reminderPermissionState())?
+      android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS:android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+      .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
+      .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,Reminder.CHANNEL);
+    try{startActivity(settings);}
+    catch(ActivityNotFoundException ignored){
+     try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+     catch(ActivityNotFoundException unavailable){notice("Open Android Settings, then find Loom under Apps.");}
+    }
+   });
+  }
   @JavascriptInterface public void pickBackup(){runOnUiThread(()->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(pick,10);}catch(ActivityNotFoundException e){importResult(null,"No file picker is available.");}});}
   @JavascriptInterface public void share(String text){if(text==null||text.isEmpty()||text.length()>1200)return;
    runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text);startActivity(Intent.createChooser(i,"Share note"));});
@@ -512,7 +605,7 @@ public final class Main extends Activity {
   super.onNewIntent(intent);setIntent(intent);rememberNightSoundsIntent(intent);offerNightSoundsRoute();
  }
  @Override protected void onResume(){
-  super.onResume();nightUiResumed=true;offerNightSoundsRoute();
+  super.onResume();nightUiResumed=true;offerNightSoundsRoute();reminderPermissionEvent(web,false);
  }
  @Override protected void onPause(){nightUiResumed=false;super.onPause();}
  @Override protected void onDestroy(){

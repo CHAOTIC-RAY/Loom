@@ -20,11 +20,12 @@ const make=(...p)=>{const q=path.join(w,...p);fs.mkdirSync(q,{recursive:true});r
 const compiled=make('classes'),dex=make('dex'),res=make('res','drawable'), assets=make('assets','web');
 const unit=make('unit');
 run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/src/LoomWebAssets.java','android/src/LoomBoot.java',
- 'android/src/LoomAiPreviewTransport.java','android/src/LoomNightMix.java','android/test/LoomNightMixTest.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomBootTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
+ 'android/src/LoomAiPreviewTransport.java','android/src/LoomPartnerTransport.java','android/test/LoomPartnerTransportTest.java','android/src/LoomNightMix.java','android/test/LoomNightMixTest.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomBootTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomReleasePolicyTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomWebAssetsTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomBootTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomAiPreviewTransportTest');
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomPartnerTransportTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomNightMixTest');
 for(const required of ['index.html','main.js','loom.css','knowledge-catalog.json']){
  const file=path.join('dist',required);
@@ -61,15 +62,61 @@ if(preview||releaseStore){
  fs.writeFileSync(manifest,value);
 }
 const unsigned=path.join(w,'unsigned.apk'), aligned=path.join(w,'aligned.apk');
-run(android('aapt2'),'compile','--dir',path.join(w,'res'),'-o',path.join(w,'res.zip'));
-run(android('aapt2'),'link','--manifest',manifest,'-I',platform,'-o',unsigned,path.join(w,'res.zip'));
-const sources=fs.readdirSync('android/src').filter(name=>name.endsWith('.java')).sort().map(name=>path.join('android','src',name));
-run(java('javac'),'--release','8','-classpath',platform,'-d',compiled,...sources);
-const j=path.join(w,'classes.jar');run(java('jar'),'cf',j,'-C',compiled,'.');
-run(java('java'),'-cp',path.join(bt,'lib','d8.jar'),'com.android.tools.r8.D8','--min-api','26','--lib',platform,'--output',dex,j);
-// Windows aapt2 -A can emit literal backslashes inside asset entry names.
-// Add this tree with JDK jar instead; it writes portable '/' archive paths.
-run(java('jar'),'uf',unsigned,'-C',w,'assets','-C',dex,'classes.dex');
+const firebaseConfig=process.env.LOOM_FIREBASE_ANDROID_CONFIG;
+if(firebaseConfig){
+ const applicationId=preview?'com.chaosstudio.loom.preview':'com.chaosstudio.loom';
+ const gradle=process.env.LOOM_GRADLE||'gradle';
+ let config;try{config=JSON.parse(fs.readFileSync(firebaseConfig,'utf8'));}catch{throw Error('Could not read the public Firebase Android config.');}
+ const firebaseApp=config?.client?.find?.(c=>c?.client_info?.android_client_info?.package_name===applicationId);
+ const projectId=config?.project_info?.project_id;
+ if(!firebaseApp||!firebaseApp?.oauth_client?.some?.(c=>c.client_type===3&&typeof c.client_id==='string')||
+  !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/u.test(projectId||''))
+  throw Error('Firebase config is missing a matching Android app or Android Google Sign-In setup.');
+ const {loomFirebaseConfig}=await import('../app/loom-firebase-config.js');
+ if(loomFirebaseConfig?.projectId&&loomFirebaseConfig.projectId!==projectId)
+  throw Error('Android and web must use the same Firebase backup project.');
+ const stage=make('firebase-sdk');
+ const layout=make('firebase-sdk','src','main');
+ const javaSrc=make('firebase-sdk','src','main','java');
+ fs.cpSync('android/src',javaSrc,{recursive:true});fs.cpSync('android/firebase/src',javaSrc,{recursive:true});
+ for(const name of ['settings.gradle','build.gradle','gradle.properties'])
+  fs.copyFileSync(path.join('android','firebase',name),path.join(stage,name));
+ fs.copyFileSync(firebaseConfig,path.join(stage,'google-services.json'));
+ fs.cpSync(path.join(w,'assets'),path.join(layout,'assets'),{recursive:true});
+ fs.cpSync(path.join(w,'res'),path.join(layout,'res'),{recursive:true});
+ const manifestXml=fs.readFileSync(manifest,'utf8');
+ const code=manifestXml.match(/android:versionCode="([0-9]+)"/)?.[1];
+ const version=manifestXml.match(/android:versionName="([0-9.]+)"/)?.[1];
+ if(!code||!version)throw Error('Could not determine the Firebase build version.');
+ fs.writeFileSync(path.join(layout,'AndroidManifest.xml'),manifestXml
+  .replace(/ package="[^"]+"/,'').replace(/ android:(?:versionName|versionCode)="[^"]*"/g,'')
+  .replace(/<uses-sdk [^>]+\/>/,'').replace(/ android:debuggable="[^"]*"/,'')
+  .replaceAll('android:name=".','android:name="com.chaosstudio.loom.'));
+ try {
+  const gradleArgs=['--project-dir',stage,'--no-daemon','assembleRelease', '-PloomApplicationId='+applicationId,'-PloomVersionCode='+code,'-PloomVersionName='+version];
+  if(process.env.LOOM_GRADLE_HOME){
+   const lib=path.join(process.env.LOOM_GRADLE_HOME,'lib');
+   const launcher=fs.readdirSync(lib).find(n=>/^gradle-gradle-cli-main-[0-9.]+\.jar$/u.test(n));
+   if(!launcher)throw Error('Could not locate the Gradle Java launcher');
+   run(java('java'),'-Dorg.gradle.appname=gradle','-classpath',path.join(lib,launcher),'org.gradle.launcher.GradleMain',...gradleArgs);
+  }else run(gradle,...gradleArgs);
+  const unsignedSdk=path.join(stage,'build','outputs','apk','release','loom-firebase-release-unsigned.apk');
+  fs.copyFileSync(unsignedSdk,unsigned);
+ } finally {
+  // Config contains no OAuth client secret; keep it outside artifacts and never print its contents.
+  fs.rmSync(path.join(stage,'google-services.json'),{force:true});
+ }
+}else{
+ run(android('aapt2'),'compile','--dir',path.join(w,'res'),'-o',path.join(w,'res.zip'));
+ run(android('aapt2'),'link','--manifest',manifest,'-I',platform,'-o',unsigned,path.join(w,'res.zip'));
+ const sources=fs.readdirSync('android/src').filter(name=>name.endsWith('.java')).sort().map(name=>path.join('android','src',name));
+ run(java('javac'),'--release','8','-classpath',platform,'-d',compiled,...sources);
+ const j=path.join(w,'classes.jar');run(java('jar'),'cf',j,'-C',compiled,'.');
+ run(java('java'),'-cp',path.join(bt,'lib','d8.jar'),'com.android.tools.r8.D8','--min-api','26','--lib',platform,'--output',dex,j);
+ // Windows aapt2 -A can emit literal backslashes inside asset entry names.
+ // Add this tree with JDK jar instead; it writes portable '/' archive paths.
+ run(java('jar'),'uf',unsigned,'-C',w,'assets','-C',dex,'classes.dex');
+}
 run(android('zipalign'),'-f','4',unsigned,aligned);
 fs.mkdirSync('deliverables',{recursive:true});
 const apk=path.join(project,'deliverables',releaseStore?'Loom.apk':preview?'Loom-preview.apk':'Loom-debug.apk');

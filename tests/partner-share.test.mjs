@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { newShare,getCode,parseCode,encryptUpdate,decryptUpdate } from '../app/partner-crypto.js';
 import { PartnerShare,handlePartnerShare } from '../server/partner-share.mjs';
 const origin='https://loom.test';
+const update={v:2,day:'2026-12-10',cycleDay:2,stage:'period-recorded',energy:'Low'};
 const request=(body,site=origin)=>new Request(origin+'/api/partner-share',{
  method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(body)
 });
@@ -23,24 +24,24 @@ test('partner ciphertext includes only explicitly selected fields, bound to the 
  const p=newShare(),code=getCode(p),viewer=parseCode(code);
  assert.equal(viewer.slot,p.slot);assert.equal(viewer.key,p.key);assert.equal(viewer.owner,undefined);
  assert.equal(parseCode('short'),null);
- const selected={mood:'Tender',help:'listen',day:'2026-12-10'};
- const a=await encryptUpdate(p,{...selected,journal:'not shared',memory:'not shared',cyclePhase:'not shared'});
+ const selected=update;
+ const a=await encryptUpdate(p,{...selected,journal:'not shared',memory:'not shared',mood:'not shared'});
  const b=await encryptUpdate(p,selected);assert.notEqual(a.iv,b.iv);
  assert.deepEqual(await decryptUpdate(viewer,a),selected);
  await assert.rejects(()=>decryptUpdate({...viewer,slot:newShare().slot},a));
  await assert.rejects(()=>decryptUpdate({...viewer,key:newShare().key},a));
- await assert.rejects(()=>encryptUpdate(p,{...selected,mood:'custom private note'}));
+ await assert.rejects(()=>encryptUpdate(p,{...selected,energy:'custom private note'}));
 });
 test('owner and reader are separated; revoking clears ciphertext and denies reads',async()=>{
  const {call,objects}=fixture(),p=newShare(),other=newShare();
- const selected={mood:'Steady',help:'quiet',day:'2026-12-10'};
+ const selected=update;
  const blob=await encryptUpdate(p,selected);
- const publish={action:'publish',slot:p.slot,owner:p.owner,...blob};
+ const publish={action:'publish',slot:p.slot,owner:p.owner,protocol:2,...blob};
  assert.equal((await call(publish)).status,200);
  const stored=objects.get(p.slot).records.get('share');
  assert.equal(stored.ownerHash.length,64);
  assert.equal(JSON.stringify(stored).includes(p.owner),false);
- assert.equal(JSON.stringify(stored).includes('Steady'),false);
+ assert.equal(JSON.stringify(stored).includes('period-recorded'),false);
  const read={action:'read',slot:p.slot};
  const res=await call(read);assert.equal(res.headers.get('cache-control'),'no-store');
  assert.deepEqual(await decryptUpdate(parseCode(getCode(p)),(await res.json()).snapshot),selected);
@@ -53,8 +54,8 @@ test('owner and reader are separated; revoking clears ciphertext and denies read
 });
 test('expired snapshots are hidden and oversized or cross-site requests rejected',async()=>{
  const {call,objects,env}=fixture(),p=newShare();
- const blob=await encryptUpdate(p,{mood:'Happy',help:'',day:'2026-12-10'});
- const publish={action:'publish',slot:p.slot,owner:p.owner,...blob};
+ const blob=await encryptUpdate(p,update);
+ const publish={action:'publish',slot:p.slot,owner:p.owner,protocol:2,...blob};
  const read={action:'read',slot:p.slot};
  assert.equal((await call(read,'https://other.test')).status,403);
  assert.equal((await call({...publish,ciphertext:'A'.repeat(4000)})).status,400);
@@ -67,4 +68,60 @@ test('expired snapshots are hidden and oversized or cross-site requests rejected
  await slot.obj.alarm();assert.equal(slot.records.size,0);
  env.LOOM_PARTNER_RATE.limit=async()=>({success:false});
  assert.equal((await call(read)).status,429);
+});
+
+test('a restored publisher can update but cannot recreate an expired or revoked slot', async () => {
+ const {call,objects}=fixture(), p=newShare();
+ const blob=await encryptUpdate(p,update);
+ const publish={action:'publish',slot:p.slot,owner:p.owner,protocol:2,...blob};
+ assert.equal((await call({...publish,resumeOnly:true})).status,404);
+ assert.equal((await call(publish)).status,200);
+ assert.equal((await call({...publish,resumeOnly:true})).status,200);
+ assert.equal((await call({action:'revoke',slot:p.slot,owner:p.owner})).status,200);
+ assert.equal((await call({...publish,resumeOnly:true})).status,404);
+ const {obj,records}=objects.get(p.slot);
+ records.get('share').expires=0;
+ await obj.alarm();
+ assert.equal(records.size,0);
+ assert.equal((await call({...publish,resumeOnly:true})).status,404);
+});
+
+test('native partner sharing accepts only the native origin/header combination and keeps Web restrictions and server rate limits',async()=>{
+ const {env}=fixture(),p=newShare();
+ const payload={action:'publish',slot:p.slot,owner:p.owner,protocol:2,...await encryptUpdate(p,update)};
+ const call=(body,{origin='https://loom.local',marker='1',fetchSite=null,method='POST'}={})=>handlePartnerShare(new Request('https://loom.test/api/partner-share',{
+  method,headers:{Origin:origin,'Content-Type':'application/json',...(marker===null?{}:{'X-Loom-Native':marker}),...(fetchSite===null?{}:{'Sec-Fetch-Site':fetchSite})},
+  ...(method==='POST'?{body:JSON.stringify(body)}:{})
+ }),env);
+ const response=await call(payload);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
+ const read={action:'read',slot:p.slot};
+ assert.equal((await call(read,{origin:'https://loom.test',marker:null,fetchSite:'same-origin'})).status,200);
+ for(const opts of [{marker:null},{marker:'2'},{fetchSite:'cross-site'},{fetchSite:'same-origin'},{origin:'https://elsewhere.test'}])assert.equal((await call(read,opts)).status,403);
+ assert.equal((await call(read,{method:'OPTIONS'})).status,405);
+ env.LOOM_PARTNER_RATE.limit=async()=>({success:false});
+ assert.equal((await call(read)).status,429);
+});
+
+test('old publish payloads are rejected, old stored updates are withheld, and revoke beats an unconfirmed first publish',async()=>{
+ const {call,objects}=fixture(),p=newShare();
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const enc=x=>Buffer.from(x).toString('base64url');
+ const raw=Uint8Array.from(atob(p.key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
+ const encText=new TextEncoder(),plain=encText.encode(JSON.stringify({mood:'Tender',help:'listen',day:'2026-12-10'}));
+ const legacy={iv:enc(iv),ciphertext:enc(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encText.encode('loom-partner-v1:'+p.slot)},key,plain))};
+ assert.equal(await decryptUpdate(p,legacy),null);
+ const body={action:'publish',slot:p.slot,owner:p.owner,...legacy};
+ assert.equal((await call(body)).status,400);
+ const ready={...body,...await encryptUpdate(p,update),protocol:2};
+ assert.equal((await call({...ready,mood:'Tender'})).status,400);
+ assert.equal((await call(ready)).status,200);
+ const records=objects.get(p.slot).records;
+ records.get('share').snapshot={...legacy,until:Date.now()+100000};
+ assert.deepEqual(await (await call({action:'read',slot:p.slot})).json(),{snapshot:null});
+ const newKey=newShare();
+ assert.equal((await call({action:'revoke',slot:newKey.slot,owner:newKey.owner})).status,200);
+ assert.equal((await call({...ready,slot:newKey.slot,owner:newKey.owner})).status,404);
 });

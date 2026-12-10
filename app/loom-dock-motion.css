@@ -114,6 +114,16 @@ main[data-page=Today] .loom-dock-message{
 
 @media(min-width:900px){.loom-settings-dock{display:none}}
 
+@media(max-width:899px) and (prefers-reduced-motion:no-preference){
+ :root:not([data-reduced=true]) #tabs[data-layout=center] .loom-center-tab[aria-current=page] img.loom-center-art {
+  animation:loom-center-breathe 5s ease-in-out infinite;
+ }
+ @keyframes loom-center-breathe {
+  0%,100%{translate:0 0}
+  50%{translate:0 -2px}
+ }
+}
+
 /* A shorter landscape viewport needs the original face clearance above the rail. */
 @media(max-width:899px) and (orientation:landscape) and (max-height:500px){
  #tabs .loom-center-hit{inset-block-end:30px}

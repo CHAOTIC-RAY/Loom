@@ -7,8 +7,15 @@ import android.os.Build;
 import java.util.Calendar;
 
 public final class Reminder extends BroadcastReceiver {
- private static final String ACTION="com.chaosstudio.loom.REMINDER", CHANNEL="loom-private";
- static boolean allowed(Context c){NotificationManager n=c.getSystemService(NotificationManager.class);return n.areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED);}
+ private static final String ACTION="com.chaosstudio.loom.REMINDER";
+ static final String CHANNEL="loom-private";
+ static String notificationBlock(Context c){
+  NotificationManager n=c.getSystemService(NotificationManager.class);
+  if(n==null||!n.areNotificationsEnabled()||(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED))return "settings";
+  NotificationChannel channel=n.getNotificationChannel(CHANNEL);
+  return channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE?"channel":"allowed";
+ }
+ static boolean allowed(Context c){return "allowed".equals(notificationBlock(c));}
  static String time(Context c){return c.getSharedPreferences("reminder",Context.MODE_PRIVATE).getString("time",null);}
  private static String day(Calendar day){return String.format(java.util.Locale.ROOT,"%04d-%02d-%02d",day.get(Calendar.YEAR),day.get(Calendar.MONTH)+1,day.get(Calendar.DAY_OF_MONTH));}
  private static String doseDate(Context c){return c.getSharedPreferences("reminder",Context.MODE_PRIVATE).getString("doseDate","");}

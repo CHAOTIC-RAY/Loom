@@ -1,0 +1,25 @@
+# Loom Android encrypted cloud backup
+
+Android normally builds without cloud dependencies. An explicit SDK-enabled build adds native Google sign-in for the existing optional encrypted backup in Settings. This is not periodic synchronization or a replacement for Android's local export.
+
+## Configure before enabling
+
+1. In the **same Firebase project already chosen for the Loom web app**, enable Google sign-in and the needed account access. Create its Firestore database and deploy the repository's owner-only, Google-provider-only rules. Test another account's read/write/delete against both owner and partner paths; browser and Android must never bypass these rules.
+2. Register Android application ID **com.chaosstudio.loom** and SHA-1 of the actual certificate signing the installer the users get, plus SHA-256. A separate preview **com.chaosstudio.loom.preview** must be registered using its own signing fingerprints if preview needs Google sign-in. Re-download that project's public Android `google-services.json` after the provider is enabled; the Web OAuth client (client type 3) must be present for the native Google sign-in button. Never give this build a service account JSON, OAuth client secret, or encryption passphrase.
+3. Use JDK 17+, Android SDK 35, build tools 35.0.x and Gradle 8.11.1. Local: `LOOM_FIREBASE_ANDROID_CONFIG=/absolute/path/google-services.json npm run build:android`. Optionally set `LOOM_GRADLE` to the Gradle executable path. Release signing still uses the existing signed release environment. With no public config file configured, cloud backup remains unavailable in the native build and the dependency-free build works as before. If the web config has a project ID, the build rejects a different Android project.
+4. In GitHub Actions, stage the public client config as a temporary file for the build, set `LOOM_FIREBASE_ANDROID_CONFIG` to its path, and provision compatible Gradle explicitly. Keep the workflow fail-closed when building a cloud-capable release: do not silently build without config. Match the real signing certificate for Firebase, not a locally generated debug certificate. Do not promote the build until the device checklist passes.
+
+## Data boundaries
+
+The only Firebase web/native page state shared is the Firebase Auth UID and encrypted Firestore envelope; native Google/Firebase credentials never go to the WebView. Credential Manager opens real native Google UI after a button press. The native bridge narrows messages to the packaged main-frame signing context, not arbitrary URLs; it accepts only named status/auth/backup operations. Google provider credentials are handled by Firebase Auth. Passphrase and plaintext are used only in Loom's device-local WebCrypto code; Firebase gets only the existing AES-GCM v1 envelope with its server timestamp. Auth is initiated explicitly per fresh in-app backup session, and a sign-out does not erase the journal. Firestore uses memory-only cache and server reads. Writes/deletes compare the known backup revision to prevent overwriting an unseen backup from the other device.
+
+These semantics deliberately keep journal and optional partner-connection backups separate, distinct by AAD role as well as document paths. Do not change existing cloud project or UID to move data between projects: wrong account/project fails decryption by design.
+
+## Device checklist
+
+- With public config absent, offline app still boots and can export local backup.
+- Signed configured APK on a Google Play Services device: sign in using the same Google account as web; save a synthetic fixture, restore and confirm on web. Save a second on web, restore on Android. Also exercise each separate partner role if enabled, without either journal in the connection backup.
+- Verify cancel, provider unavailable, offline, sign-out, wrong passphrase, second-account separation, and concurrent replacement/delete. Close or rotate during auth and return; do not report success on a stale page. Test no network access for the bundled WebView itself.
+- Existing local file fallback is **unencrypted JSON**. A separate encrypted portable-file option is feasible with the current Android Storage Access Framework picker and WebCrypto. Give it a distinct AAD namespace and file marker instead of pretending an Android file is already uploaded, require a passphrase, and use the normal local restore review after validation. The native save picker must report the actual write result before claiming a file was exported.
+
+References: [Firebase Android Google sign-in](https://firebase.google.com/docs/auth/android/google-signin), [Credential Manager button flow](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation), [Google services config](https://firebase.google.com/docs/android/google-services-plugin-and-file), [Firestore Android server reads](https://firebase.google.com/docs/reference/android/com/google/firebase/firestore/Source), [AGP 8.9 compatibility](https://developer.android.com/build/releases/agp-8-9-0-release-notes).

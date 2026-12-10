@@ -1,5 +1,6 @@
-// Disabled until the Firebase rules and browser security policy are configured.
-export const loomFirebaseConfig = null;
-// Then replace null with the public Firebase Web App options:
-// { apiKey: '...', appId: '...', projectId: '...', authDomain: 'PROJECT_ID.firebaseapp.com' }
-// Never add service account credentials or a backup passphrase here.
+export const loomFirebaseConfig = Object.freeze({
+  apiKey: 'AIzaSyA-K-dy3B8Z0eEK3CYbLCO6CEBrDjBxICo',
+  appId: '1:946833703477:web:02b9bd5e5e2c85ba69677c',
+  projectId: 'loom-backup-9d46b',
+  authDomain: 'loom-backup-9d46b.firebaseapp.com',
+});

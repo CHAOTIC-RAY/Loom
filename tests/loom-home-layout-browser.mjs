@@ -64,16 +64,13 @@ try{
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  assert.ok(await js('import("./mascot-pixels.js").then(m=>m.getSpriteKernel()).then(Boolean)'));
  await js('document.fonts.ready.then(()=>true)');
- const mascot=()=>js('(()=>{const s=document.querySelector(".loom-center-hit"),c=s?.querySelector("canvas");return c&&!c.hidden&&s.dataset.rendered==="peony"&&s.dataset.motionState==="playing"})()');
- const mascotFrame=()=>js('document.querySelector(".loom-center-hit canvas").toDataURL()');
+ const mascot=()=>js('(()=>{const s=document.querySelector(".loom-center-hit"),img=s?.querySelector("img");return img?.naturalWidth>0&&img.src.endsWith("/peony.webp")&&!s.querySelector("canvas")&&getComputedStyle(img).animationName==="loom-center-breathe"})()');
+ const bodyAlpha=()=>js('(()=>{const image=document.querySelector(".loom-center-hit img");const paint=document.createElement("canvas");paint.width=paint.height=32;const ctx=paint.getContext("2d");ctx.drawImage(image,0,0,32,32);return ctx.getImageData(15,15,1,1).data[3]})()');
  await wait(mascot);
- const firstFrame=await mascotFrame();
- await wait(async()=>await mascotFrame()!==firstFrame);
+ assert.ok(await bodyAlpha()>240);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
- await wait(()=>js('document.querySelector(".loom-center-hit").dataset.motionState==="still"'));
- const stillFrame=await mascotFrame();
- await delay(240);
- assert.equal(await mascotFrame(),stillFrame);
+ await wait(()=>js('getComputedStyle(document.querySelector(".loom-center-hit img")).animationName==="none"'));
+ assert.ok(await bodyAlpha()>240);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'no-preference'}]});
  await wait(mascot);
  for(const [w,h] of [[320,480],[320,568],[360,640],[393,791],[430,892],[740,355],[768,950],[1024,768],[1440,900]]){

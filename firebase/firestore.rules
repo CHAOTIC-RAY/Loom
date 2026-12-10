@@ -18,6 +18,11 @@ service cloud.firestore {
         && d.updatedAt is timestamp && d.updatedAt == request.time;
     }
 
+    match /loomCloudBackups/{uid}/loomCloudBackups/{role} {
+      allow get, delete: if isOwner(uid) && role in ['publisher', 'reader'];
+      allow create, update: if isOwner(uid) && role in ['publisher', 'reader'] && isEncryptedBackup();
+    }
+
     match /loomCloudBackups/{uid} {
       allow get, delete: if isOwner(uid);
       allow create, update: if isOwner(uid) && isEncryptedBackup();
