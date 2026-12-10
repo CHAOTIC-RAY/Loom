@@ -45,6 +45,7 @@ main[data-page=Today] .bloom-garden[data-phase] .speech{border-color:color-mix(i
 .bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:42px;margin-top:10px;margin-bottom:4px}
 main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,420px);height:clamp(220px,31dvh,335px);margin-block:-2px 0;isolation:isolate;overflow:visible}
 @media(max-width:899px){
+ main[data-page=Today] .bloom-week-panel{background:transparent;border:0;border-radius:0;padding-inline:0;box-shadow:none}
  main[data-page=Today] .bloom-garden{margin-block:2px 10px}
  main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(144px,min(32dvh,65vw),302px);margin-block:-4px 0}
 }

@@ -77,6 +77,9 @@ try{
    assert.deepEqual(await js('[...document.querySelectorAll("#tabs .tab")].map(x=>x.dataset.tab)'),['Insights','Guides','Today','Journal','Settings']);
    assert.equal(await js('getComputedStyle(document.querySelector(".bloom-garden")).display'),'none');
    await wait(()=>js('!document.querySelector(".loom-center-prompt").hidden'));
+   assert.equal(await js('getComputedStyle(document.querySelector(".bloom-week-panel")).backgroundColor'),"rgba(0, 0, 0, 0)");
+   assert.equal(await js('getComputedStyle(document.querySelector(".bloom-week-panel")).borderTopWidth'),"0px");
+   assert.equal(await js('document.querySelectorAll(".bloom-week-panel .day").length'),7);
    const bubble=await rect('.loom-center-prompt');
    assert.ok(bubble.width>110&&bubble.bottom<=badge.top+30&&bubble.top>0,JSON.stringify({w,h,bubble,badge,nav,y:await js("scrollY")}));
    if(w===393)await snap('Loom Center Tab');
@@ -103,6 +106,9 @@ try{
  }
  await metrics(393,791,true);
  await wait(()=>js('!!document.querySelector(".loom-center-tab")'));
+ await click(".bloom-week .day:not([aria-current=date])");
+ assert.equal(await js('!!document.querySelector(".bloom-week .day:not([aria-current=date])[aria-pressed=true]")'),true);
+ await click(".bloom-week .day[aria-current=date]");
  await click('#tabs [data-tab="Insights"]');
  assert.equal(await js('document.querySelector(".loom-center-prompt").hidden'),true);
  await click('.loom-center-tab');
