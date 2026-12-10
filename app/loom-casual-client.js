@@ -123,3 +123,32 @@ export async function openRouterGuide(topic){
  const body=await r.json();
  return body.kind==='guide'&&knownGuides.has(body.guide?.id)?body.guide.id:null;
 }
+
+let companionState=null;
+export async function companionAvailable(){
+ if(companionState!==null)return companionState;
+ try{
+  const r=await fetch('/api/loom-companion',{method:'GET',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(4500)});
+  if(!r.ok){companionState=false;return false;}
+  const body=await r.json();
+  companionState=Boolean(body?.available);
+  return companionState;
+ }catch{companionState=false;return false;}
+}
+export async function askLoomCompanion({message,mode='reflection',cyclePhase='',mood=''}){
+ if(!casualConsent()||typeof message!=='string'||!message.trim())return null;
+ try{
+  const payload={consent:true,message:message.trim().slice(0,500),mode};
+  if(cyclePhase)payload.cyclePhase=cyclePhase;
+  if(mood)payload.mood=mood;
+  const r=await fetch('/api/loom-companion',{
+   method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000),
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  if(r.status===429)return {limited:true};
+  if(!r.ok)return null;
+  const body=await r.json();
+  return body?.kind==='reply'&&typeof body.reply==='string'?{reply:body.reply,provider:body.provider||'ai'}:null;
+ }catch{return null;}
+}

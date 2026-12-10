@@ -24,11 +24,11 @@ main[data-page=Today] .bloom-week{margin:3px 0 0;gap:0}
 .bloom-week .day[aria-pressed=true] .bloom-weekday{color:var(--ink);font-weight:750}
 .bloom-week .recorded .week-marks .bleed{background:var(--loom-dot)}
 :root[data-theme=dark] .bloom-week .week-marks :is(.taken,.skipped,.check){background:#f2cbc8}
-.bloom-summary{position:relative;isolation:isolate;display:grid;gap:5px;margin-block:10px;padding:16px 16px 14px;background:radial-gradient(ellipse at 92% 12%,var(--loom-blossom),var(--loom-blossom-soft) 58%,var(--white) 105%);border-color:var(--loom-blossom-line);overflow:hidden}
-.bloom-summary h2{font-size:clamp(1.55rem,7vw,2.28rem);line-height:1.02;letter-spacing:-.04em}
+.bloom-summary{position:relative;isolation:isolate;display:grid;gap:3px;margin-block:8px;padding:11px 14px 10px;background:radial-gradient(ellipse at 92% 12%,var(--loom-blossom),var(--loom-blossom-soft) 58%,var(--white) 105%);border-color:var(--loom-blossom-line);overflow:hidden}
+.bloom-summary h2{font-size:clamp(1.3rem,5.4vw,1.82rem);line-height:1.05;letter-spacing:-.035em}
 .bloom-summary .eyebrow{color:var(--quiet)}
-.bloom-summary-detail{font-size:.84rem;line-height:1.3;max-width:85%}
-.bloom-summary-glyph{position:absolute;z-index:-1;inset-inline-end:7%;top:12%;width:70px;height:70px;color:var(--loom-day-line);opacity:.25;transform:rotate(-12deg)}
+.bloom-summary-detail{font-size:.8rem;line-height:1.28;max-width:85%}
+.bloom-summary-glyph{position:absolute;z-index:-1;inset-inline-end:6%;top:12%;width:56px;height:56px;color:var(--loom-day-line);opacity:.24;transform:rotate(-12deg)}
 .bloom-summary-actions{display:flex;flex-wrap:wrap;gap:5px;margin-block-start:4px}
 .bloom-summary-actions :is(.primary,.quiet){padding-inline:11px}
 .bloom-summary .bloom-history{border-color:transparent;background:transparent;color:var(--ink)}
@@ -42,7 +42,7 @@ main[data-page=Today] .bloom-garden[data-phase=follicular]{--bloom-halo:#9fc79d}
 main[data-page=Today] .bloom-garden[data-phase=ovulation]{--bloom-halo:#c7a7ea}
 main[data-page=Today] .bloom-garden[data-phase=luteal]{--bloom-halo:#e6c385}
 main[data-page=Today] .bloom-garden[data-phase] .speech{border-color:color-mix(in srgb,var(--bloom-halo) 52%,var(--rule));background:color-mix(in srgb,var(--white) 90%,var(--bloom-halo))}
-.bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:44px}
+.bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:42px;margin-top:10px;margin-bottom:4px}
 main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,420px);height:clamp(220px,31dvh,335px);margin-block:-2px 0;isolation:isolate;overflow:visible}
 @media(max-width:899px){
  main[data-page=Today] .bloom-garden{margin-block:4px 20px}
