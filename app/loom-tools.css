@@ -63,4 +63,3 @@
 .loom-petals-week [data-stamped="true"] .loom-petals-mark {background:var(--accent);border-color:var(--accent)}
 .loom-petals-week [aria-current="date"] .loom-petals-day {font-weight:700;color:var(--ink)}
 .loom-petals .primary {justify-self:start}
-.loom-tool-petals .loom-tool-art {background:var(--rose)}

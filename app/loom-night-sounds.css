@@ -44,3 +44,19 @@
  .night-sounds-layer-copy small{font-size:.77rem}
  .night-sounds-level{padding-inline:13px}
 }
+
+/* Keep the mixer controls handy while browsing a longer sound library. */
+.night-sounds-mixer-bar{position:sticky;top:-6px;z-index:2;display:grid;gap:6px;padding:8px 9px 7px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
+.night-sounds-catalog,.night-sounds-section{display:grid;gap:8px}
+.night-sounds-catalog{gap:15px}
+.night-sounds-section h3{margin:0;font:500 1.16rem/1.08 Georgia,serif}
+.night-sounds-layer[data-selected=false] .night-sounds-level{display:none}
+.night-sounds-layer[data-tone=outside] .night-sounds-mark{color:color-mix(in srgb,var(--ink) 64%,#6c8c75)}
+.night-sounds-layer[data-tone=steady] .night-sounds-mark{color:color-mix(in srgb,var(--ink) 58%,#8c6cb2)}
+.night-sounds-mixer-bar .night-sounds-status{margin-inline:1px}
+@media(max-width:350px){
+ .night-sounds-intro{padding:13px 12px}
+ .night-sounds-layer-toggle{grid-template-columns:21px minmax(0,1fr) 12px;padding-inline:5px;gap:4px}
+ .night-sounds-mark{width:20px;height:20px}
+ .night-sounds-controls .primary{min-width:99px}
+}

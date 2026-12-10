@@ -87,10 +87,10 @@ try{
    assert.equal(await js('!!document.querySelector(".bloom-week-head,.bloom-summary-detail,.loom-daily-for-you-foot,.loom-featured-home small")'),false);
    // Natural scroll reaches both guide buttons, then a test-only spacer
    // guarantees enough distance to exercise the full motion at tall sizes.
-   await js('scrollTo(0,document.documentElement.scrollHeight)');
-   await delay(260);
-   assert.equal(await js('document.querySelector(".loom-today-more").dataset.revealed'),'true');
-   assert.deepEqual(await js('[...document.querySelectorAll("[data-today-action]")].map(el=>el.dataset.todayAction)'),['write','meditate','petals']);
+   await js('scrollTo({top:document.documentElement.scrollHeight,behavior:"instant"})');
+   await wait(()=>js('document.querySelector(".loom-today-more").dataset.revealed==="true"'));
+   await delay(240);
+   assert.deepEqual(await js('[...document.querySelectorAll("[data-today-action]")].map(el=>el.dataset.todayAction)'),['write','meditate']);
    assert.ok(await js('Array.from(document.querySelectorAll("[data-today-action]"),el=>{const b=el.getBoundingClientRect();return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest("button")===el}).every(Boolean)'),w+'x'+h+' Today actions must clear the dock');
    await js('document.querySelector(".loom-featured-home").scrollIntoView({block:"center",behavior:"instant"})');
    await delay(110);
@@ -169,6 +169,9 @@ try{
  assert.equal(await js('!!document.querySelector("#settings-ask-loom")'),true);
  await click('#tabs [data-tab="Today"]');
  assert.equal(await js('document.querySelector(".loom-center-prompt").textContent'),'Ready to check in?');
+ assert.equal(await js('!!document.querySelector("[data-petals-shortcut]")'),false);
+ await click('#tabs [data-tab="Insights"]');
+ assert.equal(await js('!!document.querySelector("[data-petals-shortcut]")'),false);
  await click('#tabs [data-tab="Tools"]');await click('[data-tool="settings"]');
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));

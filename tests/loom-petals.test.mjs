@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {earnPetal,petalsAllowed,petalsSummary} from '../app/loom-petals.js';
+import {earnPetal,isAffirmativeJournalLog,petalsAllowed,petalsSummary} from '../app/loom-petals.js';
 
 test('date-only stamps count once, require today, and reject bad dates',()=>{
  const today='2026-12-10';
@@ -30,4 +30,37 @@ test('sample and discreet are excluded',()=>{
  assert.equal(petalsAllowed(undefined),false);
  assert.equal(petalsAllowed({demo:true}),false);
  assert.equal(petalsAllowed({discreet:true}),false);
+});
+
+const make=({entries={},pills={},periods=[],...other}={})=>({entries,pills,periods,...other});
+const originalDay='2026-12-04';
+test('real new or changed entries count, including affirmative no symptoms and historical logs',()=>{
+ for(const [field,value] of Object.entries({mood:'Happy',energy:'Low',flow:'Light',desire:'About usual',notes:'Made tea',symptoms:[]})){
+  const next=make({entries:{[originalDay]:{[field]:value}}});
+  assert.equal(isAffirmativeJournalLog(make(),next),true,field);
+  assert.equal(isAffirmativeJournalLog(next,structuredClone(next)),false,field+' replayed');
+  assert.equal(isAffirmativeJournalLog(next,make()),false,field+' removed');
+ }
+ const symptomList=symptoms=>make({entries:{[originalDay]:{symptoms}}});
+ assert.equal(isAffirmativeJournalLog(symptomList(['Cramps','Fatigue']),symptomList(['Fatigue','Cramps'])),false);
+ assert.equal(isAffirmativeJournalLog(symptomList(['Cramps']),symptomList([])),true);
+ const note=notes=>make({entries:{[originalDay]:{notes}}});
+ assert.equal(isAffirmativeJournalLog(note('Made tea'),note('  Made tea  ')),false);
+ assert.equal(isAffirmativeJournalLog(note('Made tea'),note('  ')),false);
+ assert.equal(isAffirmativeJournalLog(note('Made tea'),note('Changed the note')),true);
+});
+test('confirmed pill statuses and period dates count, but unchanged values and administrative saves do not',()=>{
+ const dose=status=>make({pills:{[originalDay]:status}});
+ assert.equal(isAffirmativeJournalLog(make(),dose('taken')),true);
+ assert.equal(isAffirmativeJournalLog(dose('taken'),dose('skipped')),true);
+ assert.equal(isAffirmativeJournalLog(dose('taken'),dose('taken')),false);
+ assert.equal(isAffirmativeJournalLog(dose('taken'),make()),false);
+ const period={id:'p',start:originalDay,end:'2026-12-08',kind:'period'};
+ const cycle=changes=>make({periods:[{...period,...changes}]});
+ assert.equal(isAffirmativeJournalLog(make(),cycle()),true);
+ assert.equal(isAffirmativeJournalLog(cycle(),cycle({ongoing:false})),false);
+ assert.equal(isAffirmativeJournalLog(cycle(),cycle({end:'2026-12-09'})),true);
+ assert.equal(isAffirmativeJournalLog(cycle(),cycle({kind:'bleeding'})),true);
+ assert.equal(isAffirmativeJournalLog(cycle(),make()),false);
+ assert.equal(isAffirmativeJournalLog(make(),make({packs:[{start:originalDay}],settings:{theme:'dark'},bookmarks:['flow']})),false);
 });

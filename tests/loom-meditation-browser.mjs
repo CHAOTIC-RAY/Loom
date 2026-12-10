@@ -132,21 +132,36 @@ try{
  await click('[data-tab=Tools]');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Tools"'));
  assert.equal(await js('document.querySelectorAll("[data-tab=Settings]").length'),0);
- assert.equal(await js('document.querySelectorAll(".loom-tool-card").length'),5);
+ assert.equal(await js('document.querySelectorAll(".loom-tool-card").length'),4);
+ assert.equal(await js('!!document.querySelector("[data-tool=petals],[data-petals-shortcut]")'),false);
  await snap('Loom - Tools');
- await button('Petals Streak');
- await wait(()=>js('document.querySelector("#sheet[open] .loom-petals .loom-petals-count")?.textContent==="0 days"'));
- await button('I’m here today');
- await wait(()=>js('document.querySelector(".loom-petals .loom-petals-count").textContent==="1 day"'));
+ await click('[data-tab=Today]');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
+ await wait(()=>js('document.querySelector(".loom-petals-shortcut-count")?.textContent==="0 days"'));
+ const streakLink=await rect('[data-petals-shortcut]');
+ assert.ok(await js('!!document.elementFromPoint('+((streakLink.left+streakLink.right)/2)+','+((streakLink.top+streakLink.bottom)/2)+')?.closest("[data-petals-shortcut]")'));
+ // Enter a historical period using the ordinary Today editor. The log stays on
+ // the selected date and earns only today's petal without a second button.
+ await button('Log period');
+ await js('import("./model.js").then(m=>{const day=m.shift(m.dateKey(),-2);for(const name of ["start","end"])document.querySelector("#sheet [name="+name+"]").value=day;})');
+ await button('Save dates');
+ await wait(()=>js('!document.querySelector("#sheet").open&&document.querySelector(".loom-petals-shortcut-count")?.textContent==="1 day"'));
+ assert.ok(await js('Promise.all([import("./storage.js"),import("./model.js")]).then(async ([s,m])=>(await s.read()).periods[0].start===m.shift(m.dateKey(),-2)&&(await s.readPetals()).join()===m.dateKey())'));
+ await click('[data-petals-shortcut]');
+ await wait(()=>js('document.querySelector("#sheet[open] .loom-petals .loom-petals-count")?.textContent==="1 day"'));
  assert.deepEqual(await js('[...document.querySelectorAll(".loom-petals .loom-petals-count")].map(x=>x.textContent)'),['1 day','1 day']);
  assert.equal(await js('document.querySelector(".loom-petals .primary").disabled'),true);
  assert.equal(await js('document.querySelectorAll(".loom-petals-week [data-stamped=true]").length'),1);
  await snap('Loom - Petals Streak');
  await button('Close');await wait(()=>js('!document.querySelector("#sheet").open'));
- await button('Petals Streak');
+ assert.equal(await js('document.querySelector(".loom-petals-shortcut-count").textContent'),'1 day');
+ await click('[data-tab=Insights]');
+ await wait(()=>js('document.querySelector(".loom-petals-shortcut-count")?.textContent==="1 day"'));
+ await click('[data-petals-shortcut]');
  await wait(()=>js('document.querySelector(".loom-petals .primary")?.textContent==="Checked in today"'));
  await button('Close');await wait(()=>js('!document.querySelector("#sheet").open'));
 
+ await click('[data-tab=Tools]');
  await button('Meditation');await wait(()=>js('!!document.querySelector("#sheet[open] .loom-meditation")'));
  await button('Close');await wait(()=>js('!document.querySelector("#sheet").open'));
  await button('Settings');await wait(()=>js('document.querySelector("#main").dataset.page==="Settings"'));
@@ -172,9 +187,12 @@ try{
  await button('Quiet Games');await wait(()=>js('!!document.querySelector("#sheet[open] .loom-quiet-games")'));
  await snap('Loom - Quiet Games');
  const gameFitProblems=[];
+ const colorPage=async id=>{await click('#sheet [data-color-page='+id+']');await wait(()=>js('!!document.querySelector(".quiet-games-color-paper")'));};
+ const colorLibrary=async()=>{assert.equal(await js('window.loomBack()'),true);await wait(()=>js('!!document.querySelector("#sheet [data-color-page]")'));};
  const gamesFit=async(name)=>{
   await js('Array.from(document.querySelectorAll(".quiet-games-choice")).find(b=>b.getAttribute("aria-label").startsWith('+JSON.stringify(name)+')).click()');
-  await wait(()=>js('document.querySelector(".quiet-games-heading h3")?.textContent==='+JSON.stringify(name)));
+  if(name==='Flower Coloring'){await wait(()=>js('!!document.querySelector("#sheet [data-color-page]")'));await colorPage('quick-flower');}
+  else await wait(()=>js('document.querySelector(".quiet-games-heading h3")?.textContent==='+JSON.stringify(name)));
   for(const [w,h] of [[320,480],[360,640],[740,355]]){
    await metrics(w,h,true);
    const layout=await js(`(()=>{const sheet=document.querySelector("#sheet"),view=sheet.querySelector(".quiet-games-view");
@@ -182,7 +200,7 @@ try{
     return {viewport:innerHeight,max,scroll:sheet.scrollHeight,client:sheet.clientHeight};})()`);
    if(layout.max>layout.viewport+2||layout.scroll>layout.client+3)gameFitProblems.push({name,w,h,layout});
   }
-  await metrics(393,791,true);await button('‹ All games');
+  await metrics(393,791,true);if(name==='Flower Coloring')await colorLibrary();await click('.quiet-games-back');
  };
  for(const name of ["Flower Coloring","Shade Garden","Petal Loops","Dream Grove","Garden Path","Petal Pairs"])await gamesFit(name);
  assert.deepEqual(gameFitProblems,[]);
@@ -199,11 +217,14 @@ try{
    assert.equal(await js('window.loomBack()'),true);
    await wait(()=>js('!!document.querySelector("#sheet[open] .loom-quiet-games[data-screen=menu]")'));
    assert.ok(await js('document.activeElement.getAttribute("aria-label").startsWith("Petal Loops")'));
-  }else await button('‹ All games');
+  }else await click('.quiet-games-back');
  }
 
  await click('.quiet-games-choice');
- await wait(()=>js('!!document.querySelector(".quiet-games-color-paper")'));
+ await wait(()=>js('!!document.querySelector("#sheet [data-color-page]")'));
+ assert.ok(await js('new Set([...document.querySelectorAll("#sheet [data-color-page]")].map(x=>x.dataset.colorPage)).size>=20'));
+ await snap('Loom - Coloring library');
+ await colorPage('quick-flower');
  const edited=await js('(()=>{const cells=[...document.querySelectorAll(".quiet-games-color-paper [role=button]")];const swatches=[...document.querySelectorAll(".quiet-games-swab")];const next=i=>cells[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));for(let i=0;i<6;i++){swatches[i%4].click();next(i)}return cells.slice(0,6).map(x=>x.getAttribute("fill"))})()');
  assert.ok(new Set(edited).size>1);
  await snap('Loom - Flower coloring');
@@ -217,7 +238,7 @@ try{
   const decoded=await wait(async()=>{const a=await readFile(output);return a.length>256&&a});
   assert.deepEqual([...decoded.subarray(0,4)],[0x1a,0x45,0xdf,0xa3]);
  }
- await button('Peony Mandala');
+ await colorLibrary(); await colorPage('peony-mandala');
  assert.ok(await js('document.querySelectorAll(".quiet-games-color-paper [data-region]").length>115'));
  const point=await js(`(()=>{for(const piece of document.querySelectorAll(".quiet-games-color-paper [data-region]")){
   const b=piece.getBBox(),matrix=piece.getScreenCTM();
@@ -239,7 +260,7 @@ try{
  const tint=()=>js(`(()=>{const parts=[...document.querySelectorAll(".quiet-games-color-paper [data-region]")],colors=[...document.querySelectorAll(".quiet-games-swab")];for(let i=4;i<parts.length;i+=6){colors[Math.floor(i/6)%6].click();parts[i].dispatchEvent(new MouseEvent("click",{bubbles:true}));}return new Set(parts.map(p=>p.getAttribute("fill"))).size})()`);
  assert.ok(await tint()>=3);
  await snap('Loom - Peony Mandala');
- await button('Moon Garden');
+ await colorLibrary(); await colorPage('moon-garden');
  assert.ok(await js('[...document.querySelectorAll(".quiet-games-color-paper [data-region]")].every(p=>p.getAttribute("fill")==="#fff7ee")'));
  assert.ok(await tint()>=3);
  await snap('Loom - Moon Garden');
@@ -252,8 +273,9 @@ try{
   assert.deepEqual([...video.subarray(0,4)],[0x1a,0x45,0xdf,0xa3]);
   await writeFile(join(process.env.LOOM_MEDITATION_SHOTS,'Loom - Moon Garden replay.webm'),video);
  }
- await button('Peony Mandala');
+ await colorLibrary(); await colorPage('peony-mandala');
  assert.ok(await js('[...document.querySelectorAll(".quiet-games-color-paper [data-region]")].some(p=>p.getAttribute("fill")!=="#fff7ee")'));
+ await colorLibrary();
  console.log('Illustrated coloring passed: actual pointer targeting, zoom, independent pages, replay and video encoding.');
  assert.equal(await js('window.loomBack()'),true);
  await wait(()=>js('!!document.querySelector("#sheet[open] .loom-quiet-games[data-screen=menu]")'));

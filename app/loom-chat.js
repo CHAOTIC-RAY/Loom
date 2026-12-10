@@ -118,15 +118,22 @@ export const urgentReflectionReply='If you may be in immediate danger, contact y
 export const clinicalReflectionReply='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';
 // Recognize literal small talk, including common texting abbreviations. The
 // local reply answers it directly; AI gets only the existing preset topic ID.
-const asksAboutLoom=value=>/^(?:(?:hi|hey|hello|hiya) )?(?:how (?:are|r) (?:you|u)(?: doing| today)?|how(?:s| is) it going|how(?:s| is) your day)(?: loom)?$/u.test(
- String(value??'').normalize('NFKC').toLowerCase().replace(/['’]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-);
+const toSmallTalkText=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/['’]/gu,'')
+ .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const asksAboutLoom=value=>/(?:^|\s)(?:how (?:are|r) (?:you|u)(?: doing| feeling| today)?|how (?:do|d) (?:you|u) feel(?: today)?|how (?:you|u) feel(?:ing)?|how(?:s| is) it going|how(?:s| is) your day)(?: (?:loom|today|right now))?$/u.test(toSmallTalkText(value));
+const smallTalkAck=cue=>{
+ if(cue==='positive')return "I'm glad you're feeling good. Thanks for asking about me, too.";
+ if(cue==='low'||cue==='worry'||cue==='pressure')return "Thanks for asking about me. It sounds like you've got a lot on your mind.";
+ return "Thanks for asking. I don't have feelings of my own, but I'm here to chat.";
+};
 export const usableAiQuestion=result=>Boolean(result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase()));
 export function automaticQuestionTopic(picked,turn,original=''){
  // Even when a health concern is phrased like an everyday feeling, do not use
  // cloud follow-ups for it. The server independently accepts preset IDs only.
  if(/\b(?:medicat\w*|medical|diagnos\w*|my (?:health|period|cycle)|ovulat\w*|menstrua\w*|pcos|pmos|pms|pmdd|pregnan\w*|miscarri\w*|contracep\w*|birth control|pill\w*|symptom\w*|cramp\w*|pelvic|bleed\w*|fever\w*|illness\w*|disease\w*|injur\w*|infection\w*|sick\w*|depress\w*|panic attack\w*|panic disorder\w*|anxiety disorder\w*|suicid\w*|self[ -]?harm|abus\w*|assault\w*|trauma\w*|sex\w*)\b/iu.test(String(original).normalize('NFKC')))return null;
- if(turn?.smallTalk&&!turn?.action&&asksAboutLoom(original))return 'feelings';
+ if(turn?.smallTalk&&!turn?.action&&asksAboutLoom(original)){
+  const topic=casualTopic({cue:turn.smallTalkCue==='relationship'?'support':turn.smallTalkCue});return topic==='general'?'feelings':topic;
+ }
  if(!picked||typeof picked!=='object'||turn?.action||turn?.cue!==picked.cue||picked.cue==='unwell')return null;
  const topic=casualTopic({cue:picked.cue==='relationship'?'support':picked.cue});
  return topic==='general'?null:topic;
@@ -134,7 +141,12 @@ export function automaticQuestionTopic(picked,turn,original=''){
 export function localReflectionTurn(value,{picked=reflectionIntent(value),previousCue=null,repeat=false}={}){
  const text=String(value??'').normalize('NFKC').toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
  if(['urgent','clinical','journal','enough'].includes(picked))return {action:picked};
- if(asksAboutLoom(value))return {cue:previousCue,smallTalk:true,reply:"I'm here with you. Thanks for asking."};
+ if(asksAboutLoom(value)){
+  const text=toSmallTalkText(value),cue=picked?.cue;
+  // “Tell me how u feel” describes Loom, not the user.
+  const aboutUser=/\b(?:i(?:m| am)? (?:feel(?:ing)?|happy|sad|stressed|overwhelmed)|my day)\b/u.test(text);
+  return {cue:aboutUser?cue??previousCue:previousCue,smallTalk:true,smallTalkCue:aboutUser?cue:null,reply:smallTalkAck(aboutUser?cue:null)};
+ }
  if(/^(?:(?:hi|hey|hello|hiya|good morning|good afternoon|good evening)(?: loom)?)$/u.test(text))
   return {cue:null,reply:'Hi. I’m here. How are you feeling today?'};
  if(/\b(?:feeling better|feel better now|not feeling low anymore|not feeling down anymore|not sad anymore)\b/u.test(text))

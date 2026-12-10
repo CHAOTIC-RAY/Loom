@@ -121,7 +121,7 @@ export const followupsEnabled=()=>webFollowupsSupported()&&topicFollowupsEnabled
 export function setFollowupsEnabled(value){
  try{localStorage.setItem(followupKey,value?'1':'0');if(!value)clearFollowupCooldown();return true}catch{return false}
 }
-export const followupDisclosure='OpenRouter receives only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
+export const followupDisclosure='Loom sends the AI provider only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
 export async function webFollowup(topic,signal){
  return webFollowupsSupported()?topicFollowup(topic,signal):null;
 }
@@ -131,9 +131,12 @@ export async function topicFollowup(topic,signal){
  try{
   let r;
   if(globalThis.LoomAndroid){
-   // Native I/O may continue after a screen closes. Keep this one request
-   // bounded, and discard its result if the caller has left or opted out.
-   if(nativeFollowupInFlight)return {pending:true};
+   // Leaving a turn cancels its waiter, not Android's socket. Let the
+   // latest active turn wait for that slot; abandoned turns never send.
+   while(nativeFollowupInFlight){
+    try{await nativeFollowupInFlight;}catch{}
+    if(signal?.aborted||!topicFollowupsEnabled()||followupsCoolingDown())return null;
+   }
    const pending=nativeRequest('','reflection',topic,true);
    nativeFollowupInFlight=pending;
    try{r=await pending;}finally{if(nativeFollowupInFlight===pending)nativeFollowupInFlight=null;}

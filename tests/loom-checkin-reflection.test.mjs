@@ -52,3 +52,16 @@ test('small talk from the Android screenshot answers directly and requests only 
   assert.notEqual(localCheckinTurn(input,{picked,recent:[turn.reply]}).reply,turn.reply);
  }
 });
+
+test('both messages in the follow-up screenshot answer what was asked',()=>{
+ const compound='Im feeling good how are u';
+ const picked=reflectionIntent(compound), direct=localCheckinTurn(compound,{picked});
+ assert.match(direct.reply,/glad you're feeling good/i);
+ assert.match(direct.reply,/asking about me/i);
+ assert.equal(automaticQuestionTopic(picked,direct,compound),'positive');
+ const second='Tell me how u feel';
+ const again=reflectionIntent(second),answer=localCheckinTurn(second,{picked:again,previousCue:direct.cue});
+ assert.match(answer.reply,/don't have feelings/);
+ assert.equal(answer.cue,'positive');
+ assert.equal(automaticQuestionTopic(again,answer,second),'feelings');
+});

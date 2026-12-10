@@ -1,5 +1,5 @@
 import {blank,dateKey} from './model.js';
-import {earnPetal,petalsAllowed,petalsKey} from './loom-petals.js';
+import {earnPetal,isAffirmativeJournalLog,petalsAllowed,petalsKey} from './loom-petals.js';
 import {parseBackup} from './backup.js';
 const opening=indexedDB.open('loom-journal',1);
 opening.onupgradeneeded=()=>{const db=opening.result;if(!db.objectStoreNames.contains('state'))db.createObjectStore('state')};
@@ -20,12 +20,15 @@ function select(s,raw,sample){
  return journal(raw);
 }
 export const read=()=>state(true,select);
-export const transact=(change,{petalDay}={})=>state(true,(s,raw,sample,petals)=>{
+export const transact=(change,{journalLog}={})=>state(true,(s,raw,sample,petals)=>{
  const next=select(s,raw,sample),demo=next.settings.demo;
  change(next);next.settings.demo=demo;s.put(next,demo?'sample':'local');
- if(petalDay&&petalsAllowed(next.settings))stampPetal(s,petals,petalDay);
+ if(journalLog&&petalsAllowed(next.settings)&&!privatePetals(raw,sample)){
+  const today=dateKey();
+  if(!(Array.isArray(petals)&&petals.includes(today))&&isAffirmativeJournalLog(raw,next))stampPetal(s,petals,today);
+ }
  return next;
-},Boolean(petalDay));
+},Boolean(journalLog));
 function stampPetal(store,raw,day){
  const {days,earned}=earnPetal(raw,day);
  if(earned)store.put(days,petalsKey);

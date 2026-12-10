@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import worker from './worker.mjs';
 import { handleOpenRouterLoom } from './openrouter-loom.mjs';
 
-const owner='o'.repeat(43), key='mock-openrouter-api-token-not-real';
+const owner='o'.repeat(43), key='mock-openrouter-api-token-not-real', nvidiaKey='mock-nvidia-service-token-not-real';
 const origin='https://loom.test', route=origin+'/api/openrouter-loom';
 const model='meta/muse-ember-1.1:free', provider='google-vertex/global';
 const native={Origin:'https://loom.local','X-Loom-Native':'1'};
@@ -13,8 +13,22 @@ const catalogue=JSON.parse(await readFile(new URL('../knowledge/catalog.json',im
 const phrase='What small thing might make it easier to pause for a moment?';
 function harness(){
   let upstream=eligible, replacement=phrase, responseStatus=200, responseWait=undefined, authCalls=[], reservation=204, replyProvider='Google', replyModel=model, cost=0;
+  const cache=new Map(), nvidiaCalls=[];
+  let cacheEnabled=false, nvidiaStatus=200, nvidiaOutput='What small part of an everyday routine makes it easier to pause?';
+  const nvidiaResponse=()=>Response.json({choices:[{finish_reason:'stop',message:{role:'assistant',content:nvidiaOutput}}]},{status:nvidiaStatus});
   const env={LOOM_CASUAL_REFLECTION_CODE:owner,OPENROUTER_API_KEY:key,LOOM_OPENROUTER_ENABLED:'true',
-    LOOM_CASUAL_REFLECTION_BUDGET:{idFromName:name=>name,get:name=>({fetch:async r=>{authCalls.push({name,url:r.url});assert.equal(r.body,null);return new Response(null,{status:reservation})}})}};
+    LOOM_CASUAL_REFLECTION_BUDGET:{idFromName:name=>name,get:name=>({fetch:async r=>{
+     if(name==='loom-public-followup-cache-v1'){
+      if(!cacheEnabled)return new Response(null,{status:404});
+      assert.match(new URL(r.url).pathname,/^\/question\/[a-z]+$/u);
+      assert.equal(r.headers.has('Authorization'),false);
+      assert.equal(r.headers.has('CF-Connecting-IP'),false);
+      if(r.method==='PUT'){cache.set(r.url,await r.text());return new Response(null,{status:204});}
+      return new Response(cache.get(r.url)??null,{status:cache.has(r.url)?200:404});
+     }
+     authCalls.push({name,url:r.url});assert.equal(r.body,null);
+     return new Response(null,{status:typeof reservation==='object'?(reservation[name]??204):reservation});
+    }})}};
   const providerCalls=[];
   let registryChecks=0;
   const fetchImpl=async (url,init)=>{
@@ -22,6 +36,13 @@ function harness(){
       registryChecks++;
       assert.equal(init.headers.Authorization,undefined);
       return Response.json(upstream);
+    }
+    if(url==='https://integrate.api.nvidia.com/v1/chat/completions'){
+      assert.equal(init.headers.Authorization,'Bearer '+nvidiaKey);
+      assert.deepEqual(Object.keys(init.headers).sort(),['Authorization','Content-Type']);
+      assert.equal(init.redirect,'manual');assert.ok(init.signal);
+      nvidiaCalls.push(JSON.parse(init.body));
+      return nvidiaResponse();
     }
     assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
     providerCalls.push(JSON.parse(init.body));
@@ -32,7 +53,9 @@ function harness(){
       {finish_reason:'stop',message:{role:'assistant',content:replacement}}]}, {status:responseStatus,headers:responseWait?{'Retry-After':responseWait}:{}});
   };
   let load=()=>catalogue;
-  return { env,handle:request=>handleOpenRouterLoom(request,env,{fetchImpl,loadKnowledge:()=>load()}),
+  return { env,nvidiaCalls,cache,cacheOn:()=>{cacheEnabled=true;},
+    nvidia:()=>Object.assign(env,{LOOM_CASUAL_REFLECTION_ENABLED:'true',NVIDIA_NIM_API_KEY:nvidiaKey}),
+    nvidiaStatus:v=>{nvidiaStatus=v;},nvidiaOutput:v=>{nvidiaOutput=v;},handle:request=>handleOpenRouterLoom(request,env,{fetchImpl,loadKnowledge:()=>load()}),
     providerCalls,authCalls,checks:()=>registryChecks,upstream:v=>{upstream=v},output:v=>{replacement=v},
     responseStatus:v=>{responseStatus=v},responseWait:v=>{responseWait=v},reservation:v=>{reservation=v},replyProvider:v=>{replyProvider=v},replyModel:v=>{replyModel=v},cost:v=>{cost=v},load:v=>{load=v} };
 }
@@ -213,7 +236,7 @@ test('no-code Android questions keep strict public, per-IP and provider-budget b
   assert.deepEqual(await result.json(),{kind:'reply',reply:phrase});
   assert.equal(result.headers.get('access-control-allow-origin'),null);
   assert.deepEqual(calls,[{key:'loom-followups:'+ip}]);
-  assert.deepEqual(JSON.parse(h.providerCalls[0].messages[1].content),{fictionalScenario:'noticing an ordinary moment'});
+  assert.deepEqual(JSON.parse(h.providerCalls[0].messages[1].content),{fictionalScenario:'noticing feelings and small changes in an ordinary day, without assuming any event'});
   assert.equal(h.authCalls[0].name,'loom-openrouter-v1');
   assert.equal(h.providerCalls[0].provider.zdr,true);
   assert.equal(JSON.stringify(h.providerCalls[0]).includes(ip),false);
@@ -224,4 +247,71 @@ test('no-code Android questions keep strict public, per-IP and provider-budget b
   assert.equal(limited.status,429);
   assert.equal((await limited.json()).error,'client_rate_limited');
   assert.equal(h.providerCalls.length,1);
+});
+
+function nativeFollowup(topic='feelings',contents={mode:'reflection',topic,consent:true}){
+  return new Request(origin+'/api/loom-followups',{method:'POST',headers:{...native,
+    'CF-Connecting-IP':'192.0.2.77','Content-Type':'application/json'},body:JSON.stringify(contents)});
+}
+const backupQuestion='What small part of an everyday routine makes it easier to pause?';
+test('real primary HTTP 429 tries one approved NVIDIA question under its existing budget',async()=>{
+  const h=harness();
+  h.nvidia();h.responseStatus(429);h.responseWait('42');
+  h.env.LOOM_PARTNER_RATE={limit:async()=>({success:true})};
+  assert.deepEqual(await (await h.handle(nativeFollowup())).json(),{kind:'reply',reply:backupQuestion});
+  assert.equal(h.providerCalls.length,1);
+  assert.equal(h.providerCalls[0].provider.zdr,true);
+  assert.deepEqual(h.providerCalls[0].provider.max_price,{prompt:0,completion:0});
+  assert.equal(h.providerCalls[0].provider.allow_fallbacks,false);
+  assert.equal(h.nvidiaCalls.length,1);
+  assert.equal(h.nvidiaCalls[0].model,'nvidia/nemotron-3.5-bolt-e4b');
+  assert.deepEqual(JSON.parse(h.nvidiaCalls[0].messages[1].content),{fictionalScenario:'a generic example about what to notice in an ordinary moment'});
+  assert.doesNotMatch(JSON.stringify(h.nvidiaCalls[0]),/192\.0\.2\.77|mock-openrouter|mock-nvidia/);
+  assert.deepEqual(h.authCalls.map(x=>x.name),['loom-openrouter-v1','loom-casual-reflection-v1']);
+});
+test('standalone questions avoid fallback; scene leakage is rejected on both routes',async()=>{
+  const h=harness();
+  h.nvidia();h.env.LOOM_PARTNER_RATE={limit:async()=>({success:true})};
+  assert.deepEqual(await (await h.handle(nativeFollowup('positive'))).json(),{kind:'reply',reply:phrase});
+  assert.equal(h.nvidiaCalls.length,0);
+  h.output('What small ordinary moment in this scene feels most worth pausing to notice again?');
+  assert.deepEqual(await (await h.handle(nativeFollowup('positive'))).json(),{kind:'reply',reply:backupQuestion});
+  h.nvidiaOutput('What might the character find easier to notice in that moment?');
+  assert.deepEqual(await (await h.handle(nativeFollowup('positive'))).json(),{error:'provider_unavailable',reason:'provider_question_unusable'});
+  h.upstream({data:[]});
+  h.nvidiaOutput(backupQuestion);
+  assert.deepEqual(await (await h.handle(nativeFollowup())).json(),{kind:'reply',reply:backupQuestion});
+  assert.equal(h.providerCalls.length,3);assert.equal(h.nvidiaCalls.length,3);
+});
+test('no raw request, private route, client rejection or exhausted budget can invoke NVIDIA fallback',async()=>{
+  const h=harness();
+  h.nvidia();h.responseStatus(429);h.responseWait('42');
+  h.env.LOOM_PARTNER_RATE={limit:async()=>({success:true})};
+  const invalid={mode:'reflection',topic:'support',consent:true,message:'private synthetic marker'};
+  assert.equal((await h.handle(nativeFollowup('support',invalid))).status,400);
+  assert.equal((await h.handle(nativeFollowup('general'))).status,400);
+  assert.equal((await h.handle(req({body:reflection,headers:native}))).status,429);
+  assert.equal(h.nvidiaCalls.length,0);
+  h.reservation({'loom-openrouter-v1':429});
+  assert.deepEqual(await (await h.handle(nativeFollowup())).json(),{error:'quota_exhausted'});
+  assert.equal(h.nvidiaCalls.length,0);
+  h.reservation({'loom-casual-reflection-v1':429});
+  const busy=await h.handle(nativeFollowup());
+  assert.equal(busy.status,429);
+  assert.equal(busy.headers.get('Retry-After'),'42');
+  assert.equal(h.nvidiaCalls.length,0);
+  h.env.LOOM_PARTNER_RATE={limit:async()=>({success:false})};
+  const pre=h.authCalls.length;
+  assert.deepEqual(await (await h.handle(nativeFollowup())).json(),{error:'client_rate_limited'});
+  assert.equal(h.authCalls.length,pre);
+});
+test('only a previously validated synthetic question can be recovered from cache after both providers fail',async()=>{
+  const h=harness();
+  h.nvidia();h.cacheOn();h.env.LOOM_PARTNER_RATE={limit:async()=>({success:true})};
+  assert.deepEqual(await (await h.handle(nativeFollowup('positive'))).json(),{kind:'reply',reply:phrase});
+  h.responseStatus(429);h.nvidiaStatus(503);
+  assert.deepEqual(await (await h.handle(nativeFollowup('positive'))).json(),{kind:'reply',reply:phrase});
+  assert.equal((await h.handle(nativeFollowup('feelings'))).status,429);
+  h.cache.set('https://loom-casual-reflection-budget.internal/question/positive','What in this fictional scene do you want to see again?');
+  assert.equal((await h.handle(nativeFollowup('positive'))).status,429);
 });

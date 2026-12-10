@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNightMixer,renderNightTrack} from '../app/loom-night-sounds.js';
+import {createNightMixer,nightSoundGroups,nightSoundTracks,renderNightTrack} from '../app/loom-night-sounds.js';
 
 function rig(resume){
  let wall=100000,created=0,sourceCount=0;
@@ -24,19 +24,48 @@ function rig(resume){
  return {mix,context,gains,sources,scheduled,created:()=>created,sourceCount:()=>sourceCount,jump(ms){wall+=ms;},
   fire(){const events=[...scheduled.values()];scheduled.clear();for(const event of events)event.fn();}};
 }
-test('four non-silent original loops stay quiet and meet at the repeat seam',()=>{
- const clips=['window','canopy','keys','pad'].map(renderNightTrack);
+test('eleven finite, non-silent original loops are grouped and meet at the repeat seam',()=>{
+ const clips=nightSoundTracks.map(({id})=>renderNightTrack(id));
+ assert.equal(clips.length,11);
+ assert.equal(new Set(nightSoundTracks.map(t=>t.id)).size,11);
+ assert.deepEqual(nightSoundGroups.map(g=>nightSoundTracks.filter(t=>t.tone===g.id).length),[2,4,2,3]);
  for(const {sampleRate,samples} of clips){
   assert.equal(sampleRate,16000);
   assert.ok(samples.length>=sampleRate*12);
   let peak=0,sum=0,jump=0;
-  for(let i=0;i<samples.length;i++){const s=samples[i];peak=Math.max(peak,Math.abs(s));sum+=s*s;if(i)jump+=Math.abs(s-samples[i-1]);}
+  for(let i=0;i<samples.length;i++){const s=samples[i];assert.ok(Number.isFinite(s));peak=Math.max(peak,Math.abs(s));sum+=s*s;if(i)jump+=Math.abs(s-samples[i-1]);}
   const rms=Math.sqrt(sum/samples.length);
   assert.ok(rms>.012&&peak<.6,{rms,peak});
   assert.ok(Math.abs(samples.at(-1)-samples[0])<jump/samples.length*5+.0001);
  }
- assert.notDeepEqual(clips[0].samples.slice(0,512),clips[1].samples.slice(0,512));
+ assert.equal(new Set(clips.map(clip=>clip.samples.slice(0,128).join(','))).size,clips.length);
  assert.throws(()=>renderNightTrack('unknown'),RangeError);
+});
+test('the seven added sounds remain gentle, and quieter sources are spectrally distinct',()=>{
+ const addition=['waves','wind','hearth','meadow','brown','fan','bells'];
+ const stats=new Map();
+ for(const id of addition){
+  const {samples}=renderNightTrack(id);let peak=0,energy=0,difference=0;
+  for(let i=0;i<samples.length;i++){
+   peak=Math.max(peak,Math.abs(samples[i]));energy+=samples[i]**2;
+   if(i)difference+=(samples[i]-samples[i-1])**2;
+  }
+  assert.ok(peak<.26);
+  stats.set(id,{smoothness:Math.sqrt(difference/energy),peak});
+ }
+ assert.ok(stats.get('brown').smoothness<stats.get('fan').smoothness);
+ assert.ok(stats.get('wind').smoothness<stats.get('waves').smoothness);
+ assert.ok(stats.get('bells').smoothness<stats.get('meadow').smoothness);
+});
+test('a fully layered mix has headroom, without altering individually chosen volumes',async()=>{
+ const f=rig(),m=f.mix;
+ for(const {id} of nightSoundTracks){if(!m.read().selected.has(id))m.toggle(id);m.volume(id,100)}
+ await m.play();
+ assert.equal(f.sourceCount(),nightSoundTracks.length);
+ const summedGain=f.gains.slice(1).reduce((total,voice)=>total+voice.gain.events.at(-1)[1],0);
+ assert.ok(summedGain<=1.261,'gain budget stays below the maximum safe combined peak');
+ assert.ok([...m.read().levels.values()].every(level=>level===100));
+ m.stop();
 });
 test('one context, independently controllable loops, and reuse on reopening',async()=>{
  const f=rig(),m=f.mix;

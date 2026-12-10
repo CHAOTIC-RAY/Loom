@@ -198,3 +198,27 @@ test('separate SQLite quota atomically grants exactly twenty daily attempts, sur
     assert.equal(restarted.fetch(new Request('https://loom-casual-reflection-budget.internal/reserve')).status, 404);
   } finally { db.close(); }
 });
+
+test('short synthetic cache survives restart, expires, separates topics and rejects unrelated content',async()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const state={storage:{sql:{exec(query,...bindings){
+      const rows=db.prepare(query).all(...bindings);return {toArray:()=>rows};
+    }}}};
+    const request=(topic,method='GET',body)=>new Request('https://loom-casual-reflection-budget.internal/question/'+topic,{
+      method,...(body?{headers:{'Content-Type':'text/plain'},body}:{}),
+    });
+    const question='What small part of an everyday routine makes it easier to pause?';
+    const first=new CasualReflectionBudget(state);
+    assert.equal(first.fetch(request('positive')).status,404);
+    assert.equal((await first.fetch(request('positive','PUT',question))).status,204);
+    assert.equal(first.fetch(request('general','PUT',question)).status,404);
+    assert.equal((await first.fetch(request('feelings','PUT','What of the characters in the fictional scene may know your secret?'))).status,400);
+    const restarted=new CasualReflectionBudget(state);
+    assert.equal(await restarted.fetch(request('positive')).text(),question);
+    assert.equal(restarted.fetch(request('feelings')).status,404);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM synthetic_followup_cache').get().count,1);
+    db.prepare('UPDATE synthetic_followup_cache SET expires=?').run(Date.now()-100);
+    assert.equal(restarted.fetch(request('positive')).status,404);
+  }finally{db.close();}
+});

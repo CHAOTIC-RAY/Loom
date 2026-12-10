@@ -179,7 +179,7 @@ export function launchCheckin(date,H,startTopic){
       const result=appendGuidedJournalNote(x.entries[date]?.notes||'',note);
       if(result===null){noteFull=true;throw Error('Your entry is full. Edit or shorten it before adding more.')}
       patchValue('notes',result)(x);
-     },null,{render:false,petalDay:note?.trim()?date:undefined});
+     },null,{render:false,journalLog:Boolean(note?.trim())});
      if(!saved)return noteFull?{saved:false,reason:'note-full'}:false;
      changed=true;current=getData().entries[date]||{};journalDraft=null;journalEditing=false;
      return true;
@@ -366,9 +366,10 @@ export function launchCheckin(date,H,startTopic){
   answers.append(node('p',summary,'talk-reply'));
   footer.append(primary('Log something else',()=>choose('What else would you like to log?')),button('Done',close));
  }
- async function commit(fn,caption,submit,topic,said=caption,petal=false){
+ function commitLog(fn,caption,submit,topic,said){return commit(fn,caption,submit,topic,said,true)}
+ async function commit(fn,caption,submit,topic,said=caption,journalLog=false){
   if(pending)return;pending=true;submit.disabled=true;closeButton.disabled=true;scene.setAttribute('aria-busy','true');
-  try{if(await save(fn,null,{render:false,petalDay:petal?date:undefined})&&scene.isConnected){echo(said);completed(caption,topic)}}
+  try{if(await save(fn,null,{render:false,journalLog})&&scene.isConnected){echo(said);completed(caption,topic)}}
   finally{pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');if(submit.isConnected)submit.disabled=false;onSettled()}
  }
  function patchValue(key,val){return x=>{
@@ -396,7 +397,7 @@ export function launchCheckin(date,H,startTopic){
    if(pack.scheduled){
     const row=node('div',null,'talk-topics');
     for(const [value,text] of [['taken','Taken'],['skipped','Skipped']]){
-     const b=button(text,()=>commit(x=>M.dose(x,pillDate,value,now),'Pill logged as '+value,b),'primary');
+     const b=button(text,()=>commitLog(x=>M.dose(x,pillDate,value,now),'Pill logged as '+value,b),'primary');
      b.setAttribute('aria-pressed',String(status===value));row.append(b);
     }
     answers.append(row);
@@ -417,14 +418,14 @@ export function launchCheckin(date,H,startTopic){
     const ongoing=button('Still ongoing',()=>{
      if(!form.reportValidity())return;
      dateStart=dateInput.value;dateEnd=latest;
-     commit(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing);
+     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing);
     });
     form.append(node('p','Still ongoing? Loom can save the dates through today. Update the record later when it ends.','talk-hint'),ongoing);
    }
    form.onsubmit=e=>{
     e.preventDefault();if(part===0){dateStart=dateInput.value;if(dateEnd<dateStart)dateEnd=dateStart;echo('Start date: '+M.pretty(dateStart));ask(key,1);return}
     dateEnd=dateInput.value;
-    commit(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action);
+    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action);
    };
   }else if(key==='notes'){
    const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});

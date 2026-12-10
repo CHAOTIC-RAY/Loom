@@ -1,4 +1,4 @@
-import {mountPetals,petalsAllowed} from './loom-petals.js';
+import {mountPetals,mountPetalsShortcut,petalsAllowed} from './loom-petals.js';
 import {clearGameHistory,recordGamePlayed} from './loom-play-history.js';
 import {mountTools} from './loom-tools.js';
 import {mountPetalMeditation} from './loom-meditation.js';
@@ -49,7 +49,7 @@ const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
 const loomDesktop=matchMedia('(min-width:900px)');
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
-async function save(fn,msg,opts={}){try{data=await transact(fn,{petalDay:opts.petalDay});reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
+async function save(fn,msg,opts={}){try{data=await transact(fn,{journalLog:opts.journalLog});reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
 let sheetBack=null;
 sheet.addEventListener('cancel',event=>{if(sheetBack?.())event.preventDefault()});
 function openSheet(k,t,...content){
@@ -87,12 +87,20 @@ async function openTool(id,label){
 }
 function openPetalStreak(){
  if(!petalsAllowed(data?.settings))return;
- const content=mountPetals({node,add,primary,read:readPetals,stamp:checkInPetal});
- openSheet('LOOM TOOLS','Petals Streak',content);
+ const stamp=async()=>{
+  const days=await checkInPetal();
+  main.querySelector('[data-petals-shortcut]')?.dispatchEvent(new CustomEvent('loom:petals-change',{detail:days}));
+  return days;
+ };
+ const content=mountPetals({node,add,primary,read:readPetals,stamp});
+ openSheet('DAILY CHECK-IN','Petals Streak',content);
+}
+function petalsShortcut(){
+ return mountPetalsShortcut({settings:data.settings,node,add,button,read:readPetals,open:openPetalStreak});
 }
 function showTools(){
  const {root:view,stop}=mountTools({node,add,button,openMeditation,
-  openNight:()=>openTool('night','Night Sounds'),openGames:()=>openTool('games','Quiet Games'),openSettings:()=>page('Settings'),openPetals:petalsAllowed(data.settings)?openPetalStreak:null});
+  openNight:()=>openTool('night','Night Sounds'),openGames:()=>openTool('games','Quiet Games'),openSettings:()=>page('Settings')});
  const companion=mountReadingDock({mount:view,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'tools-ask-loom'});
  companion.classList.add('loom-settings-dock');
  disposeTools=stop;main.append(view);
@@ -267,8 +275,7 @@ function showToday(){
  const personal=petalsAllowed(data.settings);
  for(const [id,name,icon,activate] of [
   personal&&['write','Write a note','journal',()=>checkin(now,'journal')],
-  ['meditate','Meditate','today',openMeditation],
-  personal&&['petals','Petals Streak','personal',openPetalStreak]
+  ['meditate','Meditate','today',openMeditation]
  ].filter(Boolean)){
   const action=button('',activate,'quiet loom-today-more-action');
   action.dataset.todayAction=id;
@@ -276,7 +283,7 @@ function showToday(){
   moreItems.append(action);
  }
  more.append(moreItems);
- add(main,hero,weekPanel,viewing,garden,summary,insightsCard,featuredCard,more,dock);
+ add(main,hero,weekPanel,viewing,garden,summary,petalsShortcut(),insightsCard,featuredCard,more,dock);
  queueCenterSticker();
  if(loomDesktop.matches){
   disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
@@ -289,7 +296,7 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
   start.onchange=()=>{if(end.value<start.value)end.value=start.value};
   const type=node('select');type.name='kind';for(const [v,t] of [['period','Period'],['bleeding','Recorded bleeding (not a natural period)']]){const o=node('option',t);o.value=v;type.append(o)}type.value=p?.kind||(data.settings.mode==='pill'?'bleeding':'period');
   f.append(label('Start date',start),label('Last recorded day',end),label('Record as',type));
-  submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true}),err);
+  submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true,journalLog:true}),err);
   if(p)f.append(button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
  })}
 let checkinState=null,checkinSequence=0;
@@ -863,7 +870,7 @@ function showLoomChat(sec){
  if(state.kind==='reflection'){fillLoomChatDraft(shell,state);return}
  const openArticle=(...args)=>{keepLoomChatDraft(state);article(...args)};
  const open=mountAskLoom({container:body,present:content=>body.append(content),node,add,button,sourceLink,article:openArticle,getAvatar,getPresence,getData,
-  getToday:today,saveLocal:(fn,message)=>save(fn,message,{render:false}),openGuided:(...args)=>{keepLoomChatDraft(state);checkin(...args)},openReflection,
+  getToday:today,saveLocal:(fn,message)=>save(fn,message,{render:false,journalLog:true}),openGuided:(...args)=>{keepLoomChatDraft(state);checkin(...args)},openReflection,
   online:false,showLauncher:false,searchOnOpen:true,chatState:state,mode:state.source==='Insights'?'insight-reading':'default',
   renderReading:()=>readingPanel({node,add,button,getData,article:openArticle}),
   suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])]
@@ -882,6 +889,8 @@ function insights(){
 }
 function showInsightsDashboard(sec){
  renderDashboard(sec);
+ const streak=petalsShortcut();
+ if(streak)main.querySelector('.insight-bento')?.after(streak);
  mountInsightReader({main,node,add,button,getAvatar:()=>resolveMascotAppearance(data,selected).src,
   openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch,resume:true})});
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- allLoopsClosed,applyColoringEdits,coloringReplayPace,compactColoringHistory,loopRoutes,makeGardenPath,makePetalLoops,mountQuietGames,pathRoutes,readColoringHistory,reachablePath,rotatePath,shufflePairs
+ allLoopsClosed,applyColoringEdits,coloringCategories,coloringPages,coloringReplayPace,compactColoringHistory,loopRoutes,makeGardenPath,makePetalLoops,mountQuietGames,pathRoutes,readColoringHistory,reachablePath,rotatePath,shufflePairs
 } from '../app/loom-quiet-games.js';
 
 test('all garden boards start unsolved and are solved using rotations only',()=>{
@@ -84,6 +84,7 @@ const button=(text,cb,cls)=>{const e=node('button',text,cls);e.addEventListener(
 const find=(root,pred)=>[...(pred(root)?[root]:[]),...root.children.flatMap(c=>find(c,pred))];
 const byText=(root,text)=>find(root,e=>e.textContent===text)[0];
 const click=e=>{if(!e.disabled)e.send('click')};
+const choose=(root,id)=>find(root,e=>e.dataset.colorPage===id)[0];
 
 test('coloring is keyboard playable, can erase, replay, stop, and reset with no video encoder',async()=>{
  const last={document:globalThis.document,localStorage:globalThis.localStorage,requestAnimationFrame:globalThis.requestAnimationFrame,cancelAnimationFrame:globalThis.cancelAnimationFrame};
@@ -101,7 +102,10 @@ test('coloring is keyboard playable, can erase, replay, stop, and reset with no 
   const {root,stop}=mountQuietGames({node,add,button});
   const tile=find(root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0];
   click(tile);
-  assert.equal(document.activeElement.textContent,'Flower Coloring');
+  assert.equal(document.activeElement.textContent,'Coloring library');
+  assert.equal(find(root,e=>e.getAttribute('data-region')!==undefined).length,0);
+  click(choose(root,'quick-flower'));
+  assert.equal(document.activeElement.textContent,'Quick Flower');
   const petals=find(root,e=>e.getAttribute('data-region')!==undefined);
   const first=petals[2],second=petals[3],paper=first.getAttribute('fill');
   first.send('keydown',{key:' ',preventDefault(){}});
@@ -123,11 +127,17 @@ test('coloring is keyboard playable, can erase, replay, stop, and reset with no 
   assert.equal(tasks.size,0);
   const reopened=mountQuietGames({node,add,button}).root;
   click(find(reopened,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);
+  assert.match(choose(reopened,'quick-flower').getAttribute('aria-label'),/1 area colored/);
+  click(choose(reopened,'quick-flower'));
   assert.equal(find(reopened,e=>e.getAttribute('data-region')==='3')[0].getAttribute('fill'),lilac);
-  click(byText(root,'New page'));
+  click(byText(root,'Reset colors'));
+  assert.equal(storage.size,1);
+  click(byText(root,'Confirm reset'));
   assert.equal(storage.size,0);
   assert.ok(petals.every(p=>p.getAttribute('fill')===paper));
   assert.ok(byText(root,'Replay coloring').disabled);
+  click(byText(root,'‹ Coloring library'));
+  assert.equal(document.activeElement,choose(root,'quick-flower'));
   click(byText(root,'‹ All games'));
   assert.equal(document.activeElement,tile);
  }finally{Object.assign(globalThis,last)}
@@ -164,13 +174,16 @@ test('loop tiles can be solved and reset, and optional games open inside the sam
  }finally{globalThis.document=previous}
 });
 
-test('two illustrated pages have many independently addressable bounded fill areas',async()=>{
- const {coloringPages}=await import('../app/loom-quiet-games.js');
- assert.deepEqual(coloringPages.map(p=>p.id),['quick-flower','peony-mandala','moon-garden']);
+test('23 diverse drawings cover five categories and preserve the two existing detailed design slots',()=>{
+ assert.equal(coloringCategories.length,5);
+ assert.equal(coloringPages.length,23);
+ assert.equal(new Set(coloringPages.map(p=>p.id)).size,23);
+ assert.equal(new Set(coloringPages.map(p=>p.regions.map(r=>r.d).join('|'))).size,23);
+ assert.deepEqual(coloringPages.slice(0,3).map(p=>p.id),['quick-flower','peony-mandala','moon-garden']);
  for(const page of coloringPages.slice(1)){
-  assert.ok(page.regions.length>=95);
-  assert.ok(page.ink.length>1000);
-  assert.ok(page.regions.every(r=>/^M[0-9., MZ]+Z$/.test(r.d)));
+  assert.ok(coloringCategories.some(c=>c.id===page.category));
+  assert.ok(page.regions.length>=28&&page.regions.length<150);
+  assert.ok(page.regions.every(r=>/^M[^<>]+Z$/.test(r.d)));
   assert.equal(new Set(page.regions.map(r=>r.label)).size,page.regions.length);
   const i=page.regions.length-1,edits=[[i,'#ed96b0']];
   assert.equal(readColoringHistory(JSON.stringify({edits})).history.length,0);
@@ -178,32 +191,73 @@ test('two illustrated pages have many independently addressable bounded fill are
   assert.equal(applyColoringEdits(edits,page)[i],'#ed96b0');
  }
 });
-test('switching detailed drawings preserves each painting, supports undo, does not replace the original',()=>{
+test('category selection filters previews; Android Back returns to the same filter, then games',()=>{
  const previous={document:globalThis.document,localStorage:globalThis.localStorage};
  globalThis.document={createElementNS:(_,tag)=>node(tag)};
- const store=new Map();
+ globalThis.localStorage={getItem:()=>null};
+ try{
+  const {root,back}=mountQuietGames({node,add,button});
+  click(find(root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);
+  assert.equal(find(root,e=>e.dataset.colorPage).length,23);
+  const night=find(root,e=>e.dataset.colorCategory==='night'&&e.tag==='button')[0];
+  click(night);
+  assert.equal(night.getAttribute('aria-pressed'),'true');
+  assert.equal(find(root,e=>e.dataset.colorPage).length,4);
+  assert.equal(choose(root,'quick-flower'),undefined);
+  click(choose(root,'midnight-planet'));
+  assert.equal(document.activeElement.textContent,'Midnight Planet');
+  assert.equal(back(),true);
+  assert.equal(document.activeElement,choose(root,'midnight-planet'));
+  assert.equal(find(root,e=>e.dataset.colorPage).length,4);
+  assert.equal(back(),true);
+  assert.equal(root.dataset.screen,'menu');
+  assert.equal(back(),false);
+ }finally{Object.assign(globalThis,previous)}
+});
+
+test('autosave keeps drawings independently through back, fresh mount, undo and reset',()=>{
+ const previous={document:globalThis.document,localStorage:globalThis.localStorage};
+ globalThis.document={createElementNS:(_,tag)=>node(tag)};
+ const store=new Map([['loom-quiet-games-coloring-v1:peony-mandala',JSON.stringify({edits:[[0,'#9fc296']]})]]);
  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
  try{
-  const {root}=mountQuietGames({node,add,button});
-  click(find(root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);
-  const first=()=>find(root,e=>e.getAttribute('data-region')==='0')[0];
-  click(first());
-  click(byText(root,'Peony Mandala'));
-  const empty=first().getAttribute('fill');
-  click(first());
-  click(byText(root,'Moon Garden'));
-  assert.equal(first().getAttribute('fill'),empty);
-  click(byText(root,'Lilac'));click(first());
+  const start=()=>{const app=mountQuietGames({node,add,button});click(find(app.root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);return app};
+  const {root,back}=start();
+  const first=(pane=root)=>find(pane,e=>e.getAttribute('data-region')==='0')[0];
+  click(choose(root,'quick-flower'));click(first());assert.equal(first().getAttribute('fill'),'#ed96b0');
+  assert.equal(back(),true);
+  click(choose(root,'peony-mandala'));assert.equal(first().getAttribute('fill'),'#9fc296','unchanged previous-release key');
+  assert.equal(back(),true);
+  click(choose(root,'orchid-branch'));const empty=first().getAttribute('fill');
+  click(byText(root,'Lilac'));click(first());assert.equal(first().getAttribute('fill'),'#bba5de');
   assert.equal(store.size,3);
-  click(byText(root,'Undo'));
-  assert.equal(first().getAttribute('fill'),empty);
-  click(byText(root,'Peony Mandala'));
-  assert.equal(first().getAttribute('fill'),'#ed96b0');
-  click(byText(root,'Clear colors'));
-  assert.equal(first().getAttribute('fill'),'#ed96b0');
-  click(byText(root,'Clear colors'));
-  assert.equal(first().getAttribute('fill'),empty);
-  click(byText(root,'Quick Flower'));
-  assert.equal(first().getAttribute('fill'),'#ed96b0');
+  click(byText(root,'Undo'));assert.equal(first().getAttribute('fill'),empty);
+  click(first());assert.equal(store.size,3);
+  assert.equal(back(),true);
+  const next=start().root;
+  click(choose(next,'orchid-branch'));assert.equal(first(next).getAttribute('fill'),'#bba5de');
+  click(byText(next,'Reset colors'));assert.equal(first(next).getAttribute('fill'),'#bba5de');
+  click(byText(next,'Confirm reset'));assert.equal(first(next).getAttribute('fill'),empty);
+  assert.equal(store.size,2,'only one drawing reset');
+ }finally{Object.assign(globalThis,previous)}
+});
+
+test('Continue coloring shows the most recent unfinished pages and restores their exact entry button',()=>{
+ const previous={document:globalThis.document,localStorage:globalThis.localStorage};
+ globalThis.document={createElementNS:(_,tag)=>node(tag)};
+ const prefix='loom-quiet-games-coloring-v1';
+ const entry=(updatedAt,edits=[[0,'#ed96b0']])=>JSON.stringify({edits,updatedAt});
+ const complete=Array.from({length:11},(_,i)=>[i,'#9fc296']);
+ const store=new Map([[prefix,entry(400,complete)],[prefix+':orchid-branch',entry(200)],[prefix+':stained-glass',entry(300)]]);
+ globalThis.localStorage={getItem:key=>store.get(key)??null};
+ try{
+  const {root,back}=mountQuietGames({node,add,button});
+  click(find(root,e=>e.getAttribute('aria-label')?.startsWith('Flower Coloring'))[0]);
+  const resume=()=>find(root,e=>e.dataset.resumeColorPage);
+  assert.deepEqual(resume().map(e=>e.dataset.resumeColorPage),['stained-glass','orchid-branch']);
+  const category=find(root,e=>e.dataset.colorPage==='stained-glass')[0];assert.ok(category);
+  click(resume()[0]);assert.equal(back(),true);
+  assert.equal(document.activeElement,resume()[0]);
+  assert.notEqual(document.activeElement,category);
  }finally{Object.assign(globalThis,previous)}
 });

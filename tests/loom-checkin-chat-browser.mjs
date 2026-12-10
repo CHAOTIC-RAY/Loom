@@ -63,6 +63,31 @@ try{
  assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin&&document.querySelector(".checkin-reply-input")===originalComposer&&!document.querySelector(".loom-chat")'));
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
  await reply('hi');assert.match(await js('document.querySelector("#talk-question").textContent'),/How are you feeling today/);
+ await js('window.nativeFollowups=[];window.LoomAndroid={requestAiFollowup(id,topic){nativeFollowups.push([id,topic]);return true;}}');
+ await reply('Im feeling good how are u');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/glad you're feeling good/i);
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/asking about me/i);
+ await reply('Tell me how u feel');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/don't have feelings/);
+ assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive']);
+ const finishNative=async(index,raw,status=200)=>js('window.loomAiPreviewResult(nativeFollowups['+index+'][0],'+status+','+JSON.stringify(raw)+')');
+ const sample=JSON.stringify({kind:'reply',reply:'What has been a good part of your day so far?'});
+ await finishNative(0,sample);
+ await wait(()=>js('nativeFollowups.length===2'));
+ assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive','feelings']);
+ if(process.env.LOOM_TEST_LIVE_AI==='1'){
+  // Synthetic topic IDs only, matching the fixed Android transport.
+  const response=await fetch('https://loom.chaoticstudio.workers.dev/api/loom-followups',{method:'POST',headers:{Origin:'https://loom.local','X-Loom-Native':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic:'feelings',consent:true}),signal:AbortSignal.timeout(15000)});
+  const raw=await response.text();assert.equal(response.status,200,raw);
+  const expected=JSON.parse(raw).reply;
+  await finishNative(1,raw,response.status);
+  await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes('+JSON.stringify(expected)+')'));
+  console.log('Live AI question rendered in mobile With Loom UI after a superseded turn.');
+ }else{
+  await finishNative(1,sample);
+  await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes("What has been a good part")'));
+ }
+ await js('delete window.LoomAndroid');
  await reply('i need some help');assert.match(await js('document.querySelector("#talk-question").textContent'),/someone to listen/);
  assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/Just talk[\s\S]*hi[\s\S]*i need some help/);
  assert.equal(await js('window.inPlaceRequests.length'),0);

@@ -1,9 +1,25 @@
-const tracks=[
+import {shapeNightAmbience} from './loom-night-layers.js';
+
+export const nightSoundGroups=Object.freeze([
+ {id:'rain',name:'Rain'},
+ {id:'outside',name:'Nature & warmth'},
+ {id:'steady',name:'Steady backgrounds'},
+ {id:'music',name:'Sleep music'}
+]);
+export const nightSoundTracks=Object.freeze([
  {id:'window',name:'Window Rain',detail:'Light, steady rainfall',tone:'rain',level:65,pan:-.18},
  {id:'canopy',name:'Canopy Rain',detail:'Low, leafy patter',tone:'rain',level:50,pan:.18},
+ {id:'waves',name:'Distant Waves',detail:'Gentle surf that swells and recedes',tone:'outside',level:52,pan:-.08},
+ {id:'wind',name:'Cabin Wind',detail:'A low breeze heard from indoors',tone:'outside',level:48,pan:.12},
+ {id:'hearth',name:'Quiet Fireplace',detail:'Soft ember rustle, without sharp pops',tone:'outside',level:45,pan:-.13},
+ {id:'meadow',name:'Night Meadow',detail:'Faint crickets in still night air',tone:'outside',level:41,pan:.17},
+ {id:'brown',name:'Brown Noise',detail:'A deep, even wash',tone:'steady',level:53,pan:0},
+ {id:'fan',name:'Soft Fan',detail:'A steady whir with soft air',tone:'steady',level:45,pan:.04},
  {id:'keys',name:'Moonlit Keys',detail:'Soft notes with a long decay',tone:'music',level:45,pan:-.12},
- {id:'pad',name:'Dusk Chords',detail:'Slow, warm ambient chords',tone:'music',level:40,pan:.12}
-];
+ {id:'pad',name:'Dusk Chords',detail:'Slow, warm ambient chords',tone:'music',level:40,pan:.12},
+ {id:'bells',name:'Hushed Bells',detail:'Rounded, sparse notes that gently fade',tone:'music',level:38,pan:.06}
+]);
+const tracks=nightSoundTracks;
 const sampleRate=16000, fadeMs=6000, levelScale=.42, TAU=2*Math.PI;
 const timers=[0,15,30,45,60,90];
 
@@ -52,11 +68,15 @@ function addTone(data,n,start,volume,envelope,partials){
  }
 }
 function musicBuffer(id){
- const data=new Float32Array(24*sampleRate);
+ const data=new Float32Array((id==='bells'?27:24)*sampleRate);
  const chords=[[48,55,59,64],[45,52,55,60],[41,48,52,57],[43,50,55,60]];
  if(id==='pad'){
   const swell=shape(8.1,(t,d)=>Math.sin(Math.PI*t/d)**1.45);
   chords.forEach((chord,i)=>chord.forEach((n,j)=>addTone(data,n,i*6+j*.16,j===0?.074:.036,swell,[[1,1],[1.002,.21],[2,.13]])));
+ }else if(id==='bells'){
+  const hush=shape(6.8,(t,d)=>Math.min(1,t/.29)*Math.exp(-.64*t)*Math.min(1,(d-t)/1.7));
+  [[.7,52],[5.8,59],[11.7,62],[18.3,55],[23.1,64]].forEach(([at,n],i)=>
+   addTone(data,n,at,.115-(i%2)*.018,hush,[[1,1],[1.5,.15],[2.71,.13],[3.97,.036]]));
  }else{
   const pluck=(t,d)=>Math.min(1,t/.04)*Math.exp(-.82*t)*Math.min(1,(d-t)/.42);
   const main=shape(3.4,pluck),echo=shape(2.4,pluck);
@@ -70,8 +90,10 @@ function musicBuffer(id){
 }
 
 export function renderNightTrack(id){
- if(!tracks.some(t=>t.id===id))throw new RangeError('Unknown Night Sounds layer');
- return {sampleRate,samples:id==='window'||id==='canopy'?rainBuffer(id):musicBuffer(id)};
+ const track=tracks.find(t=>t.id===id);
+ if(!track)throw new RangeError('Unknown Night Sounds layer');
+ const samples=track.tone==='rain'?rainBuffer(id):track.tone==='music'?musicBuffer(id):shapeNightAmbience(id,sampleRate);
+ return {sampleRate,samples};
 }
 
 export function createNightMixer({
@@ -102,6 +124,17 @@ export function createNightMixer({
   for(const [id,voice] of voices)drop(id,voice,.32);
   emit();
  }
+ // Budget gain only for enabled tracks with audible volume. Preserve relative volume,
+ // and keep plenty of headroom even when someone mixes the entire library at 100%.
+ function trackGain(id){
+  let total=0;
+  for(const key of selected)total+=levels.get(key)/100;
+  const headroom=Math.min(1,3/Math.max(1,total));
+  return (levels.get(id)||0)/100*levelScale*headroom;
+ }
+ function rebalance(seconds){
+  for(const [id,voice] of voices)slide(voice.gain.gain,trackGain(id),seconds);
+ }
  function attach(id){
   if(voices.has(id))return;
   let buffer=buffers.get(id);
@@ -117,7 +150,7 @@ export function createNightMixer({
   source.onended=()=>{source.disconnect();gain.disconnect();pan?.disconnect();};
   voices.set(id,{source,gain});
   source.start();
-  slide(gain.gain,levels.get(id)/100*levelScale,.42);
+  slide(gain.gain,trackGain(id),.42);
  }
  function schedule(){
   clear();
@@ -168,19 +201,21 @@ export function createNightMixer({
  }
  function toggle(id){
   if(!levels.has(id))return;
+  error='';
   if(selected.delete(id)){
    if(voices.has(id))drop(id,voices.get(id));
    if(!selected.size&&(playing||starting)){halt();return;}
   }else {
    selected.add(id);
-   if(playing)attach(id);
+   if(playing)try{attach(id)}catch{selected.delete(id);error='Couldn’t open that sound. Try again.';}
   }
+  if(playing)rebalance(.25);
   emit();
  }
  function volume(id,value){
   if(!levels.has(id)||!Number.isFinite(value))return;
   levels.set(id,Math.max(0,Math.min(100,Math.round(value))));
-  if(voices.has(id))slide(voices.get(id).gain.gain,levels.get(id)/100*levelScale,.12);
+  if(voices.has(id))rebalance(.15);
   emit();
  }
  function setTimer(value){
@@ -206,7 +241,14 @@ const icons={
  window:'M8 13c1.8-2.4 3.1-4.2 4-7 1 2.8 2.2 4.6 4 7a4 4 0 1 1-8 0Z M4 11l1-2m14 2 1-2',
  canopy:'M3 12c4.8-.1 7.5-2.4 9-7 1.5 4.6 4.2 6.9 9 7-2 2-4.6 2-7 1.2L12 21l-2-7.8c-2.4.8-5 .8-7-1.2Z',
  keys:'M5 8h14v11H5z M10 8v6m4-6v6m-4 2v3m4-3v3',
- pad:'M16.5 16.5a7 7 0 0 1-8.2-8.2 7 7 0 1 0 8.2 8.2Z M17 5v4m-2-2h4'
+ pad:'M16.5 16.5a7 7 0 0 1-8.2-8.2 7 7 0 1 0 8.2 8.2Z M17 5v4m-2-2h4',
+ waves:'M2 9c3-3 5 3 8 0s5-3 8 0c1.5 1 2.8 1 4 0m-20 7c3-3 5 3 8 0s5-3 8 0c1.5 1 2.8 1 4 0',
+ wind:'M3 9h11a2.8 2.8 0 1 0-2.8-2.8M5 14h13a2 2 0 1 1-2 2M3 19h7',
+ hearth:'M13 3c1 5 5 7.5 5 12a6 6 0 1 1-12 0c0-2.5 1.1-4.5 2.4-5.8.1 2.2.6 3.1 1.6 3.8 2.6-3 2.4-6.2 3-10Z',
+ meadow:'M4 19c4-6 6-10 9-14M7 15c.4-3-1-6-2.7-7.2M10 13c2-3 5-4 8-4m-2 8 3-4m-1 6 3-2',
+ brown:'M3 12h4l2-4 4 8 2-4h6M3 19h18',
+ fan:'M12 12c4-7 8-5 7-2-.6 1.8-3.4 3.3-7 2Zm0 0c-5 6-9 4-7 1 .8-1.8 3.5-2.7 7-1Zm0 0c-5-6-1-10 1-7 1.3 1.6.8 4.1-1 7Zm0 0c5 6 1 10-1 7-1.3-1.6-.8-4.1 1-7Z',
+ bells:'M5 15h14c-2-2-2-3.5-2-6a5 5 0 0 0-10 0c0 2.5 0 4-2 6Zm5 3a2 2 0 0 0 4 0M12 4V2'
 };
 function icon(id){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -219,9 +261,15 @@ export function mountNightSounds({node,add,button,primary}){
  const root=node('div',null,'loom-night-sounds');
  const live=node('p',null,'night-sounds-status');live.setAttribute('role','status');
  const countdown=node('span',null,'night-sounds-countdown');countdown.setAttribute('role','timer');countdown.setAttribute('aria-label','Time left on sleep timer');
- const layerGroup=node('div',null,'night-sounds-grid');
+ const layerGroup=node('div',null,'night-sounds-catalog');
+ const grids=new Map(nightSoundGroups.map(group=>{
+  const grid=node('div',null,'night-sounds-grid');
+  const section=add(node('section',null,'night-sounds-section'),node('h3',group.name),grid);section.dataset.soundGroup=group.id;
+  layerGroup.append(section);return [group.id,grid];
+ }));
  const ui=tracks.map(track=>{
   const row=node('div',null,'night-sounds-layer');
+  row.dataset.sound=track.id;
   row.dataset.tone=track.tone;
   const toggle=button('',()=>mixer.toggle(track.id),'night-sounds-layer-toggle');
   const badge=node('span',null,'night-sounds-badge');badge.setAttribute('aria-hidden','true');
@@ -231,7 +279,7 @@ export function mountNightSounds({node,add,button,primary}){
   amount.setAttribute('aria-label',track.name+' volume');
   amount.addEventListener('input',()=>mixer.volume(track.id,Number(amount.value)));
   const percent=node('span',null,'night-sounds-percent');percent.setAttribute('aria-hidden','true');
-  add(row,toggle,add(node('div',null,'night-sounds-level'),amount,percent));layerGroup.append(row);
+  add(row,toggle,add(node('div',null,'night-sounds-level'),amount,percent));grids.get(track.tone).append(row);
   return {track,row,toggle,amount,badge,percent};
  });
  const timerControl=node('select');
@@ -239,8 +287,9 @@ export function mountNightSounds({node,add,button,primary}){
  timerControl.addEventListener('change',()=>mixer.setTimer(Number(timerControl.value)));
  const timerLabel=add(node('label',null,'night-sounds-timer-label'),node('span','Sleep timer'),timerControl);
  const action=primary('Play mix',()=>{const state=mixer.read();state.playing||state.starting?mixer.stop():void mixer.play();});
- add(root,add(node('div',null,'night-sounds-intro'),node('p','A softer end to the day.','night-sounds-kicker'),node('p','Pick a sound, then layer in another and set each volume.','night-sounds-note')),layerGroup,
-   add(node('div',null,'night-sounds-controls'),timerLabel,countdown,action),live);
+ const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),add(node('div',null,'night-sounds-controls'),timerLabel,countdown,action),live);
+ add(root,add(node('div',null,'night-sounds-intro'),node('p','Make a bedtime mix','night-sounds-kicker'),
+  node('p','Layer any sounds, adjust their volume, and set a timer to fade out.','night-sounds-note')),consoleBar,layerGroup);
  let unsubscribe=()=>{}, interval=0;
  const render=()=>{
   const state=mixer.read();

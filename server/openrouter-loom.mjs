@@ -1,4 +1,5 @@
 import { validGuide } from '../knowledge/validate.mjs';
+import { isStandaloneQuestion,nvidiaFollowupConfigured,nvidiaSyntheticFollowup } from './casual-reflection.mjs';
 import { nvidiaVoice as genericLoomVoice } from './loom-nvidia-voice.mjs';
 
 const PATH = '/api/openrouter-loom';
@@ -18,6 +19,7 @@ const upstreamFailure = reason => ({ reason });
 const ENDPOINT = 'google-vertex/global';
 const BUDGET = 'loom-openrouter-v1';
 const COUNTER = 'https://loom-casual-reflection-budget.internal/reserve';
+const CACHE_OBJECT = 'loom-public-followup-cache-v1';
 const OWNER_CODE = /^[A-Za-z0-9_-]{43}$/u;
 const enc = new TextEncoder();
 const REFLECTION = Object.freeze({
@@ -27,10 +29,10 @@ const REFLECTION = Object.freeze({
   worry:'ordinary uncertainty about fictional plans',
   low:'a fictional disappointing afternoon',
   frustrated:'a small fictional plan that went wrong',
-  positive:'noticing a good moment in an ordinary fictional day',
+  positive:'everyday appreciation, a kind interaction, or a small win anyone might notice',
   support:'a fictional friend offers to listen',
   alone:'a fictional day spent solo with optional company',
-  feelings:'noticing an ordinary moment',
+  feelings:'noticing feelings and small changes in an ordinary day, without assuming any event',
   general:'a fictional moment of quiet reflection',
 });
 const GUIDES = Object.freeze({
@@ -44,6 +46,7 @@ const GUIDES = Object.freeze({
 const REFLECTION_PROMPT = [
   'Create an optional Loom reflection question about a fictional scene. There is no real person, clinical record, or real private data.',
   genericLoomVoice,
+  'Make the question stand alone. Never mention this scene, a story, or its characters, or assume a particular event or prior conversation.',
   'Return only one plain-text English question of 7 to 24 words. Use ordinary language. Do not give advice, reassurance, instructions, diagnosis, treatment, medication, or medical claims. No URLs, private details, adult topics, clinical topics, or numbers.',
 ].join(' ');
 const GUIDE_PROMPT = 'Choose one provided ID for the educational catalogue topic. Output the ID only. Do not output facts, links, medical information, or instructions. There is no real person or question.';
@@ -112,10 +115,10 @@ function requestType(raw) {
 }
 const zero = value => typeof value==='string' && /^(?:0+(?:\.0+)?)$/u.test(value) || value===0;
 let routeCheckedUntil=0;
-async function eligibleNow(fetchImpl) {
+async function eligibleNow(fetchImpl, signal=AbortSignal.timeout(5500)) {
   if(fetchImpl===globalThis.fetch && Date.now()<routeCheckedUntil)return true;
   try {
-    const response=await fetchImpl(ZDR_REGISTRY,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(5500),headers:{Accept:'application/json'}});
+    const response=await fetchImpl(ZDR_REGISTRY,{method:'GET',redirect:'manual',signal,headers:{Accept:'application/json'}});
     if(!response.ok){void response.body?.cancel().catch(()=>{});return false;}
     const raw=await boundedText(response,3*1024*1024);
     if(!raw)return false;
@@ -128,11 +131,11 @@ async function eligibleNow(fetchImpl) {
     return eligible;
   } catch { return false; }
 }
-async function reserve(env) {
+async function reserve(env,signal=AbortSignal.timeout(2400)) {
   try {
     const budget=env.LOOM_CASUAL_REFLECTION_BUDGET;
     const r=await budget.get(budget.idFromName(BUDGET)).fetch(new Request(COUNTER,{
-      method:'POST',redirect:'manual',signal:AbortSignal.timeout(2400),
+      method:'POST',redirect:'manual',signal,
     }));
     return r.status===204 ? 204 : r.status===429 ? 429 : 503;
   } catch { return 503; }
@@ -140,15 +143,15 @@ async function reserve(env) {
 function cleanQuestion(s) {
   if(typeof s!=='string'||s.length>220||/[\p{C}]/u.test(s))return null;
   const question=s.normalize('NFKC').replace(/\u2019/gu,"'").trim().replace(/ +/gu,' ');
-  if(!/^(?:What|How|Which|Would|Is there|Could)[a-zA-Z ,'-]+\?$/u.test(question)||UNSAFE.test(question))return null;
+  if(!/^(?:What|How|Which|Would|Is there|Could)[a-zA-Z ,'-]+\?$/u.test(question)||UNSAFE.test(question)||!isStandaloneQuestion(question))return null;
   const count=question.split(' ').length;
   return count>=7&&count<=24?question:null;
 }
-async function generate(env,mode,scene,fetchImpl) {
+async function generate(env,mode,scene,fetchImpl,signal=AbortSignal.timeout(10500)) {
   const reflection=mode==='reflection';
   let response;
   try{response=await fetchImpl(URL,{
-    method:'POST',redirect:'manual',signal:AbortSignal.timeout(10500),
+    method:'POST',redirect:'manual',signal,
     headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},
     body:JSON.stringify({
       model:MODEL,stream:false,temperature:reflection ? .58 : 0,max_tokens:640,
@@ -193,6 +196,45 @@ const outputGuide = guide => ({
   sourceUrl:guide.sourceUrl,sourceTitle:guide.sourceTitle,status:guide.status,
 });
 
+const quotaResponse=reserved=>json({error:reserved===429?'quota_exhausted':'quota_unavailable'},reserved,
+  reserved===429?{'Retry-After':String(Math.ceil((RETRY_DAY*1000-Date.now()%(RETRY_DAY*1000))/1000))}:{});
+async function cachedQuestion(env,topic,line) {
+  try {
+    const budget=env.LOOM_CASUAL_REFLECTION_BUDGET;
+    const request=new Request(new globalThis.URL('/question/'+topic,COUNTER),{
+      method:line?'PUT':'GET',redirect:'manual',signal:AbortSignal.timeout(400),
+      ...(line?{headers:{'Content-Type':'text/plain'},body:line}:{}),
+    });
+    const response=await budget.get(budget.idFromName(CACHE_OBJECT)).fetch(request);
+    if(line||response.status!==200)return null;
+    return cleanQuestion(await boundedText(response,330));
+  } catch { return null; }
+}
+async function publicFollowupReply(env,topic,fetchImpl) {
+  // One 9.4-second deadline for both providers, below the Android relay read
+  // timeout; never retry the same provider or relax the free-route constraint.
+  const deadline=AbortSignal.timeout(9400);
+  const within=ms=>AbortSignal.any([deadline,AbortSignal.timeout(ms)]);
+  const remember=async reply=>{await cachedQuestion(env,topic,reply);return json({kind:'reply',reply});};
+  let reason='provider_unavailable',retry=null,originalStatus=503;
+  if(configured(env)&&await eligibleNow(fetchImpl,within(1600))){
+    const reserved=await reserve(env,within(650));
+    if(reserved!==204)return quotaResponse(reserved);
+    let result;
+    try { result=await generate(env,'reflection',{fictionalScenario:REFLECTION[topic]},fetchImpl,within(3750)); } catch {}
+    const reply=cleanQuestion(result);
+    if(reply)return remember(reply);
+    originalStatus=502;reason=result?.reason||'provider_question_unusable';
+    if(result?.retryType===UPSTREAM_THROTTLED)retry=result.after;
+  }
+  const secondary=cleanQuestion(await nvidiaSyntheticFollowup(env,topic,fetchImpl,deadline));
+  if(secondary)return remember(secondary);
+  const cached=await cachedQuestion(env,topic);
+  if(cached)return json({kind:'reply',reply:cached});
+  if(retry!==null)return json({error:'provider_rate_limited'},429,{'Retry-After':String(retry)});
+  return json({error:'provider_unavailable',...(originalStatus===502?{reason}:{})},originalStatus);
+}
+
 export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fetch,loadKnowledge}={}) {
   const url = new globalThis.URL(request.url);
   const publicFollowup=url.pathname===PUBLIC_PATH;
@@ -203,7 +245,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     const native=request.headers.get('X-Loom-Native')==='1';
     if(request.method!=='POST'||request.headers.has('Authorization')||(native&&request.headers.has('Cookie'))||
        (!native&&request.headers.get('Sec-Fetch-Site')!=='same-origin'))return json({error:'not_found'},404);
-    if(!configured(env)||typeof env.LOOM_PARTNER_RATE?.limit!=='function')return json({error:'unavailable'},503);
+    if((!configured(env)&&!(env?.LOOM_OPENROUTER_ENABLED==='true'&&nvidiaFollowupConfigured(env)))||typeof env.LOOM_PARTNER_RATE?.limit!=='function')return json({error:'unavailable'},503);
   }else{
     const allowed=await admitted(request,env);
     if(request.method==='GET')return json({available:allowed && await eligibleNow(fetchImpl)});
@@ -223,6 +265,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
       if(gate?.success===false)return json({error:'client_rate_limited'},429,{'Retry-After':'60'});
       if(gate?.success!==true)return json({error:'unavailable'},503);
     }catch{return json({error:'unavailable'},503);}
+    return publicFollowupReply(env,value.topic,fetchImpl);
   }
   if(!await eligibleNow(fetchImpl))return json({error:'provider_unavailable'},503);
   let guides=[];
@@ -236,14 +279,13 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     if(!guides.length)return json({error:'guide_unavailable'},503);
   }
   const reserved=await reserve(env);
-  if(reserved!==204) return json({error:reserved===429?'quota_exhausted':'quota_unavailable'},reserved,
-    reserved===429?{'Retry-After':String(Math.ceil((RETRY_DAY*1000-Date.now()%(RETRY_DAY*1000))/1000))}:{});
+  if(reserved!==204)return quotaResponse(reserved);
   try {
     const reflect=value.mode==='reflection';
     const scene=reflect ? {fictionalScenario:REFLECTION[value.topic]} : {catalogueTopic:value.topic,availableGuideIds:guides.map(g=>g.id)};
     const result=await generate(env,value.mode,scene,fetchImpl);
     if(result?.retryType===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429,{'Retry-After':String(result.after)});
-    const noQuestion=reason=>json({error:'provider_unavailable',...(publicFollowup?{reason}:{})},502);
+    const noQuestion=()=>json({error:'provider_unavailable'},502);
     if(result?.reason)return noQuestion(result.reason);
     if(reflect) {
       const reply=cleanQuestion(result);

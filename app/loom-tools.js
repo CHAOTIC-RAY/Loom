@@ -1,7 +1,7 @@
 import {floralIcon} from './floral-icons.js';
 import {getNightSoundStatus,subscribeNightSounds} from './loom-night-sounds.js';
 
-export function mountTools({node,add,button,openMeditation,openNight,openGames,openSettings,openPetals}){
+export function mountTools({node,add,button,openMeditation,openNight,openGames,openSettings}){
  const root=node('div',null,'loom-tools');
  const header=add(node('header',null,'loom-tools-intro'),node('p','YOUR LOOM','eyebrow'),node('h1','Tools'),node('p','A few quiet ways to take care of yourself.','muted'));
  const grid=node('div',null,'loom-tools-grid');
@@ -9,9 +9,8 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
   ['meditate','today','Meditation','Follow a blooming flower at a gentle pace.','1, 3 or 5 min',openMeditation],
   ['night','night','Night Sounds','Layer rain and gentle music. Set a timer and drift off.','Sound mixer',openNight],
   ['play','games','Quiet Games','Color, match petals, or solve a garden puzzle.','6 games',openGames],
-  ['petals','today','Petals Streak','One petal for each day you check in.','Daily check-in',openPetals],
   ['settings','settings','Settings','Appearance, tracking, privacy, and more.','Preferences',openSettings],
- ].filter(card=>Boolean(card[5]));
+ ];
  let nightLabel;
  for(const [id,icon,name,description,detail,action] of cards){
   const item=button('',e=>{e.currentTarget.focus({preventScroll:true});action()},'loom-tool-card loom-tool-'+id);

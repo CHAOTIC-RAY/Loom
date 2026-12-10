@@ -15,11 +15,13 @@ test('no-code native follows the default and sends only single allowed topic, ne
  assert.equal(await client.topicFollowup('my private words'),null);
  assert.equal(await client.topicFollowup('general'),null);
  const send=client.topicFollowup('support');
- assert.deepEqual(await client.topicFollowup('focus'),{pending:true});
+ const dropped=new AbortController(), waiting=client.topicFollowup('focus',dropped.signal);
+ dropped.abort();
  assert.equal(calls.length,1);
  assert.deepEqual(calls[0].slice(1),['support']);
  globalThis.loomAiPreviewResult(calls[0][0],200,JSON.stringify({kind:'reply',reply:'What might help start an ordinary conversation with a friend?'}));
  assert.equal((await send).reply,'What might help start an ordinary conversation with a friend?');
+ assert.equal(await waiting,null);
  const stopped=new AbortController();
  const afterClose=client.topicFollowup('focus',stopped.signal);
  stopped.abort();globalThis.loomAiPreviewResult(calls[1][0],200,JSON.stringify({kind:'reply',reply:'Ignored when the screen is closed.'}));
@@ -38,4 +40,25 @@ test('an older Android bridge remains local unless the no-code method actually e
  assert.equal(client.topicFollowupsSupported(),false);
  assert.equal(await client.topicFollowup('support'),null);
  client.setFollowupsEnabled(false);delete globalThis.LoomAndroid;
+});
+
+test('the latest Android turn gets a reply when the previous native call is still running',async()=>{
+ const calls=[];
+ globalThis.LoomAndroid={requestAiFollowup(...args){calls.push(args);return true;}};
+ client.setFollowupsEnabled(true);
+ const first=new AbortController(), discarded=client.topicFollowup('positive',first.signal);
+ first.abort();
+ const second=new AbortController(), superseded=client.topicFollowup('next',second.signal);
+ second.abort();
+ const latest=client.topicFollowup('feelings');
+ assert.deepEqual(calls.map(([,topic])=>topic),['positive']);
+ const reply='What has been a good part of your day so far?';
+ globalThis.loomAiPreviewResult(calls[0][0],200,JSON.stringify({kind:'reply',reply}));
+ assert.equal(await discarded,null);assert.equal(await superseded,null);
+ await Promise.resolve();
+ assert.deepEqual(calls.map(([,topic])=>topic),['positive','feelings']);
+ globalThis.loomAiPreviewResult(calls[1][0],200,JSON.stringify({kind:'reply',reply}));
+ assert.deepEqual(await latest,{reply});
+ client.setFollowupsEnabled(false);
+ delete globalThis.LoomAndroid;
 });

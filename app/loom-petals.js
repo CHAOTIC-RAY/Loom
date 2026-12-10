@@ -1,5 +1,6 @@
 // A date-only record, private to this installation. No scores, rewards, or health inferences.
 import {dateKey, pretty, shift, validDate} from './model.js';
+import {floralIcon} from './floral-icons.js';
 
 export const petalsKey='petals-v1';
 export const petalsAllowed=settings=>Boolean(settings&&!settings.demo&&!settings.discreet);
@@ -12,6 +13,35 @@ export function earnPetal(raw,day,today=dateKey()){
  const days=dated(raw);
  if(day!==today||!validDate(day)||days.includes(day))return {days,earned:false};
  return {days:[...days,day].sort().slice(-36600),earned:true};
+}
+
+const entryFields=['mood','energy','flow','desire','notes'];
+function changedSymptoms(previous,next){
+ if(!Array.isArray(next))return false;
+ if(!Array.isArray(previous))return true; // "None today" is an affirmative log.
+ const prior=new Set(previous),current=new Set(next);
+ return prior.size!==current.size||Array.from(current).some(symptom=>!prior.has(symptom));
+}
+
+// Compare the saved model, not the originating screen or the date edited.
+// Settings, drafts, removed fields and unchanged saves cannot start a streak.
+export function isAffirmativeJournalLog(before,after){
+ const priorEntries=before?.entries||{},priorPills=before?.pills||{};
+ for(const day in after.pills){
+  const status=after.pills[day];
+  if((status==='taken'||status==='skipped')&&priorPills[day]!==status)return true;
+ }
+ for(const day in after.entries){
+  const next=after.entries[day],prior=priorEntries[day];
+  if(!next)continue;
+  if(entryFields.some(key=>typeof next[key]==='string'&&next[key].trim()&&next[key].trim()!==prior?.[key]?.trim())||
+   changedSymptoms(prior?.symptoms,next.symptoms))return true;
+ }
+ const priorPeriods=new Map((before?.periods||[]).map(period=>[period.id,period]));
+ return after.periods.some(period=>{
+  const prior=priorPeriods.get(period.id);
+  return !prior||prior.start!==period.start||prior.end!==period.end||prior.kind!==period.kind||Boolean(prior.ongoing)!==Boolean(period.ongoing);
+ });
 }
 
 export function petalsSummary(raw,today=dateKey()){
@@ -28,6 +58,24 @@ export function petalsSummary(raw,today=dateKey()){
   return {day,done:active.has(day),today:day===today};
  });
  return {count,best,done,week};
+}
+
+export function mountPetalsShortcut({settings,node,add,button,read,open}){
+ if(!petalsAllowed(settings))return null;
+ const shortcut=button('',open,'quiet loom-petals-shortcut');
+ shortcut.dataset.petalsShortcut='true';
+ shortcut.setAttribute('aria-haspopup','dialog');
+ const badge=node('span','','loom-petals-shortcut-count');
+ badge.hidden=true;
+ let updated=false;
+ const update=days=>{
+  const {count}=petalsSummary(days);
+  badge.textContent=count+' '+(count===1?'day':'days');
+  badge.hidden=false;
+ };
+ shortcut.addEventListener('loom:petals-change',event=>{updated=true;update(event.detail)});
+ void read().then(days=>{if(!updated&&shortcut.isConnected)update(days)}).catch(()=>{});
+ return add(shortcut,floralIcon('today'),node('span','Petals Streak','loom-petals-shortcut-name'),badge,floralIcon('next'));
 }
 
 export function mountPetals({node,add,primary,read,stamp}){
@@ -61,7 +109,7 @@ export function mountPetals({node,add,primary,read,stamp}){
   action.textContent=state.done?'Checked in today':'I’m here today';
  }
  action.disabled=true;
- add(root,node('p','One petal a day when you check in. You don’t have to log anything.','loom-petals-detail'),
+ add(root,node('p','Any new log checks you in. You can also check in without logging.','loom-petals-detail'),
   labels,week,detail,action,status);
  void read().then(refresh).catch(()=>{
   status.textContent='Couldn’t load your petals. Close and try again.';

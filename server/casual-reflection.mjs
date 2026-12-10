@@ -8,6 +8,7 @@ const NIM_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const BUDGET_URL = 'https://loom-casual-reflection-budget.internal/reserve';
 const BUDGET_NAME = 'loom-casual-reflection-v1';
 const DAILY_LIMIT = 20;
+const QUESTION_CACHE_AGE = 8*60*1000;
 const SECRET = /^[A-Za-z0-9_-]{43}$/u;
 const encoder = new TextEncoder();
 const scenarios = Object.freeze({
@@ -27,7 +28,7 @@ const scenarios = Object.freeze({
 const RULES = [
   'You write a single optional reflection question for Loom, based on a static fictional example.',
   'There is no real person, message, symptom, record, or private context in the example.',
-  'Write one warm, ordinary, stand-alone English question of 8 to 25 words. Do not mention the example.',
+  'Write one warm, ordinary, stand-alone English question of 8 to 25 words. Do not mention the example or refer to a scene, a story, or a moment previously discussed.',
   'Ask what someone might notice or what a small, optional next step could feel like.',
   'Do not provide advice, instructions, recommendations, interpretation, treatment, reassurance, or a factual or medical claim.',
   'Do not mention conditions, symptoms, crises, medication, diagnosis, therapy, self-harm, harm to others, links, phone numbers, personal details or secrets.',
@@ -100,10 +101,12 @@ function requestedTopic(body) {
   return Object.hasOwn(scenarios, found) ? found : null;
 }
 
+export const isStandaloneQuestion=text=>!/(?:\b(?:fictional|scene|character|story|scenario)\b|\b(?:that moment|this example|the example)\b)/iu.test(text);
+
 function cleanReply(value) {
   if (typeof value !== 'string' || value.length > 300 || /[\p{C}\r\n]/u.test(value)) return null;
   const text = value.normalize('NFKC').trim().replace(/ +/gu, ' ');
-  if (text.length < 24 || text.length > 220 || !QUESTION.test(text) || OUT_OF_SCOPE.test(text)) return null;
+  if (text.length < 24 || text.length > 220 || !QUESTION.test(text) || OUT_OF_SCOPE.test(text) || !isStandaloneQuestion(text)) return null;
   const words = text.split(' ').length;
   return words >= 8 && words <= 28 ? text : null;
 }
@@ -142,9 +145,9 @@ function cleanGreetings(content) {
   return new Set(signatures).size === 4 ? greetings : null;
 }
 
-async function generate(env, topic, fetchImpl, greetings) {
+async function generate(env, topic, fetchImpl, greetings, signal=AbortSignal.timeout(8000)) {
   const response = await fetchImpl(NIM_URL, {
-    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000),
+    method: 'POST', redirect: 'manual', signal,
     headers: { Authorization: 'Bearer ' + env.NVIDIA_NIM_API_KEY.trim(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: MODEL, temperature: 0.65, max_tokens: greetings ? 180 : 64, stream: false,
@@ -166,6 +169,30 @@ async function generate(env, topic, fetchImpl, greetings) {
   return greetings ? cleanGreetings(message.content) : cleanReply(message.content);
 }
 
+const budgetBinding=env=>typeof env?.LOOM_CASUAL_REFLECTION_BUDGET?.idFromName==='function'&&
+  typeof env.LOOM_CASUAL_REFLECTION_BUDGET.get==='function';
+const publicTopic=topic=>typeof topic==='string'&&topic!=='general'&&Object.hasOwn(scenarios,topic);
+export function nvidiaFollowupConfigured(env) {
+  return env?.LOOM_CASUAL_REFLECTION_ENABLED==='true'&&budgetBinding(env)&&
+    typeof env?.NVIDIA_NIM_API_KEY==='string'&&/^[^\s]{16,512}$/u.test(env.NVIDIA_NIM_API_KEY.trim());
+}
+async function reserveNvidia(env,signal) {
+  try {
+    const budget=env.LOOM_CASUAL_REFLECTION_BUDGET;
+    const r=await budget.get(budget.idFromName(BUDGET_NAME)).fetch(new Request(BUDGET_URL,{
+      method:'POST',redirect:'manual',signal,
+    }));
+    return r.status===204||r.status===429?r.status:503;
+  } catch { return 503; }
+}
+// Not an HTTP interface. Statically scoped fallback: only a fixed public
+// topic and the exact existing NVIDIA budget/model, never a user message.
+export async function nvidiaSyntheticFollowup(env,topic,fetchImpl,deadline) {
+  if(!publicTopic(topic)||!nvidiaFollowupConfigured(env)||deadline.aborted)return null;
+  const within=ms=>AbortSignal.any([deadline,AbortSignal.timeout(ms)]);
+  if(await reserveNvidia(env,within(650))!==204||deadline.aborted)return null;
+  try { return await generate(env,topic,fetchImpl,false,within(3000)); } catch { return null; }
+}
 export async function handleCasualReflection(request, env, { fetchImpl = globalThis.fetch } = {}) {
   const url = new URL(request.url);
   const greetings = url.pathname === GREETING_ROUTE;
@@ -180,14 +207,9 @@ export async function handleCasualReflection(request, env, { fetchImpl = globalT
   const topic = greetings ? GREETING_BODY.test(body ?? '') : requestedTopic(body);
   if (!topic) return json({ error: 'invalid_topic_or_consent' }, 400);
 
-  try {
-    const budget = env.LOOM_CASUAL_REFLECTION_BUDGET;
-    const reservation = await budget.get(budget.idFromName(BUDGET_NAME)).fetch(new Request(BUDGET_URL, {
-      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(2500),
-    }));
-    if (reservation.status === 429) return json({ error: 'quota_exhausted' }, 429);
-    if (reservation.status !== 204) return json({ error: 'quota_unavailable' }, 503);
-  } catch { return json({ error: 'quota_unavailable' }, 503); }
+  const reservation=await reserveNvidia(env,AbortSignal.timeout(2500));
+  if(reservation===429)return json({error:'quota_exhausted'},429);
+  if(reservation!==204)return json({error:'quota_unavailable'},503);
   try {
     const reply = await generate(env, topic, fetchImpl, greetings);
     if (reply) return json(greetings ? { kind: 'greetings', greetings: reply } : { kind: 'reply', reply });
@@ -195,8 +217,8 @@ export async function handleCasualReflection(request, env, { fetchImpl = globalT
   return json({ error: 'reflection_unavailable' }, 502);
 }
 
-// Separate from the operator and older pilots. Only a UTC date and count
-// survive a Worker invocation. One atomic SQL statement enforces the limit.
+// Separate from the operator and older pilots. An atomic quota survives Worker
+// restarts; an optional independent object keeps at most one synthetic line per topic.
 export class CasualReflectionBudget {
   constructor(state) {
     this.sql = state.storage.sql;
@@ -205,8 +227,9 @@ export class CasualReflectionBudget {
 
   fetch(request) {
     const url = new URL(request.url);
-    if (url.origin !== new URL(BUDGET_URL).origin || url.pathname !== '/reserve' ||
-        url.search || request.method !== 'POST' || request.body !== null) return new Response(null, { status: 404 });
+    if(url.origin!==new URL(BUDGET_URL).origin||url.search||url.hash)return new Response(null,{status:404});
+    if(url.pathname.startsWith('/question/'))return this.question(request,url.pathname.slice(10));
+    if(url.pathname!=='/reserve'||request.method!=='POST'||request.body!==null)return new Response(null,{status:404});
     const today = new Date().toISOString().slice(0, 10);
     const accepted = this.sql.exec(
       'INSERT INTO casual_reflection_quota (slot, day, attempts) VALUES (1, ?, 1) ' +
@@ -216,4 +239,21 @@ export class CasualReflectionBudget {
     ).toArray().length === 1;
     return new Response(null, { status: accepted ? 204 : 429 });
   }
+  question(request,topic) {
+    if(!publicTopic(topic)||!['GET','PUT'].includes(request.method))return new Response(null,{status:404});
+    this.sql.exec('CREATE TABLE IF NOT EXISTS synthetic_followup_cache (topic TEXT PRIMARY KEY, line TEXT NOT NULL, expires INTEGER NOT NULL)');
+    if(request.method==='PUT')return this.putQuestion(request,topic);
+    if(request.body!==null)return new Response(null,{status:404});
+    const row=this.sql.exec('SELECT line FROM synthetic_followup_cache WHERE topic=? AND expires>?',topic,Date.now()).toArray()[0];
+    const line=cleanReply(row?.line);
+    return line?new Response(line,{headers:{'Cache-Control':'no-store'}}):new Response(null,{status:404});
+  }
+  async putQuestion(request,topic) {
+    if(request.headers.get('Content-Type')!=='text/plain')return new Response(null,{status:415});
+    const line=cleanReply(await boundedText(request,330));
+    if(!line)return new Response(null,{status:400});
+    this.sql.exec('INSERT INTO synthetic_followup_cache (topic,line,expires) VALUES (?,?,?) ON CONFLICT(topic) DO UPDATE SET line=excluded.line, expires=excluded.expires',topic,line,Date.now()+QUESTION_CACHE_AGE);
+    return new Response(null,{status:204});
+  }
+
 }
