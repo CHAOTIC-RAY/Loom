@@ -254,14 +254,42 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 .loom-featured-home .loom-featured-for-you-card {grid-template-columns:minmax(0,1fr) auto;gap:6px;min-height:55px;padding:8px 10px}
 .loom-featured-home .loom-featured-for-you-text strong {font:600 .87rem/1.24 Space,sans-serif;overflow-wrap:break-word}
 
+.loom-today-more {display:grid;grid-column:1/-1;gap:7px;margin-block:16px 0;min-width:0}
+.loom-today-more h2 {font-size:clamp(1.13rem,4.2vw,1.5rem);line-height:1.16}
+.loom-today-more-actions {display:grid;gap:6px}
+.loom-today-more .loom-today-more-action {
+ width:100%;min-height:48px;display:grid;grid-template-columns:21px minmax(0,1fr) 13px;gap:9px;
+ justify-content:start;text-align:start;padding:6px 10px;
+}
+.loom-today-more-action svg {width:19px;height:19px;color:var(--accent)}
+.loom-today-more-action svg:last-child {width:13px;height:13px;color:var(--quiet)}
+[dir=rtl] .loom-today-more-action svg:last-child {scale:-1 1}
+@media (min-width:900px) {
+ .loom-today-more-actions {grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+}
+
 @media (max-width:899px) {
  /* Keep the reading surface visually separate from the large speech and mascot.
     The shelf lowers with the same transform as Loom while the page still scrolls normally. */
  #app:has(>#main[data-page=Today]):has(>#tabs[data-layout=center]:not([hidden])) {
-  /* The final guide can always scroll above the expanded dock, even when
-     the shorter feed doesn't need a full mascot-collapse distance. */
-  padding-block-end:calc(116px + min(39vw,150px,28dvh) * .92 + env(safe-area-inset-bottom));
+  /* One reserve for the collapsed dock. The feed itself no longer adds a
+     second full viewport below the last card. */
+  min-block-size:calc(100svh + 46px);
+  padding-block-end:calc(105px + min(39vw,150px,28dvh) * .30 + env(safe-area-inset-bottom));
  }
+ #app>#main[data-page=Today]{min-block-size:0;padding-block-end:2px}
+ #main[data-page=Today] .loom-today-more-actions {
+  opacity:.10;pointer-events:none;transform:translateY(5px);
+  transition:opacity .22s ease,transform .22s ease;
+ }
+ #main[data-page=Today] .loom-today-more[data-revealed=true] .loom-today-more-actions,
+ #main[data-page=Today] .loom-today-more:focus-within .loom-today-more-actions {
+  opacity:1;pointer-events:auto;transform:none;
+ }
+ @media(prefers-reduced-motion:reduce) {
+  #main[data-page=Today] .loom-today-more-actions {transform:none;transition:none}
+ }
+ :root[data-reduced=true] #main[data-page=Today] .loom-today-more-actions {transform:none;transition:none}
  #tabs[data-layout=center]::before {
   --today-shelf:color-mix(in srgb,var(--paper) 92%,var(--loom-blossom));
   content:"";position:absolute;z-index:-1;pointer-events:auto;touch-action:pan-y;left:50%;width:100vw;

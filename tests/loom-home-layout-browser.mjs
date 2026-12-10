@@ -88,6 +88,11 @@ try{
    // Natural scroll reaches both guide buttons, then a test-only spacer
    // guarantees enough distance to exercise the full motion at tall sizes.
    await js('scrollTo(0,document.documentElement.scrollHeight)');
+   await delay(260);
+   assert.equal(await js('document.querySelector(".loom-today-more").dataset.revealed'),'true');
+   assert.deepEqual(await js('[...document.querySelectorAll("[data-today-action]")].map(el=>el.dataset.todayAction)'),['write','meditate','petals']);
+   assert.ok(await js('Array.from(document.querySelectorAll("[data-today-action]"),el=>{const b=el.getBoundingClientRect();return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest("button")===el}).every(Boolean)'),w+'x'+h+' Today actions must clear the dock');
+   await js('document.querySelector(".loom-featured-home").scrollIntoView({block:"center",behavior:"instant"})');
    await delay(110);
    assert.ok(await js('Array.from(document.querySelectorAll(".loom-featured-home button"),el=>{const b=el.getBoundingClientRect();return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest("button")===el}).every(Boolean)'),w+'x'+h+' featured buttons must clear the dock');
    await js('(()=>{const e=document.createElement("div");e.id="test-scroll-space";e.style.height="260px";e.setAttribute("aria-hidden","true");document.querySelector("#main").append(e);scrollTo(0,0)})()');

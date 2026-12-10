@@ -1,3 +1,4 @@
+import {mountPetals,petalsAllowed} from './loom-petals.js';
 import {clearGameHistory,recordGamePlayed} from './loom-play-history.js';
 import {mountTools} from './loom-tools.js';
 import {mountPetalMeditation} from './loom-meditation.js';
@@ -16,7 +17,7 @@ import {guideDiagram} from './loom-guide-diagrams.js';
 import {floralIcon} from './floral-icons.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
-import {read,transact,erase,startSample,exitSample,restore,recoverRaw} from './storage.js';
+import {read,transact,erase,startSample,exitSample,restore,recoverRaw,readPetals,checkInPetal} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
@@ -48,7 +49,7 @@ const state=s=>s==='taken'?'Taken':s==='skipped'?'Skipped':'Not recorded';
 const onNative=()=>Boolean(window.LoomAndroid);
 const loomDesktop=matchMedia('(min-width:900px)');
 function toast(msg){live.textContent=msg;live.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>live.classList.remove('shown'),3200)}
-async function save(fn,msg,opts={}){try{data=await transact(fn);reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
+async function save(fn,msg,opts={}){try{data=await transact(fn,{petalDay:opts.petalDay});reconcileReminder();if(opts.close&&sheet.open)sheet.close();if(opts.render!==false)render();if(msg)toast(msg);return true}catch(e){const err=sheet.open?sheet.querySelector('.error'):route==='Checkin'?main.querySelector('.checkin-page .error'):null;if(err)err.textContent=e.message;else toast(e.message);return false}}
 let sheetBack=null;
 sheet.addEventListener('cancel',event=>{if(sheetBack?.())event.preventDefault()});
 function openSheet(k,t,...content){
@@ -84,9 +85,14 @@ async function openTool(id,label){
   sheet.addEventListener('close',cleanup);sheet.addEventListener('loom:switch-sheet',cleanup);
  }catch{if(seq===toolOpenSequence&&route==='Tools')toast('Could not open this tool. Try again.')}
 }
+function openPetalStreak(){
+ if(!petalsAllowed(data?.settings))return;
+ const content=mountPetals({node,add,primary,read:readPetals,stamp:checkInPetal});
+ openSheet('LOOM TOOLS','Petals Streak',content);
+}
 function showTools(){
  const {root:view,stop}=mountTools({node,add,button,openMeditation,
-  openNight:()=>openTool('night','Night Sounds'),openGames:()=>openTool('games','Quiet Games'),openSettings:()=>page('Settings')});
+  openNight:()=>openTool('night','Night Sounds'),openGames:()=>openTool('games','Quiet Games'),openSettings:()=>page('Settings'),openPetals:petalsAllowed(data.settings)?openPetalStreak:null});
  const companion=mountReadingDock({mount:view,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'tools-ask-loom'});
  companion.classList.add('loom-settings-dock');
  disposeTools=stop;main.append(view);
@@ -112,9 +118,13 @@ function updateCenterSticker(){
  if(tabs.hidden||tabs.dataset.layout!=='center')return;
  const y=Math.max(0,window.scrollY),home=route==='Today';
  const still=dockMotion.matches||document.documentElement.dataset.reduced==='true';
+ const available=Math.max(0,document.documentElement.scrollHeight-innerHeight);
+ const limit=Math.min(132,available)||132,begin=Math.min(10,limit*.17);
  const set=(name,n)=>{const value=String(Math.round(n*1000)/1000);if(tabs.style.getPropertyValue(name)!==value)tabs.style.setProperty(name,value)};
- set('--loom-center-scroll',!home?1:still?Number(y>=68):scrollEase((y-10)/122));
- const fade=!home?1:still?Number(y>18):scrollEase((y-6)/56);
+ set('--loom-center-scroll',!home?1:still?Number(y>=Math.min(68,limit)):scrollEase((y-begin)/Math.max(1,limit-begin)));
+ const fade=!home?1:still?Number(y>Math.min(18,limit*.4)):scrollEase((y-Math.min(6,limit*.12))/Math.min(56,limit*.8));
+ const more=main.querySelector('.loom-today-more');
+ if(more){const visible=String(y>=Math.min(12,limit*.55));if(more.dataset.revealed!==visible)more.dataset.revealed=visible}
  set('--loom-center-prompt-alpha',1-fade);
  const prompt=tabs.querySelector('.loom-center-prompt');
  if(prompt){
@@ -251,7 +261,23 @@ function showToday(){
  const dock=button('',speechAction,'loom-dock loom-home-dock');
  dock.hidden=true;dock.setAttribute('aria-label','Check in with Loom. '+speech);
  dock.append(node('span',speech,'loom-dock-message'),Object.assign(node('img'),{src:art.src,alt:'',width:64,height:64}));
- add(main,hero,weekPanel,viewing,garden,summary,insightsCard,featuredCard,dock);
+ const more=add(node('section',null,'loom-today-more'),Object.assign(node('h2','A quiet moment'),{id:'loom-today-more-title'}));
+ more.setAttribute('aria-labelledby','loom-today-more-title');
+ const moreItems=node('div',null,'loom-today-more-actions');
+ const personal=petalsAllowed(data.settings);
+ for(const [id,name,icon,activate] of [
+  personal&&['write','Write a note','journal',()=>checkin(now,'journal')],
+  ['meditate','Meditate','today',openMeditation],
+  personal&&['petals','Petals Streak','personal',openPetalStreak]
+ ].filter(Boolean)){
+  const action=button('',activate,'quiet loom-today-more-action');
+  action.dataset.todayAction=id;
+  add(action,floralIcon(icon),node('span',name),floralIcon('next'));
+  moreItems.append(action);
+ }
+ more.append(moreItems);
+ add(main,hero,weekPanel,viewing,garden,summary,insightsCard,featuredCard,more,dock);
+ queueCenterSticker();
  if(loomDesktop.matches){
   disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
   disposeSticker=connectSticker({stage,dock,bubble:b,onReduce:()=>data.settings.reduced});
@@ -419,15 +445,66 @@ function applyTheme(){if(document.documentElement.hasAttribute('data-loom-partne
  if(nativeTheme!==dark&&window.LoomAndroid?.setDarkTheme){nativeTheme=dark;window.LoomAndroid.setDarkTheme(dark)}
 }
 deviceTheme.addEventListener('change',applyTheme);applyTheme();
-function refreshUpdateUI(){const status=document.querySelector('#loom-update-state'),get=document.querySelector('#loom-update-download'),check=document.querySelector('#loom-update-check');
- if(!status)return;status.textContent=({idle:'Check GitHub Releases for a newer APK.',checking:'Checking for an update…',busy:'Checking for an update…',available:'Loom '+nowUpdate.version+' is available.',current:'This is the latest available version.',error:'Couldn’t check for an update. Check your connection and try again.','no-release':'There is no published APK release yet.'})[nowUpdate.state]||'Check GitHub Releases for a newer APK.';
- if(get)get.hidden=nowUpdate.state!=='available';if(check)check.disabled=nowUpdate.state==='checking'||nowUpdate.state==='busy';
+function refreshUpdateUI(){
+ const native=window.LoomAndroid,status=$('loom-update-state'),get=$('loom-update-download'),install=$('loom-update-install'),check=$('loom-update-check');
+ if(!status)return;
+ const version=nowUpdate.version||native?.availableVersion?.()||'',label=version?'Loom '+version+(native?.availableIsPreview?.()?' (test release)':''):'This update';
+ const state=nowUpdate.state,nativeStage=native?.updateDownloadState?.()||'idle';
+ const busy=['checking','downloading','installing'].includes(state)||['downloading','installing'].includes(nativeStage);
+ const ready=!!version&&nativeStage==='ready';
+ status.textContent=({
+  idle:'Loom checks official GitHub releases for app updates.',checking:'Checking for an update…',
+  available:label+' is available.',current:'You’re up to date on this release channel.',
+  'no-release':'No published APK was found on this release channel.',
+  error:'Couldn’t check for updates. Try again when you’re connected.',
+  'rate-limited':'Loom checked recently. Try again in a few seconds.',
+  downloading:'Downloading and verifying '+label+'…',
+  ready:label+' is ready. Android will ask before installing.',
+  installing:'Verifying the update for Android…',
+  offline:'Connect to the internet to download the update.',
+  metered:'Download paused on a metered connection. You can use Wi‑Fi, or choose to download anyway.',
+  'download-error':'Couldn’t download the update. Try again when your connection is stable.',
+  invalid:'Loom couldn’t verify this APK and won’t install it.',
+  permission:'Allow app installs from Loom in Android Settings, then return and tap Install update again.',
+  'install-error':'Couldn’t open the Android installer. You can try again.'
+ })[state]||'Check official GitHub releases for a newer version.';
+ if(get)get.hidden=!version||ready||busy;
+ if(install)install.hidden=!ready||busy;
+ if(check)check.disabled=busy;
 }
-function checkUpdates(manual=false){const native=window.LoomAndroid;if(!native?.checkForUpdates||native.updatesSupported?.()===false||!data)return;
+function checkUpdates(manual=false){
+ const native=window.LoomAndroid;if(!native?.checkForUpdates||native.updatesSupported?.()===false||!data)return;
  const opt=automaticUpdates();if(registeredAuto!==opt){native.setAutomaticUpdateChecks(opt);registeredAuto=opt}
- if(data.settings.demo||!manual&&!opt)return;const start=native.checkForUpdates(manual);if(start==='started'||start==='busy'){nowUpdate={state:'checking',version:''};refreshUpdateUI()}
+ if(data.settings.demo||!manual&&!opt)return;
+ const start=native.checkForUpdates(manual);
+ if(start==='started'){nowUpdate={state:'checking',version:native.availableVersion?.()||''};refreshUpdateUI()}
+ else if(manual&&['offline','rate-limited'].includes(start))window.loomUpdateResult(start,native.availableVersion?.()||'');
 }
-window.loomUpdateResult=(state,version)=>{if(!['available','current','no-release','error'].includes(state))return;nowUpdate={state,version:String(version||'').slice(0,32)};refreshUpdateUI();if(state==='available'&&route!=='Settings')toast('Loom update available in Settings')};
+function downloadUpdate(allowMetered=false){
+ const native=window.LoomAndroid,version=native?.availableVersion?.()||'';
+ if(!native?.downloadAvailableUpdate)return;
+ const result=native.downloadAvailableUpdate(allowMetered);
+ if(result==='metered'&&!allowMetered){
+  const size=native.availableUpdateBytes?.()||0;
+  const estimate=size?' This download is about '+Math.max(.1,size/1048576).toFixed(1)+' MB.':'';
+  openSheet('ANDROID UPDATE','Use a metered connection?',node('p','Your data plan may charge for this download.'+estimate),
+   add(node('div',null,'toolbar'),button('Not now',()=>sheet.close()),primary('Download update',()=>{sheet.close();downloadUpdate(true)})));
+  return;
+ }
+ if(result!=='busy')window.loomUpdateResult(result==='started'?'downloading':result==='unavailable'?'error':result,version);
+}
+function installUpdate(){
+ const native=window.LoomAndroid;if(!native?.installAvailableUpdate)return;
+ const result=native.installAvailableUpdate();
+ if(result!=='busy')window.loomUpdateResult(result==='started'?'installing':result==='unavailable'?'invalid':result,native.availableVersion?.()||'');
+}
+window.loomUpdateResult=(state,version)=>{
+ if(!['available','current','no-release','error','rate-limited','downloading','ready','installing','offline','metered','download-error','invalid','permission','install-error'].includes(state))return;
+ const v=String(version||window.LoomAndroid?.availableVersion?.()||'').slice(0,32);
+ const changed=state!==nowUpdate.state||v!==nowUpdate.version;
+ nowUpdate={state,version:v};refreshUpdateUI();
+ if(changed&&route!=='Settings'&&(state==='available'||state==='ready'))toast(state==='ready'?'Loom update ready in Tools → Settings':'Loom update available in Tools → Settings');
+};
 let onboardingShown=false,onboardingEditing=false;
 function personalize(editing=false){onboardingEditing=editing;page('Setup',true)}
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
@@ -509,11 +586,30 @@ function showSettings(){
   saveLocalBackup:exportBackup
  }));
  if(native?.checkForUpdates&&native.updatesSupported?.()!==false&&!demo){
-  const cached=native.availableVersion?.();if(cached&&nowUpdate.state==='idle')nowUpdate={state:'available',version:cached};
+  const cached=native.availableVersion?.(),stage=native.updateDownloadState?.();
+  if(stage&&stage!=='idle'&&nowUpdate.state==='idle')nowUpdate={state:stage,version:cached||''};
+  else if(cached&&nowUpdate.state==='idle')nowUpdate={state:'available',version:cached};
   const update=node('p',null,'muted');update.id='loom-update-state';update.setAttribute('role','status');
   const check=button('Check for updates',()=>checkUpdates(true));check.id='loom-update-check';
-  const get=primary('Download APK from GitHub',()=>{if(native.openAvailableUpdate()!=='opened')toast('Couldn’t open the release. Check for updates again.')});get.id='loom-update-download';get.hidden=true;
-  appendGroup(prefs,'Android updates','Loom '+native.installedVersion()+' · Checks GitHub only for app versions. Android always asks before installing.',toggle('Check automatically','autoCheck','Update preference saved'),update,check,get);refreshUpdateUI();
+  const get=primary('Download in Loom',()=>downloadUpdate());get.id='loom-update-download';get.hidden=true;
+  const install=primary('Install update',installUpdate);install.id='loom-update-install';install.hidden=true;
+  const unmetered=button('Auto-download on unmetered networks',e=>{
+   const enabled=!native.automaticUpdateDownloads?.();native.setAutomaticUpdateDownloads?.(enabled);
+   e.currentTarget.setAttribute('aria-pressed',String(enabled));
+   if(enabled){checkUpdates();toast('Auto-download needs automatic checks to be on')}
+  });
+  unmetered.setAttribute('aria-pressed',String(Boolean(native.automaticUpdateDownloads?.())));
+  const previews=button('Include test releases',e=>{
+   const enabled=!native.updatePreviews?.();
+   if(!native.setUpdatePreviews?.(enabled)){toast('Wait for the current update check or download to finish.');return}
+   e.currentTarget.setAttribute('aria-pressed',String(enabled));
+   nowUpdate={state:'idle',version:''};refreshUpdateUI();checkUpdates(true);
+  });
+  previews.setAttribute('aria-pressed',String(Boolean(native.updatePreviews?.())));
+  appendGroup(prefs,'Android updates','Loom '+native.installedVersion()+' · Downloads are verified before Android asks you to install. Test releases may have bugs.',
+   toggle('Check automatically','autoCheck','Update preference saved'),native.setAutomaticUpdateDownloads&&unmetered,native.setUpdatePreviews&&previews,
+   update,check,native.downloadAvailableUpdate&&get,native.installAvailableUpdate&&install);
+  refreshUpdateUI();
  }
  appendGroup(prefs,'About Loom','A private cycle and pill journal. Loom shows your records and educational guides, not medical advice.',button('Browse guides',()=>page('Guides')));
 }
@@ -846,5 +942,7 @@ function boot(){read().then(x=>{data=x;const askLanding=!onNative()&&new URLSear
 window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs});
 if(!inPartnerView)boot();
+// Only poll in a visible native Loom window. The bridge enforces the six-hour network interval.
+if(!inPartnerView&&onNative())setInterval(()=>{if(!document.hidden)checkUpdates()},15*60*1000);
 window.addEventListener('pageshow',e=>{if(e.persisted&&!inPartnerView)read().then(x=>{data=x;render()}).catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!inPartnerView){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render();checkUpdates()}}).catch(()=>{})}});

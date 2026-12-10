@@ -116,11 +116,17 @@ const followups=Object.freeze({
 });
 export const urgentReflectionReply='If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.';
 export const clinicalReflectionReply='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';
+// Recognize literal small talk, including common texting abbreviations. The
+// local reply answers it directly; AI gets only the existing preset topic ID.
+const asksAboutLoom=value=>/^(?:(?:hi|hey|hello|hiya) )?(?:how (?:are|r) (?:you|u)(?: doing| today)?|how(?:s| is) it going|how(?:s| is) your day)(?: loom)?$/u.test(
+ String(value??'').normalize('NFKC').toLowerCase().replace(/['’]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+);
 export const usableAiQuestion=result=>Boolean(result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase()));
 export function automaticQuestionTopic(picked,turn,original=''){
  // Even when a health concern is phrased like an everyday feeling, do not use
  // cloud follow-ups for it. The server independently accepts preset IDs only.
  if(/\b(?:medicat\w*|medical|diagnos\w*|my (?:health|period|cycle)|ovulat\w*|menstrua\w*|pcos|pmos|pms|pmdd|pregnan\w*|miscarri\w*|contracep\w*|birth control|pill\w*|symptom\w*|cramp\w*|pelvic|bleed\w*|fever\w*|illness\w*|disease\w*|injur\w*|infection\w*|sick\w*|depress\w*|panic attack\w*|panic disorder\w*|anxiety disorder\w*|suicid\w*|self[ -]?harm|abus\w*|assault\w*|trauma\w*|sex\w*)\b/iu.test(String(original).normalize('NFKC')))return null;
+ if(turn?.smallTalk&&!turn?.action&&asksAboutLoom(original))return 'feelings';
  if(!picked||typeof picked!=='object'||turn?.action||turn?.cue!==picked.cue||picked.cue==='unwell')return null;
  const topic=casualTopic({cue:picked.cue==='relationship'?'support':picked.cue});
  return topic==='general'?null:topic;
@@ -128,6 +134,7 @@ export function automaticQuestionTopic(picked,turn,original=''){
 export function localReflectionTurn(value,{picked=reflectionIntent(value),previousCue=null,repeat=false}={}){
  const text=String(value??'').normalize('NFKC').toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
  if(['urgent','clinical','journal','enough'].includes(picked))return {action:picked};
+ if(asksAboutLoom(value))return {cue:previousCue,smallTalk:true,reply:"I'm here with you. Thanks for asking."};
  if(/^(?:(?:hi|hey|hello|hiya|good morning|good afternoon|good evening)(?: loom)?)$/u.test(text))
   return {cue:null,reply:'Hi. I’m here. How are you feeling today?'};
  if(/\b(?:feeling better|feel better now|not feeling low anymore|not feeling down anymore|not sad anymore)\b/u.test(text))
@@ -159,6 +166,7 @@ export function localCheckinTurn(value,{picked=reflectionIntent(value),previousC
  const text=typed.toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
  const base=localReflectionTurn(typed,{picked,previousCue,repeat:Boolean(picked?.cue&&picked.cue===previousCue)});
  if(base.action)return base;
+ if(base.smallTalk)return recent.includes(base.reply)?{...base,reply:"Still here with you. We can just chat."}:base;
  let reply;
  if(picked===null){
   if(previousCue==='unwell'&&/^(?:a bit of )?(?:both|bkth|btoh)(?: (?:kinda|kind of|i think))?$/u.test(text))

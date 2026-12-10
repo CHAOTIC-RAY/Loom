@@ -41,3 +41,14 @@ test('safety, clinical and journal routing still win and are ineligible for a pr
  const picked=reflectionIntent(input),turn=localCheckinTurn(input,{picked,previousCue:'unwell'});
  assert.equal(automaticQuestionTopic(picked,turn,input),'support');
 });
+
+test('small talk from the Android screenshot answers directly and requests only a preset AI topic',()=>{
+ for(const input of ['How are u','How r you?','Hey, how are you doing?','How’s it going, Loom?']){
+  const picked=reflectionIntent(input);
+  const turn=localCheckinTurn(input,{picked,previousCue:'worry'});
+  assert.match(turn.reply,/Thanks for asking/);
+  assert.equal(turn.cue,'worry');
+  assert.equal(automaticQuestionTopic(picked,turn,input),'feelings');
+  assert.notEqual(localCheckinTurn(input,{picked,recent:[turn.reply]}).reply,turn.reply);
+ }
+});

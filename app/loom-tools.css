@@ -46,3 +46,21 @@
  .loom-tool-arrow{inset-block-start:21px;inset-inline-end:21px}
  .loom-tool-description{font-size:.91rem}
 }
+
+/* Petals Streak: a compact ring of days, no scores or comparisons. */
+.loom-petals {display:grid;gap:12px;padding-block:4px;min-width:0}
+.loom-petals .loom-petals-detail,.loom-petals .loom-petals-status {font-size:.87rem;line-height:1.35}
+.loom-petals-status:empty {display:none}
+.loom-petals-numbers {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.loom-petals-numbers>div {display:grid;gap:3px;padding:10px;border:1px solid var(--rule);background:var(--white);border-radius:14px}
+.loom-petals-numbers dt {font-size:.76rem;color:var(--quiet)}
+.loom-petals-numbers dd {margin:0}
+.loom-petals-count {font:400 1.44rem/1.1 Georgia,serif}
+.loom-petals-week {list-style:none;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin:0;padding:5px 0}
+.loom-petals-week li {display:grid;justify-items:center;gap:6px;min-width:0}
+.loom-petals-day {font-size:clamp(.63rem,2.3vw,.78rem);color:var(--quiet)}
+.loom-petals-mark {width:18px;height:18px;rotate:-18deg;border:1px solid var(--rule);border-radius:65% 35% 62% 38%;background:var(--white)}
+.loom-petals-week [data-stamped="true"] .loom-petals-mark {background:var(--accent);border-color:var(--accent)}
+.loom-petals-week [aria-current="date"] .loom-petals-day {font-weight:700;color:var(--ink)}
+.loom-petals .primary {justify-self:start}
+.loom-tool-petals .loom-tool-art {background:var(--rose)}

@@ -353,21 +353,22 @@ public final class Main extends Activity {
   @JavascriptInterface public boolean updatesSupported(){return updates.supported();}
   @JavascriptInterface public String installedVersion(){return installedVersion;}
   @JavascriptInterface public String availableVersion(){return updates.availableVersion();}
+  @JavascriptInterface public long availableUpdateBytes(){return updates.availableSize();}
+  @JavascriptInterface public boolean availableIsPreview(){return updates.availableIsPreview();}
+  @JavascriptInterface public String updateDownloadState(){return updates.downloadState();}
   @JavascriptInterface public void setAutomaticUpdateChecks(boolean enabled){updates.setAutomatic(enabled);}
-  @JavascriptInterface public String checkForUpdates(boolean manual){
-   return updates.check(manual,(status,version)->runOnUiThread(()->{
-    if(!isDestroyed()&&web!=null)web.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
-   }));
-  }
-  @JavascriptInterface public String openAvailableUpdate(){
-   String url=updates.availableUrl();
-   if(url==null)return "unavailable";
+  @JavascriptInterface public boolean automaticUpdateDownloads(){return updates.autoDownload();}
+  @JavascriptInterface public void setAutomaticUpdateDownloads(boolean enabled){updates.setAutoDownload(enabled);}
+  @JavascriptInterface public boolean updatePreviews(){return updates.previews();}
+  @JavascriptInterface public boolean setUpdatePreviews(boolean enabled){return updates.setPreviews(enabled);}
+  @JavascriptInterface public String checkForUpdates(boolean manual){return updates.check(manual,this::replyToUpdate);}
+  @JavascriptInterface public String downloadAvailableUpdate(boolean allowMetered){return updates.download(allowMetered,false,this::replyToUpdate);}
+  @JavascriptInterface public String installAvailableUpdate(){return updates.install(this::replyToUpdate);}
+  private void replyToUpdate(String status,String version){
    runOnUiThread(()->{
-    if(isDestroyed())return;
-    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
-    catch(ActivityNotFoundException error){notice("No browser available.");}
+    if(isDestroyed()||previewView!=web||loadFailure!=null||!LoomWebAssets.isHome(previewView.getUrl()))return;
+    previewView.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
    });
-   return "opened";
   }
   @JavascriptInterface public String permission(){return Reminder.allowed(Main.this)?"allowed":"required";}
   @JavascriptInterface public String schedule(String time){

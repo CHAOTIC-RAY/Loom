@@ -1,13 +1,14 @@
-import {blank} from './model.js';
+import {blank,dateKey} from './model.js';
+import {earnPetal,petalsAllowed,petalsKey} from './loom-petals.js';
 import {parseBackup} from './backup.js';
 const opening=indexedDB.open('loom-journal',1);
 opening.onupgradeneeded=()=>{const db=opening.result;if(!db.objectStoreNames.contains('state'))db.createObjectStore('state')};
 const db=new Promise((resolve,reject)=>{opening.onsuccess=()=>resolve(opening.result);opening.onerror=()=>reject(opening.error);opening.onblocked=()=>reject(Error('Close other Loom tabs and reopen this one.'))});
-async function state(write,operation){
+async function state(write,operation,includePetals=false){
  const x=await db;
  return new Promise((ok,no)=>{
-  const t=x.transaction('state',write?'readwrite':'readonly'), s=t.objectStore('state'), live=s.get('local'), sample=s.get('sample');let result,err;
-  sample.onsuccess=()=>{try{result=operation(s,live.result,sample.result)}catch(e){err=e;t.abort()}};
+  const t=x.transaction('state',write?'readwrite':'readonly'), s=t.objectStore('state'), live=s.get('local'), petals=includePetals?s.get(petalsKey):null, sample=s.get('sample');let result,err;
+  sample.onsuccess=()=>{try{result=operation(s,live.result,sample.result,petals?.result)}catch(e){err=e;t.abort()}};
   t.onabort=()=>no(err||t.error||Error('Unable to access the journal.'));t.oncomplete=()=>ok(result);
  });
 }
@@ -19,9 +20,25 @@ function select(s,raw,sample){
  return journal(raw);
 }
 export const read=()=>state(true,select);
-export const transact=change=>state(true,(s,raw,sample)=>{const next=select(s,raw,sample), demo=next.settings.demo;change(next);next.settings.demo=demo;s.put(next,demo?'sample':'local');return next});
+export const transact=(change,{petalDay}={})=>state(true,(s,raw,sample,petals)=>{
+ const next=select(s,raw,sample),demo=next.settings.demo;
+ change(next);next.settings.demo=demo;s.put(next,demo?'sample':'local');
+ if(petalDay&&petalsAllowed(next.settings))stampPetal(s,petals,petalDay);
+ return next;
+},Boolean(petalDay));
+function stampPetal(store,raw,day){
+ const {days,earned}=earnPetal(raw,day);
+ if(earned)store.put(days,petalsKey);
+ return days;
+}
+const privatePetals=(raw,sample)=>sample!==undefined||raw?.settings?.demo||raw?.settings?.discreet;
+export const readPetals=()=>state(false,(_s,raw,sample,petals)=>privatePetals(raw,sample)?[]:petals||[],true);
+export const checkInPetal=()=>state(true,(s,raw,sample,petals)=>{
+ if(privatePetals(raw,sample))throw Error('Petals are private in this view.');
+ return stampPetal(s,petals,dateKey());
+},true);
 export const startSample=fill=>state(true,(s,raw,sample)=>{const live=select(s,raw,sample);if(live.settings.demo)return live;const next=blank();next.settings={...live.settings,reminder:null,demo:true};fill(next);s.put(next,'sample');return next});
 export const exitSample=()=>state(true,(s,raw,sample)=>{select(s,raw,sample);s.delete('sample');return raw?.settings?.demo?blank():journal(raw)});
 export const restore=next=>state(true,s=>{const checked=parseBackup(JSON.stringify(next));s.put(checked,'local');s.delete('sample');return checked});
 export const recoverRaw=()=>state(false,(s,raw,sample)=>({journal:raw??null,sample:sample??null}));
-export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');return blank()});
+export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);return blank()});

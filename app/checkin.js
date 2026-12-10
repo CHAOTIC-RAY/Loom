@@ -142,7 +142,7 @@ export function launchCheckin(date,H,startTopic){
   form.onsubmit=e=>{
    e.preventDefault();const value=notes.value.trim();
    if(!value){error.textContent='Write a few words before saving.';notes.focus({preventScroll:true});return}
-   journalDraft=value;commit(patchValue('notes',value),'Journal entry saved',saveNote,null,'A private journal note');
+   journalDraft=value;commit(patchValue('notes',value),'Journal entry saved',saveNote,null,'A private journal note',Boolean(value));
   };
   add(form,label('Your private note',notes),privacy,saveNote);
   if(hasHiddenNote)answers.append(node('p','A private note is already saved for this day.','talk-hint'),button('Edit note',()=>journalComposer(undefined,true)));
@@ -179,7 +179,7 @@ export function launchCheckin(date,H,startTopic){
       const result=appendGuidedJournalNote(x.entries[date]?.notes||'',note);
       if(result===null){noteFull=true;throw Error('Your entry is full. Edit or shorten it before adding more.')}
       patchValue('notes',result)(x);
-     },null,{render:false});
+     },null,{render:false,petalDay:note?.trim()?date:undefined});
      if(!saved)return noteFull?{saved:false,reason:'note-full'}:false;
      changed=true;current=getData().entries[date]||{};journalDraft=null;journalEditing=false;
      return true;
@@ -366,9 +366,9 @@ export function launchCheckin(date,H,startTopic){
   answers.append(node('p',summary,'talk-reply'));
   footer.append(primary('Log something else',()=>choose('What else would you like to log?')),button('Done',close));
  }
- async function commit(fn,caption,submit,topic,said=caption){
+ async function commit(fn,caption,submit,topic,said=caption,petal=false){
   if(pending)return;pending=true;submit.disabled=true;closeButton.disabled=true;scene.setAttribute('aria-busy','true');
-  try{if(await save(fn,null,{render:false})&&scene.isConnected){echo(said);completed(caption,topic)}}
+  try{if(await save(fn,null,{render:false,petalDay:petal?date:undefined})&&scene.isConnected){echo(said);completed(caption,topic)}}
   finally{pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');if(submit.isConnected)submit.disabled=false;onSettled()}
  }
  function patchValue(key,val){return x=>{
@@ -430,7 +430,7 @@ export function launchCheckin(date,H,startTopic){
    const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});
    notes.setAttribute('autocorrect','off');form.append(label('Private note',notes));
    footer.append(button('Write with Loom',e=>{const draft=notes.value;openGuidedJournal(e.currentTarget,()=>ask('notes',0,null,draft),()=>ask('notes'))},'journal-guided-link'));
-   form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note')};
+   form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note',Boolean(value))};
   }else{
    const multiple=key==='symptoms', vals=multiple?M.symptoms:choices[key];
    const fieldset=node('fieldset',null,'talk-choices'+(multiple?' many loom-symptom-choices':''));fieldset.setAttribute('aria-label',title);
@@ -461,7 +461,7 @@ export function launchCheckin(date,H,startTopic){
     if(value===null||multiple&&!value.length&&!none.checked){error.textContent=multiple?'Pick a symptom, choose None today, or go back to skip.':'Pick an answer, or go back to skip this.';return}
     if(key==='desire'&&value!==''&&!vals.includes(value)){error.textContent='Choose an answer, or skip.';return}
     const text=key==='desire'?(value?'Sex drive saved':'Sex drive entry cleared'):multiple?(value.join(', ')||'No symptoms logged'):value||'Entry cleared';
-    commit(patchValue(key,value),text,action,key,key==='desire'?'A private check-in':text);
+    commit(patchValue(key,value),text,action,key,key==='desire'?'A private check-in':text,true);
    };
   }
   form.append(action);

@@ -132,8 +132,21 @@ try{
  await click('[data-tab=Tools]');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Tools"'));
  assert.equal(await js('document.querySelectorAll("[data-tab=Settings]").length'),0);
- assert.equal(await js('document.querySelectorAll(".loom-tool-card").length'),4);
+ assert.equal(await js('document.querySelectorAll(".loom-tool-card").length'),5);
  await snap('Loom - Tools');
+ await button('Petals Streak');
+ await wait(()=>js('document.querySelector("#sheet[open] .loom-petals .loom-petals-count")?.textContent==="0 days"'));
+ await button('I’m here today');
+ await wait(()=>js('document.querySelector(".loom-petals .loom-petals-count").textContent==="1 day"'));
+ assert.deepEqual(await js('[...document.querySelectorAll(".loom-petals .loom-petals-count")].map(x=>x.textContent)'),['1 day','1 day']);
+ assert.equal(await js('document.querySelector(".loom-petals .primary").disabled'),true);
+ assert.equal(await js('document.querySelectorAll(".loom-petals-week [data-stamped=true]").length'),1);
+ await snap('Loom - Petals Streak');
+ await button('Close');await wait(()=>js('!document.querySelector("#sheet").open'));
+ await button('Petals Streak');
+ await wait(()=>js('document.querySelector(".loom-petals .primary")?.textContent==="Checked in today"'));
+ await button('Close');await wait(()=>js('!document.querySelector("#sheet").open'));
+
  await button('Meditation');await wait(()=>js('!!document.querySelector("#sheet[open] .loom-meditation")'));
  await button('Close');await wait(()=>js('!document.querySelector("#sheet").open'));
  await button('Settings');await wait(()=>js('document.querySelector("#main").dataset.page==="Settings"'));
@@ -249,6 +262,32 @@ try{
  await click('[data-tab=Insights]');
  await wait(()=>js('document.querySelector(".loom-game-history")?.textContent.includes("Flower Coloring")'));
  console.log('Tools passed: settings navigation, fullscreen meditation, two audio layers and timer, mix persists across tabs, Games, ordered coloring replay and browser video export.');
+ await js(`(()=>{const u=window.updateTest={version:'',stage:'idle',previews:false,auto:false,calls:[]};
+  window.LoomAndroid={installedVersion:()=>'0.1.32',updatesSupported:()=>true,availableVersion:()=>u.version,availableUpdateBytes:()=>830000,
+   availableIsPreview:()=>u.previews,updateDownloadState:()=>u.stage,setAutomaticUpdateChecks:enabled=>u.calls.push(['auto',enabled]),
+   checkForUpdates:manual=>{u.calls.push(['check',manual]);setTimeout(()=>{u.version='0.1.33';loomUpdateResult('available',u.version)},15);return 'started'},
+   automaticUpdateDownloads:()=>u.auto,setAutomaticUpdateDownloads:v=>{u.auto=v},updatePreviews:()=>u.previews,setUpdatePreviews:v=>{u.previews=v;return true},
+   downloadAvailableUpdate:allow=>{u.calls.push(['download',allow]);if(!allow)return 'metered';u.stage='downloading';setTimeout(()=>{u.stage='ready';loomUpdateResult('ready',u.version)},25);return 'started'},
+   installAvailableUpdate:()=>{u.calls.push(['install']);return 'permission'}};
+ })()`);
+ await click('[data-tab=Tools]');await button('Settings');
+ await wait(()=>js('!!document.querySelector("#loom-update-check")'));
+ assert.equal(await js('document.querySelector("button[data-setting=autoCheck]").getAttribute("aria-pressed")'),'true');
+ await button('Include test releases');
+ await wait(()=>js('document.querySelector("#loom-update-state").textContent.includes("0.1.33")'));
+ assert.equal(await js('updateTest.previews'),true);
+ assert.equal(await js('updateTest.calls.filter(x=>x[0]==="download").length'),0);
+ await button('Download in Loom');
+ await wait(()=>js('document.querySelector("#sheet[open] #sheet-title")?.textContent==="Use a metered connection?"'));
+ await button('Download update');
+ await wait(()=>js('!document.querySelector("#loom-update-install").hidden'));
+ assert.deepEqual(await js('updateTest.calls.filter(x=>x[0]==="download")'),[['download',false],['download',true]]);
+ assert.equal(await js('updateTest.calls.filter(x=>x[0]==="install").length'),0);
+ await button('Install update');
+ await wait(()=>js('document.querySelector("#loom-update-state").textContent.includes("Android Settings")'));
+ assert.equal(await js('updateTest.calls.filter(x=>x[0]==="install").length'),1);
+ await snap('Loom - Android updates');
+ console.log('Android update Settings passed: default release checks, preview selection, metered approval, downloaded status, and explicit OS install handoff.');
  console.log('Meditation passed: app entry, mascot placement and shrink, four viewport sizes, animated breathing phase, pause, background pause, restart, reduced motion, close and focus return.');
 }finally{
  ws?.close();
