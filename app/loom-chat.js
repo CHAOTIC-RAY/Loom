@@ -88,12 +88,41 @@ export function reflectionIntent(value){
  if(has(/\b(?:what (?:can|could|should|do) i do(?: now| next| first)?|where (?:do|should|can) i start|something i can do|next (?:small )?step|make a plan|first move|need to get started|help me get started|feeling stuck|i feel stuck|im stuck)\b/u))
   return {focus:1,cue:'next'};
  if(has(/\b(?:stress(?:ed|ing(?: out)?|ful)?|anxious|anxiety|worri\w*|on edge|panick\w*|panic|scared|afraid|nervous|tense|uneasy)\b/u))return {focus:0,cue:'worry'};
- if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
+ if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|feel(?:ing)? (?:really |pretty |a bit |a little )?low\b|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
  if(has(/\b(?:angry|anger|frustrat\w*|irritat\w*|annoyed|embarrass\w*|ashamed|guilty|resent\w*|fed up)\b/u))return {focus:0,cue:'frustrated'};
  if(has(/\b(?:happy|grateful|relieved|great day|good day|feel(?:ing)? good|feel(?:ing)? calm|im proud|feel(?:ing)? proud|excited|good news)\b/u))return {focus:0,cue:'positive'};
  if(has(/\b(?:feel(?:ing|ings)?|emotions?|mixed up|needed to vent|want to vent|let it out|reflect on|wanna talk about (?:something|it)|not sure what i feel)\b/u))return {focus:0,cue:'feelings'};
  return null;
 }
+const followups=Object.freeze({
+ low:["I’m sorry you’re feeling low today. Has something been weighing on you, or has it been a low day without a clear reason?","What would feel better right now: talking it through or taking a small break?"],
+ worry:["That sounds unsettling. What’s the part you keep coming back to?","Would it help to name what’s in your control right now?"],
+ pressure:["That sounds like a lot at once. What’s taking up the most space right now?","What is one thing that can wait?"],
+ focus:["Where are you getting stuck: starting, deciding what matters, or staying with it?","What’s the smallest part you could start with?"],
+ next:["What would make the next few minutes a little easier?","Would it help to choose one small thing to try?"],
+ alone:["That can feel lonely. Would you rather talk about it or think of someone you could reach out to?","Is there someone you’d feel comfortable hearing from, even briefly?"],
+ support:["Would you like someone to listen, help with something practical, or keep you company?","What would make it easier to reach out?"],
+ frustrated:["That sounds frustrating. What part got to you most?","Would you rather talk about what happened or what you want to do next?"],
+ positive:["I’m glad there’s something good to notice. What’s been making the difference?","What part of that would you like to remember?"],
+ feelings:["What feels strongest about it right now?","Would you rather stay with that feeling or think about what would help?"]
+});
+export function localReflectionTurn(value,{picked=reflectionIntent(value),previousCue=null,repeat=false}={}){
+ const text=String(value??'').normalize('NFKC').toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
+ if(['urgent','clinical','journal','enough'].includes(picked))return {action:picked};
+ if(/^(?:(?:hi|hey|hello|hiya|good morning|good afternoon|good evening)(?: loom)?)$/u.test(text))
+  return {cue:null,reply:'Hi. I’m here. How are you feeling today?'};
+ if(/\b(?:feeling better|feel better now|not feeling low anymore|not feeling down anymore|not sad anymore)\b/u.test(text))
+  return {cue:'positive',reply:'I’m glad things feel a little better. Do you know what helped?'};
+ if(/\b(?:nothing in particular|no clear reason|not sure why|dont know why|it just is)\b/u.test(text)&&previousCue)
+  return {cue:previousCue,reply:'It’s okay not to know why. Is there anything that would make right now a little easier?'};
+ if(picked&&typeof picked==='object'&&Object.hasOwn(followups,picked.cue))
+  return {cue:picked.cue,focus:picked.focus,reply:followups[picked.cue][repeat?1:0]};
+ if(Number.isInteger(picked)||['another','gentle','practical'].includes(picked))return {action:'prompt',picked};
+ return {cue:previousCue,reply:previousCue
+  ? 'What feels most important about that right now?'
+  : 'What part of that would you like to talk through first?'};
+}
+
 // Curated IDs only, held in the current conversation. A tone may run out before
 // the other tone; do not repeat it until the full topic has been explored.
 function usePrompt(session,focus,tone){
@@ -167,9 +196,9 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   function draw(){
    thread.replaceChildren();choices.replaceChildren();
    for(const turn of session.turns){
-    if(turn.ai){const answer=node('h2',turn.ai,'loom-chat-reflection-answer');answer.tabIndex=-1;
+    if(turn.ai||turn.reply){const answer=node('h2',turn.ai||turn.reply,'loom-chat-reflection-answer');answer.tabIndex=-1;
      add(thread,turn.user&&add(node('div',null,'loom-chat-turn is-you'),add(node('div',null,'loom-chat-bubble'),node('p','You','eyebrow'),node('p',turn.user))),
-      add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom AI preview','eyebrow'),turn.localAck&&node('p',turn.localAck,'loom-chat-reflection-ack'),answer)));continue;}
+      add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p',turn.ai?'Loom AI prompt':'Loom','eyebrow'),turn.localAck&&node('p',turn.localAck,'loom-chat-reflection-ack'),answer)));continue;}
     const prompt=prompts[turn.focus];
     const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
@@ -189,51 +218,52 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     },'quiet loom-chat-choice'));
    }
    if(session.clinical&&openHealthGuides)choices.append(button('Browse source-linked health guides',openHealthGuides,'quiet loom-chat-choice'));
+   if(casualSupported&&casualUnlocked())choices.append(button('Suggest an AI question',askForQuestion,'quiet loom-chat-choice'));
    choices.append(button('Write privately in Journal',writeJournal,'quiet loom-chat-choice'));
   }
-  composer.addEventListener('submit',async event=>{
+  function putTurn(turn){
+   session.turns.push(turn);
+   if(session.turns.length>4)session.turns.shift();
+   draw();
+   thread.querySelector('.is-loom:last-child')?.scrollIntoView({block:'nearest'});
+   field.focus({preventScroll:true});
+  }
+  async function askForQuestion(){
+   if(waiting||!casualUnlocked())return;
+   const topic=session.lastCue||casualTopic(session.focus??0);
+   waiting=true;send.disabled=true;typedStatus.textContent='Loom is thinking…';
+   let result;
+   try{result=await casualReflection(topic)}catch{}
+   finally{waiting=false;send.disabled=false;}
+   if(!shell.isConnected||!casualUnlocked())return;
+   if(result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase())){
+    typedStatus.textContent='';putTurn({ai:result.reply,user:'Suggest an AI question'});return;
+   }
+   choose('another');
+   typedStatus.textContent=result?.limited?'The shared preview has reached its daily limit. Here’s a question from Loom instead.':result?.busy?'The AI provider is busy. Here’s a question from Loom instead.':'Here’s a question from Loom instead.';
+  }
+  composer.addEventListener('submit',event=>{
    event.preventDefault();if(waiting)return;
    const message=field.value.trim();if(!message)return;
    const picked=reflectionIntent(message);
-   field.value='';session.clinical=false;
-   if(picked==='journal'){typedStatus.textContent='';writeJournal();return}
-   if(picked==='urgent'){
+   field.value='';session.clinical=false;typedStatus.textContent='';
+   const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
+   const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:repeated&&!session.lastWasFollowup});
+   if(turn.action==='journal'){writeJournal();return}
+   if(turn.action==='urgent'){
     typedStatus.textContent='If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.';
     return;
    }
-   if(picked==='clinical'){
-    medicalNotice();return;
-   }
-   if(picked==='enough'){
+   if(turn.action==='clinical'){medicalNotice();return;}
+   if(turn.action==='enough'){
     typedStatus.textContent="We can leave it there for now. You can come back whenever you want.";
     return;
    }
-   const aiReady=casualSupported&&casualUnlocked();
-   if(aiReady){
-    waiting=true;send.disabled=true;typedStatus.textContent='Loom is thinking…';
-    let result=null;
-    try{
-     if(casualUnlocked()){
-      const topic=picked!==null&&picked!=='another'?casualTopic(picked):session.lastAiTopic||'general';
-      result=await casualReflection(topic);
-     }
-    }catch{}finally{waiting=false;send.disabled=false;}
-    if(!shell.isConnected)return;
-    if(result?.reply){
-     const topic=picked!==null&&picked!=='another'?casualTopic(picked):session.lastAiTopic||'general';
-     const cues=acknowledgments[topic];
-     const localAck=topic!==session.lastAiTopic&&cues?.[0];
-     session.lastAiTopic=topic;
-     typedStatus.textContent='';session.turns.push({ai:result.reply,user:message,localAck});if(session.turns.length>4)session.turns.shift();draw();
-     thread.querySelector('.is-loom:last-child')?.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});return;
-    }
-    drawPreview();
-    if(picked!==null)choose(picked);
-    typedStatus.textContent=result?.limited?"The shared preview has reached its daily limit. Local reflection still works.":result?.busy?"The AI provider is busy. Local reflection still works.":"The AI preview could not reply. Local reflection still works.";
-    return;
-   }
-   if(picked!==null){choose(picked);return}
-   typedStatus.textContent="I'm not sure where you'd like to start. Is it more about what you're feeling, what to do next, or who you could talk to? You can tell me in a sentence or pick a prompt.";
+   if(turn.action==='prompt'){choose(turn.picked);return}
+   if(turn.cue)session.lastCue=turn.cue;
+   if(Number.isInteger(turn.focus))session.focus=turn.focus;
+   session.lastWasFollowup=Boolean(repeated&&!session.lastWasFollowup);
+   putTurn({user:message,reply:turn.reply});
   });
   function medicalNotice(){session.clinical=true;draw();typedStatus.textContent='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';}
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
@@ -241,7 +271,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const preview=node('details',null,'loom-casual-preview');
   function drawPreview(){
    const active=casualSupported&&casualUnlocked();
-   privacy.textContent=active?"A broad topic may be sent for a suggested question. Your words stay on this device.":"Your words stay on this device. They are not saved or sent.";
+   privacy.textContent=active?"Only “Suggest an AI question” sends a broad topic. Your words stay on this device.":"This conversation stays on this device. It isn’t saved.";
    preview.hidden=!casualSupported||active;
    preview.replaceChildren();
    if(preview.hidden){preview.open=false;return;}
@@ -255,7 +285,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    const error=node('p','','muted');error.setAttribute('role','status');
    const form=add(node('form'),key,unlock,error);
    form.addEventListener('submit',async e=>{e.preventDefault();unlock.disabled=true;const code=key.value;key.value='';try{
-    if(await unlockCasual(code)){if(shell.isConnected){preview.open=false;drawPreview();field.focus({preventScroll:true});}return}
+    if(await unlockCasual(code)){if(shell.isConnected){preview.open=false;drawPreview();draw();field.focus({preventScroll:true});}return}
    }catch{}finally{unlock.disabled=false;}error.textContent='The code was not accepted or the preview is offline.';});
    preview.append(form);
   }

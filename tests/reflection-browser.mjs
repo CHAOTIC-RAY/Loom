@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
+const chrome=process.env.CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const saveDir='deliverables';await mkdir(saveDir,{recursive:true});
+const prof=await mkdtemp(path.join(os.tmpdir(),'loom-ui-')), port=39276, base=process.env.LOOM_TEST_URL||'http://127.0.0.1:4173/';
+const launch=()=>spawn(chrome,['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--mute-audio','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore'});
+let bin=launch();
+const delay=n=>new Promise(r=>setTimeout(r,n));
+async function wait(fn){let err;for(let i=0;i<90;i++){try{const r=await fn();if(r)return r}catch(e){err=e}await delay(90)}throw Error('Timed out '+fn.toString()+' '+(err?.message||''))}
+let ws;const events=[],pending=new Map();let j=0;
+async function send(method,params={}){return new Promise((resolve,reject)=>{const id=++j;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))})}
+async function ev(expression){const x=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(x.exceptionDetails)throw Error(x.exceptionDetails.exception?.description||x.exceptionDetails.text);return x.result.value}
+const str=JSON.stringify;
+const has=t=>ev('document.body.innerText.includes('+str(t)+')');
+const waitText=t=>wait(()=>has(t));
+const click=(t,root='body')=>ev('(()=>{const b=[...document.querySelector('+str(root)+').querySelectorAll("button")].find(e=>e.textContent.trim()==='+str(t)+'||e.getAttribute("aria-label")==='+str(t)+');if(!b)throw Error("No such button: "+' + str(t) + ');b.click();return 1})()');
+const set=(name,val)=>ev('(()=>{const e=document.querySelector("[name=\\\"' + name + '\\\"]");if(!e)throw Error("No field");e.value='+str(val)+';e.dispatchEvent(new Event("change",{bubbles:true}));e.dispatchEvent(new Event("input",{bubbles:true}));return e.value})()');
+const check=(name,val)=>ev('(()=>{const e=[...document.querySelectorAll("input")].find(a=>a.name==='+str(name)+'&&a.value==='+str(val)+');e.click();return e.checked})()');
+const sheet=t=>click(t,'#sheet');
+const chat=t=>click(t,'#main[data-page=Checkin]');const endChat=async(t='Close check-in')=>{await wait(()=>ev('Array.from(document.querySelectorAll("#main[data-page=Checkin] button")).some(b=>!b.disabled&&(b.textContent.trim()==='+str(t)+'||b.getAttribute("aria-label")==='+str(t)+'))'));await chat(t);await wait(()=>ev('document.querySelector("#main").dataset.page!=="Checkin"'));};
+const css=async(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
+const snap=async name=>{const r=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(saveDir,name+'.png'),Buffer.from(r.data,'base64'))};
+async function go(url){await send('Page.navigate',{url});await delay(1200)}
+const date=await (async()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')})();
+function shift(n){return new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10)}
+async function connect(){
+const t=await wait(async()=>{const a=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return a.find(x=>x.type==='page')});
+ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.onopen=ok;ws.onerror=no});ws.onmessage=e=>{const x=JSON.parse(e.data);if(x.id){const p=pending.get(x.id);pending.delete(x.id);if(x.error)p?.reject(Error(x.error.message));else p?.resolve(x.result)}else events.push(x)};
+for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibility.enable'])await send(method);
+}
+try{
+await connect();await css(390,844);
+await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/openrouter-loom'){if(init?.method==='POST')window.loomSyntheticRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
+await go(base);await waitText('Make Loom yours');await click('Skip setup','#main');
+await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
+await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
+await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
+await click('Take a private moment','#main');await waitText('Take a moment');
+await ev('document.querySelector(".loom-casual-preview").open=true');await click('Allow AI replies','#main');
+await ev('document.querySelector("[aria-label=\\\"Private access code\\\"]").value="X".repeat(43)');
+await click('Unlock AI preview','#main');await waitText('Suggest an AI question');
+const speak=async m=>{await set('reflection-intent',m);await click('Reply','#main')};
+await speak('hi');await waitText('How are you feeling today?');
+await speak('im feeling low today');await waitText('Has something been weighing on you');
+await speak('not sure why');await waitText('not to know why');
+assert.equal(await ev('window.loomSyntheticRequests.length'),0);
+await click('Suggest an AI question','#main');
+await waitText('What would make today feel a little easier?');
+assert.deepEqual(await ev('window.loomSyntheticRequests'),[{mode:'reflection',topic:'low',consent:true}]);
+console.log('Mobile reflection: hello, low mood and follow-up stayed local; only explicit AI prompt sent a category.');
+
+}finally{ws?.close();bin.kill();}
