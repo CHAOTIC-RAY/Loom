@@ -1,0 +1,14 @@
+:root[data-loom-partner] #tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+:root[data-loom-partner] #tabs .tab:not([aria-current=page]){background:transparent}
+.loom-partner-view{width:min(100%,690px);margin-inline:auto}
+.loom-partner-view .title{margin-block:22px 18px}
+.partner-hero{position:relative;text-align:center;isolation:isolate;overflow:hidden;border-radius:28px;padding:14px 20px 23px;background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--rose) 82%,transparent),transparent 74%),var(--white)}
+.partner-portrait{display:block;margin:0 auto -8px;width:clamp(112px,34vw,184px);height:auto;object-fit:contain;filter:drop-shadow(0 12px 13px #6e3e5c24);animation:partner-sway 6s ease-in-out infinite}
+@keyframes partner-sway{50%{transform:translateY(-5px) rotate(1.5deg)}}
+@media(prefers-reduced-motion:reduce){.partner-portrait{animation:none}}
+.loom-partner-view .partner-status{margin:10px 0;min-height:1.5em}
+.partner-code{letter-spacing:0;font-family:monospace;overflow-wrap:anywhere;width:100%}
+.partner-guides details{margin-block:10px}
+.partner-guides summary{cursor:pointer;font-weight:650;min-height:34px}
+.partner-guides details p{margin-top:8px}
+@media(min-width:900px){:root[data-loom-partner] #tabs{grid-template-columns:1fr}}

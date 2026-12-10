@@ -1,0 +1,77 @@
+const route='/api/partner-share';
+const slotPattern=/^[A-Za-z0-9_-]{22}$/u, secretPattern=/^[A-Za-z0-9_-]{43}$/u;
+const day=86_400_000, shareLifetime=14*day, updateLifetime=2*day;
+const reply=(body,status=200)=>Response.json(body,{status,headers:{
+ 'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+ 'Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer'
+}});
+const err=(code,status)=>reply({error:code},status);
+async function smallJson(request){
+ if(!request.body||!/^application\/json(?:\s*;|$)/iu.test(request.headers.get('Content-Type')||''))throw Error();
+ const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let count=0,raw='';
+ try{for(;;){const {done,value}=await reader.read();if(done)break;
+  count+=value.length;if(count>2048){await reader.cancel();throw Error()}
+  raw+=decoder.decode(value,{stream:true});
+ }return JSON.parse(raw+decoder.decode())}finally{reader.releaseLock()}
+}
+const matches=(v,pattern)=>typeof v==='string'&&pattern.test(v);
+const validBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,640}$/u);
+async function digest(secret){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret)))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const same=(a,b)=>typeof a==='string'&&a.length===b.length&&[...a].reduce((v,x,i)=>v|(x.charCodeAt(0)^b.charCodeAt(i)),0)===0;
+export async function handlePartnerShare(request,env){
+ const url=new URL(request.url);
+ if(url.pathname!==route||url.search)return err('not_found',404);
+ if(request.method!=='POST')return err('method_not_allowed',405);
+ if(request.headers.get('Origin')!==url.origin||
+    !['same-origin',null].includes(request.headers.get('Sec-Fetch-Site')))return err('forbidden',403);
+ if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
+ let b;
+ try{b=await smallJson(request)}catch{return err('invalid_request',400)}
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke'].includes(b.action))return err('invalid_request',400);
+ if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
+ if(b.action==='publish'&&!validBlob(b))return err('invalid_request',400);
+ try{
+  const remote=request.headers.get('CF-Connecting-IP')||'local';
+  const limit=await env.LOOM_PARTNER_RATE.limit({key:b.action+':'+remote});
+  if(!limit.success)return err('rate_limited',429);
+  const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
+  if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext}
+  const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
+  return await stub.fetch(new Request('https://partner.internal/'+b.action,{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+  }));
+ }catch{return err('unavailable',503)}
+}
+export class PartnerShare {
+ constructor(state){this.state=state}
+ async fetch(request){
+  const action=new URL(request.url).pathname;
+  let b;try{b=await request.json()}catch{return err('invalid_request',400)}
+  return this.state.blockConcurrencyWhile(async()=>{
+   const store=this.state.storage,now=Date.now(),r=await store.get('share');
+   if(action==='/read'){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    if(!r.snapshot||r.snapshot.until<=now)return reply({snapshot:null});
+    return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
+   }
+   if(!matches(b?.ownerHash,/^[0-9a-f]{64}$/u))return err('invalid_request',400);
+   if(r&&(r.revoked||r.expires<=now||!same(r.ownerHash,b.ownerHash)))return err('not_found',404);
+   if(action==='/revoke'){
+    if(r){await store.setAlarm(r.expires);await store.put('share',{revoked:true,expires:r.expires})}
+    return reply({ok:true});
+   }
+   if(action!=='/publish'||!validBlob(b))return err('invalid_request',400);
+   const expires=r?.expires??now+shareLifetime;
+   const record={ownerHash:b.ownerHash,expires,snapshot:{iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
+   await store.setAlarm(record.snapshot.until);await store.put('share',record);
+   return reply({ok:true,expires});
+  });
+ }
+ async alarm(){
+  const store=this.state.storage,now=Date.now(),r=await store.get('share');
+  if(!r||r.expires<=now){await store.deleteAll();return}
+  if(r.snapshot?.until<=now){delete r.snapshot;await store.put('share',r)}
+  await store.setAlarm(r.snapshot?.until??r.expires);
+ }
+}

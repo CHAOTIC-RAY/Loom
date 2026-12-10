@@ -1,5 +1,5 @@
 // Keep the space reserved for the Home mascot, and move its rendered art with the scroll.
-export function connectSticker({stage,dock,navigation,onReduce}) {
+export function connectSticker({stage,dock,bubble,onReduce}) {
  const lifetime=new AbortController(), signal=lifetime.signal;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const garden=stage.parentElement;
@@ -10,15 +10,13 @@ export function connectSticker({stage,dock,navigation,onReduce}) {
  stage.dataset.loomHandoff='';dock.dataset.loomHandoff='';
 
  function measure(y) {
-  const host=garden.getBoundingClientRect(), nav=navigation.getBoundingClientRect();
-  const bottom=Math.max(74,window.innerHeight-nav.top+9);
-  dock.style.setProperty('--dock-bottom',px(bottom));
+  const host=garden.getBoundingClientRect();
   // A hidden button has no bounds. Expose it only for this synchronous measurement.
   const hidden=dock.hidden;
   if(hidden)dock.hidden=false;
-  const target=dock.getBoundingClientRect();
   const stageArt=stage.querySelector('canvas:not([hidden]),img:not([hidden])');
   const dockArt=dock.querySelector('img');
+  const target=dockArt.getBoundingClientRect();
   const stageSize=stageArt?.offsetWidth||Math.min(stage.offsetWidth,stage.offsetHeight)||1;
   const dockSize=dockArt?.offsetWidth||target.width||1;
   if(hidden)dock.hidden=true;
@@ -40,6 +38,7 @@ export function connectSticker({stage,dock,navigation,onReduce}) {
   here.tabIndex=0; here.removeAttribute('aria-hidden');
   if(ownsFocus)here.focus({preventScroll:true});
   other.tabIndex=-1;other.setAttribute('aria-hidden','true');
+  if(bubble){if(next&&document.activeElement===bubble)dock.focus({preventScroll:true});bubble.inert=next;}
   stage.dataset.docked=String(next);
   dock.dataset.visible=String(next);
   active=next;
@@ -61,6 +60,12 @@ export function connectSticker({stage,dock,navigation,onReduce}) {
   }else stage.style.removeProperty('--loom-stage-transform');
 
   stage.style.setProperty('--loom-stage-alpha',String(1-fade));
+  if(bubble){
+   const slide=ramp(p,.08,.82);
+   bubble.style.setProperty('--loom-message-alpha',String(1-slide));
+   bubble.style.setProperty('--loom-message-transform','translateY('+px(-18*slide)+') scale('+(1-.14*slide).toFixed(3)+')');
+  }
+  dock.style.setProperty('--loom-compact-enter',px(15*(1-fade)));
   dock.style.setProperty('--loom-dock-alpha',String(fade));
   if(fade>0&&dock.hidden)dock.hidden=false;
   // Switch focus and hit targets when the incoming version is more visible.
@@ -93,7 +98,7 @@ export function connectSticker({stage,dock,navigation,onReduce}) {
  function queue(){if(!frame)frame=requestAnimationFrame(update)}
  function remeasure(){measuredAgain=true;queue()}
  const observer=new ResizeObserver(remeasure);
- observer.observe(stage);observer.observe(navigation);
+ observer.observe(stage);
  const main=stage.closest('main');
  if(main)observer.observe(main);
  window.addEventListener('scroll',queue,{passive:true,signal});

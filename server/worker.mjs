@@ -1,5 +1,6 @@
 import { handleOpenRouterLoom } from './openrouter-loom.mjs';
-import { handleLoomCompanion } from './loom-companion.mjs';
+import { handlePartnerShare, PartnerShare } from './partner-share.mjs';
+export { PartnerShare };
 import { handleCasualReflection } from './casual-reflection.mjs';
 export { CasualReflectionBudget } from './casual-reflection.mjs';
 import { handleLoomReflection } from './reflection.mjs';
@@ -111,7 +112,8 @@ export default {
     if (pathname === '/api/ask/pilot') return handleAskLoomPilot(request, env);
     if (['/api/casual-reflection', '/api/casual-greetings'].includes(pathname)) return handleCasualReflection(request, env);
     if (pathname === '/api/openrouter-loom') return handleOpenRouterLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
-    if (pathname === '/api/loom-companion') return handleLoomCompanion(request, env);
+    if (pathname === '/api/loom-companion') return json({ available: false }, request.method === 'GET' ? 200 : 503);
+    if (pathname === '/api/partner-share') return handlePartnerShare(request, env);
     if (pathname === '/api/reflect') return handleLoomReflection(request, env);
     if (pathname === '/api/ask') return handleAskLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
     if (pathname === '/api' || pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);

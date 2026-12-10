@@ -10,3 +10,26 @@ main[data-page=Today] .bloom-stage[data-loom-handoff] {
  transition:none;
 }
 .loom-dock[data-loom-handoff][aria-hidden=true] {pointer-events:none}
+
+/* The small message and mascot land together instead of leaving the message behind. */
+main[data-page=Today] .bloom-garden>.speech{
+ opacity:var(--loom-message-alpha,1);
+ transform:var(--loom-message-transform,none);
+ transform-origin:center;
+}
+main[data-page=Today] .loom-home-dock[data-loom-handoff]{
+ top:max(10px,env(safe-area-inset-top));bottom:auto;
+ width:max-content;max-width:min(calc(100vw - 30px),15rem);height:auto;
+ display:flex;gap:4px;align-items:center;justify-content:flex-end;
+ padding:4px 5px 4px 12px;border-radius:20px;
+ background:var(--white);color:var(--ink);border-color:var(--rule);
+ transform:translateY(var(--loom-compact-enter,0px));
+}
+main[data-page=Today] .loom-home-dock img{flex:none;width:46px;height:46px}
+main[data-page=Today] .loom-dock-message{
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+ min-width:0;max-width:18ch;overflow:hidden;text-align:start;font:.72rem/1.23 Space,sans-serif;
+}
+@media (prefers-reduced-motion:reduce){
+ main[data-page=Today] .loom-home-dock[data-loom-handoff]{transform:none}
+}

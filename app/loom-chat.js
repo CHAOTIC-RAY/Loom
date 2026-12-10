@@ -1,5 +1,5 @@
 import {animate} from './motion.js';
-import {askLoomCompanion,casualConsent,casualReflection,casualTopic,casualUnlocked,companionAvailable,lockCasual,setCasualConsent,unlockCasual} from './loom-casual-client.js';
+import {casualConsent,casualReflection,casualTopic,casualUnlocked,lockCasual,setCasualConsent,unlockCasual} from './loom-casual-client.js';
 
 const prompts=[
  {label:"Name what you're feeling", lines:[
@@ -208,14 +208,12 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     typedStatus.textContent="We can leave it there for now. You can come back whenever you want.";
     return;
    }
-   let aiReady=false;
-   if(casualSupported&&casualConsent()){aiReady=casualUnlocked()||await companionAvailable();}
+   const aiReady=casualSupported&&casualUnlocked();
    if(aiReady){
     waiting=true;send.disabled=true;typedStatus.textContent='Loom is thinking…';
     let result=null;
     try{
-     if(await companionAvailable())result=await askLoomCompanion({message,mode:'reflection'});
-     if(!result&&casualUnlocked()){
+     if(casualUnlocked()){
       const topic=picked!==null&&picked!=='another'?casualTopic(picked):session.lastAiTopic||'general';
       result=await casualReflection(topic);
      }
@@ -231,7 +229,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     }
     drawPreview();
     if(picked!==null)choose(picked);
-    typedStatus.textContent=result?.limited?'AI preview has reached its daily limit. Local reflection still works.':'AI preview couldn’t reply. You can still use local reflection.';
+    typedStatus.textContent=result?.limited?"The shared preview has reached its daily limit. Local reflection still works.":result?.busy?"The AI provider is busy. Local reflection still works.":"The AI preview could not reply. Local reflection still works.";
     return;
    }
    if(picked!==null){choose(picked);return}
@@ -241,18 +239,16 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
   const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,composer);
   const preview=node('details',null,'loom-casual-preview');
-  async function drawPreview(){
-   const hasPublic=casualSupported?await companionAvailable():false;
-   const active=casualSupported&&casualConsent()&&(casualUnlocked()||hasPublic);
-   privacy.textContent=active?'AI replies use a stateless preview without saving your messages.':"Your words stay on this device. They aren't saved or sent.";
-   if(!casualSupported)return;
-   preview.replaceChildren(node('summary',active?'AI reflection is on':'Optional AI reflection preview'));
-   preview.append(node('p','Loom can reply gently in your own words using NVIDIA / OpenRouter. Your journal and health logs stay on this device.','muted'));
+  function drawPreview(){
+   const active=casualSupported&&casualUnlocked();
+   privacy.textContent=active?"A broad topic may be sent for a suggested question. Your words stay on this device.":"Your words stay on this device. They are not saved or sent.";
+   preview.hidden=!casualSupported||active;
+   preview.replaceChildren();
+   if(preview.hidden){preview.open=false;return;}
+   preview.append(node('summary','Optional AI reflection preview'));
+   preview.append(node('p','A broad topic can be sent for a suggested question. Your words, journal, mood and cycle details stay on this device. Unlock with a private access code.','muted'));
    if(!casualConsent()){
     preview.append(button('Allow AI replies',()=>{if(setCasualConsent(true))drawPreview();else typedStatus.textContent='This device could not save your preference.'},'quiet'));return;
-   }
-   if(active){
-    preview.append(button('Turn off AI replies',()=>{setCasualConsent(false);session.turns=session.turns.filter(turn=>!turn.ai);delete session.lastAiTopic;draw();drawPreview();},'quiet'));return;
    }
    const key=Object.assign(node('input'),{type:'password',placeholder:'Private access code',autocomplete:'off',spellcheck:false,maxLength:43,required:true});key.setAttribute('aria-label','Private access code');
    const unlock=Object.assign(node('button','Unlock AI preview','quiet'),{type:'submit'});

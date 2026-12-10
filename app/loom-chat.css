@@ -158,6 +158,13 @@
  display:grid;gap:5px;padding:7px 0 calc(7px + env(safe-area-inset-bottom));
  border-block-start:1px solid var(--rule);background:var(--paper);
 }
+/* Fill the conversation with the dock, not a blank strip below the Reply field. */
+.loom-chat[data-mode=reflection]{display:flex;flex-direction:column}
+.loom-chat[data-mode=reflection] .loom-chat-content{
+ display:flex;flex:1 0 auto;flex-direction:column;inline-size:min(100%,740px);
+ margin-block:0;padding-block-end:0;
+}
+.loom-chat[data-mode=reflection] .loom-reflection-dock{margin-block-start:auto}
 .loom-reflection-dock .loom-reflection-privacy{margin:0}
 .loom-chat .loom-reflection-compose input{border-radius:18px;background:var(--white)}
 .loom-chat[data-mode=reflection] .loom-chat-reflection-status{max-inline-size:min(92%,620px)}

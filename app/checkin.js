@@ -2,7 +2,6 @@ import {floralIcon} from './floral-icons.js';
 import {choiceMotion} from './motion.js';
 import * as M from './model.js';
 import {mountMascot,resolveMascotAppearance} from './mascot.js';
-import {askLoomCompanion,casualConsent,companionAvailable} from './loom-casual-client.js';
 
 const topics=[
  ['mood','Mood','♡','How are you feeling today?'],
@@ -225,22 +224,7 @@ export function launchCheckin(date,H,startTopic){
  async function handleReply(line){
   const next=parseCheckinReply(line,replyTopic,canLogDesire());
   if(!next){
-   if(casualConsent()&&await companionAvailable()){
-    replyNotice.textContent='Loom is thinking…';
-    const d=M.cycle(getData(),date),p=M.periodOn(getData(),date);
-    const cyclePhase=d?(p?.kind==='period'||d.day<=5?'period':d.day<=13?'follicular':d.day<=16?'ovulation':'luteal'):'';
-    const res=await askLoomCompanion({message:line,mode:'checkin',cyclePhase,mood:current.mood||''});
-    replyNotice.textContent='';
-    if(res?.reply){
-     echo(line);
-     display(res.reply,'talk');
-     const links=node('div',null,'talk-topics checkin-quick-replies');
-     if(openReflection)links.append(button('Take a moment',openReflection,'talk-tile'));
-     links.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null,'')},'talk-tile'));
-     answers.append(links);footer.append(button('Back to check-in',()=>choose(),'quiet'));
-     return;
-    }
-   }
+
    if(replyTopic==='talk'){echo('Keep talking');casual(true);return}
    replyNotice.textContent=replyExamples[replyTopic]||'Try “I feel happy,” “log cramps,” or “just talk.” You can also pick a quick reply.';
    replyInput.focus({preventScroll:true});return;

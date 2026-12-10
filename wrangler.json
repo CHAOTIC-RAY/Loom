@@ -28,6 +28,10 @@
       {
         "name": "LOOM_CASUAL_REFLECTION_BUDGET",
         "class_name": "CasualReflectionBudget"
+      },
+      {
+        "name": "LOOM_PARTNER_SHARE",
+        "class_name": "PartnerShare"
       }
     ]
   },
@@ -40,7 +44,25 @@
     },
     {
       "tag": "loom_casual_reflection_v1",
-      "new_sqlite_classes": ["CasualReflectionBudget"]
+      "new_sqlite_classes": [
+        "CasualReflectionBudget"
+      ]
+    },
+    {
+      "tag": "loom_partner_share_v1",
+      "new_sqlite_classes": [
+        "PartnerShare"
+      ]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LOOM_PARTNER_RATE",
+      "namespace_id": "924117",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
     }
   ]
 }
