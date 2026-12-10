@@ -156,7 +156,12 @@
 .guide-shelf {display:grid;gap:7px;scroll-margin-block-start:12px}
 .guide-shelf-jumps {
  display:flex;align-items:center;gap:6px;max-inline-size:100%;overflow-x:auto;
- overscroll-behavior-inline:contain;scrollbar-width:thin;padding:1px 2px 6px;
+ overscroll-behavior-inline:contain;scrollbar-width:thin;padding:1px 28px 6px 2px;
+ mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 28px),transparent 100%);
+}
+[dir=rtl] .guide-shelf-jumps {
+ padding:1px 2px 6px 28px;
+ mask-image:linear-gradient(to left,#000 0,#000 calc(100% - 28px),transparent 100%);
 }
 .guide-shelf-jumps .quiet {
  flex:none;min-block-size:40px;border-color:var(--rule);border-radius:999px;padding:6px 12px;

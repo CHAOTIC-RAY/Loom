@@ -45,18 +45,21 @@
   bottom:max(18px,env(safe-area-inset-bottom));
   inset-inline-end:max(var(--loom-desktop-gutter),calc((100vw - var(--loom-desktop-rail) - var(--loom-desktop-main))/2 + var(--loom-desktop-gutter)));
  }
- #live {bottom:max(18px,env(safe-area-inset-bottom));left:calc(50% + var(--loom-desktop-rail)/2)}
+ #live {top:max(18px,env(safe-area-inset-top));bottom:auto;left:calc(50% + var(--loom-desktop-rail)/2)}
  :root[dir=rtl] #live {left:calc(50% - var(--loom-desktop-rail)/2)}
  #app>#main[data-page=Today]:has(.bloom-summary) {
   display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
-  align-items:start;gap:14px clamp(18px,3vw,34px);
+  align-items:start;gap:18px clamp(20px,3vw,36px);
  }
- #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-greeting,.bloom-week-panel,.home-viewing,.home-notebook,.sample-notice,.loom-featured-for-you) {
+ #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-greeting,.bloom-week-panel,.home-viewing,.home-notebook,.sample-notice) {
   grid-column:1/-1;margin:0;
  }
- #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-summary,.bloom-reading) {grid-column:1;margin:0}
+ #main[data-page=Today]:has(.bloom-summary)>:is(.bloom-summary,.loom-featured-for-you,.bloom-reading) {grid-column:1;margin:0}
  #main[data-page=Today]:has(.bloom-summary)>.bloom-garden {
-  grid-column:2;grid-row:span 2;align-self:center;margin:0;
+  grid-column:2;grid-row:3/span 3;align-self:center;margin:0;
+ }
+ #main[data-page=Today]:has(.bloom-summary):has(.home-viewing)>.bloom-garden {
+  grid-row:4/span 3;
  }
  #main[data-page=Today] .bloom-garden .speech {font-size:.9rem}
  #main[data-page=Today] .bloom-garden .bloom-stage {height:clamp(222px,29vw,390px)}

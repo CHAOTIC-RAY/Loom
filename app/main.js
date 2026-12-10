@@ -56,7 +56,7 @@ function formSheet(k,t,build){const f=node('form'),err=node('p','','error');err.
 function submit(f,text,run,err){const b=node('button',text,'primary');b.type='submit';f.append(err,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;err.textContent='';try{await run(new FormData(f))}catch(ex){err.textContent=ex.message}finally{b.disabled=false}}}
 const tabNames=['Today','Insights','Guides','Journal','Settings'];
 const tabFor=r=>({Pills:'Insights',Patterns:'Insights',Calendar:'Insights',Messages:'Guides',Support:'Guides',Partner:'Settings'})[r]||r;
-function page(next,noFocus=false){const prior=route;if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}if(prior==='Checkin'&&next!==prior){disposeCheckin();disposeCheckin=()=>{};}route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader'&&next!=='Checkin')main.focus({preventScroll:true});
+function page(next,noFocus=false){clearTimeout(toastTimer);live.classList.remove('shown');const prior=route;if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}if(prior==='Checkin'&&next!==prior){disposeCheckin();disposeCheckin=()=>{};}route=next;if(sheet.open)sheet.close();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader'&&next!=='Checkin')main.focus({preventScroll:true});
  if(prior!==next&&!['GuideReader','Ask','Checkin'].includes(prior)&&!['GuideReader','Ask','Checkin'].includes(next)){const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1));const mark=tabs.querySelector('[aria-current=page] svg');if(mark)animate(mark,[{transform:'translateY(2px) scale(.82)'},{transform:'translateY(-2px) scale(1.07)',offset:.66},{transform:'translateY(0) scale(1)'}],235)}
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
@@ -109,24 +109,31 @@ function showToday(){
   add(node('div',null,'bloom-summary-actions'),primary(pill?pillAction:!pastOrToday?'Log today':p?'Edit period dates':'Log period',pill?openPill:openDates),
    pill?null:button('Dates & history',history,'quiet bloom-history')));
  if(summary){summary.classList.add('bloom-summary');if(pill)summary.classList.add('pill-checkin-tile');const mark=floralIcon(pill?'pill':'cycle','bloom-summary-glyph');summary.append(mark)}
+ const openCheckin=()=>checkin(pastOrToday?selected:now);
  const forYou={data,node,add,button,article};
  const insightsCard=renderDailyForYou(forYou,now,true),featuredCard=renderFeaturedForYou(forYou,now);
  const garden=node('section',null,'garden bloom-garden'),{mood,form,src}=resolveMascotAppearance(data,selected);
- const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to check in again?':'I’m glad you’re here. How are you feeling today?';
+ const cyclePhase=!discreet&&!pill&&d?(p?.kind==='period'||d.day<=5?'period':d.day<=13?'follicular':d.day<=16?'ovulation':'luteal'):'';
+ if(cyclePhase)garden.dataset.phase=cyclePhase;
+ if(!discreet&&(mood||log?.energy))garden.dataset.aura=mood?mood.toLowerCase().replace(/\s+/g,'-'):'logged';
+ const pillDue=pill&&pack?.scheduled&&!dose&&selected===now;
+ const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':p?.kind==='period'&&!log&&d?'Day '+d.day+' — want to log flow, cramps, or how you feel?':!log&&d&&!pill?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
  garden.dataset.form=form;
- const openCheckin=()=>checkin(pastOrToday?selected:now);
- const b=button(speech,openCheckin,'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
- const stage=button('',openCheckin,'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
+ const tapTarget=pillDue?()=>checkin(now,'pill'):openCheckin;
+ const b=button(speech,tapTarget,'speech');b.setAttribute('aria-label','Check in with Loom. '+speech);
+ const stage=button('',tapTarget,'bloom-stage');stage.setAttribute('aria-label','Check in with Loom');
  const canvas=Object.assign(node('canvas'),{width:480,height:480,hidden:true});canvas.setAttribute('aria-hidden','true');
  const art=Object.assign(node('img'),{src,alt:''});
  const shadow=node('span',null,'bloom-ground');shadow.setAttribute('aria-hidden','true');
- add(stage,shadow,canvas,art);add(garden,b,stage);
+ const aura=garden.dataset.aura?add(node('span',null,'bloom-aura'),node('i'),node('i'),node('i')):null;
+ if(aura)aura.setAttribute('aria-hidden','true');
+ add(stage,shadow,aura,canvas,art);add(garden,b,stage);
  const dock=button('',openCheckin,'loom-dock');
  dock.hidden=true;dock.setAttribute('aria-label','Quick check-in with Loom');
  dock.append(Object.assign(node('img'),{src:art.src,alt:'',width:64,height:64}));
  const notebook=section('YOUR RECORDS',selected===now?'Today’s notebook':selectedLabel+' notebook',node('p',!discreet&&log?'Your check-in is saved in Journal.':'Your records stay on this device.','muted'),button('Open Journal',()=>page('Journal')));
  notebook.classList.add('home-notebook');
- add(main,hero,weekPanel,viewing,summary,garden,insightsCard,featuredCard,notebook,dock);
+ add(main,hero,weekPanel,viewing,summary,featuredCard,garden,insightsCard,notebook,dock);
  disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
  disposeSticker=connectSticker({stage,dock,navigation:tabs,onReduce:()=>data.settings.reduced});
 }
@@ -564,7 +571,8 @@ function showLoomChat(sec){
     toggle.setAttribute('aria-expanded',String(state.historyOpen));
    });
    toggle.setAttribute('aria-controls',conversations.id);toggle.setAttribute('aria-expanded',String(state.historyOpen));
-   controls.prepend(toggle);
+   const close=chatIcon('Close','close',()=>exitLoomChat(true));close.id='loom-chat-close';
+   controls.prepend(toggle);controls.append(close);
    host.addEventListener('keydown',e=>{
     if(e.key!=='Tab'||sheet.open)return;
     const focusable=[...host.querySelectorAll('button,input,textarea,a[href],summary')].filter(el=>!el.disabled&&el.getClientRects().length);
@@ -607,7 +615,10 @@ function journal(){
  const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
  const header=title('MY PRIVATE NOTEBOOK','The journal','A place to keep the little things you want to remember.');header.classList.add('journal-title');
  const todayStamp=Object.assign(node('time',M.pretty(now,formatDate)),{dateTime:now});
- const front=add(node('section',null,'journal-front'),add(node('div',null,'journal-front-copy'),node('p','TODAY','eyebrow'),todayStamp,node('p',data.entries[now]?'You have a check-in for today.':'There’s room for a few words whenever you’re ready.','muted')),floralIcon('journal','journal-front-art'));
+ const frontActions=add(node('div',null,'toolbar'),
+  primary(data.entries[now]?'Update today’s check-in':'Write with Loom',()=>checkin(now,'journal-guided')),
+  button('Write on my own',()=>checkin(now,'journal'),'quiet'));
+ const front=add(node('section',null,'journal-front'),add(node('div',null,'journal-front-copy'),node('p','TODAY','eyebrow'),todayStamp,node('p',data.entries[now]?'You have a check-in for today.':'There’s room for a few words whenever you’re ready.','muted'),frontActions),floralIcon('journal','journal-front-art'));
  const filters=node('div',null,'chips journal-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Filter journal');
  for(const t of ['All','Check-ins','Periods','Pills']){
   const b=button(t,()=>{journalFilter=t;render();main.querySelector('.journal-filters [aria-pressed=true]')?.focus()},'chip');
@@ -641,7 +652,8 @@ function journal(){
  }
  if(!entries.size){
   const showAll=journalFilter==='All'||journalFilter==='Check-ins';
-  list.append(add(node('section',null,'journal-empty'),floralIcon('journal','journal-empty-icon'),node('h2',showAll?'A fresh page':'Nothing recorded here yet.'),node('p',showAll?'Tap Loom to start a private journal entry. A sentence is enough.':'Records will appear here once you save them.','muted')));
+  const emptyArt=Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:88,height:88});
+  list.append(add(node('section',null,'journal-empty'),emptyArt,node('h2',showAll?'A fresh page':'Nothing recorded here yet.'),node('p',showAll?'Tap Loom to start a private journal entry. A sentence is enough.':'Records will appear here once you save them.','muted')));
  }
  const dock=button('',event=>{event.currentTarget.focus({preventScroll:true});checkin(now,loomDesktop.matches?'journal-guided':'journal')},'loom-dock journal-dock');dock.id='journal-dock';dock.setAttribute('aria-label','Check in today');dock.setAttribute('aria-haspopup','dialog');
  add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write today','journal-dock-label'));

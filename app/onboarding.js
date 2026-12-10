@@ -218,7 +218,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
      feedback.textContent=!visibleOptions.length?'These topics are already saved. You can reply “keep memory as is”.':multi?'I can only match the choices shown here. Try an exact label, or separate multiple choices with commas.':'I can only match the choices shown here. Try an exact label, or tap a card.';
      return;
     }
-    draft[key]=result.kind==='skip'?(multi?[]:null):multi?result.values:result.values[0];
+    draft[key]=result.kind==='skip'?(multi?[]:null):multi?Array.from(new Set([...(draft[key]||[]),...result.values])):result.values[0];
     reply.value='';replyDrafts.delete(key);reflect();
     feedback.textContent=result.kind==='skip'?'No answer selected. Continue when you’re ready.':last?'Choices updated. Save when you’re ready.':'Choices updated. Continue when you’re ready.';
    });

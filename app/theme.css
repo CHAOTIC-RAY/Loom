@@ -3,7 +3,7 @@
  color-scheme:dark;--paper:#211a26;--white:#2c2331;--ink:#f7eaf3;--quiet:#d5bfd0;--rule:#604c61;--plum:#efb9da;
  --rose:#492b3b;--sage:#2d4036;--gold:#473925;--lav:#40314f;--accent:#f4b4cc;
  --night-raised:#332738;--night-on-accent:#2b1930;--paper-grain:none;
- background:#17111c;
+ background:var(--paper);
 }
 :root[data-theme=dark] .eyebrow{color:#d2aeca}
 :root[data-theme=dark] :focus-visible{outline-color:#f3bade}
@@ -14,7 +14,8 @@
 :root[data-theme=dark] .danger{color:#ffc3d0;border-color:#9e5b72;background:#512837}
 :root[data-theme=dark] :is(.error,.tile-foot,.bento-arrow,.guide-art){color:#f3bace}
 :root[data-theme=dark] :is(.metrics,.share-preview,.calendar-detail){background:var(--night-raised);border-color:var(--rule)}
-:root[data-theme=dark] :is(input,select,textarea){background:#2c2231;border-color:#705871}
+:root[data-theme=dark] :is(input,select,textarea){color-scheme:dark;background:#2c2231;border-color:#705871}
+:root[data-theme=dark] input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.88) sepia(.12) saturate(.7)}
 :root[data-theme=dark] input::placeholder,:root[data-theme=dark] textarea::placeholder{color:#c8aec3}
 :root[data-theme=dark] .choice:has(input:checked){color:#ffe1ef;background:#593349;border-color:#b67e9b}
 :root[data-theme=dark] .recorded{background:#512e44!important;color:#f4dae9}

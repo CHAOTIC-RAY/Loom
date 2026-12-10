@@ -68,7 +68,7 @@ export function launchCheckin(date,H,startTopic){
  const heading=node('h1',journalMode?'Write with Loom':'With Loom');heading.id='loom-checkin-title';
  const meta=node('p',M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device','talk-date');
  const header=add(node('header',null,'checkin-header'),
-  add(node('div',null,'checkin-header-inner'),closeButton,stage,add(node('div',null,'checkin-header-copy'),heading,meta),controls));
+  add(node('div',null,'checkin-header-inner'),closeButton,add(node('div',null,'checkin-header-copy'),heading,meta),controls));
  const question=node('h2',null,'talk-bubble');question.id='talk-question';question.tabIndex=-1;question.setAttribute('aria-live','polite');
  const transcript=node('div',null,'checkin-transcript');transcript.setAttribute('aria-label','Messages in this session');
  const answers=node('div',null,'talk-answers');answers.setAttribute('aria-labelledby','talk-question');
@@ -92,7 +92,7 @@ export function launchCheckin(date,H,startTopic){
  const active=add(node('section',null,'checkin-active'),
   add(node('div',null,'checkin-message is-loom'),add(node('div',null,'checkin-bubble'),node('p','Loom','eyebrow'),question)),
   add(node('div',null,'checkin-composer'),answers,error,footer));
- add(body,transcript,active);add(scene,header,body,replyDock);scene.setAttribute('aria-labelledby',heading.id);
+ add(body,stage,transcript,active);add(scene,header,body,replyDock);scene.setAttribute('aria-labelledby',heading.id);
  const reduce=()=>getData().settings.reduced||matchMedia('(prefers-reduced-motion: reduce)').matches;
  function close(){if(!pending)onExit()}
  function echo(text){

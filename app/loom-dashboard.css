@@ -24,7 +24,7 @@ main[data-page=Today] .bloom-week{margin:3px 0 0;gap:0}
 .bloom-week .day[aria-pressed=true] .bloom-weekday{color:var(--ink);font-weight:750}
 .bloom-week .recorded .week-marks .bleed{background:var(--loom-dot)}
 :root[data-theme=dark] .bloom-week .week-marks :is(.taken,.skipped,.check){background:#f2cbc8}
-.bloom-summary{position:relative;isolation:isolate;display:grid;gap:4px;margin-block:8px 7px;padding:13px 14px 12px;background:radial-gradient(ellipse at 92% 12%,var(--loom-blossom),var(--loom-blossom-soft) 58%,var(--white) 105%);border-color:var(--loom-blossom-line);overflow:hidden}
+.bloom-summary{position:relative;isolation:isolate;display:grid;gap:5px;margin-block:10px;padding:16px 16px 14px;background:radial-gradient(ellipse at 92% 12%,var(--loom-blossom),var(--loom-blossom-soft) 58%,var(--white) 105%);border-color:var(--loom-blossom-line);overflow:hidden}
 .bloom-summary h2{font-size:clamp(1.55rem,7vw,2.28rem);line-height:1.02;letter-spacing:-.04em}
 .bloom-summary .eyebrow{color:var(--quiet)}
 .bloom-summary-detail{font-size:.84rem;line-height:1.3;max-width:85%}
@@ -37,15 +37,24 @@ main[data-page=Today] .bloom-garden{--bloom-halo:var(--loom-halo);width:100%;mar
 main[data-page=Today] .bloom-garden[data-form=Tulip]{--bloom-halo:#afc38e}
 main[data-page=Today] .bloom-garden[data-form=Poppy]{--bloom-halo:#eca89c}
 main[data-page=Today] .bloom-garden[data-form=Cosmos]{--bloom-halo:#bca3e4}
+main[data-page=Today] .bloom-garden[data-phase=period]{--bloom-halo:#e89bb5}
+main[data-page=Today] .bloom-garden[data-phase=follicular]{--bloom-halo:#9fc79d}
+main[data-page=Today] .bloom-garden[data-phase=ovulation]{--bloom-halo:#c7a7ea}
+main[data-page=Today] .bloom-garden[data-phase=luteal]{--bloom-halo:#e6c385}
+main[data-page=Today] .bloom-garden[data-phase] .speech{border-color:color-mix(in srgb,var(--bloom-halo) 52%,var(--rule));background:color-mix(in srgb,var(--white) 90%,var(--bloom-halo))}
 .bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:44px}
-main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,405px);height:clamp(216px,calc(47dvh - 50px),332px);margin-block:-4px 0;isolation:isolate;overflow:visible}
+main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,420px);height:clamp(220px,31dvh,335px);margin-block:-2px 0;isolation:isolate;overflow:visible}
+@media(max-width:899px){
+ main[data-page=Today] .bloom-garden{margin-block:4px 20px}
+ main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(260px,35dvh,340px);margin-block:2px 0}
+}
 main[data-page=Today] .bloom-garden .bloom-stage :is(canvas,img){width:auto;height:100%;max-width:100%;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;filter:drop-shadow(0 7px 9px color-mix(in srgb,var(--loom-ground) 42%,transparent))}
 .bloom-stage::before,.bloom-ground{position:absolute;display:block;pointer-events:none;content:"";inset:1% 2% 0;z-index:-1;background:radial-gradient(ellipse 49% 45% at 50% 53%,color-mix(in srgb,var(--bloom-halo,var(--loom-halo)) 62%,transparent) 0%,color-mix(in srgb,var(--bloom-halo,var(--loom-halo)) 34%,transparent) 43%,transparent 100%)}
 .bloom-ground{inset:83% 18% 3%;background:radial-gradient(ellipse 50% 50%,var(--loom-ground) 0%,transparent 100%);opacity:.30}
 main[data-page=Today] .bloom-garden[data-docked=true] .bloom-stage{height:12px;overflow:hidden}
 :root[data-theme=dark] .bloom-stage::before{opacity:.66}
 :root[data-theme=dark] main[data-page=Today] .bloom-garden.garden{background:none}
-.bloom-reading{margin-top:3px;background:transparent;border-color:transparent;padding:4px 0 0}
+.bloom-reading{margin-top:12px;padding:16px 18px}
 .bloom-reading .bloom-reading-tile{min-height:100px;padding:12px 14px;border-color:var(--rule);width:100%;border-radius:17px}
 .bloom-reading h2{font-size:1.37rem}
 .loom-cycle-summary,.loom-pattern-panel{overflow:hidden}
@@ -115,7 +124,7 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 
 .loom-daily-for-you-attribution {padding-block:4px}
 .loom-daily-for-you-attribution p {line-height:1.35}
-.loom-featured-for-you {display:grid;gap:8px;margin:12px 0}
+.loom-featured-for-you {display:grid;gap:8px;margin:10px 0 4px}
 .loom-featured-for-you h2 {font-size:clamp(1.24rem,4vw,1.54rem);line-height:1.16}
 .loom-featured-for-you-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .loom-featured-for-you-card {
@@ -135,23 +144,21 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  .loom-featured-for-you-mark {display:none}
 }
 
-/* Today ambient lighting: texture is static; only opacity and translation move. */
+/* Today ambient lighting: full-bleed so edges never cut off on scroll or wide screens. */
 #app:has(>#main[data-page=Today]) {position:relative}
 #app:has(>#main[data-page=Today])::before,
 #app:has(>#main[data-page=Today])::after {
- content:"";position:absolute;z-index:-1;pointer-events:none;inset-block-start:0;
+ content:"";position:fixed;z-index:-1;pointer-events:none;inset:0;
 }
 #app:has(>#main[data-page=Today])::before {
- inset-inline:6%;block-size:min(920px,120dvh);
- background:radial-gradient(ellipse at 69% 23%,#efaccb83,transparent 61%),
-  radial-gradient(ellipse at 20% 42%,#cdbee98c,transparent 70%),
-  radial-gradient(ellipse at 79% 75%,#f7dfab70,transparent 67%);
- opacity:.78;animation:loom-today-glow 22s ease-in-out infinite alternate;
+ inset:-8%;
+ background:radial-gradient(ellipse 58% 48% at 72% 22%,#efaccb7a,transparent 72%),
+  radial-gradient(ellipse 62% 55% at 18% 46%,#cdbee982,transparent 76%),
+  radial-gradient(ellipse 56% 48% at 78% 78%,#f7dfab66,transparent 74%);
+ opacity:.8;animation:loom-today-glow 22s ease-in-out infinite alternate;
 }
 #app:has(>#main[data-page=Today])::after {
- inset-inline:0;block-size:min(1000px,136dvh);
- background-image:var(--paper-grain);opacity:.55;
- mask-image:linear-gradient(#000 70%,transparent 100%);
+ background-image:var(--paper-grain);opacity:.48;
 }
 :root[data-theme=dark] #app:has(>#main[data-page=Today])::before {
  background:radial-gradient(ellipse at 69% 23%,#a94b865d,transparent 61%),
@@ -164,5 +171,49 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 }
 @media(prefers-reduced-motion:reduce){
  #app:has(>#main[data-page=Today])::before {animation:none}
+ .bloom-garden[data-aura] .bloom-stage::before,.bloom-aura i {animation:none}
 }
 :root[data-reduced=true] #app:has(>#main[data-page=Today])::before {animation:none}
+:root[data-reduced=true] .bloom-garden[data-aura] .bloom-stage::before,:root[data-reduced=true] .bloom-aura i {animation:none}
+
+/* Mood ring breathing aura & botanical sparkles around the mascot. */
+.bloom-garden[data-aura] .bloom-stage::before {
+ animation:loom-aura-breathe 5.5s ease-in-out infinite;
+}
+.bloom-aura {position:absolute;inset:0;pointer-events:none;z-index:3}
+.bloom-aura i {
+ position:absolute;display:block;width:9px;height:9px;border-radius:50% 0 50% 50%;
+ background:color-mix(in srgb,var(--bloom-halo,var(--loom-halo)) 72%,#fff);
+ opacity:.78;animation:loom-spark-float 4.8s ease-in-out infinite;
+}
+.bloom-aura i:nth-child(1){top:16%;left:18%;animation-delay:0s}
+.bloom-aura i:nth-child(2){top:24%;right:16%;width:7px;height:7px;animation-delay:1.4s}
+.bloom-aura i:nth-child(3){bottom:20%;left:22%;width:8px;height:8px;animation-delay:2.6s}
+@keyframes loom-aura-breathe {
+ 0%,100% {transform:scale(1);opacity:.78}
+ 50% {transform:scale(1.07);opacity:1}
+}
+@keyframes loom-spark-float {
+ 0%,100% {transform:translateY(0) rotate(0deg);opacity:.45}
+ 50% {transform:translateY(-8px) rotate(18deg);opacity:.95}
+}
+
+/* Glassmorphic / soft-elevated surfaces & mascot empty states. */
+:is(.bloom-week-panel,.bloom-summary,.loom-daily-for-you,.home-notebook,.loom-featured-for-you-card,.loom-insights-empty) {
+ backdrop-filter:blur(10px);
+ box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 55%,transparent),0 8px 24px -14px color-mix(in srgb,var(--plum) 18%,transparent);
+}
+:root[data-theme=dark] :is(.bloom-week-panel,.bloom-summary,.loom-daily-for-you,.home-notebook,.loom-featured-for-you-card,.loom-insights-empty) {
+ box-shadow:inset 0 1px 0 #ffffff14,0 10px 26px -14px #00000070;
+}
+.loom-insights-empty {
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;
+ margin-block:6px 14px;
+}
+.loom-insights-empty h2 {font-size:1.3rem;margin-block:2px 4px}
+.loom-insights-empty .primary {margin-top:8px;justify-self:start}
+.loom-empty-mascot {display:block;object-fit:contain;filter:drop-shadow(0 6px 10px color-mix(in srgb,var(--plum) 20%,transparent))}
+@media(max-width:460px){
+ .loom-insights-empty{grid-template-columns:1fr;justify-items:center;text-align:center}
+ .loom-insights-empty .primary{justify-self:center}
+}

@@ -59,6 +59,7 @@
  background-position:0 18px;
 }
 .journal-empty .journal-empty-icon{width:31px;height:31px;color:var(--plum)}
+.journal-empty .loom-empty-mascot{display:block;margin:0 auto 8px;object-fit:contain;filter:drop-shadow(0 6px 10px color-mix(in srgb,var(--plum) 20%,transparent))}
 .journal-empty h2{font-style:italic;font-size:1.61rem}
 .journal-empty .muted{font-size:.88rem;line-height:1.45;max-width:28ch;background:var(--journal-paper);border-radius:8px;padding-inline:3px}
 :is(main[data-page=Journal],.loom-checkin-background[data-source=Journal]) .journal-dock{bottom:calc(78px + env(safe-area-inset-bottom,0px));background:var(--white);border-color:var(--journal-edge)}

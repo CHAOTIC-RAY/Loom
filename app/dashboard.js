@@ -4,6 +4,7 @@ import {guide} from './guides.js';
 import {suggestedGuideIds} from './knowledge-library.js';
 import {motionAllowed} from './motion.js';
 import {mountInsightCalendar} from './insight-calendar.js';
+import {resolveMascotAppearance} from './mascot.js';
 
 const preferredGuideIds=data=>suggestedGuideIds(M.memoryGuidePrefs(data));
 export function selectDailyForYou(data,day=M.dateKey()){
@@ -106,5 +107,9 @@ export function renderDashboard(H){
  const calendar=mountInsightCalendar(H);
  const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
  const daily=renderDailyForYou(H,now),featured=renderFeaturedForYou(H,now);
- add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),daily,featured,jump,widgets,record,patternsPanel,calendar,foot);
+ const isEmpty=!stats.length&&!records.length&&!Object.keys(data.entries).length;
+ const emptyHero=isEmpty?add(node('section',null,'panel loom-insights-empty'),
+  Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:76,height:76}),
+  add(node('div'),node('p','GETTING STARTED','eyebrow'),node('h2','Your patterns will bloom here'),node('p','Log a first period date, pill dose, or quick check-in with Loom to start building your timeline.','muted'),primary('Check in with Loom',()=>checkin(now)))):null;
+ add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,patternsPanel,calendar,daily,featured,foot);
 }
