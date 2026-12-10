@@ -1,7 +1,7 @@
 import {createCloudBackupSettings} from './loom-cloud-backup.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
-import {casualConsent,casualGreetingDeck,casualSupported as cloudPreviewSupported,setCasualConsent,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,followupDisclosure} from './loom-casual-client.js';
+import {casualConsent,casualGreetingDeck,casualSupported as cloudPreviewSupported,setCasualConsent,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -362,7 +362,8 @@ function showSettings(){
    else openSheet('YOUR CHOICE','AI follow-ups',node('p',followupDisclosure),primary('Allow AI follow-ups',()=>apply(true)));
   });
   toggle.id='loom-ai-followup-setting';toggle.setAttribute('aria-pressed',String(followupsEnabled()));
-  appendGroup(prefs,'AI follow-ups','Loom replies on this device. For everyday topics, AI can add a follow-up question.',toggle);
+  appendGroup(prefs,'AI follow-ups','Loom replies on this device. For everyday topics, AI can add a follow-up question.',toggle,
+   followupsEnabled()&&webFollowupStatus()&&node('p',webFollowupStatus(),'muted'));
  }else if(cloudPreviewSupported()&&!demo){
   const consent=button(casualConsent()?'Turn off AI reflection preview':'Allow AI reflection preview',()=>{
    if(casualConsent()){setCasualConsent(false);render();main.querySelector('#casual-preview-setting')?.focus();}

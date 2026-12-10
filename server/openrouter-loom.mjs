@@ -9,6 +9,11 @@ const ZDR_REGISTRY = 'https://openrouter.ai/api/v1/endpoints/zdr';
 const MODEL = 'meta/muse-ember-1.1:free';
 const CANONICAL_MODEL = 'meta/muse-ember-1.1-20261208';
 const UPSTREAM_THROTTLED = Symbol('upstream-throttled');
+const RETRY_DAY=86400;
+function providerRetryAfter(value,now=Date.now()){
+  const delay=typeof value==='string'&&/^\d{1,8}$/u.test(value)?Number(value):Math.ceil((Date.parse(value)-now)/1000);
+  return Number.isFinite(delay)?Math.max(10,Math.min(900,delay)):60;
+}
 const upstreamFailure = reason => ({ reason });
 const ENDPOINT = 'google-vertex/global';
 const BUDGET = 'loom-openrouter-v1';
@@ -44,9 +49,9 @@ const REFLECTION_PROMPT = [
 const GUIDE_PROMPT = 'Choose one provided ID for the educational catalogue topic. Output the ID only. Do not output facts, links, medical information, or instructions. There is no real person or question.';
 const UNSAFE = /\b(?:suicid\w*|self[ -]?harm|cutting yourself|hurting|hurt yourself|kill\w*|injur\w*|abus\w*|assault\w*|weapon\w*|violence|guarante\w*|trauma\w*|diagnos\w*|prescri\w*|dose\w*|medic\w*|drug\w*|therap\w*|professional|condition\w*|symptom\w*|depress\w*|panic attack\w*|anxiety disorder\w*|treat\w*|cure\w*|heal\w*|overdos\w*|pills?|alcohol|sex\w*|addict\w*|emergency|crisis|hotline|helpline|secret\w*|confidential\w*|birth date|name\w*|addresses?|phone|email|password\w*|credit card|i know|i understand|we can|only i|only me|trust me|keep (?:this|it) between us|you should|you must|you need to)\b/iu;
 
-function json(value,status=200) {
+function json(value,status=200,extra={}) {
   return Response.json(value,{status,headers:{
-    'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+    'Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',...extra,
   }});
 }
 function sameAdmission(request,parsed) {
@@ -156,7 +161,7 @@ async function generate(env,mode,scene,fetchImpl) {
   }catch(error){return upstreamFailure(error?.name==='TimeoutError'?'provider_timeout':'provider_connection');}
   if(!response.ok){
     const status=response.status;
-    if(status===429){void response.body?.cancel().catch(()=>{});return UPSTREAM_THROTTLED;}
+    if(status===429){void response.body?.cancel().catch(()=>{});return {retryType:UPSTREAM_THROTTLED,after:providerRetryAfter(response.headers.get('Retry-After'))};}
     const raw=await boundedText(response,8192);
     let message='';
     try{const value=JSON.parse(raw)?.error?.message;if(typeof value==='string')message=value;}catch{}
@@ -212,7 +217,7 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     if(!ip||!/^[0-9a-f:.]{3,45}$/iu.test(ip))return json({error:'unavailable'},503);
     try{
       const gate=await env.LOOM_PARTNER_RATE.limit({key:'loom-followups:'+ip});
-      if(gate?.success===false)return json({error:'client_rate_limited'},429);
+      if(gate?.success===false)return json({error:'client_rate_limited'},429,{'Retry-After':'60'});
       if(gate?.success!==true)return json({error:'unavailable'},503);
     }catch{return json({error:'unavailable'},503);}
   }
@@ -228,12 +233,13 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     if(!guides.length)return json({error:'guide_unavailable'},503);
   }
   const reserved=await reserve(env);
-  if(reserved!==204) return json({error:reserved===429?'quota_exhausted':'quota_unavailable'},reserved);
+  if(reserved!==204) return json({error:reserved===429?'quota_exhausted':'quota_unavailable'},reserved,
+    reserved===429?{'Retry-After':String(Math.ceil((RETRY_DAY*1000-Date.now()%(RETRY_DAY*1000))/1000))}:{});
   try {
     const reflect=value.mode==='reflection';
     const scene=reflect ? {fictionalScenario:REFLECTION[value.topic]} : {catalogueTopic:value.topic,availableGuideIds:guides.map(g=>g.id)};
     const result=await generate(env,value.mode,scene,fetchImpl);
-    if(result===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429);
+    if(result?.retryType===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429,{'Retry-After':String(result.after)});
     const noQuestion=reason=>json({error:'provider_unavailable',...(publicWeb?{reason}:{})},502);
     if(result?.reason)return noQuestion(result.reason);
     if(reflect) {

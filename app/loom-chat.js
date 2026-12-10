@@ -1,7 +1,7 @@
 import {animate} from './motion.js';
 import {createLoomLoader} from './loom-loader.js';
 import {chatMascot} from './loom-chat-mascot.js';
-import {casualConsent,casualReflection,casualTopic,casualUnlocked,openRouterUnlocked,setCasualConsent,unlockCasual,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,webFollowup,followupDisclosure} from './loom-casual-client.js';
+import {casualConsent,casualReflection,casualTopic,casualUnlocked,openRouterUnlocked,setCasualConsent,unlockCasual,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,webFollowup,followupDisclosure,followupsCoolingDown} from './loom-casual-client.js';
 
 const prompts=[
  {label:"Name what you're feeling", lines:[
@@ -180,7 +180,6 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const web=webFollowupsSupported();
   const providerAvailable=()=>casualSupported&&(web?followupsEnabled():openRouterUnlocked());
   const autoOn=()=>providerAvailable()&&(web||Boolean(session.autoQuestions));
-  let waitUntil=0;
   const opening=node('div',null,'loom-chat-turn is-loom');
   add(opening,avatar(),add(node('div',null,'loom-chat-bubble'),
    node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind?")));
@@ -296,7 +295,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const watchRemoval=new MutationObserver(()=>{if(!shell.isConnected){cancelAutomatic();activeLifetime.abort();watchRemoval.disconnect();}});
   watchRemoval.observe(document.getElementById('main')||main,{childList:true,subtree:true});
   async function addAutomaticQuestion(topic,turn){
-   if(!topic||!autoOn()||automaticPending||waiting||Date.now()<waitUntil)return;
+   if(!topic||!autoOn()||automaticPending||waiting||(web&&followupsCoolingDown()))return;
    const pending={turn,abort:web?new AbortController():null};automaticPending=pending;
    if(web){
     activity.hidden=false;
@@ -307,11 +306,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    finally{if(automaticPending===pending){automaticPending=null;hideTyping();}}
    if(pending.cancelled||!shell.isConnected||!autoOn()||session.turns.at(-1)!==turn)return;
    if(providerAvailable()&&validQuestion(result)){turn.autoQuestion=result.reply;draw();return;}
-   if(web){
-    waitUntil=Date.now()+(result?.limited?300000:60000);
-    typedStatus.textContent=result?.limited?'Loom’s shared AI follow-up limit has been reached. Your conversation still works on this device.':result?.throttled?'Too many AI follow-ups in a short time. Try again in a minute. Your conversation still works on this device.':result?.busy?'OpenRouter is rate-limiting AI follow-ups. Your conversation still works on this device.':result?.unavailable?'The free AI service couldn’t add a follow-up. Loom’s on-device replies still work.':'No AI follow-up this time. Your conversation still works on this device.';
-    return;
-   }
+   if(web)return;
    session.autoQuestions=false;drawPreview();draw();
    typedStatus.textContent=result?.limited?'Loom’s preview quota is used up. Automatic questions are off for this chat; local replies still work.':result?.busy?'OpenRouter rate-limited this request. Automatic questions are off for this chat; local replies still work.':'The AI question wasn’t available. Automatic questions are off for this chat; local replies still work.';
   }
@@ -361,14 +356,14 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const preview=node('details',null,'loom-casual-preview');
   function drawPreview(){
    if(web){
-    originLabel.textContent=autoOn()?'Loom · AI follow-ups on':'Loom · On this device';
-    privacy.textContent=autoOn()?'AI follow-ups on · Only broad topics are shared. Your words stay on this device.':"Your conversation stays on this device. It isn't saved.";
+    originLabel.textContent='Loom · On this device';
+    privacy.textContent="Your words stay on this device. This chat isn’t saved.";
     preview.hidden=!casualSupported||autoOn();
     preview.replaceChildren();
     if(preview.hidden){preview.open=false;return;}
     preview.append(node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'),
      button('Turn on AI follow-ups',()=>{
-      if(setFollowupsEnabled(true)){drawPreview();typedStatus.textContent='AI follow-ups are on. You can turn them off in Settings.';field.focus({preventScroll:true});}
+      if(setFollowupsEnabled(true)){drawPreview();field.focus({preventScroll:true});}
       else typedStatus.textContent='This device could not save your preference.';
      },'quiet'));
     return;

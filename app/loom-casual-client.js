@@ -78,23 +78,52 @@ export async function casualReflection(topic){
  return body.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300?{reply:body.reply}:null;
 }
 
-const followupKey='loom-ai-followups-consent-v1';
+const followupKey='loom-ai-followups-consent-v1', cooldownKey='loom-ai-followups-cooldown-v1';
+const followupStatusText=Object.freeze({
+ quota_exhausted:'The free shared daily limit has been reached. Loom will try again after it resets.',
+ provider_rate_limited:'OpenRouter is limiting requests. Loom will try again on a later message.',
+ client_rate_limited:'Too many requests in a short time. Loom will try again on a later message.',
+ unavailable:'The free AI service couldn’t add a question. This doesn’t affect local replies.',
+});
+let cooldown=null;
+function clearFollowupCooldown(){
+ cooldown=null;try{sessionStorage.removeItem(cooldownKey);}catch{}
+}
+function getFollowupCooldown(){
+ let stored;
+ try{stored=JSON.parse(sessionStorage.getItem(cooldownKey)||'null');}catch{}
+ const next=stored&&Object.hasOwn(followupStatusText,stored.code)&&Number.isFinite(stored.until)&&stored.until>(cooldown?.until??0)?stored:cooldown;
+ return next?.until>Date.now()?next:null;
+}
+export const followupsCoolingDown=()=>Boolean(getFollowupCooldown());
+export const webFollowupStatus=()=>followupStatusText[getFollowupCooldown()?.code]||'';
+function delayFollowup(code,header){
+ const now=Date.now(), max=code==='quota_exhausted'?86400:900;
+ const delay=typeof header==='string'&&/^\d{1,8}$/u.test(header)?Number(header):Math.ceil((Date.parse(header)-now)/1000);
+ const seconds=Number.isFinite(delay)?Math.max(10,Math.min(max,delay)):code==='quota_exhausted'?300:60;
+ cooldown={code,until:now+seconds*1000};
+ try{sessionStorage.setItem(cooldownKey,JSON.stringify(cooldown));}catch{}
+}
 export const webFollowupsSupported=()=>!globalThis.LoomAndroid;
 export const followupsEnabled=()=>{try{return webFollowupsSupported()&&localStorage.getItem(followupKey)==='1'}catch{return false}};
 export function setFollowupsEnabled(value){
- try{if(value)localStorage.setItem(followupKey,'1');else localStorage.removeItem(followupKey);return true}catch{return false}
+ try{if(value)localStorage.setItem(followupKey,'1');else{localStorage.removeItem(followupKey);clearFollowupCooldown();}return true}catch{return false}
 }
 export const followupDisclosure='OpenRouter receives only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
 export async function webFollowup(topic,signal){
- if(!followupsEnabled()||!topics.has(topic)||topic==='general')return null;
- const timeout=AbortSignal.timeout(16000);
- const r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
-  headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
- if(!followupsEnabled())return null;
- const body=await r.json().catch(()=>null);
- if(r.status===429)return {limited:body?.error==='quota_exhausted',busy:body?.error==='provider_rate_limited',throttled:body?.error==='client_rate_limited'};
- if(r.status===502||r.status===503)return {unavailable:true};
- return r.ok&&body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300?{reply:body.reply}:null;
+ if(!followupsEnabled()||followupsCoolingDown()||!topics.has(topic)||topic==='general')return null;
+ try{
+  const timeout=AbortSignal.timeout(16000);
+  const r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
+  if(!followupsEnabled())return null;
+  const body=await r.json().catch(()=>null);
+  if(r.status===429){delayFollowup(Object.hasOwn(followupStatusText,body?.error)?body.error:'unavailable',r.headers.get('Retry-After'));return null;}
+  if(!r.ok){delayFollowup('unavailable');return null;}
+  if(body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300)return {reply:body.reply};
+  delayFollowup('unavailable');
+ }catch{if(!signal?.aborted&&followupsEnabled())delayFollowup('unavailable');}
+ return null;
 }
 
 const GREETINGS_CACHE='loom-generic-greetings-v1';

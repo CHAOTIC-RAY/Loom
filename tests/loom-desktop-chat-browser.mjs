@@ -131,7 +131,7 @@ try{
  }`);
  await button('Guides');await wait(()=>pageIs('Guides'));await button('Take a moment');await wait(panel);
  await click('.loom-casual-preview summary');await button('Turn on AI follow-ups');
- await wait(()=>js('document.querySelector(".loom-reflection-privacy").textContent.includes("broad topic")'));
+ await wait(()=>js('localStorage.getItem("loom-ai-followups-consent-v1")==="1"'));
  await type('reflection-intent','I am overwhelmed by the synthetic PineDesk 91');await button('Reply');
  await wait(()=>js('document.querySelector(".loom-chat-reflection-thread").textContent.includes("manageable")'));
  assert.deepEqual(await js('window.syntheticReflection'),[{mode:'reflection',topic:'pressure',consent:true}]);

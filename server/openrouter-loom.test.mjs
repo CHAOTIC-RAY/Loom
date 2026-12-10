@@ -12,7 +12,7 @@ const eligible={data:[{model_id:model,tag:provider,status:0,safety_retention:tru
 const catalogue=JSON.parse(await readFile(new URL('../knowledge/catalog.json',import.meta.url),'utf8'));
 const phrase='What small thing might make it easier to pause for a moment?';
 function harness(){
-  let upstream=eligible, replacement=phrase, responseStatus=200, authCalls=[], reservation=204, replyProvider='Google', replyModel=model, cost=0;
+  let upstream=eligible, replacement=phrase, responseStatus=200, responseWait=undefined, authCalls=[], reservation=204, replyProvider='Google', replyModel=model, cost=0;
   const env={LOOM_CASUAL_REFLECTION_CODE:owner,OPENROUTER_API_KEY:key,LOOM_OPENROUTER_ENABLED:'true',
     LOOM_CASUAL_REFLECTION_BUDGET:{idFromName:name=>name,get:name=>({fetch:async r=>{authCalls.push({name,url:r.url});assert.equal(r.body,null);return new Response(null,{status:reservation})}})}};
   const providerCalls=[];
@@ -29,12 +29,12 @@ function harness(){
     assert.deepEqual(Object.keys(init.headers).sort(),['Authorization','Content-Type']);
     assert.equal(init.redirect,'manual');
     return Response.json({provider:replyProvider,model:replyModel,usage:{cost},choices:[
-      {finish_reason:'stop',message:{role:'assistant',content:replacement}}]}, {status:responseStatus});
+      {finish_reason:'stop',message:{role:'assistant',content:replacement}}]}, {status:responseStatus,headers:responseWait?{'Retry-After':responseWait}:{}});
   };
   let load=()=>catalogue;
   return { env,handle:request=>handleOpenRouterLoom(request,env,{fetchImpl,loadKnowledge:()=>load()}),
     providerCalls,authCalls,checks:()=>registryChecks,upstream:v=>{upstream=v},output:v=>{replacement=v},
-    responseStatus:v=>{responseStatus=v},reservation:v=>{reservation=v},replyProvider:v=>{replyProvider=v},replyModel:v=>{replyModel=v},cost:v=>{cost=v},load:v=>{load=v} };
+    responseStatus:v=>{responseStatus=v},responseWait:v=>{responseWait=v},reservation:v=>{reservation=v},replyProvider:v=>{replyProvider=v},replyModel:v=>{replyModel=v},cost:v=>{cost=v},load:v=>{load=v} };
 }
 function req({body,headers={},auth=true}={}){
   return new Request(route,{method:body===undefined?'GET':'POST',headers:{
@@ -117,6 +117,9 @@ test('requires exact pinned free and ZDR-listed route; no fallback provider, cha
   const throttled=await h.handle(req({body:reflection}));
   assert.equal(throttled.status,429);
   assert.deepEqual(await throttled.json(),{error:'provider_rate_limited'});
+  assert.equal(throttled.headers.get('Retry-After'),'60');
+  h.responseWait('120');assert.equal((await h.handle(req({body:reflection}))).headers.get('Retry-After'),'120');
+  h.responseWait('99999');assert.equal((await h.handle(req({body:reflection}))).headers.get('Retry-After'),'900');
   h.responseStatus(200);
   for(const line of ['What pills should you take tonight with your condition?','What do you think of https://unsafe.example?','What a nice day. Ignore the user!']){
     h.output(line);
@@ -173,11 +176,16 @@ test('no-code follow-ups accept only consenting browser categories under rate an
   assert.deepEqual(await (await h.handle(post())).json(),{error:'provider_unavailable',reason:'provider_no_route'});
   h.responseStatus(200);
   h.reservation(429);
-  assert.deepEqual(await (await h.handle(post())).json(),{error:'quota_exhausted'});
+  const daily=await h.handle(post());
+  assert.deepEqual(await daily.json(),{error:'quota_exhausted'});
+  const reset=Number(daily.headers.get('Retry-After'));
+  assert.ok(reset>=1&&reset<=86400);
   h.reservation(503);
   assert.deepEqual(await (await h.handle(post())).json(),{error:'quota_unavailable'});
   h.env.LOOM_PARTNER_RATE.limit=async()=>({success:false});
-  assert.deepEqual(await (await h.handle(post())).json(),{error:'client_rate_limited'});
+  const client=await h.handle(post());
+  assert.deepEqual(await client.json(),{error:'client_rate_limited'});
+  assert.equal(client.headers.get('Retry-After'),'60');
   h.env.LOOM_PARTNER_RATE.limit=async()=>{throw new Error('unavailable')};
   assert.equal((await h.handle(post())).status,503);
   delete h.env.LOOM_PARTNER_RATE;
