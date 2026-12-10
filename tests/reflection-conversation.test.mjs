@@ -18,3 +18,11 @@ test('preserves safety, clinical and journal routing',()=>{
  assert.equal(localReflectionTurn('open my journal').action,'journal');
  assert.equal(localReflectionTurn('another question').action,'prompt');
 });
+
+test('clarifies feeling unwell and handles the exact low-mood typo from the report',()=>{
+ const t=localReflectionTurn('im not feeling well');
+ assert.equal(t.cue,'unwell');assert.match(t.reply,/physical, emotional/);
+ assert.match(localReflectionTurn('both',{previousCue:t.cue}).reply,/sounds hard/);
+ assert.equal(localReflectionTurn('im geeling low',{previousCue:t.cue}).cue,'low');
+ assert.match(localReflectionTurn('just listen',{previousCue:'low'}).reply,/without trying to fix it/);
+});

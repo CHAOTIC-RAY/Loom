@@ -88,13 +88,15 @@ export function reflectionIntent(value){
  if(has(/\b(?:what (?:can|could|should|do) i do(?: now| next| first)?|where (?:do|should|can) i start|something i can do|next (?:small )?step|make a plan|first move|need to get started|help me get started|feeling stuck|i feel stuck|im stuck)\b/u))
   return {focus:1,cue:'next'};
  if(has(/\b(?:stress(?:ed|ing(?: out)?|ful)?|anxious|anxiety|worri\w*|on edge|panick\w*|panic|scared|afraid|nervous|tense|uneasy)\b/u))return {focus:0,cue:'worry'};
- if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|feel(?:ing)? (?:really |pretty |a bit |a little )?lo+w\b|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
+ if(has(/\b(?:not feel(?:ing)? (?:very )?(?:well|good|okay|ok|great)|feel(?:ing)? (?:unwell|sick))\b/u))return {focus:0,cue:'unwell'};
+ if(has(/\b(?:sad|down (?:today|lately|at the moment)|feeling down|feel down|(?:feel(?:ing)?|geeling|feling|feelin) (?:really |pretty |a bit |a little )?lo+w\b|really down|upset|heartbroken|low mood|grief|grieving|depressed|empty inside|numb|rough day|hard time|hard day)\b/u))return {focus:0,cue:'low'};
  if(has(/\b(?:angry|anger|frustrat\w*|irritat\w*|annoyed|embarrass\w*|ashamed|guilty|resent\w*|fed up)\b/u))return {focus:0,cue:'frustrated'};
  if(has(/\b(?:happy|grateful|relieved|great day|good day|feel(?:ing)? good|feel(?:ing)? calm|im proud|feel(?:ing)? proud|excited|good news)\b/u))return {focus:0,cue:'positive'};
  if(has(/\b(?:feel(?:ing|ings)?|emotions?|mixed up|needed to vent|want to vent|let it out|reflect on|wanna talk about (?:something|it)|not sure what i feel)\b/u))return {focus:0,cue:'feelings'};
  return null;
 }
 const followups=Object.freeze({
+ unwell:["I'm sorry you're not feeling well. Is it more physical, emotional, or a bit of both?","I'm listening. You can tell me what feels off, even if it's hard to describe."],
  low:["I’m sorry you’re feeling low today. Has something been weighing on you, or has it been a low day without a clear reason?","What would feel better right now: talking it through or taking a small break?"],
  worry:["That sounds unsettling. What’s the part you keep coming back to?","Would it help to name what’s in your control right now?"],
  pressure:["That sounds like a lot at once. What’s taking up the most space right now?","What is one thing that can wait?"],
@@ -115,12 +117,18 @@ export function localReflectionTurn(value,{picked=reflectionIntent(value),previo
   return {cue:'positive',reply:'I’m glad things feel a little better. Do you know what helped?'};
  if(/\b(?:nothing in particular|no clear reason|not sure why|dont know why|it just is)\b/u.test(text)&&previousCue)
   return {cue:previousCue,reply:'It’s okay not to know why. Is there anything that would make right now a little easier?'};
+ if(/\b(?:just (?:want|need) to (?:talk|vent)|just listen|dont want advice|no advice)\b/u.test(text))
+  return {cue:previousCue,reply:"Of course. I can listen without trying to fix it."};
+ if(/^(?:both|a bit of both|emotional(?:ly)?|physical(?:ly)?)$/u.test(text)&&previousCue==='unwell')
+  return {cue:'unwell',reply:text.startsWith('physic')
+   ?"I'm sorry you're feeling off physically. What have you noticed, and when did it start?"
+   :"That sounds hard. You can tell me a little about what's been going on, or just take a minute here."};
  if(picked&&typeof picked==='object'&&Object.hasOwn(followups,picked.cue))
   return {cue:picked.cue,focus:picked.focus,reply:followups[picked.cue][repeat?1:0]};
  if(Number.isInteger(picked)||['another','gentle','practical'].includes(picked))return {action:'prompt',picked};
- return {cue:previousCue,reply:previousCue
-  ? 'What feels most important about that right now?'
-  : 'What part of that would you like to talk through first?'};
+ return {cue:previousCue,reply:repeat
+  ? "You don't have to figure it out right now. I'm listening."
+  : "I'm listening. What would you like me to understand about it?"};
 }
 
 // Curated IDs only, held in the current conversation. A tone may run out before
@@ -155,10 +163,11 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   let waiting=false;
   const opening=node('div',null,'loom-chat-turn is-loom');
   add(opening,avatar(),add(node('div',null,'loom-chat-bubble'),
-   node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind? A sentence is enough. We can talk through a feeling, find one small next step, or think about who might help.")));
+   node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind?")));
   const thread=node('div',null,'loom-chat-reflection-thread');
   thread.setAttribute('aria-live','polite');
   const choices=node('div',null,'loom-chat-choices');choices.setAttribute('aria-label','Reflection prompts');
+  const options=add(node('details',null,'loom-reflection-options'),node('summary','Reflection options'),choices);
   const caution=node('p','Loom is not a therapist. If you are in immediate danger or need urgent help, contact your local emergency service.','loom-chat-caution muted');
   const composer=node('form',null,'loom-chat-composer loom-reflection-compose');
   const field=Object.assign(node('input'),{type:'text',name:'reflection-intent',autocomplete:'off',spellcheck:false,maxLength:350,
@@ -246,9 +255,9 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    event.preventDefault();if(waiting)return;
    const message=field.value;if(!message.trim())return;
    const picked=reflectionIntent(message);
-   field.value='';session.clinical=false;typedStatus.textContent='';
+   field.value='';options.open=false;session.clinical=false;typedStatus.textContent='';
    const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
-   const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:repeated&&!session.lastWasFollowup});
+   const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:(repeated||picked===null)&&!session.lastWasFollowup});
    if(turn.action==='journal'){putTurn({user:message,reply:'Opening your private Journal.'});writeJournal();return}
    if(turn.action==='urgent'){
     putTurn({user:message,reply:'If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.'});
@@ -262,7 +271,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    if(turn.action==='prompt'){choose(turn.picked,message);return}
    if(turn.cue)session.lastCue=turn.cue;
    if(Number.isInteger(turn.focus))session.focus=turn.focus;
-   session.lastWasFollowup=Boolean(repeated&&!session.lastWasFollowup);
+   session.lastWasFollowup=Boolean((repeated||picked===null)&&!session.lastWasFollowup);
    putTurn({user:message,reply:turn.reply});
   });
   function medicalNotice(){session.clinical=true;draw();typedStatus.textContent='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';}
@@ -289,7 +298,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    }catch{}finally{unlock.disabled=false;}error.textContent='The code was not accepted or the preview is offline.';});
    preview.append(form);
   }
-  add(body,opening,casualSupported&&preview,thread,typedStatus,choices,caution,composerDock);drawPreview();draw();
+  add(body,opening,casualSupported&&preview,thread,typedStatus,options,caution,composerDock);drawPreview();draw();
   // Keep the input within the visual viewport when a mobile overlay keyboard
   // does not resize the layout viewport. It is scoped to this conversation.
   if(window.visualViewport){
