@@ -231,7 +231,7 @@ function showCheckin(){
  const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
  const controls=add(node('div',null,'loom-checkin-controls'),expand);
  layoutCheckin();
- disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,openReflection,controls,
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
  layoutCheckin();
  panel.addEventListener('keydown',e=>{

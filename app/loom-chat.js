@@ -114,6 +114,9 @@ const followups=Object.freeze({
  positive:["I’m glad there’s something good to notice. What’s been making the difference?","What part of that would you like to remember?"],
  feelings:["What feels strongest about it right now?","Would you rather stay with that feeling or think about what would help?"]
 });
+export const urgentReflectionReply='If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.';
+export const clinicalReflectionReply='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';
+export const usableAiQuestion=result=>Boolean(result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase()));
 export function automaticQuestionTopic(picked,turn,original=''){
  // Even when a health concern is phrased like an everyday feeling, do not use
  // cloud follow-ups for it. The server independently accepts preset IDs only.
@@ -186,9 +189,8 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const thread=node('div',null,'loom-chat-reflection-thread');
   thread.setAttribute('aria-live','polite');
   const activity=node('div',null,'loom-reflection-typing');activity.hidden=true;
-  const choices=node('div',null,'loom-chat-choices');choices.setAttribute('aria-label','Reflection prompts');
+  const choices=node('div',null,'loom-chat-choices loom-suggestion-rail');choices.setAttribute('role','group');choices.setAttribute('aria-label','Reflection suggestions');
   const automaticPanel=node('div',null,'loom-auto-question-settings');
-  const options=add(node('details',null,'loom-reflection-options'),node('summary','Reflection options'),choices,automaticPanel);
   const caution=node('p','Loom is not a therapist. If you are in immediate danger or need urgent help, contact your local emergency service.','loom-chat-caution muted');
   const composer=node('form',null,'loom-chat-composer loom-reflection-compose');
   const field=Object.assign(node('input'),{type:'text',name:'reflection-intent',autocomplete:'off',spellcheck:false,maxLength:350,
@@ -223,13 +225,14 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    const latest=thread.querySelector('.is-loom:last-child h2');
    latest?.focus({preventScroll:true});latest?.scrollIntoView({block:'nearest'});
   }
+  const followupBubble=text=>add(node('div',null,'loom-auto-question'),node('p','AI follow-up','eyebrow'),node('p',text));
   function draw(){
    thread.replaceChildren();choices.replaceChildren();
    for(const turn of session.turns){
     if(turn.ai||turn.reply){const answer=node('h2',turn.ai||turn.reply,'loom-chat-reflection-answer');answer.tabIndex=-1;
      add(thread,turn.user&&add(node('div',null,'loom-chat-turn is-you'),add(node('div',null,'loom-chat-bubble'),node('p','You','eyebrow'),node('p',turn.user))),
       add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p',turn.ai?'Loom AI prompt':'Loom','eyebrow'),turn.localAck&&node('p',turn.localAck,'loom-chat-reflection-ack'),answer,
-       turn.autoQuestion&&add(node('div',null,'loom-auto-question'),node('p','Optional AI follow-up','eyebrow'),node('p',turn.autoQuestion)))));continue;}
+       turn.autoQuestion&&followupBubble(turn.autoQuestion))));continue;}
     const prompt=prompts[turn.focus];
     const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
@@ -241,10 +244,8 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
      choices.append(button(label,()=>choose(i),'quiet loom-chat-choice'));
     }
    }else{
-    const tweaks=node('div',null,'loom-chat-prompt-tweaks');tweaks.setAttribute('role','group');
-    tweaks.setAttribute('aria-label','Change the kind of prompt');
-    for(const {label,key} of toneActions)tweaks.append(button(label,()=>choose(key),'quiet loom-chat-choice'));
-    choices.append(tweaks,button('Pick a different topic',()=>{
+    for(const {label,key} of toneActions)choices.append(button(label,()=>choose(key),'quiet loom-chat-choice'));
+    choices.append(button('Pick a different topic',()=>{
      session.focus=null;typedStatus.textContent='';draw();choices.querySelector('button')?.focus();
     },'quiet loom-chat-choice'));
    }
@@ -270,14 +271,11 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     if(!providerAvailable())return;
     session.autoQuestions=!session.autoQuestions;
     if(!session.autoQuestions&&automaticPending)automaticPending.cancelled=true;
-    options.open=false;drawPreview();draw();field.focus({preventScroll:true});
+    drawPreview();draw();field.focus({preventScroll:true});
     typedStatus.textContent=session.autoQuestions?'Automatic AI questions are on for this chat.':'Automatic AI questions are off. Local replies still work.';
    },'quiet');
    toggle.setAttribute('aria-pressed',String(Boolean(session.autoQuestions)));
    automaticPanel.append(title,disclosure,toggle);
-  }
-  function validQuestion(result){
-   return result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase());
   }
   function hideTyping(){activity.hidden=true;activity.replaceChildren();}
   function cancelAutomatic(){
@@ -305,7 +303,11 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    try{result=await (web?webFollowup(topic,pending.abort.signal):casualReflection(topic))}catch{}
    finally{if(automaticPending===pending){automaticPending=null;hideTyping();}}
    if(pending.cancelled||!shell.isConnected||!autoOn()||session.turns.at(-1)!==turn)return;
-   if(providerAvailable()&&validQuestion(result)){turn.autoQuestion=result.reply;draw();return;}
+   if(providerAvailable()&&usableAiQuestion(result)){
+    turn.autoQuestion=result.reply;
+    thread.querySelector('.is-loom:last-child .loom-chat-bubble')?.append(followupBubble(result.reply));
+    return;
+   }
    if(web)return;
    session.autoQuestions=false;drawPreview();draw();
    typedStatus.textContent=result?.limited?'Loom’s preview quota is used up. Automatic questions are off for this chat; local replies still work.':result?.busy?'OpenRouter rate-limited this request. Automatic questions are off for this chat; local replies still work.':'The AI question wasn’t available. Automatic questions are off for this chat; local replies still work.';
@@ -318,7 +320,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    try{result=await casualReflection(topic)}catch{}
    finally{waiting=false;send.disabled=false;}
    if(!shell.isConnected||!casualUnlocked())return;
-   if(validQuestion(result)){
+   if(usableAiQuestion(result)){
     typedStatus.textContent='';putTurn({ai:result.reply,user:'Suggest an AI question'});return;
    }
    choose('another');
@@ -329,12 +331,12 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    const message=field.value;if(!message.trim())return;
    if(web)cancelAutomatic();
    const picked=reflectionIntent(message);
-   field.value='';options.open=false;session.clinical=false;typedStatus.textContent='';
+   field.value='';session.clinical=false;typedStatus.textContent='';
    const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
    const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:(repeated||picked===null)&&!session.lastWasFollowup});
    if(turn.action==='journal'){putTurn({user:message,reply:'Opening your private Journal.'});writeJournal();return}
    if(turn.action==='urgent'){
-    putTurn({user:message,reply:'If you may be in immediate danger, contact your local emergency service or seek urgent in-person help now. Do not wait for Loom.'});
+    putTurn({user:message,reply:urgentReflectionReply});
     return;
    }
    if(turn.action==='clinical'){medicalNotice();putTurn({user:message,reply:typedStatus.textContent});typedStatus.textContent='';return;}
@@ -350,9 +352,9 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    putTurn(localTurn);
    void addAutomaticQuestion(automaticQuestionTopic(picked,turn,web?message:''),localTurn);
   });
-  function medicalNotice(){session.clinical=true;draw();typedStatus.textContent='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';}
+  function medicalNotice(){session.clinical=true;draw();typedStatus.textContent=clinicalReflectionReply;}
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
-  const composerDock=add(node('div',null,'loom-reflection-dock'),options,privacy,composer,caution);
+  const composerDock=add(node('div',null,'loom-reflection-dock'),automaticPanel,privacy,choices,composer,caution);
   const preview=node('details',null,'loom-casual-preview');
   function drawPreview(){
    if(web){

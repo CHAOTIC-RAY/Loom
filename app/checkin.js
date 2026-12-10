@@ -1,5 +1,8 @@
 import {floralIcon} from './floral-icons.js';
 import {choiceMotion} from './motion.js';
+import {automaticQuestionTopic,clinicalReflectionReply,localReflectionTurn,reflectionIntent,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
+import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEnabled,webFollowup,webFollowupsSupported} from './loom-casual-client.js';
+import {createLoomLoader} from './loom-loader.js';
 import * as M from './model.js';
 import {mountMascot,resolveMascotAppearance} from './mascot.js';
 
@@ -54,10 +57,11 @@ export function parseCheckinReply(input,key,allowDesire=false){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,openReflection,onExit,controls,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
+ let talkCue=null,reflectionAbort=null,talkSafety=false,activeFollowup=null;
  let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
  const stage=node('div',null,'talk-mascot loom-chat-mascot'),body=node('div',null,'talk-body');
@@ -82,7 +86,9 @@ export function launchCheckin(date,H,startTopic){
  replyHelp.id='loom-checkin-reply-help';replyInput.setAttribute('aria-describedby',replyHelp.id);
  const replyNotice=node('p','','checkin-reply-notice');replyNotice.setAttribute('role','status');
  const replyForm=add(node('form',null,'checkin-reply-form'),replyInput,replySend);
- const replyDock=add(node('section',null,'checkin-reply-dock'),replyNotice,replyForm,replyHelp);
+ const replyChips=node('div',null,'talk-topics talk-menu checkin-quick-replies loom-suggestion-rail');
+ replyChips.setAttribute('role','group');replyChips.setAttribute('aria-label','Quick replies');
+ const replyDock=add(node('section',null,'checkin-reply-dock'),replyNotice,replyChips,replyForm,replyHelp);
  replyDock.setAttribute('aria-label','Reply to Loom');
  replyInput.addEventListener('input',()=>{replySend.disabled=!replyInput.value.trim();replyNotice.textContent=''});
  replyForm.addEventListener('submit',event=>{
@@ -98,11 +104,12 @@ export function launchCheckin(date,H,startTopic){
  function close(){if(!pending)onExit()}
  function echo(text){
   if(!text)return;
-  for(const [author,message,style] of [['Loom',question.textContent,'is-loom'],['You',text,'is-you']]){
+  for(const [author,message,style] of [['Loom',question.textContent,'is-loom'],['Loom · AI follow-up',activeFollowup,'is-loom'],['You',text,'is-you']]){
    if(!message)continue;
    transcript.append(add(node('div',null,'checkin-message '+style),
     add(node('div',null,'checkin-bubble'),node('p',author,'eyebrow'),node('p',message))));
   }
+  activeFollowup=null;
   while(transcript.childElementCount>12)transcript.firstElementChild.remove();
  }
  const canLogDesire=()=>{const goals=getData().settings.profile?.goals;return Boolean(current.desire)||(Array.isArray(goals)&&goals.includes('desire'))};
@@ -195,9 +202,8 @@ export function launchCheckin(date,H,startTopic){
  function choose(prompt='What would you like to log right now?'){
   display(prompt,'home');
   answers.append(node('p','Anything on your mind? Tell me in your own words, or choose a quick reply.','checkin-choice-intro'));
-  const tiles=node('div',null,'talk-topics talk-menu checkin-quick-replies');
-  tiles.setAttribute('role','group');tiles.setAttribute('aria-label','Quick replies');
-  const talk=button('Just talk',event=>{if(openReflection)openReflection(event);else casual()},'talk-tile checkin-just-talk');
+  const tiles=replyChips;
+  const talk=button('Just talk',()=>casual('Just talk',true),'talk-tile checkin-just-talk');
   talk.prepend(floralIcon('journal','talk-glyph'));tiles.append(talk);
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
@@ -206,7 +212,6 @@ export function launchCheckin(date,H,startTopic){
    const badge=logged[id]?node('span',null,'talk-saved'):null;badge?.setAttribute('aria-hidden','true');
    add(b,floralIcon(id==='desire'?glyph:id,'talk-glyph'),node('span',t),badge);tiles.append(b);
   }
-  answers.append(tiles);
   footer.append(button(changed?'Done':'Not now',close,'quiet'));
   if(Object.keys(current).length)footer.append(button('Remove check-in…',()=>{
    if(pending)return;
@@ -215,23 +220,78 @@ export function launchCheckin(date,H,startTopic){
    });
   },'talk-plain'));
  }
- function casual(followUp=false){
-  display(followUp?'You can take a moment here, or put whatever is on your mind into a private note.':'We don’t have to log anything. Want a quiet moment, or somewhere to write freely?','talk');
-  const links=node('div',null,'talk-topics checkin-quick-replies');
-  if(openReflection)links.append(button('Take a moment',openReflection,'talk-tile'));
-  links.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null,'')},'talk-tile'));
-  answers.append(links);footer.append(button('Back to check-in',()=>choose(),'quiet'));
+ const webReflection=()=>webFollowupsSupported()&&!getData().settings.demo&&!getData().settings.discreet;
+ function cancelReflection(){reflectionAbort?.abort();reflectionAbort=null;}
+ function casual(line,opening=false){
+  const typed=String(line||'');
+  const picked=opening?null:reflectionIntent(typed);
+  const turn=opening?null:localReflectionTurn(typed,{picked,previousCue:talkCue,repeat:Boolean(picked?.cue&&picked.cue===talkCue)});
+  const action=turn?.action;
+  if(action==='urgent')talkSafety=true;
+  if(action==='journal'){echo(typed);ask('notes',0,null);return;}
+  const prompt=opening?'We don’t have to log anything. What’s on your mind?':
+   action==='urgent'?urgentReflectionReply:
+   action==='clinical'?clinicalReflectionReply:
+   action==='enough'?'We can leave it there for now. You can come back whenever you want.':
+   action==='prompt'?picked==='practical'?'What small step could make the next hour a little easier?':
+    picked==='gentle'?'Is there a part of this you’d rather take slowly?':'What would you like me to understand better?':
+   turn.reply;
+  if(turn?.cue)talkCue=turn.cue;
+  if(typed)echo(typed);
+  display(prompt,'talk');
+  const controls=replyChips;
+  if(action!=='urgent'){
+   controls.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null)},'talk-tile'));
+   if(webReflection()&&!followupsEnabled()&&action!=='clinical'){
+    const choices=add(node('details',null,'checkin-followup-choice'),node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'));
+    choices.append(button('Turn on AI follow-ups',()=>{if(setFollowupsEnabled(true)){choices.remove();replyInput.focus({preventScroll:true});}},'quiet'));
+    answers.append(choices);
+   }
+  }
+  controls.append(button('Back to check-in',backToLogging,'quiet talk-tile'));
+  if(!opening&&!talkSafety&&webReflection()&&followupsEnabled()&&!followupsCoolingDown()&&typed.length<=350){
+   const topic=automaticQuestionTopic(picked,turn,typed);
+   if(topic)addTalkFollowup(topic);
+  }
+ }
+ async function addTalkFollowup(topic){
+  const request=new AbortController();reflectionAbort=request;
+  const resultSlot=node('div',null,'loom-reflection-typing');
+  answers.prepend(resultSlot);
+  resultSlot.append(createLoomLoader('Loom is thinking of a follow-up…',{compact:true}));
+  try{
+   const result=await webFollowup(topic,request.signal);
+   if(!scene.isConnected||request.signal.aborted||!usableAiQuestion(result)){
+    resultSlot.remove();return;
+   }
+   activeFollowup=result.reply;
+   resultSlot.classList.remove('loom-reflection-typing');
+   resultSlot.classList.add('loom-auto-question','checkin-talk-followup');
+   resultSlot.replaceChildren(node('p','AI follow-up','eyebrow'),node('p',result.reply));
+  }finally{
+   if(reflectionAbort===request)reflectionAbort=null;
+  }
+ }
+ function backToLogging(){talkCue=null;talkSafety=false;choose();}
+ function isExplicitLog(line){
+  const text=normalizeReply(line);
+  return /^(?:(?:i(?:'d| would) like to |i (?:want|need) to |can i |please )?)(?:log|track|record|add|edit|write|save)\s/u.test(text)||
+    /^(?:(?:a )?(?:private )?note\s*:)/u.test(text)||
+    Object.values(typedTopics).some(aliases=>aliases.includes(text));
  }
  async function handleReply(line){
   const next=parseCheckinReply(line,replyTopic,canLogDesire());
+  if(replyTopic==='talk'&&next?.key==='home'){echo(line);backToLogging();return;}
+  // In talk mode, a feeling in ordinary speech is not consent to log it.
+  // Explicit commands can still put a reviewable log form in this same chat.
+  if(replyTopic==='talk'&&(!next||next.key==='talk'||!isExplicitLog(line))){casual(line);return;}
   if(!next){
-
-   if(replyTopic==='talk'){echo('Keep talking');casual(true);return}
-   replyNotice.textContent=replyExamples[replyTopic]||'Try “I feel happy,” “log cramps,” or “just talk.” You can also pick a quick reply.';
+   if(replyTopic==='home'){casual(line);return;}
+   replyNotice.textContent=replyExamples[replyTopic]||'Try "I feel happy," "log cramps," or "just talk." You can also pick a quick reply.';
    replyInput.focus({preventScroll:true});return;
   }
-  if(next.key==='talk'){if(openReflection)openReflection();else casual();return}
-  if(next.key==='home'){choose();return}
+  if(next.key==='talk'){casual(line);return;}
+  if(next.key==='home'){choose();return;}
   const topic=next.key==='desire'?desireTopic:topics.find(t=>t[0]===next.key);
   if(replyTopic==='pill'&&next.key==='pill'){
    replyNotice.textContent=M.packDay(getData(),pillDate)?.scheduled?'Choose Taken or Skipped above to confirm. Nothing has been saved.':'There’s no scheduled tablet for that date. You can choose a different day.';
@@ -242,11 +302,11 @@ export function launchCheckin(date,H,startTopic){
   ask(next.key,0,next.values,next.draft);
  }
  function display(prompt,key='home'){
-  screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  cancelReflection();activeFollowup=null;screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
   replyTopic=key;replyDock.hidden=journalMode||key==='notes';
   scene.classList.toggle('has-reply',!replyDock.hidden);
   scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
-  question.textContent=prompt;answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
+  question.textContent=prompt;replyChips.replaceChildren();answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
   answers.className='talk-answers';
   if(scene.isConnected){question.focus({preventScroll:true});choiceMotion(question);stage.dispatchEvent(new Event('loom:mascot-update'));
    if(transcript.childElementCount)requestAnimationFrame(()=>{if(scene.isConnected&&!sheet.open)question.scrollIntoView({block:'nearest'});});
@@ -376,5 +436,5 @@ export function launchCheckin(date,H,startTopic){
   for(const name of ['focus','blur'])replyInput.addEventListener(name,updateKeyboard,{signal:events.signal});
  }
  question.focus({preventScroll:true});
- return ()=>{events.abort();guidedJournal?.destroy();release();};
+ return ()=>{cancelReflection();events.abort();guidedJournal?.destroy();release();};
 }
