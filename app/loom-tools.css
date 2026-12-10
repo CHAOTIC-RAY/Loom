@@ -1,0 +1,48 @@
+.loom-tools{width:min(100%,940px);margin-inline:auto;padding:8px 0 40px}
+.loom-tools-intro{margin-block:8px 23px}
+.loom-tools-intro .eyebrow{letter-spacing:.16em;color:var(--accent)}
+.loom-tools-intro h1{font:400 clamp(2.35rem,7vw,4.15rem)/1 Georgia,serif;margin:.16em 0 .2em}
+.loom-tools-intro .muted{margin:0;font-size:.92rem}
+.loom-tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.loom-tool-card{
+ display:grid;grid-template-rows:auto 1fr;gap:12px;position:relative;text-align:start;min-width:0;
+ min-height:183px;padding:15px 13px 15px;border:1px solid var(--rule);border-radius:20px;color:var(--ink);
+ align-content:start;background:var(--white);isolation:isolate;overflow:hidden;
+}
+.loom-tool-card:focus-visible,.loom-tools-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.loom-tool-card:hover{border-color:var(--accent)}
+.loom-tool-card:active .loom-tool-art{scale:.93}
+.loom-tool-meditate{background:linear-gradient(148deg,var(--rose),var(--white))}
+.loom-tool-night{background:linear-gradient(153deg,#4b3558,#2f2039);color:#fff3fa;border-color:#765e80}
+.loom-tool-play{background:linear-gradient(150deg,var(--sage),var(--white))}
+.loom-tool-settings{background:linear-gradient(150deg,var(--lav),var(--white))}
+.loom-tool-art{
+ display:grid;place-items:center;inline-size:49px;block-size:49px;border:1px solid currentColor;
+ border-radius:38% 48% 45% 55%;color:var(--accent);background:color-mix(in srgb,var(--white) 68%,transparent);
+ transform:rotate(-5deg);transition:scale .24s ease,color .24s ease;
+}
+.loom-tool-art svg{width:26px;height:26px;transform:rotate(5deg)}
+.loom-tool-night .loom-tool-art{color:#f8d5eb;background:#ffffff14}
+.loom-tool-night::after,.loom-tool-meditate::after{
+ content:"";position:absolute;z-index:-1;inset-inline-end:-37px;inset-block-start:-30px;
+ border:1px solid currentColor;border-radius:37% 56% 42% 65%;width:125px;height:125px;opacity:.12;
+ rotate:-12deg;box-shadow:0 0 0 12px color-mix(in srgb,currentColor 42%,transparent),0 0 0 24px color-mix(in srgb,currentColor 20%,transparent);
+}
+.loom-tool-copy{display:grid;justify-items:start;align-content:start;gap:5px;min-width:0}
+.loom-tool-copy strong{font:400 clamp(1.16rem,4.2vw,1.65rem)/1.1 Georgia,serif;text-wrap:balance}
+.loom-tool-detail{font-size:.62rem;text-transform:uppercase;letter-spacing:.07em;color:var(--quiet);font-weight:700}
+.loom-tool-night .loom-tool-detail{color:#efc5e1}
+.loom-tool-description{font-size:.77rem;line-height:1.35;color:var(--quiet);max-width:31ch}
+.loom-tool-night .loom-tool-description{color:#f5e5f2}
+.loom-tool-arrow{position:absolute;inset-block-start:14px;inset-inline-end:12px;color:currentColor;opacity:.75}
+.loom-tool-arrow svg{width:19px;height:19px}
+[dir=rtl] .loom-tool-arrow svg{scale:-1 1}
+.loom-tools[data-sound-playing=true] .loom-tool-night .loom-tool-detail::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-inline-end:6px;background:#f9bce1;vertical-align:2px}
+.loom-tools-back{margin-block:-3px 13px}
+@media (min-width:700px){
+ .loom-tools{padding-block-start:22px}
+ .loom-tools-grid{gap:16px}
+ .loom-tool-card{padding:21px;min-height:206px}
+ .loom-tool-arrow{inset-block-start:21px;inset-inline-end:21px}
+ .loom-tool-description{font-size:.91rem}
+}

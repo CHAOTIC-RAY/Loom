@@ -65,7 +65,7 @@ try{
  await ask('Log journal today: Exact private note.');await button('Save to my journal');
  await wait(async()=>/Journal note saved/.test(await result()));
  await ask('What did I write in my journal today?');assert.match(await result(),/Exact private note/);
- await button('Close');await button('Settings');await button('Discreet Home');
+ await button('Close');await button('Tools');await button('Settings');await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
  await button('Guides');await button('Ask Loom');await button('Ask or log from my records');
  assert.equal(await js('!!document.querySelector(".loom-local-ask textarea")'),false);

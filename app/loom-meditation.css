@@ -1,18 +1,73 @@
-.loom-meditation{display:grid;gap:9px;color:var(--ink);text-align:center;justify-items:center}
-.loom-meditation>.muted{max-inline-size:42ch;font-size:.86rem;line-height:1.35}
-.loom-meditation-bloom{display:grid;place-items:center;inline-size:min(100%,176px);block-size:min(30dvh,168px);min-block-size:108px}
-.loom-meditation-petals{position:relative;width:100px;height:100px;transform:scale(.82);transform-origin:center}
-.loom-meditation-petals i{position:absolute;inset:0;transform:rotate(var(--petal-angle));display:grid;place-items:center}
-.loom-meditation-petals i::before{content:"";position:absolute;width:44px;height:64px;inset-block-start:0;border:1px solid color-mix(in srgb,var(--accent) 48%,var(--rule));border-radius:52% 48% 50% 50%;background:linear-gradient(154deg,var(--rose),color-mix(in srgb,var(--accent) 43%,var(--lav)));transform:translateY(-11px)}
-.loom-meditation-petals i:nth-child(even)::before{background:linear-gradient(122deg,var(--lav),color-mix(in srgb,var(--accent) 42%,var(--sage)))}
-.loom-meditation[data-started=true] .loom-meditation-petals{animation:loom-petal-breathe 8s cubic-bezier(.42,0,.58,1) infinite paused}
-.loom-meditation[data-running=true] .loom-meditation-petals{animation-play-state:running}
-@keyframes loom-petal-breathe{0%,100%{transform:scale(.82) rotate(-5deg)}50%{transform:scale(1.18) rotate(7deg)}}
-.loom-meditation[data-still=true] .loom-meditation-petals{animation:none}
-.loom-meditation-cue{font:1.45rem/1.16 Georgia,serif;min-block-size:1.2em}
-.loom-meditation-time{font-variant-numeric:tabular-nums;color:var(--quiet);line-height:1.2}
-.loom-meditation-settings,.loom-meditation-controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
-.loom-meditation-settings label{font-size:.86rem;color:var(--quiet)}
-.loom-meditation-controls>*{min-inline-size:92px}
-.loom-meditation-help{margin-block-start:3px}
+:root:has(#sheet[open] .loom-meditation){overflow:hidden;scrollbar-gutter:auto}
+/* Full-bleed focus view. Motion is decorative; the cue and timer work independently. */
+#sheet:has(.loom-meditation){
+ --breath-ink:#472942;--breath-muted:#6b4c63;--breath-rule:#92688668;
+ --breath-paper:#fff8f4;--breath-wash:#f0dbe9;--breath-halo:#f6c8e880;--bloom-edge:#fff4f4a9;
+ inset:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;
+ box-sizing:border-box;border:0;border-radius:0;gap:0;
+ padding:calc(14px + env(safe-area-inset-top)) max(19px,env(safe-area-inset-right)) calc(17px + env(safe-area-inset-bottom)) max(19px,env(safe-area-inset-left));
+ background:radial-gradient(ellipse at 48% 47%,var(--breath-wash) 3%,var(--breath-paper) 77%);
+ color:var(--breath-ink);overflow-x:hidden;overscroll-behavior:contain;
+}
+:root[data-theme=dark] #sheet:has(.loom-meditation){
+ --breath-ink:#fff1f4;--breath-muted:#edcee0;--breath-rule:#edc0de6b;
+ --breath-paper:#25192a;--breath-wash:#442842;--breath-halo:#bc6bb783;--bloom-edge:#fff1f48c;
+}
+#sheet[open]:has(.loom-meditation){display:grid;grid-template-rows:auto minmax(min-content,1fr)}
+#sheet:has(.loom-meditation) .sheet-head{width:min(100%,900px);margin-inline:auto;align-items:center;z-index:1}
+#sheet:has(.loom-meditation) .sheet-head h2{font:400 clamp(1.55rem,4.6vw,2.25rem)/1.04 Georgia,serif;margin:0}
+#sheet:has(.loom-meditation) .sheet-head .eyebrow{letter-spacing:.16em;font-size:.65rem;color:var(--breath-muted);margin-bottom:5px}
+#sheet:has(.loom-meditation) .close{border:1px solid var(--breath-rule);background:transparent;border-radius:50%;height:44px;padding:0}
+.loom-meditation{
+ display:grid;grid-template-rows:minmax(155px,1fr) auto;align-items:center;justify-items:center;gap:5px;
+ width:min(100%,900px);margin-inline:auto;text-align:center;
+}
+.loom-meditation-bloom{
+ position:relative;display:grid;place-items:center;isolation:isolate;pointer-events:none;
+ width:min(100%,87vw,59dvh,460px);aspect-ratio:1;align-self:center;
+}
+.loom-breath-art{width:100%;height:100%;overflow:visible;z-index:1}
+.loom-breath-halo{
+ position:absolute;inset:-13%;border-radius:50%;
+ background:radial-gradient(closest-side,var(--breath-halo),transparent);opacity:.7;
+}
+.loom-flower-layer{
+ transform-box:view-box;transform-origin:center;
+ transform:rotate(var(--layer-tilt)) scale(calc(var(--layer-scale)*.86));
+}
+.loom-breath-mote{
+ position:absolute;left:8%;top:38%;inline-size:6px;block-size:6px;border-radius:50%;
+ background:#da87b4;box-shadow:0 0 12px #e999c8;opacity:.64;
+}
+.loom-breath-mote:nth-of-type(3){left:87%;top:27%;scale:.7}
+.loom-breath-mote:nth-of-type(4){left:24%;top:83%;scale:.56}
+.loom-breath-mote:nth-of-type(5){left:76%;top:76%;scale:.5}
+.loom-meditation[data-started=true] .loom-flower-layer{animation:loom-flower-unfold 8s cubic-bezier(.42,0,.58,1) var(--layer-delay) infinite paused}
+.loom-meditation[data-started=true] .loom-breath-halo{animation:loom-bloom-halo 8s ease-in-out infinite paused}
+.loom-meditation[data-started=true] .loom-breath-mote{animation:loom-bloom-drift 8s ease-in-out var(--mote-delay) infinite paused}
+.loom-meditation[data-running=true] :is(.loom-flower-layer,.loom-breath-halo,.loom-breath-mote){animation-play-state:running}
+@keyframes loom-flower-unfold{
+ 0%,100%{transform:rotate(var(--layer-tilt)) scale(calc(var(--layer-scale)*.86))}
+ 50%{transform:rotate(calc(var(--layer-tilt) + var(--layer-turn))) scale(calc(var(--layer-scale)*1.15))}
+}
+@keyframes loom-bloom-halo{0%,100%{scale:.84;opacity:.61}50%{scale:1.12;opacity:1}}
+@keyframes loom-bloom-drift{0%,100%{transform:translate(-3px,5px);opacity:.32}50%{transform:translate(9px,-12px);opacity:.83}}
+.loom-meditation[data-still=true] :is(.loom-flower-layer,.loom-breath-halo,.loom-breath-mote){animation:none}
+.loom-meditation-copy{width:min(100%,370px);display:grid;justify-items:center;gap:10px;padding-block-end:clamp(1px,2dvh,16px)}
+.loom-meditation-cue{font:400 clamp(1.48rem,6.3vw,2rem)/1.12 Georgia,serif;min-block-size:1.15em;margin:0;text-wrap:balance}
+.loom-meditation-time{font-variant-numeric:tabular-nums;color:var(--breath-muted);line-height:1.15;letter-spacing:.045em;margin:0}
+.loom-meditation-settings,.loom-meditation-controls{display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap}
+.loom-meditation-settings label{font-size:.83rem;color:var(--breath-muted)}
+.loom-meditation-settings select,.loom-meditation-controls .quiet{
+ width:auto;min-height:44px;color:var(--breath-ink);border:1px solid var(--breath-rule);background:transparent;border-radius:50rem;
+}
+.loom-meditation-settings select option{background:var(--breath-paper);color:var(--breath-ink)}
+#sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls .primary{min-height:46px;min-inline-size:124px;background:#673950;color:#fff7f6;border-radius:50rem}
+.loom-meditation :is(button,select):focus-visible,#sheet:has(.loom-meditation) .close:focus-visible{outline:2px solid var(--breath-ink);outline-offset:2px}
+.loom-meditation-help{max-width:37ch;font-size:.78rem;line-height:1.38;color:var(--breath-muted);margin:1px 0 0}
+@media (orientation:landscape) and (max-height:530px){
+ .loom-meditation{grid-template-columns:1fr 1fr;grid-template-rows:auto;min-height:188px}
+ .loom-meditation-bloom{width:min(100%,65dvh,310px)}
+}
 
+#sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls .primary:hover{background:#77425f;color:#fff7f6}

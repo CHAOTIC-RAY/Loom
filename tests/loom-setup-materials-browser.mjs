@@ -51,7 +51,7 @@ try{
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await send('Page.navigate',{url:base});await page('Setup');
  await button('Skip setup');await page('Today');
- await button('Settings');await page('Settings');
+ await button('Tools');await button('Settings');await page('Settings');
  await button('View or edit Loom memory');
  await value('[name=memory-name]','Original name');await value('[name=memory-note]','Original note.');
  await button('Save Loom memory');await wait(()=>js('!document.querySelector("#sheet").open'));

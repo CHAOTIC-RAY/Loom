@@ -1,0 +1,483 @@
+// Offline, untimed play. Only the coloring page persists between visits.
+const BLOOMS=[
+ ['Peony','peony'],['Tulip','tulip'],['Poppy','poppy'],['Cosmos','cosmos'],['Fern','fern'],['Starflower','star']
+];
+const GAMES=[
+ {id:'color',title:'Flower Coloring',copy:'Color each petal, then watch your work come to life.',tag:'COLORING',art:'peony',tone:'rose'},
+ {id:'loops',title:'Petal Loops',copy:'Turn each tile until every ribbon loops back.',tag:'PUZZLE',art:'loop',tone:'rose'},
+ {id:'path',title:'Garden Path',copy:'Turn the pieces to join two sprouts.',tag:'PUZZLE',art:'fern',tone:'sage'},
+ {id:'pairs',title:'Petal Pairs',copy:'Find the matching flowers at your own pace.',tag:'MEMORY',art:'star',tone:'lav'}
+];
+const ART={
+ peony:'<path d="M16 26c-5.6 1.6-10.3-1.3-10.3-5.4 0-.9.2-1.7.7-2.5C2 14.7 5.1 8.4 10 9.7c.3-5.4 7.4-7.3 10-2.2 4.7-1.7 8.4 3.1 6.1 7.2 5.5 2.8 2.7 9.7-2.5 9.6-1.8 2-4.6 2.9-7.6 1.7Z"/><path d="M10.2 15.2c1.2-.4 2.6 0 3.1 1.3 1.3-3.2 5.6-3.2 7.2-.2 1 .1 1.7.5 2.3 1.2M13 22c1.6.8 4.4.8 6-.6"/>',
+ tulip:'<path d="M16 27v-8m0 5c-2.8-3-5.5-3.1-7.1-3M16 19c-6.2 0-8.8-4.3-8.8-12.1 4.1.1 6 1.4 8.8 4.2 2.5-2.9 4.9-4 8.8-4.2 0 7.8-2.6 12.1-8.8 12.1Z"/><path d="m12 8.5 4-4 3.9 4"/>',
+ poppy:'<path d="M16 11c-.5-5.7-6.6-7.6-8.5-2.5-4.9 1.5-4.4 7.9.7 9.2-2.2 5.1 2.4 8.1 6.1 5.5 3.8 3.8 9.1 2.1 9.1-3 5.4-1.6 5.6-8.7.6-10.4-2.2-3.5-6.4-2.6-8 1.2Z"/><circle cx="16" cy="16" r="3.2"/>',
+ cosmos:'<path d="M16 6.2c2.4-5.4 7.9-2.6 6.7 3.2 5.5-1.7 8.3 3.5 3.6 6.6 4.7 3.1 1.9 8.3-3.6 6.6 1.2 5.8-4.3 8.6-6.7 3.2-2.4 5.4-7.9 2.6-6.7-3.2-5.5 1.7-8.3-3.5-3.6-6.6-4.7-3.1-1.9-8.3 3.6-6.6-1.2-5.8 4.3-8.6 6.7-3.2Z"/><circle cx="16" cy="16" r="2.6"/>',
+ fern:'<path d="M8 27c2.8-7.4 9-15.7 17-21M12.4 19.5c-2 .2-5.9-1.8-6.4-6 3.3.3 5.8 1.7 6.4 6Zm3.1-4.5c-.7-1.2-1.9-4.2-.1-7.7 2.1 1.8 2.3 4.1 2 5.9m1.5-.5c2.1-1.2 4.7-1.4 7.3-.3-2.1 2.7-5.1 3.8-8.3 2.4m-5 4.6c2.1-1 4.7-.8 6.9.8-2.6 2.4-5.6 2.9-8.2 1.9"/>',
+ star:'<path d="M16 3.5c2.8 0 3.7 5.7 3.6 8.8 3-1.3 8.8-3.1 9.5-.4.8 2.8-4.6 5.3-7.6 6.1 2 2.4 5.5 7.2 3.1 9-2.5 1.7-6.5-2.8-8.6-5.3-2 2.6-6.1 7-8.6 5.3C5 25.2 8.5 20.4 10.5 18c-3-.8-8.4-3.3-7.6-6.1.7-2.7 6.5-.9 9.5.4-.1-3.1.8-8.8 3.6-8.8Z"/><circle cx="16" cy="16" r="1.5"/>',
+ loop:'<path d="M16 16c-4-8-10-9-12-4-2 4 1 9 5 8 2-.4 4.5-2 7-4Zm0 0c4 8 10 9 12 4 2-4-1-9-5-8-2 .4-4.5 2-7 4Z"/>',
+ hue:'<path d="M7 5h7v7H7zM18 5h7v7h-7zM7 16h7v7H7zM18 16h7v7h-7z"/>',
+ dream:'<path d="M18.7 4.5a11.3 11.3 0 1 0 8.8 15.2A10.4 10.4 0 0 1 18.7 4.5Z"/><path d="M24 6v5m-2.5-2.5h5m1.5 4v4m-2-2h4"/>',
+ seed:'<path d="M12 18c0-3.7 4.1-6.5 7.4-6.4.3 3.8-2 7.9-5.2 7.9-1.3 0-2.2-.7-2.2-1.5ZM12 21.2l5-6.9"/>'
+};
+function art(id){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+ svg.setAttribute('class','quiet-games-art');svg.innerHTML=ART[id];return svg;
+}
+export function shufflePairs(random=Math.random){
+ const deck=[0,1,2,3,4,5,0,1,2,3,4,5];
+ for(let i=deck.length-1;i>0;i--){
+  const at=Math.floor(random()*(i+1));[deck[i],deck[at]]=[deck[at],deck[i]];
+ }
+ return deck;
+}
+const N=1,E=2,S=4,W=8;
+export const rotatePath=mask=>((mask<<1)|(mask>>3))&15;
+const steps=[[N,S,0,-1,'north'],[E,W,1,0,'east'],[S,N,0,1,'south'],[W,E,-1,0,'west']];
+export const pathRoutes=[
+ [0,1,5,6,2,3,7,11,10,14,15],
+ [0,4,5,1,2,6,10,9,13,14,15],
+ [0,1,5,4,8,9,10,6,7,11,15],
+ [0,4,8,9,5,6,7,11,10,14,15]
+];
+const direction=(from,to)=>steps.find(([, ,x,y])=>to%4-from%4===x&&Math.floor(to/4)-Math.floor(from/4)===y)[0];
+export function makeGardenPath(round=0){
+ const route=pathRoutes[round%pathRoutes.length],solution=new Array(16).fill(0).map((_,i)=>[N|S,N|E,S|W,E|W][(i+round)%4]);
+ for(let i=0;i<route.length;i++){
+  const cell=route[i];
+  solution[cell]=(i>0?direction(cell,route[i-1]):0)|(i+1<route.length?direction(cell,route[i+1]):0);
+ }
+ const start=solution.map((mask,i)=>i===0||i===15?mask:Array.from({length:(i+round)%3},()=>null).reduce(rotatePath,mask));
+ // Keep the first turn honest even if a future decoy is linked by chance.
+ if(reachablePath(start).has(15))start[route[1]]=rotatePath(start[route[1]]);
+ return {start,solution};
+}
+export function reachablePath(board){
+ const seen=new Set([0]),queue=[0];
+ while(queue.length){
+  const index=queue.pop(),x=index%4,y=Math.floor(index/4);
+  for(const [here,there,dx,dy] of steps){
+   if(!(board[index]&here)||x+dx<0||x+dx>3||y+dy<0||y+dy>3)continue;
+   const next=index+dy*4+dx;
+   if(!seen.has(next)&&(board[next]&there)){seen.add(next);queue.push(next)}
+  }
+ }
+ return seen;
+}
+
+// Each board partitions sixteen tiles into genuine closed strands, no endpoints.
+export const loopRoutes=[
+ [[0,1,5,4],[2,3,7,6],[8,9,13,12],[10,11,15,14]],
+ [[0,1,5,9,13,12,8,4],[2,3,7,11,15,14,10,6]],
+ [[0,1,2,3,7,11,15,14,13,12,8,4],[5,6,10,9]],
+ [[0,1,2,3,7,6,5,4],[8,9,10,11,15,14,13,12]]
+];
+function loopFitsAt(board,index){
+ const x=index%4,y=Math.floor(index/4);
+ if(!board[index])return false;
+ return steps.every(([port,back,dx,dy])=>{
+  const open=Boolean(board[index]&port);
+  const inBounds=x+dx>=0&&x+dx<4&&y+dy>=0&&y+dy<4;
+  return open===(inBounds&&Boolean(board[index+dy*4+dx]&back));
+ });
+}
+export const allLoopsClosed=board=>board.length===16&&Array.from({length:16},(_,i)=>loopFitsAt(board,i)).every(Boolean);
+export function makePetalLoops(round=0){
+ const solution=new Array(16).fill(0);
+ for(const cycle of loopRoutes[round%loopRoutes.length]){
+  cycle.forEach((cell,i)=>{solution[cell]=direction(cell,cycle.at(i-1))|direction(cell,cycle[(i+1)%cycle.length])});
+ }
+ const start=solution.map((mask,i)=>Array.from({length:(i*7+round+1)%4}).reduce(rotatePath,mask));
+ if(allLoopsClosed(start))start[0]=rotatePath(start[0]);
+ return {solution,start};
+}
+function ribbonCoordinates(mask){
+ const [a,b]=steps.filter(([port])=>mask&port);
+ const [from,to]=[a,b].map(([, ,dx,dy])=>(24+dx*24)+' '+(24+dy*24));
+ return 'M'+from+'Q24 24 '+to;
+}
+function loopsView({node,add,button}){
+ let round=0,board=makePetalLoops().start,finished=false;
+ const grid=uiBoard(node,'quiet-games-grid quiet-games-loops','Ribbon loop tiles');
+ const detail=node('span','Clover ring','quiet-games-loop-name');
+ const status=liveLine(node,'Turn the ribbons until there are no loose ends.');
+ const titles=['Clover ring','Twin leaves','Wreath','Ribbon rows'];
+ const tiles=board.map((mask,i)=>{
+  const tile=button('',()=>{
+   if(finished)return;
+   board[i]=rotatePath(board[i]);refresh(i);
+  },'quiet-games-cell');
+  const svg=svgNode('svg',{viewBox:'0 0 48 48','aria-hidden':'true',focusable:'false'});
+  const ribbon=svgNode('path',{class:'quiet-games-ribbon'});
+  svg.append(ribbon);tile.append(svg);grid.append(tile);return {tile,svg,ribbon};
+ });
+ const next=button('Next board',()=>{
+  round=(round+1)%loopRoutes.length;board=makePetalLoops(round).start;finished=false;
+  status.textContent='A new set of ribbons to join.';refresh();tiles[0].tile.focus();
+ },'quiet');
+ function refresh(turned=-1){
+  tiles.forEach(({tile,svg,ribbon},i)=>{
+   const fits=loopFitsAt(board,i),ports=steps.filter(([port])=>board[i]&port).map(([, , , ,name])=>name);
+   tile.dataset.fits=String(fits);
+   tile.setAttribute('aria-label',position(i)+' · '+ports.join(' and ')+(fits?', fitted':''));
+   const d=ribbonCoordinates(board[i]);if(ribbon.getAttribute('d')!==d)ribbon.setAttribute('d',d);
+   if(i===turned&&svg.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&document.documentElement.dataset.reduced!=='true'){
+    for(const animation of svg.getAnimations())animation.cancel();
+    svg.animate([{transform:'rotate(-90deg)'},{transform:'rotate(0deg)'}],{duration:170,easing:'ease-out'});
+   }
+  });
+  detail.textContent=titles[round]+' · '+(round+1)+' of '+titles.length;
+  if(allLoopsClosed(board)){
+   finished=true;status.textContent='Every ribbon comes full circle.';
+  }
+  tiles.forEach(({tile})=>tile.setAttribute('aria-disabled',String(finished)));
+  grid.dataset.solved=String(finished);
+ }
+ refresh();
+ return add(node('div',null,'quiet-games-play'),detail,grid,add(node('div',null,'quiet-games-meta'),status,next));
+}
+
+function uiBoard(node,cls,desc){
+ const grid=node('div',null,cls);
+ grid.setAttribute('role','group');grid.setAttribute('aria-label',desc);return grid;
+}
+function liveLine(node,text){
+ const live=node('p',text,'quiet-games-status');live.setAttribute('role','status');return live;
+}
+function focusHead(head){
+ head.tabIndex=-1;head.focus();
+}
+const position=i=>'Row '+(Math.floor(i/4)+1)+', column '+(i%4+1);
+const COLORING=[
+ ['Rose','#ed96b0'],['Lilac','#bba5de'],['Apricot','#f3b58c'],['Butter','#f5d78e'],
+ ['Sage','#9fc296'],['Sky','#a4c9e2'],['Berry','#ae688b'],['Erase','#fff7ee']
+];
+const BLANK=COLORING.at(-1)[1], INK='#6a4459';
+const PETAL='M160 132C136 119 119 95 124 67C128 43 143 33 160 36C178 33 193 43 197 67C202 95 185 119 160 132Z';
+const REGIONS=[
+ {label:'Right leaf',d:'M160 277C180 240 213 234 247 239C234 267 204 282 160 277Z'},
+ {label:'Left leaf',d:'M160 252C139 221 107 220 77 227C88 253 122 258 160 252Z'},
+ ...Array.from({length:8},(_,i)=>({label:'Petal '+(i+1)+' of 8',d:PETAL,angle:i*45})),
+ {label:'Flower center',d:'M160 111A23 23 0 1 1 159.99 157A23 23 0 1 1 160 111Z'}
+];
+const STEM='M160 156C150 197 164 248 160 292M160 252c-22-6-39-15-57-19M160 277c25-4 40-16 60-28';
+
+export function applyColoringEdits(edits){
+ const fills=new Array(REGIONS.length).fill(BLANK);
+ for(const [index,color] of edits)fills[index]=color;
+ return fills;
+}
+const COLOR_HISTORY_KEY='loom-quiet-games-coloring-v1',COLOR_HISTORY_LIMIT=500;
+const allowedColors=new Set(COLORING.map(([,fill])=>fill));
+export function readColoringHistory(raw){
+ if(typeof raw!=='string'||raw.length>14000)return {history:[],compacted:false};
+ try{
+  const {edits,compacted}=JSON.parse(raw);
+  if(!Array.isArray(edits)||edits.length>COLOR_HISTORY_LIMIT||!edits.every(edit=>Array.isArray(edit)&&edit.length===2&&
+   Number.isInteger(edit[0])&&edit[0]>=0&&edit[0]<REGIONS.length&&allowedColors.has(edit[1])))return {history:[],compacted:false};
+  return {history:edits,compacted:compacted===true};
+ }catch{return {history:[],compacted:false}}
+}
+export function compactColoringHistory(edits){
+ if(edits.length<=COLOR_HISTORY_LIMIT)return edits;
+ const split=edits.length-COLOR_HISTORY_LIMIT+REGIONS.length;
+ const start=applyColoringEdits(edits.slice(0,split)).flatMap((fill,i)=>fill===BLANK?[]:[[i,fill]]);
+ return [...start,...edits.slice(split)];
+}
+function resumeColoring(){
+ try{return readColoringHistory(localStorage.getItem(COLOR_HISTORY_KEY))}
+ catch{return {history:[],compacted:false}}
+}
+function preserveColoring(history,compacted){
+ try{
+  if(history.length)localStorage.setItem(COLOR_HISTORY_KEY,JSON.stringify({edits:history,compacted}));
+  else localStorage.removeItem(COLOR_HISTORY_KEY);
+  return true;
+ }catch{return false}
+}
+export function coloringReplayPace(length){
+ return {step:Math.min(150,6000/Math.max(length,1)),opening:220,hold:620};
+}
+function svgNode(tag,attrs={}){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [key,value] of Object.entries(attrs))svg.setAttribute(key,value);
+ return svg;
+}
+export function makeColoringArt(){
+ const svg=svgNode('svg',{viewBox:'0 0 320 310',class:'quiet-games-coloring-art',role:'group','aria-label':'Flower coloring page'});
+ const stem=svgNode('path',{d:STEM,class:'quiet-games-color-stem','aria-hidden':'true'});
+ svg.append(stem);
+ const regions=REGIONS.map(({label,d,angle},index)=>{
+  const attrs={d,fill:BLANK,tabindex:'0',role:'button','aria-label':label+', uncolored','data-region':index};
+  if(angle)attrs.transform='rotate('+angle+' 160 134)';
+  return svgNode('path',attrs);
+ });
+ svg.append(...regions);
+ return {svg,regions};
+}
+function formatAvailable(){
+ if(!globalThis.MediaRecorder || !globalThis.Path2D || !globalThis.HTMLCanvasElement?.prototype.captureStream)return '';
+ if(globalThis.window?.LoomAndroid&&!globalThis.window.LoomAndroid.saveReplayVideo)return '';
+ return ['video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type))||'';
+}
+function drawColoring(ctx,colors){
+ ctx.clearRect(0,0,320,320);ctx.fillStyle='#fff6ed';ctx.fillRect(0,0,320,320);
+ ctx.save();ctx.translate(0,5);ctx.lineWidth=1.75;ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.strokeStyle=INK;ctx.stroke(new Path2D(STEM));
+ REGIONS.forEach(({d,angle},index)=>{
+  ctx.save();
+  if(angle){ctx.translate(160,134);ctx.rotate(angle*Math.PI/180);ctx.translate(-160,-134)}
+  const p=new Path2D(d);ctx.fillStyle=colors[index];ctx.fill(p);ctx.stroke(p);ctx.restore();
+ });
+ ctx.restore();
+}
+const cancellation=Symbol('replay cancelled');
+function runReplay(history,draw,signal){
+ const {opening,step,hold}=coloringReplayPace(history.length);
+ return new Promise((resolve,reject)=>{
+  let request=0,painted=-1,started;
+  const end=()=>{signal.removeEventListener('abort',abort);cancelAnimationFrame(request)};
+  const abort=()=>{end();reject(cancellation)};
+  function onFrame(now){
+   started??=now;
+   const time=now-started, visible=Math.min(history.length,Math.max(0,Math.floor((time-opening)/step)+1));
+   if(visible!==painted){draw(applyColoringEdits(history.slice(0,visible)));painted=visible}
+   if(time>=(opening+step*history.length+hold)){draw(applyColoringEdits(history));end();resolve()}
+   else request=requestAnimationFrame(onFrame);
+  }
+  if(signal.aborted){reject(cancellation);return}
+  signal.addEventListener('abort',abort,{once:true});request=requestAnimationFrame(onFrame);
+ });
+}
+async function encodeReplay(history,type,signal){
+ const canvas=document.createElement('canvas');
+ canvas.width=640;canvas.height=640;
+ const ctx=canvas.getContext('2d',{alpha:false});
+ if(!ctx)throw Error('Canvas unavailable');
+ ctx.scale(2,2);drawColoring(ctx,applyColoringEdits([]));
+ const stream=canvas.captureStream(24);
+ try{
+  const recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:950000}),chunks=[];
+  const recorded=new Promise((resolve,reject)=>{
+   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   recorder.onerror=()=>reject(Error('Recording unavailable'));
+   recorder.onstop=()=>chunks.length?resolve(new Blob(chunks,{type:'video/webm'})):reject(Error('Empty recording'));
+  });
+  // Catch recorder errors even if a replay frame is still pending.
+  const stopRecorder=()=>{if(recorder.state!=='inactive')recorder.stop()};
+  recorder.start();
+  try{
+   const complete=runReplay(history,colors=>drawColoring(ctx,colors),signal).then(stopRecorder);
+   const [blob]=await Promise.all([recorded,complete]);return blob;
+  }finally{stopRecorder()}
+ }finally{stream.getTracks().forEach(t=>t.stop())}
+}
+async function saveColoringVideo(blob,signal){
+ const name='loom-coloring-replay.webm';
+ if(signal.aborted)throw cancellation;
+ if(globalThis.window?.LoomAndroid){
+  if(blob.size>6*1024*1024)throw Error('Video is too large');
+  const payload=await new Promise((resolve,reject)=>{
+   const fr=new FileReader();
+   fr.onload=()=>resolve(String(fr.result).split(',')[1]);fr.onerror=reject;fr.readAsDataURL(blob);
+  });
+  if(signal.aborted)throw cancellation;
+  if(window.LoomAndroid.saveReplayVideo(payload,name,'video/webm')!=='ok')throw Error('Could not save');
+ }else{
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
+}
+function coloringView({node,add,button}){
+ let {history,compacted}=resumeColoring();
+ let color=COLORING[0],action=null;
+ const {svg,regions}=makeColoringArt(), palette=uiBoard(node,'quiet-games-palette','Flower colors');
+ const status=liveLine(node,history.length?'Pick up where you left off.':'Choose a color, then tap a petal.');
+ const historyNote=node('p','Earlier edits are condensed. The replay keeps your most recent strokes.','quiet-games-note quiet-games-color-help');
+ const type=formatAvailable();
+ const swatches=COLORING.map(item=>{
+  const [name,fill]=item;
+  const el=button(name,()=>{color=item;updateTools()},'quiet-games-swab');
+  const dot=node('span',null,'quiet-games-color-dot');dot.style.setProperty('--color-fill',fill);
+  dot.setAttribute('aria-hidden','true');el.prepend(dot);palette.append(el);
+  el.setAttribute('aria-label',name==='Erase'?'Erase fill':name);return el;
+ });
+ const playback=button('Replay coloring',()=>action?stop():play(false),'quiet');
+ const download=button('Save replay video',()=>play(true),'quiet');
+ const clear=button('New page',()=>{
+  history=[];compacted=false;preserveColoring(history,compacted);paint();status.textContent='Fresh page. Pick a color and begin.';updateTools();
+ },'quiet');
+ const fallback=type?null:node('p','Video export isn’t available here. You can still watch your replay in Loom.','quiet-games-note quiet-games-color-help');
+ function paint(fills=applyColoringEdits(history)){
+  regions.forEach((region,i)=>{
+   const fill=fills[i],name=COLORING.find(item=>item[1]===fill)?.[0];
+   if(region.getAttribute('fill')===fill)return;
+   region.setAttribute('fill',fill);
+   region.setAttribute('aria-label',REGIONS[i].label+', '+(fill===BLANK?'uncolored':name));
+  });
+ }
+ function updateTools(){
+  swatches.forEach((el,i)=>{
+   el.setAttribute('aria-pressed',String(COLORING[i]===color));el.disabled=!!action;
+  });
+  regions.forEach(region=>region.setAttribute('aria-disabled',String(!!action)));
+  playback.disabled=!history.length;playback.textContent=action?(action.export?'Cancel video':'Stop replay'):'Replay coloring';
+  download.hidden=!type;download.disabled=!history.length||!!action;clear.disabled=!history.length||!!action;historyNote.hidden=!compacted;
+ }
+ function fill(i){
+  if(action||regions[i].getAttribute('fill')===color[1])return;
+  history.push([i,color[1]]);
+  if(history.length>COLOR_HISTORY_LIMIT){history=compactColoringHistory(history);compacted=true}
+  const saved=preserveColoring(history,compacted);
+  regions[i].setAttribute('fill',color[1]);
+  const name=color[1]===BLANK?'uncolored':color[0];
+  regions[i].setAttribute('aria-label',REGIONS[i].label+', '+name);
+  status.textContent=REGIONS[i].label+' · '+name+'.'+(saved?'':' This page can’t be saved on this device.');updateTools();
+ }
+ regions.forEach((region,i)=>{
+  region.addEventListener('click',()=>fill(i));
+  region.addEventListener('keydown',e=>{
+   if(e.key==='Enter'||e.key===' '){e.preventDefault();fill(i)}
+  });
+ });
+ function stop(){action?.controller.abort()}
+ async function play(exportVideo){
+  if(action||!history.length)return;
+  const controller=new AbortController(), list=history.slice(),signal=controller.signal;
+  action={controller,export:exportVideo};updateTools();
+  status.textContent=exportVideo?'Making your replay video…':'Playing your coloring replay…';
+  try{
+   if(exportVideo){
+    const video=await encodeReplay(list,type,signal);await saveColoringVideo(video,signal);
+    status.textContent=globalThis.window?.LoomAndroid?'Choose where to save your video.':'Your replay video is ready to download.';
+   }else{
+    await runReplay(list,paint,signal);status.textContent='Replay complete.';
+   }
+  }catch(e){
+   status.textContent=e===cancellation?'Replay stopped.':'Couldn’t save a video on this device. You can still watch your replay in Loom.';
+  }finally{action=null;paint();updateTools()}
+ }
+ paint();updateTools();
+ const paper=add(node('div',null,'quiet-games-color-paper'),svg);
+ const controls=add(node('div',null,'quiet-games-color-controls'),playback,download,clear);
+ const view=add(node('div',null,'quiet-games-play quiet-games-color'),palette,paper,status,controls,historyNote,fallback);
+ return {view,stop};
+}
+
+function pathsView({node,add,button}){
+ let round=0,board=makeGardenPath().start,won=false;
+ const grid=uiBoard(node,'quiet-games-grid quiet-games-path','Path tiles');
+ const status=liveLine(node,'Follow the green trail from the first sprout.');
+ const cells=board.map((_,i)=>{
+  const terminal=i===0||i===15;
+  const cell=terminal?node('div',null,'quiet-games-cell'):button('',()=>{
+   if(!won){board[i]=rotatePath(board[i]);render()}
+  },'quiet-games-cell');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+  svg.innerHTML='<path class="quiet-games-route"/>'+(terminal?'<path class="quiet-games-sprout" d="M24 32v-9m0 4c0-8 2-10 8-12 0 5-2 8-8 9m0 1c0-6-3-8-8-9 0 5 4 8 8 9"/>':'');
+  cell.append(svg);grid.append(cell);return {cell,line:svg.firstChild,terminal};
+ });
+ const next=button('New path',()=>{
+  board=makeGardenPath(++round).start;won=false;
+  status.textContent='A new trail to find.';
+  render();cells.find(x=>!x.terminal)?.cell.focus();
+ },'quiet');
+ function render(){
+  const attached=reachablePath(board);
+  cells.forEach(({cell,line,terminal},i)=>{
+   const shape=board[i];
+   cell.dataset.linked=String(attached.has(i));cell.dataset.end=String(terminal);
+   const exits=steps.filter(([bit])=>shape&bit).map(([, , , ,name])=>name);
+   const label=terminal?(i===0?'Start sprout': 'End sprout'):position(i)+' · '+exits.join(' and ');
+   if(terminal)cell.setAttribute('role','img');
+   cell.setAttribute('aria-label',label);
+   if(!terminal)cell.setAttribute('aria-disabled',String(won||attached.has(15)));
+   const arms=steps.filter(([bit])=>shape&bit).map(([, ,x,y])=>'M24 24L'+(24+x*25)+' '+(24+y*25)).join('');
+   line.setAttribute('d',arms);
+  });
+  if(attached.has(15)&&!won){
+   won=true;status.textContent='The sprouts are connected.';grid.dataset.solved='true';
+  }else if(!won)delete grid.dataset.solved;
+ }
+ render();
+ return add(node('div',null,'quiet-games-play'),grid,add(node('div',null,'quiet-games-meta'),status,next));
+}
+function pairsView({node,add,button}){
+ let deck=shufflePairs(),up=[],matched=new Set();
+ const grid=uiBoard(node,'quiet-games-grid quiet-games-pairs','Flower memory cards');
+ const status=liveLine(node,'Turn over any two cards.');
+ const cells=deck.map((_,i)=>{
+  const cell=button('',()=>flip(i),'quiet-games-cell');
+  grid.append(cell);return cell;
+ });
+ const reset=button('New cards',()=>{
+  deck=shufflePairs();up=[];matched.clear();status.textContent='Fresh cards. Turn over any two.';render();cells[0].focus();
+ },'quiet');
+ function flip(i){
+  if(matched.has(i)||up.includes(i))return;
+  if(up.length===2)up=[];
+  up.push(i);
+  if(up.length===1)status.textContent=BLOOMS[deck[i]][0]+'. Find its match.';
+  if(up.length===2){
+   const [a,b]=up;
+   if(deck[a]===deck[b]){
+    matched.add(a);matched.add(b);up=[];
+    status.textContent=matched.size===deck.length?'You found all six pairs.':BLOOMS[deck[i]][0]+' pair found. '+(matched.size/2)+' of 6.';
+   }else status.textContent=BLOOMS[deck[a]][0]+' and '+BLOOMS[deck[b]][0]+'. Pick another card when ready.';
+  }
+  render();
+ }
+ function render(){
+  cells.forEach((cell,i)=>{
+   const match=matched.has(i), shown=match||up.includes(i), key=shown?String(deck[i]):'back';
+   cell.dataset.shown=String(shown);cell.dataset.matched=String(match);
+   cell.setAttribute('aria-disabled',String(match||up.includes(i)));
+   cell.setAttribute('aria-label','Card '+(i+1)+' · '+(shown?BLOOMS[deck[i]][0]+(match?', matched':''):'Face down'));
+   if(cell.dataset.kind!==key){cell.dataset.kind=key;cell.replaceChildren(art(shown?BLOOMS[deck[i]][1]:'seed'))}
+  });
+ }
+ render();
+ return add(node('div',null,'quiet-games-play'),grid,add(node('div',null,'quiet-games-meta'),status,reset));
+}
+
+export function mountQuietGames(deps){
+ const {node,add,button,mountShadeGame,mountDreamGrove}=deps;
+ const root=node('section',null,'loom-quiet-games'),menu=node('div',null,'quiet-games-menu');
+ const intro=node('p','A collection of quiet games, at your own pace.','quiet-games-note');
+ const registry={color:coloringView,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove};
+ const games=[...GAMES,
+  {id:'shade',title:'Shade Garden',copy:'Sort the color tiles into a gentle gradient.',tag:'COLOR PUZZLE',art:'hue',tone:'gold'},
+  {id:'dream',title:'Dream Grove',copy:'Find the connections between little dream fragments.',tag:'WORD PUZZLE',art:'dream',tone:'lav'}
+ ].filter(game=>typeof registry[game.id]==='function');
+ const plays=new Map(),openers=new Map();
+ function showMenu(from){
+  plays.get(from)?.stop?.();
+  root.replaceChildren(intro,menu);
+  openers.get(from)?.focus({preventScroll:true});
+ }
+ function open(game){
+  if(!plays.has(game.id)){
+   const back=button('‹ All games',()=>showMenu(game.id),'quiet quiet-games-back');
+   const head=node('h3',game.title);
+   const tip={color:'Choose a color, tap to fill, and replay the order you colored.',path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Flip cards to find six matching flower pairs.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
+   const activity=registry[game.id](deps);
+   const view=add(node('div',null,'quiet-games-view'),back,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note')),activity.root||activity.view||activity);
+   view.dataset.game=game.id;
+   plays.set(game.id,{view,head,stop:activity.stop});
+  }
+  const {view,head}=plays.get(game.id);
+  root.replaceChildren(view);focusHead(head);
+ }
+ for(const game of games){
+  const el=button('',()=>open(game),'quiet-games-choice');
+  el.dataset.tone=game.tone;el.setAttribute('aria-label',game.title+' · '+game.copy);openers.set(game.id,el);
+  const meta=add(node('span',null,'quiet-games-choice-info'),node('span',game.tag,'quiet-games-eyebrow'),node('strong',game.title),node('span',game.copy,'quiet-games-note'));
+  const arrow=node('span','›','quiet-games-arrow');arrow.setAttribute('aria-hidden','true');
+  add(el,add(node('span',null,'quiet-games-medallion'),art(game.art)),meta,arrow);menu.append(el);
+ }
+ showMenu();
+ return {root,stop(){for(const play of plays.values())play.stop?.()}};
+}

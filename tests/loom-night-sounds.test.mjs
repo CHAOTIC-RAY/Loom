@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createNightMixer,renderNightTrack} from '../app/loom-night-sounds.js';
+
+function rig(resume){
+ let wall=100000,created=0,sourceCount=0;
+ const scheduled=new Map(),sources=[],gains=[];
+ function param(){
+  return {events:[],value:1,setValueAtTime(v,t){this.events.push(['set',v,t]);},cancelAndHoldAtTime(t){this.events.push(['hold',t]);},linearRampToValueAtTime(v,t){this.events.push(['ramp',v,t]);}};
+ }
+ const fakeNode=()=>({connect(){},disconnect(){}});
+ const context={
+  currentTime:10,destination:{},resume:resume||(()=>Promise.resolve()),
+  createGain(){const n={...fakeNode(),gain:param()};gains.push(n);return n;},
+  createBufferSource(){
+   sourceCount++;const s={...fakeNode(),started:0,stops:[],start(){this.started++;},stop(t){this.stops.push(t);}};
+   sources.push(s);return s;
+  },
+  createBuffer(_ch,length){const data=new Float32Array(length);return {getChannelData:()=>data};}
+ };
+ const mix=createNightMixer({makeContext:()=>{created++;return context;},now:()=>wall,
+  after:(fn,ms)=>{const token=Symbol();scheduled.set(token,{fn,ms});return token;},
+  cancel:token=>scheduled.delete(token)});
+ return {mix,context,gains,sources,scheduled,created:()=>created,sourceCount:()=>sourceCount,jump(ms){wall+=ms;},
+  fire(){const events=[...scheduled.values()];scheduled.clear();for(const event of events)event.fn();}};
+}
+test('four non-silent original loops stay quiet and meet at the repeat seam',()=>{
+ const clips=['window','canopy','keys','pad'].map(renderNightTrack);
+ for(const {sampleRate,samples} of clips){
+  assert.equal(sampleRate,16000);
+  assert.ok(samples.length>=sampleRate*12);
+  let peak=0,sum=0,jump=0;
+  for(let i=0;i<samples.length;i++){const s=samples[i];peak=Math.max(peak,Math.abs(s));sum+=s*s;if(i)jump+=Math.abs(s-samples[i-1]);}
+  const rms=Math.sqrt(sum/samples.length);
+  assert.ok(rms>.012&&peak<.6,{rms,peak});
+  assert.ok(Math.abs(samples.at(-1)-samples[0])<jump/samples.length*5+.0001);
+ }
+ assert.notDeepEqual(clips[0].samples.slice(0,512),clips[1].samples.slice(0,512));
+ assert.throws(()=>renderNightTrack('unknown'),RangeError);
+});
+test('one context, independently controllable loops, and reuse on reopening',async()=>{
+ const f=rig(),m=f.mix;
+ let changes=0;const off=m.subscribe(()=>changes++);
+ assert.equal(f.created(),0);
+ assert.deepEqual([...m.read().selected],['window','pad']);
+ await m.play();
+ assert.equal(f.created(),1);
+ assert.equal(f.sourceCount(),2);
+ off(); // unmount the view without stopping audio
+ assert.equal(m.read().playing,true);
+ m.toggle('keys');
+ assert.equal(f.sourceCount(),3);
+ assert.deepEqual(f.sources.map(x=>[x.started,x.loop]),[[1,true],[1,true],[1,true]]);
+ m.volume('keys',0);
+ assert.equal(f.gains[3].gain.events.at(-1)[1],0);
+ assert.equal(m.read().levels.get('pad'),40);
+ m.toggle('pad');
+ assert.equal(f.sources[1].stops.length,1);
+ assert.equal(f.sources[2].stops.length,0);
+ assert.equal(changes,2);
+ m.stop();assert.equal(m.read().playing,false);
+ assert.equal(f.sources.filter(s=>s.stops.length).length,3);
+ await m.play();assert.equal(f.created(),1);
+ m.stop();
+});
+test('timer schedules an audio-clock fade, can be changed, and expires against wall time',async()=>{
+ const f=rig(),m=f.mix;
+ m.setTimer(15);await m.play();
+ assert.equal(m.read().deadline,100000+15*60000);
+ assert.deepEqual(f.gains[0].gain.events.slice(-2),[['set',1,904],['ramp',0,910]]);
+ assert.equal(f.scheduled.size,1);
+ m.setTimer(0);
+ assert.equal(f.scheduled.size,0);
+ assert.deepEqual(f.gains[0].gain.events.at(-1),['ramp',1,10.25]);
+ m.setTimer(30);
+ f.jump(29*60000+57000);f.context.currentTime=50;
+ m.restoreClock();
+ assert.deepEqual(f.gains[0].gain.events.slice(-2),[['ramp',.5,50.16],['ramp',0,53]]);
+ f.jump(3000);f.fire();
+ assert.equal(m.read().playing,false);assert.equal(m.read().deadline,0);
+ assert.ok(f.sources.every(s=>s.stops.length===1));
+});
+test('cancel while opening suppresses a delayed or failed audio context',async()=>{
+ let open;const f=rig(()=>new Promise(r=>{open=r;})),m=f.mix;
+ const run=m.play();assert.equal(m.read().starting,true);
+ m.stop();open();await run;
+ assert.equal(m.read().playing,false);assert.equal(f.sourceCount(),0);
+ const blocked=rig(()=>Promise.reject(new Error('Autoplay blocked')));
+ await blocked.mix.play();assert.equal(blocked.mix.read().playing,false);
+ assert.match(blocked.mix.read().error,/couldn’t start/i);
+});

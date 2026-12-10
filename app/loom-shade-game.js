@@ -1,0 +1,194 @@
+// An untimed, local-only gradient puzzle. Four corner tiles always stay in place.
+export const shadePalettes = Object.freeze([
+  { id: 'peony', name: 'Peony Mist', description: 'Blush petals, violet shadows, and a little morning light.', side: 3, corners: ['#f9d8c7', '#c9b5ea', '#e3a395', '#76508a'] },
+  { id: 'lagoon', name: 'Quiet Lagoon', description: 'Cool water and the blue of a faraway shoreline.', side: 4, corners: ['#d6ebd5', '#86cbd6', '#84b0a2', '#3f6fa0'] },
+  { id: 'sunrise', name: 'Late Sunrise', description: 'A slow sweep from peach light to evening rose.', side: 4, corners: ['#fff1bd', '#ef9a80', '#d6b397', '#9f5274'] },
+  { id: 'lilac', name: 'Lilac Hour', description: 'Lavender and berry tones in a longer weave.', side: 5, corners: ['#f5dfec', '#adaddf', '#d891aa', '#605382'] }
+]);
+
+const hex = value => value.toString(16).padStart(2, '0');
+const rgb = color => color.slice(1).match(/../g).map(pair => Number.parseInt(pair, 16));
+const mix = (a, b, t) => a.map((value, i) => value * (1 - t) + b[i] * t);
+
+export function shadeBoard(palette, random = Math.random) {
+  const { side, corners } = palette, n = side * side;
+  const anchors = new Set([0, side - 1, n - side, n - 1]);
+  const keys = Array.from({ length: n }, (_, i) => i);
+  const movable = keys.filter(i => !anchors.has(i));
+  const shuffled = movable.slice();
+  for (let end = shuffled.length - 1; end > 0; end--) {
+    const next = Math.floor(random() * (end + 1));
+    [shuffled[end], shuffled[next]] = [shuffled[next], shuffled[end]];
+  }
+  if (shuffled.every((tile, i) => tile === movable[i])) {
+    [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
+  }
+  const order = keys.slice();
+  movable.forEach((slot, i) => { order[slot] = shuffled[i]; });
+  const [a, b, c, d] = corners.map(rgb);
+  const colors = keys.map(i => {
+    const x = (i % side) / (side - 1), y = Math.floor(i / side) / (side - 1);
+    return '#' + mix(mix(a, b, x), mix(c, d, x), y).map(value => hex(Math.round(value))).join('');
+  });
+  return { order, colors, anchors };
+}
+
+export function shadeHint(order) {
+  const slot = order.findIndex((tile, i) => tile !== i);
+  return slot < 0 ? null : [order.indexOf(slot), slot];
+}
+
+export function mountShadeGame({ node, add, button }) {
+  const view = node('section', null, 'loom-shade-game');
+  const title = node('h3', null, 'loom-shade-palette-title');
+  const description = node('p', null, 'loom-shade-description muted');
+  const board = node('div', null, 'loom-shade-board');
+  board.dir = 'ltr';
+  board.setAttribute('role', 'group');
+  board.setAttribute('aria-label', 'Shade puzzle tiles');
+  const status = node('p', '', 'loom-shade-status');
+  status.setAttribute('role', 'status');
+  const picker = node('select', null, 'loom-shade-picker');
+  picker.setAttribute('aria-label', 'Choose a shade palette');
+  for (const { id, name, side } of shadePalettes) {
+    const option = node('option', name + ' · ' + side + ' × ' + side);
+    option.value = id;
+    picker.append(option);
+  }
+
+  const memory = new Map();
+  let palette = shadePalettes[0], state, selected = -1, focusTile = 1, hinted = null, cues = false, tiles = [];
+  const position = i => 'row ' + (Math.floor(i / palette.side) + 1) + ', column ' + (i % palette.side + 1);
+  const say = message => { status.textContent = message; };
+  const solved = () => shadeHint(state.order) === null;
+
+  const hint = button('Hint', () => {
+    hinted = shadeHint(state.order);
+    selected = -1;
+    paint();
+    if (hinted) say('Try swapping ' + position(hinted[0]) + ' with ' + position(hinted[1]) + '.');
+  }, 'quiet');
+  const undo = button('Undo', () => {
+    const previous = state.undo.pop();
+    if (!previous) return;
+    state.order = previous;
+    selected = -1;
+    hinted = null;
+    paint();
+    say('Last swap undone.');
+  }, 'quiet');
+  const assist = button('Number guide', () => {
+    cues = !cues;
+    assist.setAttribute('aria-pressed', String(cues));
+    paint();
+    say(cues ? 'Number guide on. Match each tile to its position, counting left to right from the top.' : 'Number guide off.');
+  }, 'quiet');
+  assist.setAttribute('aria-pressed', 'false');
+  const reshuffle = button('Shuffle', () => {
+    reset(palette, true);
+    say('Shuffled. The corner tiles are still fixed.');
+  }, 'quiet');
+
+  const selectTile = i => {
+    if (state.anchors.has(i)) return;
+    focusTile = i;
+    if (selected === i) selected = -1;
+    else if (selected < 0) {
+      selected = i;
+      say('Selected ' + position(i) + '. Choose another tile to swap.');
+    } else {
+      if (state.undo.length === 100) state.undo.shift();
+      state.undo.push(state.order.slice());
+      [state.order[i], state.order[selected]] = [state.order[selected], state.order[i]];
+      selected = -1;
+      hinted = null;
+      say(solved() ? 'The shades are in harmony. Try another palette whenever you like.' : 'Tiles swapped. Take your time.');
+    }
+    paint();
+  };
+  const key = (event, i) => {
+    if (event.key === 'Escape' && selected >= 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      selected = -1;
+      paint();
+      say('Selection cleared.');
+      return;
+    }
+    const direction = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -palette.side, ArrowDown: palette.side }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    let next = i;
+    do {
+      const old = next;
+      next += direction;
+      if (next < 0 || next >= tiles.length || Math.abs(direction) === 1 && Math.floor(old / palette.side) !== Math.floor(next / palette.side)) return;
+    } while (state.anchors.has(next));
+    focusTile = next;
+    paint();
+    tiles[next].focus();
+  };
+  function paint() {
+    const n = state.order.length;
+    const finished = solved();
+    view.dataset.complete = String(finished);
+    hint.disabled = finished;
+    undo.disabled = !state.undo.length;
+    tiles.forEach((tile, slot) => {
+      const color = state.colors[state.order[slot]];
+      const anchor = state.anchors.has(slot);
+      const active = selected === slot;
+      const luminance = rgb(color).reduce((s, c, i) => s + c * [0.299, 0.587, 0.114][i], 0);
+      tile.style.setProperty('--shade-color', color);
+      tile.style.setProperty('--shade-tile-ink', luminance > 141 ? '#261b35' : '#fff8ff');
+      tile.classList.toggle('is-hinted', Boolean(hinted?.includes(slot)));
+      tile.firstElementChild.textContent = cues ? String(state.order[slot] + 1) : anchor ? '•' : '';
+      if (!anchor) {
+        tile.tabIndex = slot === focusTile ? 0 : -1;
+        tile.setAttribute('aria-pressed', String(active));
+      }
+      const tileLabel = (anchor ? 'Fixed corner, ' : 'Tile, ') + position(slot)
+        + (cues ? ', swatch ' + (state.order[slot] + 1) + ' of ' + n : '')
+        + (hinted?.includes(slot) ? ', suggested swap' : '');
+      tile.setAttribute('aria-label', tileLabel);
+    });
+  }
+  function reset(nextPalette, force = false) {
+    palette = nextPalette;
+    if (force || !memory.has(palette.id)) memory.set(palette.id, { ...shadeBoard(palette), undo: [] });
+    state = memory.get(palette.id);
+    selected = -1;
+    hinted = null;
+    focusTile = 1;
+    title.textContent = palette.name;
+    description.textContent = palette.description;
+    board.style.setProperty('--shade-columns', String(palette.side));
+    tiles = state.order.map((_, slot) => {
+      const anchor = state.anchors.has(slot);
+      const tile = anchor ? node('span', null, 'loom-shade-tile is-anchor') : button('', () => selectTile(slot), 'loom-shade-tile');
+      if (anchor) tile.setAttribute('role', 'img');
+      else tile.addEventListener('keydown', event => key(event, slot));
+      const mark = node('span', '', 'loom-shade-mark');
+      mark.setAttribute('aria-hidden', 'true');
+      tile.append(mark);
+      return tile;
+    });
+    board.replaceChildren(...tiles);
+    paint();
+  }
+  picker.addEventListener('change', () => {
+    const chosen = shadePalettes.find(item => item.id === picker.value);
+    if (!chosen) return;
+    reset(chosen);
+    say(palette.name + ' opened.');
+  });
+
+  add(view,
+    add(node('div', null, 'loom-shade-heading'), add(node('div'), title, description), picker),
+    node('p', 'Swap any two tiles to weave a smooth gradient. The dotted corners stay put.', 'loom-shade-instructions'),
+    board, status,
+    add(node('div', null, 'loom-shade-actions'), hint, undo, assist, reshuffle)
+  );
+  reset(palette);
+  return view;
+}

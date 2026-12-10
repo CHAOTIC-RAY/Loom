@@ -19,6 +19,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
@@ -36,6 +37,7 @@ public final class Main extends Activity {
  private LoomUpdates updates;
  private final AtomicBoolean previewPending=new AtomicBoolean();
  private String pendingExport;
+ private final AtomicReference<byte[]> pendingReplay=new AtomicReference<>();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   setScreenshotProtection(!allowScreenshots());
@@ -376,6 +378,20 @@ public final class Main extends Activity {
    if(!"https".equals(u.getScheme())||u.getHost()==null||LoomWebAssets.isLocal(url))return;
    runOnUiThread(()->openInBrowser(u));
   }
+  @JavascriptInterface public String saveReplayVideo(String encoded,String name,String mime){
+   if(encoded==null||encoded.length()>8*1024*1024||name==null||
+      !name.matches("loom-colou?ring-replay(-[0-9]{1,16})?\\.webm")||!"video/webm".equals(mime))return "error";
+   byte[] bytes;
+   try{bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);}catch(IllegalArgumentException e){return "error";}
+   if(bytes.length<20||(bytes[0]&255)!=0x1a||(bytes[1]&255)!=0x45||(bytes[2]&255)!=0xdf||(bytes[3]&255)!=0xa3)return "error";
+   if(!pendingReplay.compareAndSet(null,bytes))return "error";
+   runOnUiThread(()->{
+    if(isDestroyed()){pendingReplay.set(null);return;}
+    Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/webm").putExtra(Intent.EXTRA_TITLE,name);
+    try{startActivityForResult(picker,11);}catch(ActivityNotFoundException|SecurityException e){pendingReplay.set(null);notice("No video save picker available.");}
+   });
+   return "ok";
+  }
   @JavascriptInterface public String saveExport(String raw,String name,String mime){
    if(raw==null||raw.length()>16*1024*1024||name==null||!name.matches("loom-[a-z]+\\.(json|txt)"))return "error";
    runOnUiThread(()->{pendingExport=raw;Intent p=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(name.endsWith(".json")?"application/json":"text/plain").putExtra(Intent.EXTRA_TITLE,name);try{startActivityForResult(p,9);}catch(ActivityNotFoundException e){pendingExport=null;notice("No save picker available.");}});return "ok";
@@ -394,6 +410,18 @@ public final class Main extends Activity {
      importResult(text,null);
     }catch(IOException|SecurityException e){importResult(null,"Could not read this JSON file.");}
    }).start();return;
+  }
+  if(request==11){
+   final byte[] replay=pendingReplay.getAndSet(null);
+   if(replay!=null&&result==RESULT_OK&&intent!=null&&intent.getData()!=null){
+    final Uri uri=intent.getData();new Thread(()->{
+     try(OutputStream target=getContentResolver().openOutputStream(uri)){
+      if(target==null)throw new IOException();target.write(replay);
+     }catch(IOException|SecurityException e){notice("Replay video could not be saved.");return;}
+     notice("Replay video saved.");
+    },"loom-replay-export").start();
+   }
+   return;
   }
   if(request!=9)return;
   final String value=pendingExport;pendingExport=null;

@@ -34,7 +34,7 @@ await go(base);
 await waitText('Make Loom yours');
 await click('Skip setup','#main');
 await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
-await click('Settings','#tabs');await click('Partner sharing','#main');await waitText('Share a check-in');
+await click('Tools','#tabs');await click('Settings','#main');await click('Partner sharing','#main');await waitText('Share a check-in');
 await ev(`const m=document.querySelector('.loom-partner-view select');m.value='Tender';m.dispatchEvent(new Event('change'));`);
 await click('Share today’s update','#main');await waitText('Your partner code');
 const code=await ev(`document.querySelector('.partner-code[readonly]').value`);

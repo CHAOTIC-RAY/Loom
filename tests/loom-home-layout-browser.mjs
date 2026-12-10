@@ -75,7 +75,7 @@ try{
    assert.ok(badge.width>=86&&Math.abs(faceX-w/2)<2,JSON.stringify({w,h,badge}));
    assert.ok(faceY<nav.top&&faceY>0,JSON.stringify({w,h,faceY,nav}));
    assert.ok(await js('document.elementFromPoint('+faceX+','+faceY+').closest(".loom-center-tab")!==null'));
-   assert.deepEqual(await js('[...document.querySelectorAll("#tabs .tab")].map(x=>x.dataset.tab)'),['Insights','Guides','Today','Journal','Settings']);
+   assert.deepEqual(await js('[...document.querySelectorAll("#tabs .tab")].map(x=>x.dataset.tab)'),['Insights','Guides','Today','Journal','Tools']);
    assert.equal(await js('getComputedStyle(document.querySelector(".bloom-garden")).display'),'none');
    await wait(()=>js('!document.querySelector(".loom-center-prompt").hidden'));
    assert.equal(await js('getComputedStyle(document.querySelector(".bloom-week-panel")).backgroundColor'),"rgba(0, 0, 0, 0)");
@@ -144,13 +144,13 @@ try{
  await wait(()=>js('!!document.querySelector("#journal-note")'));
  await js('window.loomBack()');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
- await click('#tabs [data-tab="Settings"]');
+ await click('#tabs [data-tab="Tools"]');await click('[data-tool="settings"]');
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
  assert.equal(await js('!!document.querySelector("#settings-ask-loom")'),true);
  await click('#tabs [data-tab="Today"]');
  assert.equal(await js('document.querySelector(".loom-center-prompt").textContent'),'Want a moment to check in?');
- await click('#tabs [data-tab="Settings"]');
+ await click('#tabs [data-tab="Tools"]');await click('[data-tool="settings"]');
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));
  await metrics(320,568,true);

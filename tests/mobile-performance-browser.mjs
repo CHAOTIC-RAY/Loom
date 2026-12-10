@@ -69,5 +69,5 @@ try{
   console.log(JSON.stringify({label,layouts:b.LayoutCount-a.LayoutCount,layoutMs:Math.round((b.LayoutDuration-a.LayoutDuration)*1000),styleMs:Math.round((b.RecalcStyleDuration-a.RecalcStyleDuration)*1000),taskMs:Math.round((b.TaskDuration-a.TaskDuration)*1000),extra}));
  };
  await measure('Scroll', 'new Promise(resolve=>{let last=performance.now(),count=0,gaps=[];function next(t){gaps.push(t-last);last=t;scrollTo(0,count<40?count*4:(80-count)*4);if(++count<80)requestAnimationFrame(next);else{gaps.sort((a,b)=>a-b);resolve({p95FrameMs:gaps[Math.floor(gaps.length*.95)]})}}requestAnimationFrame(next)})');
- await measure('Tab switches','(async()=>{for(const name of ["Insights","Guides","Journal","Settings","Today","Guides","Today"]){document.querySelector("[data-tab="+name+"]").click();await new Promise(r=>setTimeout(r,260))}return true})()');
+ await measure('Tab switches','(async()=>{for(const name of ["Insights","Guides","Journal","Tools","Today","Guides","Today"]){document.querySelector("[data-tab="+name+"]").click();await new Promise(r=>setTimeout(r,260))}return true})()');
 }finally{ws?.close();chrome.kill();server.kill()}

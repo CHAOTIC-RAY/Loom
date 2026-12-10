@@ -81,7 +81,7 @@ try{
  await button('Ask Loom about guides');
  await js('document.querySelector(".insight-reader-recent:not(.insight-reader-saved) summary").click()');
  assert.match(await js('document.querySelector(".insight-reader-history").innerText'),/Counting cycle days.*Finished/s);
- await button('Back to Insights');await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));await button('Settings');await button('Discreet Home');
+ await button('Back to Insights');await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));await button('Tools');await button('Settings');await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
  await button('Insights');await button('Ask Loom about guides');
  assert.match(await js('document.querySelector(".loom-insight-reading img").getAttribute("src")'),/peony\.webp$/);

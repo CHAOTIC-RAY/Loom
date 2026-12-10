@@ -71,13 +71,8 @@ main[data-page=Today] .loom-dock-message{
   padding:2px 0 4px;isolation:isolate;
  }
  #tabs .loom-center-hit{
-  position:absolute;inset-inline:0;inset-block-end:30px;block-size:var(--loom-center-art);
+  position:absolute;inset-inline:0;inset-block-end:18px;block-size:var(--loom-center-art);
   transform-origin:center bottom;transform:translate3d(0,var(--loom-center-drop),0) scaleY(var(--loom-center-scale));
- }
- #tabs .loom-mascot-weave{
-  position:absolute;inline-size:clamp(94px,32vw,124px);block-size:24px;left:50%;bottom:10px;
-  transform:translateX(-50%) scaleX(var(--loom-center-scale));
-  background:var(--loom-weave) center/contain no-repeat;opacity:calc(.67 - .50 * var(--loom-center-progress));pointer-events:none;
  }
  #tabs .loom-center-tab img{
   position:absolute;inset-block-end:0;left:50%;transform-origin:center bottom;
@@ -95,7 +90,7 @@ main[data-page=Today] .loom-dock-message{
  #main[data-page=Today] .bloom-week-panel{grid-column:1/-1}
  #tabs .loom-center-prompt{
   position:absolute;z-index:1;left:50%;translate:-50% 0;
-  inset-block-end:calc(var(--loom-center-art) * .86 + 35px);
+  inset-block-end:calc(var(--loom-center-art) * .86 + 23px);
   transform:translate3d(0,calc((var(--loom-center-art) * .43 + 10px) * var(--loom-center-progress)),0);
   inline-size:max-content;max-inline-size:min(260px,85vw);
   min-block-size:44px;padding:8px 14px;border-radius:17px;
@@ -111,3 +106,9 @@ main[data-page=Today] .loom-dock-message{
 }
 
 @media(min-width:900px){.loom-settings-dock{display:none}}
+
+/* A shorter landscape viewport needs the original face clearance above the rail. */
+@media(max-width:899px) and (orientation:landscape) and (max-height:500px){
+ #tabs .loom-center-hit{inset-block-end:30px}
+ #tabs .loom-center-prompt{inset-block-end:calc(var(--loom-center-art) * .86 + 35px)}
+}

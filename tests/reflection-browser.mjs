@@ -91,7 +91,7 @@ assert.ok(await ev('JSON.parse(sessionStorage.getItem("loom-ai-followups-cooldow
 const limitedCount=await ev('window.loomSyntheticRequests.length');
 await speak('I feel worried');assert.equal(await ev('window.loomSyntheticRequests.length'),limitedCount);
 await go(base);
-await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Settings]")'));await click('Settings','#tabs');
+await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Tools]")'));await click('Tools','#tabs');await click('Settings','#main');
 await waitText('OpenRouter is limiting requests.');
 await click('Turn off AI follow-ups','#main');
 assert.equal(await ev('sessionStorage.getItem("loom-ai-followups-cooldown-v1")'),null);

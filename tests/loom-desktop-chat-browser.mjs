@@ -106,7 +106,7 @@ try{
  assert.equal(await raw(),null);
  assert.equal(await js('localStorage.getItem("sample-keep")'),'unchanged');
  await button('Back to Guides');await wait(()=>pageIs('Guides'));
- await button('Settings');await wait(()=>pageIs('Settings'));
+ await button('Tools');await button('Settings');await wait(()=>pageIs('Settings'));
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
  await button('Guides');await wait(()=>pageIs('Guides'));
@@ -121,7 +121,7 @@ try{
  await js('window.loomBack()');await wait(()=>pageIs('Guides'));
  assert.ok(!requests.some(r=>r.method==='POST'||new URL(r.url).pathname==='/api/ask'));
  // Synthetic developer check: no real provider or user data. Inspect the UI's exact envelope.
- await metrics(1440,900,false);await button('Settings');await wait(()=>pageIs('Settings'));
+ await metrics(1440,900,false);await button('Tools');await button('Settings');await wait(()=>pageIs('Settings'));
  await button('Discreet Home');await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));
  await js(`window.syntheticReflection=[];const original=window.fetch;window.fetch=async(url,options)=>{
   if(url!=='/api/loom-followups')return original(url,options);
@@ -140,7 +140,7 @@ try{
  await type('reflection-intent','Which medication should I take?');await button('Reply');
  assert.equal((await js('window.syntheticReflection')).length,1);
  await click('.loom-chat-veil');await wait(()=>pageIs('Guides'));
- await button('Settings');await wait(()=>pageIs('Settings'));await button('Turn off AI follow-ups');
+ await button('Tools');await button('Settings');await wait(()=>pageIs('Settings'));await button('Turn off AI follow-ups');
  await button('Guides');await wait(()=>pageIs('Guides'));await button('Take a moment');await wait(panel);
  await type('reflection-intent','I feel lonely');await button('Reply');
  assert.equal((await js('window.syntheticReflection')).length,1);

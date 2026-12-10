@@ -1,0 +1,46 @@
+.loom-night-sounds{
+ display:grid;gap:14px;min-width:0;width:min(100%,640px);margin-inline:auto;
+ padding:1px 0 4px;color:var(--ink)
+}
+.night-sounds-intro{
+ display:grid;gap:5px;padding:20px 17px;
+ border:1px solid var(--rule);border-radius:20px;background:linear-gradient(130deg,var(--lav),var(--rose) 90%)
+}
+.night-sounds-kicker{margin:0;font:400 clamp(1.45rem,5vw,2rem)/1.09 Georgia,serif}
+.night-sounds-note{margin:0;font-size:.85rem;line-height:1.42;color:var(--quiet);max-width:38ch}
+.night-sounds-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.night-sounds-layer{
+ display:grid;min-width:0;grid-template-rows:1fr auto;
+ border:1px solid var(--rule);border-radius:15px;background:var(--white);overflow:hidden
+}
+.night-sounds-layer[data-selected=true]{border-color:color-mix(in srgb,var(--accent) 43%,var(--rule));background:color-mix(in srgb,var(--lav) 30%,var(--white))}
+.night-sounds-layer-toggle{
+ display:grid;grid-template-columns:25px minmax(0,1fr) 17px;
+ place-items:start;align-items:center;gap:6px;min-width:0;min-height:60px;
+ border:0;border-radius:13px;padding:8px 7px;background:transparent;color:var(--ink);text-align:start
+}
+.night-sounds-layer-toggle:focus-visible{outline-offset:-3px}
+.night-sounds-mark{width:24px;height:24px;color:var(--accent)}
+.night-sounds-layer[data-tone=rain] .night-sounds-mark{color:var(--quiet)}
+.night-sounds-layer-copy{display:grid;gap:2px;font-size:.84rem;line-height:1.16;overflow-wrap:anywhere}
+.night-sounds-layer-copy small{color:var(--quiet);font-size:.71rem;line-height:1.2}
+.night-sounds-badge{justify-self:center;color:var(--quiet);font-size:.87rem;line-height:1}
+.night-sounds-layer[data-selected=true] .night-sounds-badge{color:var(--accent);font-weight:700}
+.night-sounds-level{display:grid;grid-template-columns:minmax(0,1fr) 3.4ch;gap:5px;align-items:center;padding:0 8px 4px}
+.night-sounds-level input[type=range]{min-width:0;width:100%;min-height:40px;margin:0;accent-color:var(--accent);padding:0}
+.night-sounds-level :disabled{opacity:.45}
+.night-sounds-percent{font-size:.69rem;text-align:end;color:var(--quiet);font-variant-numeric:tabular-nums}
+.night-sounds-controls{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center
+}
+.night-sounds-controls .primary{grid-column:2;grid-row:1/3;min-width:118px;min-height:44px}
+.night-sounds-timer-label{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:.83rem;color:var(--quiet)}
+.night-sounds-timer-label select{width:auto;min-height:42px;border-radius:12px}
+.night-sounds-countdown{justify-self:start;padding-inline:2px;font-size:.77rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.night-sounds-status{min-height:1.25em;margin:0;color:var(--quiet);font-size:.76rem;line-height:1.3}
+@media(min-width:560px){
+ .night-sounds-layer-toggle{padding:10px 12px;gap:9px}
+ .night-sounds-layer-copy{font-size:.92rem}
+ .night-sounds-layer-copy small{font-size:.77rem}
+ .night-sounds-level{padding-inline:13px}
+}

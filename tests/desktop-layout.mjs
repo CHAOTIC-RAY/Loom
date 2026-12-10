@@ -87,7 +87,7 @@ try{
  assert.ok(!featuredIds.includes(await js('document.querySelector("[data-daily-guide]").dataset.dailyGuide')));
  assert.equal(await js('document.querySelector("#sheet").open'),false);
  await snap('Loom desktop Today 1440');
- for(const route of ['Insights','Guides','Journal','Settings']){
+ for(const route of ['Insights','Guides','Journal','Tools']){
   await click('#tabs [data-tab="'+route+'"]');
   assert.equal(await js('document.querySelector("#main").dataset.page'),route);
   assert.ok(await noHorizontal(),route+' has horizontal overflow');
@@ -155,7 +155,7 @@ try{
   await click('#tabs [data-tab="'+route+'"]');
   assert.equal(await js('!!document.querySelector(".loom-daily-for-you,.loom-featured-for-you")'),false);
  }
- await click('#tabs [data-tab="Settings"]');
+ await click('#tabs [data-tab="Tools"]');await click('[data-tool="settings"]');
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));
  await button('Right-to-left layout preview');
@@ -209,7 +209,7 @@ try{
  await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
  await button('Back to Insights');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));
- await click('#tabs [data-tab="Settings"]');
+ await click('#tabs [data-tab="Tools"]');await click('[data-tool="settings"]');
  assert.equal(await js('document.querySelector(".settings-grid section h2").textContent'),'Personalization');
  assert.ok((await rect('#redo-setup-questionnaire')).y<260);
  await button('View or edit Loom memory');
