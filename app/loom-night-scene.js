@@ -1,4 +1,10 @@
-const W=192,H=120,tau=Math.PI*2,tick=50,confidence=8,settleMs=280;
+const tau=Math.PI*2,tick=50,confidence=8,settleMs=280;
+const frames={tall:[144,280],portrait:[144,208],square:[192,176],wide:[280,144]};
+export function frameNightScene(width,height){
+ const ratio=width>0&&height>0?width/height:.7;
+ return ratio<.57?'tall':ratio<.89?'portrait':ratio<1.47?'square':'wide';
+}
+const horizon=height=>Math.round(height*.59);
 const backgrounds={
  cabin:['Rain Cabin','A warmly lit cabin beneath a pastel moon, with trees and a dark lake.'],
  camp:['Ember Camp','A rose-colored tent beside glowing embers and a quiet lake.'],
@@ -71,9 +77,9 @@ function smoke(ctx,t,originX,originY,kind){
   box(ctx,x+1,y-1,w-1,1,color,v*.18);
  }
 }
-function ripples(ctx,t,kind){
- const shore=kind==='shore',rain=kind==='cabin',edge=shore?81:rain?105:110;
- const phase=kind==='shore'?1:2,center=shore?134:rain?55:132;
+function ripples(ctx,t,kind,W,H){
+ const shore=kind==='shore',rain=kind==='cabin',edge=horizon(H)+(shore?5:rain?24:15);
+ const phase=kind==='shore'?1:2,center=W/2+(rain?-5:24);
  for(const [i,[start,y0,speed,phase0]] of water.entries()){
   const a=loop(t*phase+phase0),y=edge+y0*(H-edge),w=Math.round(2+a*(6+speed*11));
   const x=(i%3?start*W:center+pair(start*42)*(8+a*11))+(speed*8+2)*pair(tau*(t+phase0));
@@ -81,7 +87,7 @@ function ripples(ctx,t,kind){
   box(ctx,x,y,w,1,c,pair(Math.PI*a)*(shore?.38:rain?.25:.32));
  }
 }
-function rain(ctx,t,amount){
+function rain(ctx,t,amount,W,H){
  for(const [i,[phase,x0,depth,drift]] of drops.entries()){
   const u=loop(phase+t*(depth>.42?4:3)),y=-9+(H+14)*u,x=loop(x0+u*.24)*W;
   const a=(depth>.42?.26:.15)*pair(Math.PI*clamp(u*1.1))*(.25+amount*.75);
@@ -89,39 +95,40 @@ function rain(ctx,t,amount){
   for(let j=0;j<(i%5?3:5);j++)box(ctx,x+j/2,y+j*2,1,i%5?1:2,c,a);
  }
  for(let i=0;i<8;i++){
-  const a=loop(t*4+i*.161),x=(36+i*15)%W,y=110+(i%4)*2,d=Math.round(a*7);
+  const a=loop(t*4+i*.161),x=(36+i*15)%W,y=horizon(H)+24+(i%4)*2,d=Math.round(a*7);
   box(ctx,x-d,y,2,1,'#aeb5d4',pair(Math.PI*a)*(.15+amount*.21));
   box(ctx,x+d,y,2,1,'#aeb5d4',pair(Math.PI*a)*(.15+amount*.21));
  }
 }
-function fire(ctx,t){
+function fire(ctx,t,cx,y){
  const lift=pair(tau*t*7)*1.6+pair(tau*t*11)*.8;
  const turn=2*pair(tau*t*5);
- polygon(ctx,[[123,101],[120,98],[126,92],[128+turn,88+lift],[132+turn,82+lift],
-  [134,92],[140,96],[139,101]],'#d98778',.83);
- polygon(ctx,[[126,101],[125,98],[128,93],[131+turn,87+lift],[133,93],[136,97],[135,101]],'#ffb883',.85);
- polygon(ctx,[[129,101],[128,98],[130,94+lift],[132,91+lift],[134,96],[134,101]],'#ffe5b0',.87);
+ const flame=(points,color,alpha)=>polygon(ctx,points.map(([x,dy])=>[cx+x,y+dy]),color,alpha);
+ flame([[-4,0],[-5,-3],[-2,-7],[turn,-12+lift],[3,-7],[5,-3],[4,0]],'#d98778',.83);
+ flame([[-2,0],[-3,-3],[turn+1,-9+lift],[3,-4],[3,0]],'#ffb883',.85);
+ flame([[-1,0],[-1,-3],[turn+1,-5+lift],[2,-2],[2,0]],'#ffe5b0',.87);
  for(const [i,[start,drift,lift,tint]] of embers.entries()){
-  const u=loop(start+t*(i%4?2:3)),x=131+(drift-.44)*27*u+pair(tau*(u+t))*2,y=96-u*(18+lift*19);
-  box(ctx,x,y,1+(tint>.95),1,tint>.57?'#ffe2ad':'#f5b69a',pair(Math.PI*u)*.65);
+  const u=loop(start+t*(i%4?2:3)),x=cx+(drift-.44)*27*u+pair(tau*(u+t))*2,ey=y-4-u*(18+lift*19);
+  box(ctx,x,ey,1+(tint>.95),1,tint>.57?'#ffe2ad':'#f5b69a',pair(Math.PI*u)*.65);
  }
 }
-function inside(ctx,t){
+function inside(ctx,t,cx,y0){
  const a=tau*t*3;
- box(ctx,61+5*Math.cos(a),82+2*pair(a),1,1,'#eac4bd',.65);
- box(ctx,31,69,2,3,'#ffddb0',.21+.06*pair(tau*t*4));
+ box(ctx,cx-13+5*Math.cos(a),y0-6+2*pair(a),1,1,'#eac4bd',.65);
+ box(ctx,cx-34,y0-25,2,3,'#ffddb0',.21+.06*pair(tau*t*4));
  for(const [q,x,y,a] of motes){
-  const u=loop(t+q);box(ctx,14+x*59+pair(tau*(t+q))*5,65+y*29-u*18,1,1,'#e8c6cd',pair(Math.PI*u)*(.15+a*.19));
+  const u=loop(t+q);box(ctx,cx-46+x*59+pair(tau*(t+q))*5,y0-32+y*29-u*18,1,1,'#e8c6cd',pair(Math.PI*u)*(.15+a*.19));
  }
 }
-export function paintNightScene(ctx,scene,elapsed,cues=[],now=elapsed,rainAmount=1){
+export function paintNightScene(ctx,scene,elapsed,cues=[],now=elapsed,rainAmount=1,frame='portrait'){
+ const [W,H]=frames[frame],cx=W/2,y0=horizon(H);
  ctx.clearRect(0,0,W,H);
  const t=loop(elapsed/12000);
  switch(scene){
-  case 'cabin':ripples(ctx,t,scene);smoke(ctx,t,106,37,scene);if(rainAmount>0)rain(ctx,t,rainAmount);break;
-  case 'camp':ripples(ctx,t,scene);smoke(ctx,t,131,87,scene);fire(ctx,t);break;
-  case 'shore':ripples(ctx,t,scene);break;
-  case 'quiet':inside(ctx,t);break;
+  case 'cabin':ripples(ctx,t,scene,W,H);smoke(ctx,t,cx+4,y0-34,scene);if(rainAmount>0)rain(ctx,t,rainAmount,W,H);break;
+  case 'camp':ripples(ctx,t,scene,W,H);smoke(ctx,t,cx+22,y0-4,scene);fire(ctx,t,cx+22,y0+8);break;
+  case 'shore':ripples(ctx,t,scene,W,H);break;
+  case 'quiet':inside(ctx,t,cx,y0);break;
  }
  const pulses=new Map();
  for(const {kind,at,strength} of cues){
@@ -133,20 +140,21 @@ export function paintNightScene(ctx,scene,elapsed,cues=[],now=elapsed,rainAmount
  for(const [group,pulse] of pulses){
   if(group==='thunder'){
    // A low-opacity sky bloom at the audible swell, never a white flash.
-   if(scene==='quiet'){box(ctx,108,20,47,35,'#a993d2',pulse*.10);continue;}
-   for(let y=8;y<63;y++){
-    const curve=1-Math.abs((y-36)/29);
-    box(ctx,45+Math.round((1-curve)*19),y,147-Math.round((1-curve)*36),1,'#a993d2',pulse*curve*.14);
+   if(scene==='quiet'){box(ctx,cx-5,Math.round(H*.29)+1,42,Math.min(18,y0-Math.round(H*.29)-9),'#a993d2',pulse*.10);continue;}
+   const center=Math.round(H*.31),radius=Math.round(H*.15);
+   for(let y=center-radius;y<center+radius;y++){
+    const curve=1-Math.abs((y-center)/radius);
+    box(ctx,cx-41+Math.round((1-curve)*12),y,94-Math.round((1-curve)*24),1,'#a993d2',pulse*curve*.14);
    }
   }else if(group==='shore'){
-   for(let i=0;i<7;i++)box(ctx,82+i*7,85+i*3,15+i,1,'#b9def1',pulse*.31);
+   for(let i=0;i<7;i++)box(ctx,cx+4+i*7,y0+12+i*3,15+i,1,'#b9def1',pulse*.31);
   }else if(group==='camp'){
-   box(ctx,130,92,3,7,'#ffd6a1',pulse*.3);
+   box(ctx,cx+21,y0+1,3,7,'#ffd6a1',pulse*.3);
   }else if(group==='cabin'){
-   box(ctx,66,78,24,7,'#ffce9f',pulse*.22);
+   box(ctx,cx-20,y0-10,8,7,'#ffce9f',pulse*.22);
   }else{
-   box(ctx,22,66,22,1,'#ffe2bd',pulse*.32);
-   box(ctx,58,81,10,1,'#eeb3c8',pulse*.25);
+   box(ctx,cx-42,y0-24,16,1,'#ffe2bd',pulse*.32);
+   box(ctx,cx-18,y0-5,11,1,'#eeb3c8',pulse*.25);
   }
  }
  ctx.globalAlpha=1;
@@ -155,7 +163,9 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
  const root=node('figure'),poster=node('img'),canvas=node('canvas');
  root.className='loom-night-scene';poster.className='loom-night-scene-poster';canvas.className='loom-night-scene-motion';
  root.setAttribute('role','img');poster.alt='';poster.decoding='async';
- poster.width=canvas.width=W;poster.height=canvas.height=H;
+ let frame=frameNightScene(root.clientWidth,root.clientHeight);
+ function size(){const [w,h]=frames[frame];poster.width=canvas.width=w;poster.height=canvas.height=h;root.dataset.frame=frame;}
+ size();
  canvas.setAttribute('aria-hidden','true');root.append(poster,canvas);
  const context=canvas.getContext?.('2d');if(context)context.imageSmoothingEnabled=false;
  const preference=matchMedia('(prefers-reduced-motion: reduce)');
@@ -163,11 +173,11 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
  let cues=[],rainAmount=0;
  const reduced=()=>preference.matches||document.documentElement.dataset.reduced==='true';
  const canAnimate=()=>alive&&playing&&context&&!document.hidden&&!reduced();
- function cancelMotion(){if(raf)cancelAnimationFrame(raf);raf=0;context?.clearRect(0,0,W,H);cues=[];}
+ function cancelMotion(){if(raf)cancelAnimationFrame(raf);raf=0;context?.clearRect(0,0,canvas.width,canvas.height);cues=[];}
  function render(now){
   if(!current)return;
   cues=cues.filter(({kind,at})=>now-at<cueLength[kind]);
-  paintNightScene(context,current,now-zero,cues,now,rainAmount);last=now;
+  paintNightScene(context,current,now-zero,cues,now,rainAmount,frame);last=now;
  }
  function animate(now){
   raf=0;
@@ -182,7 +192,7 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
  function show(id){
   current=id;root.dataset.scene=id;
   root.setAttribute('aria-label',backgrounds[id].join('. '));
-  poster.src=new URL('./assets/night-scene/'+id+'.webp',import.meta.url).href;
+  poster.src=new URL('./assets/night-scene/'+id+'-'+frame+'.webp',import.meta.url).href;
   if(context&&canAnimate())render(performance.now());
  }
  function update(state={}){
@@ -210,11 +220,18 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
   else syncMotion();
   return true;
  }
+ const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+  const choice=frameNightScene(root.clientWidth,root.clientHeight);
+  if(choice===frame)return;
+  frame=choice;size();
+  if(current)show(current);
+ }):null;
+ observer?.observe(root);
  preference.addEventListener?.('change',syncMotion);
  document.addEventListener('visibilitychange',syncMotion);
  return {root,update,cue,destroy(){
   if(!alive)return;
-  alive=false;cancelMotion();if(switchTimer)clearTimeout(switchTimer);
+  alive=false;observer?.disconnect();cancelMotion();if(switchTimer)clearTimeout(switchTimer);
   preference.removeEventListener?.('change',syncMotion);
   document.removeEventListener('visibilitychange',syncMotion);
  }};

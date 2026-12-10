@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,stat} from 'node:fs/promises';
-import {mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
+import {readFile} from 'node:fs/promises';
+import {frameNightScene,mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
 const state=(levels,playing=true)=>({playing,selected:new Set(Object.keys(levels)),levels:new Map(Object.entries(levels))});
 
 test('pixel art follows strongest track, ignores muted layers, and resists slider jitter',()=>{
@@ -14,17 +14,29 @@ test('pixel art follows strongest track, ignores muted layers, and resists slide
  assert.equal(pickNightScene(state({window:41,waves:45}),'cabin'),'cabin');
  assert.equal(pickNightScene(state({window:41,waves:49}),'cabin'),'shore');
 });
-test('local lossless WebP artwork is tiny, distinct, and native-width',async()=>{
- const assets=['cabin','camp','shore','quiet'].map(id=>new URL('../app/assets/night-scene/'+id+'.webp',import.meta.url));
- const clips=await Promise.all(assets.map(f=>readFile(f)));
- assert.ok(clips.reduce((sum,clip)=>sum+clip.length,0)<50000);
- for(const clip of clips){
-  assert.equal(clip.subarray(8,16).toString(),'WEBPVP8L');
-  const dims=clip.readUInt32LE(21);
-  assert.equal((dims&0x3fff)+1,192);
-  assert.equal(((dims>>14)&0x3fff)+1,120);
+test('all four scenes have distinct local compositions sized for each aspect',async()=>{
+ const formats={tall:[144,280],portrait:[144,208],square:[192,176],wide:[280,144]};
+ const clips=[];
+ for(const [format,[w,h]] of Object.entries(formats)){
+  assert.equal(frameNightScene(w,h),format);
+  for(const id of ['cabin','camp','shore','quiet']){
+   const clip=await readFile(new URL('../app/assets/night-scene/'+id+'-'+format+'.webp',import.meta.url));
+   clips.push(clip);
+   assert.equal(clip.subarray(8,16).toString(),'WEBPVP8L');
+   const dims=clip.readUInt32LE(21);
+   assert.equal((dims&0x3fff)+1,w);
+   assert.equal(((dims>>14)&0x3fff)+1,h);
+  }
  }
- assert.equal(new Set(clips.map(clip=>clip.toString('base64'))).size,4);
+ assert.ok(clips.reduce((sum,clip)=>sum+clip.length,0)<235000);
+ assert.equal(new Set(clips.map(clip=>clip.toString('base64'))).size,16);
+ // The illustrated focal subjects stay inside the visible portion on phones and desktop.
+ for(const [w,h] of [[320,700],[393,609],[540,595],[760,650],[1366,590],[740,273]]) {
+  const [aw,ah]=formats[frameNightScene(w,h)];
+  const scale=Math.max(w/aw,h/ah);
+  assert.ok(w/scale>=100);
+  assert.ok((ah-h/scale)/2<=ah*.30 && (ah+h/scale)/2>=ah*.67);
+ }
 });
 function fakeCanvas(){
  const ops=[];
@@ -47,7 +59,7 @@ test('audio cue has a smooth bounded rise, does not appear before its timestamp,
  ctx.ops.length=0;paintNightScene(ctx,'quiet',500,[cue],1225);
  const lit=ctx.ops.filter(([col])=>col==='#a993d2');
  assert.equal(lit.length,1);
- assert.deepEqual(lit[0].slice(1,5),[108,20,47,35]);
+ assert.deepEqual(lit[0].slice(1,5),[67,61,42,18]);
  assert.ok(lit[0].at(-1)<=.1);
  const dry=fakeCanvas(),wet=fakeCanvas();
  paintNightScene(dry,'cabin',500,[],500,0);paintNightScene(wet,'cabin',500,[],500,1);
@@ -85,7 +97,7 @@ test('hero loads only its active poster, settles before replacing it, and shuts 
  const flush=()=>{const pending=[...timers.values()];timers.clear();pending.forEach(fn=>fn());};
  const hero=mountNightScene({node});dispose=hero.destroy;
  hero.update(state({window:70,pad:25},false));
- assert.equal(loads.length,1);assert.match(loads[0],/cabin.webp$/u);
+ assert.equal(loads.length,1);assert.match(loads[0],/cabin-portrait.webp$/u);
  assert.equal(frames.size,0);
  hero.update(state({window:70,pad:25}));step(20);
  assert.equal(frames.size,1);
@@ -97,7 +109,7 @@ test('hero loads only its active poster, settles before replacing it, and shuts 
  hero.update(state({window:65,waves:90}));
  assert.equal(timers.size,1);assert.equal(loads.length,1);
  flush();assert.equal(hero.root.dataset.scene,'shore');
- assert.match(loads.at(-1),/shore.webp$/u);
+ assert.match(loads.at(-1),/shore-portrait.webp$/u);
  pref.matches=true;pref.listeners.get('change')();
  assert.equal(frames.size,0);assert.equal(hero.cue({kind:'wave',at:400}),false);
  pref.matches=false;pref.listeners.get('change')();

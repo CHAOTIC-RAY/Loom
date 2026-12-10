@@ -61,7 +61,25 @@ try{
  assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-sound-group]"),e=>e.dataset.soundGroup)'),['rain','outside','steady','music']);
  assert.equal(await js('document.querySelectorAll(".night-sounds-layer").length'),12);
  assert.equal(await js('document.querySelectorAll(".night-sounds-layer[data-selected=true]").length'),2);
+ const frame=()=>js('document.querySelector(".loom-night-scene").dataset.frame');
+ const loaded=()=>js('(()=>{const s=document.querySelector(".loom-night-scene"),i=s.querySelector("img"),c=s.querySelector("canvas");return i.complete&&i.naturalWidth===c.width&&i.naturalHeight===c.height&&i.src.endsWith(s.dataset.scene+"-"+s.dataset.frame+".webp")})()');
+ for(const [w,h,f] of [[320,900,'tall'],[393,791,'portrait'],[700,791,'square'],[740,355,'wide'],[393,791,'portrait']]){
+  await metrics(w,h,true);
+  await wait(async()=>await frame()===f);
+  await wait(loaded);
+  await photo('Night Sounds - '+f);
+ }
  await photo('Loom - Full-screen Night Sounds');
+ for(const [id,scene] of [['waves','shore'],['hearth','camp'],['keys','quiet']]){
+  await click(layer(id)+' button');
+  await js(`(()=>{const x=document.querySelector("[data-sound=${id}] input");x.value="100";x.dispatchEvent(new Event("input",{bubbles:true}));scrollTo(0,0)})()`);
+  await wait(()=>js(`document.querySelector(".loom-night-scene").dataset.scene==="${scene}"`));
+  await wait(loaded);
+  await photo('Night Sounds - '+scene);
+  await click(layer(id)+' button');
+ }
+ await wait(()=>js('document.querySelector(".loom-night-scene").dataset.scene==="cabin"'));
+ await wait(loaded);
  await js('document.querySelector("[data-sound-group=outside]").scrollIntoView({block:"start"})');
  await photo();
  await js('document.querySelector("[data-sound-group=music]").scrollIntoView({block:"end"})');
