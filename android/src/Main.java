@@ -100,12 +100,7 @@ public final class Main extends Activity {
   // Secure the window before discarding a capturable error panel or showing web content.
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   if(loadFailure!=null){root.removeView(loadFailure);loadFailure=null;}
-  try(InputStream html=getAssets().open("web/index.html");InputStream entry=getAssets().open("web/main.js")){
-   if(html.read()==-1||entry.read()==-1)throw new IOException("Missing bundled entry");
-  }catch(IOException e){
-   showStartupFailure("This APK is missing the bundled app files. Install the latest signed update over this one; do not uninstall Loom.");
-   return;
-  }
+  if(!checkPackagedEntry("web/index.html","L01")||!checkPackagedEntry("web/main.js","L02"))return;
   try{
    if(web==null)configureWebView();
    web.setVisibility(View.VISIBLE);
@@ -118,6 +113,17 @@ public final class Main extends Activity {
    disposeWebView();
    showStartupFailure("Android WebView could not start. Enable or update Android System WebView, then retry. Your journal has not been reset.");
   }
+ }
+ private boolean checkPackagedEntry(String file,String code){
+  String source;
+  try(InputStream entry=getAssets().open(file)){
+   if(entry.read()!=-1)return true;
+   source="A0";
+  }catch(FileNotFoundException missing){source="A1";}
+  catch(IOException unavailable){source="A2";}
+  catch(SecurityException|IllegalStateException denied){source="A3";}
+  showStartupFailure("Loom could not read its offline app files ("+code+" "+source+"). Tap Retry. Do not uninstall or clear your journal.");
+  return false;
  }
  private WebResourceResponse offlineResponse(WebResourceRequest request){
   String file=LoomWebAssets.packagedPath(request.getUrl().toString(),request.getMethod(),request.isForMainFrame());

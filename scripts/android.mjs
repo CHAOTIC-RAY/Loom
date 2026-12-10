@@ -19,7 +19,7 @@ const make=(...p)=>{const q=path.join(w,...p);fs.mkdirSync(q,{recursive:true});r
 const compiled=make('classes'),dex=make('dex'),res=make('res','drawable'), assets=make('assets','web');
 const unit=make('unit');
 run(java('javac'),'--release','8','-d',unit,'android/src/LoomReleasePolicy.java','android/src/LoomWebAssets.java',
- 'android/src/LoomAiPreviewTransport.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
+ 'android/src/LoomAiPreviewTransport.java','android/test/LoomReleasePolicyTest.java','android/test/LoomWebAssetsTest.java','android/test/LoomApkAssetsTest.java','android/test/LoomAiPreviewTransportTest.java');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomReleasePolicyTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomWebAssetsTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomAiPreviewTransportTest');
@@ -49,12 +49,14 @@ if(preview||releaseStore){
 }
 const unsigned=path.join(w,'unsigned.apk'), aligned=path.join(w,'aligned.apk');
 run(android('aapt2'),'compile','--dir',path.join(w,'res'),'-o',path.join(w,'res.zip'));
-run(android('aapt2'),'link','--manifest',manifest,'-I',platform,'-A',path.join(w,'assets'),'-o',unsigned,path.join(w,'res.zip'));
+run(android('aapt2'),'link','--manifest',manifest,'-I',platform,'-o',unsigned,path.join(w,'res.zip'));
 const sources=fs.readdirSync('android/src').filter(name=>name.endsWith('.java')).sort().map(name=>path.join('android','src',name));
 run(java('javac'),'--release','8','-classpath',platform,'-d',compiled,...sources);
 const j=path.join(w,'classes.jar');run(java('jar'),'cf',j,'-C',compiled,'.');
 run(java('java'),'-cp',path.join(bt,'lib','d8.jar'),'com.android.tools.r8.D8','--min-api','26','--lib',platform,'--output',dex,j);
-run(java('jar'),'uf',unsigned,'-C',dex,'classes.dex');
+// Windows aapt2 -A can emit literal backslashes inside asset entry names.
+// Add this tree with JDK jar instead; it writes portable '/' archive paths.
+run(java('jar'),'uf',unsigned,'-C',w,'assets','-C',dex,'classes.dex');
 run(android('zipalign'),'-f','4',unsigned,aligned);
 fs.mkdirSync('deliverables',{recursive:true});
 const apk=path.join(project,'deliverables',releaseStore?'Loom.apk':preview?'Loom-preview.apk':'Loom-debug.apk');
@@ -69,5 +71,6 @@ if(releaseStore){
 }
 run(java('java'),'-jar',path.join(bt,'lib','apksigner.jar'),'sign',...args,'--out',apk,aligned);
 run(android('zipalign'),'-c','4',apk);
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomApkAssetsTest',apk,path.join(project,'dist'));
 run(java('java'),'-jar',path.join(bt,'lib','apksigner.jar'),'verify','--verbose','--print-certs',apk);
 run(android('aapt2'),'dump','badging',apk);console.log('APK: '+apk);
