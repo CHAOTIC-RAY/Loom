@@ -1,0 +1,105 @@
+name: Android Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+# Serialize release publication across versions so a stale tag cannot win Latest.
+concurrency:
+  group: loom-android-stable
+  cancel-in-progress: false
+
+jobs:
+  signed-apk:
+    if: github.repository == 'CHAOTIC-RAY/Loom' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: loom-android-signing
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.15.1'
+      - name: Verify tag and maintained source
+        run: node scripts/android-release.mjs ref
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: '17.0.18'
+      - name: Install Android API 35 and Build Tools 35.0.0
+        shell: bash
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/apksigner" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+      - name: Run tests without signing material
+        run: |
+          npm test
+          node --test tests/android-release.test.mjs
+      - name: Build with the existing Loom signing identity
+        shell: bash
+        env:
+          LOOM_ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.LOOM_ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          LOOM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.LOOM_ANDROID_KEYSTORE_PASSWORD }}
+          LOOM_ANDROID_KEY_ALIAS: ${{ secrets.LOOM_ANDROID_KEY_ALIAS }}
+          LOOM_ANDROID_KEY_PASSWORD: ${{ secrets.LOOM_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${LOOM_ANDROID_RELEASE_KEYSTORE_BASE64:?Configure the protected stable signing environment}"
+          : "${LOOM_ANDROID_KEYSTORE_PASSWORD:?Missing signing configuration}"
+          : "${LOOM_ANDROID_KEY_ALIAS:?Missing signing configuration}"
+          : "${LOOM_ANDROID_KEY_PASSWORD:?Missing signing configuration}"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/loom-key.XXXXXX")"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$LOOM_ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$key"
+          test -s "$key"
+          unset LOOM_ANDROID_RELEASE_KEYSTORE_BASE64
+          LOOM_ANDROID_RELEASE_KEYSTORE="$key" npm run build:android
+      - name: Verify signed release and write checksum and provenance
+        run: node scripts/android-release.mjs verify deliverables
+      - name: Stage this run's verified release files
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: loom-signed-release-${{ github.run_id }}
+          path: |
+            deliverables/Loom.apk
+            deliverables/Loom.apk.sha256
+            deliverables/Loom-source.json
+          if-no-files-found: error
+          retention-days: 14
+
+  github-release:
+    needs: signed-apk
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: loom-android-release
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.15.1'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.signed-apk.outputs.artifact }}
+          path: release-files
+      - name: Stage or publish the matching GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOOM_ANDROID_PUBLISH: ${{ vars.LOOM_ANDROID_PUBLISH }}
+        run: node scripts/android-release.mjs publish release-files
