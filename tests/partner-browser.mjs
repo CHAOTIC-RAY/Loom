@@ -31,7 +31,7 @@ try{
 await connect();
 await css(390,844);
 await go(base);
-await waitText('Make Loom yours');
+await waitText('Welcome to Loom');await click('Skip tour','#main');await waitText('Make Loom yours');
 await click('Skip setup','#main');
 await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
 await click('Tools','#tabs');await click('Settings','#main');await click('Partner sharing','#main');await waitText('Share a check-in');

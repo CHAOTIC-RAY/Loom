@@ -44,6 +44,8 @@ try{
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(r.method==='Network.requestWillBeSent'&&r.params.request.method==='POST')posts.push(r.params.request);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await cdp('Network.enable');await metrics(390,740,true);
  await cdp('Page.navigate',{url:base});
+ await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"'))await button('Skip tour');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  await button('Skip setup');await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  await button('Guides');await button('Ask Loom');await button('Find a guide');

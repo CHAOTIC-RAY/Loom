@@ -2,7 +2,9 @@ import {blank,dateKey} from './model.js';
 import {earnPetal,isAffirmativeJournalLog,petalsAllowed,petalsKey} from './loom-petals.js';
 import {parseBackup} from './backup.js';
 const opening=indexedDB.open('loom-journal',1);
-opening.onupgradeneeded=()=>{const db=opening.result;if(!db.objectStoreNames.contains('state'))db.createObjectStore('state')};
+const welcomeTourKey='welcome-tour-pending-v1';
+// Add the marker only on a genuinely new database, not on an upgrade.
+opening.onupgradeneeded=()=>{const db=opening.result;if(!db.objectStoreNames.contains('state'))db.createObjectStore('state').put(true,welcomeTourKey)};
 const db=new Promise((resolve,reject)=>{opening.onsuccess=()=>resolve(opening.result);opening.onerror=()=>reject(opening.error);opening.onblocked=()=>reject(Error('Close other Loom tabs and reopen this one.'))});
 async function state(write,operation,includePetals=false){
  const x=await db;
@@ -20,6 +22,17 @@ function select(s,raw,sample){
  return journal(raw);
 }
 export const read=()=>state(true,select);
+async function welcomeTourMarker(dismiss){
+ const database=await db;
+ return new Promise((resolve,reject)=>{
+  const tx=database.transaction('state',dismiss?'readwrite':'readonly'),store=tx.objectStore('state');
+  const req=dismiss?store.delete(welcomeTourKey):store.get(welcomeTourKey);
+  tx.oncomplete=()=>resolve(req.result===true);
+  tx.onabort=()=>reject(tx.error||Error('Unable to access the welcome tour marker.'));
+ });
+}
+export const hasPendingWelcomeTour=()=>welcomeTourMarker(false);
+export const dismissWelcomeTour=()=>welcomeTourMarker(true);
 export const transact=(change,{journalLog}={})=>state(true,(s,raw,sample,petals)=>{
  const next=select(s,raw,sample),demo=next.settings.demo;
  change(next);next.settings.demo=demo;s.put(next,demo?'sample':'local');

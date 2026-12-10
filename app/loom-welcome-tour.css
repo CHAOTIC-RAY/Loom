@@ -1,0 +1,50 @@
+/* First launch only: compact storyboard with real Loom mascot art. */
+#app:has(>#main[data-page=Welcome]){
+ display:block;width:100%;max-width:none;min-height:100dvh;padding:0;
+}
+#app>#main[data-page=Welcome]{
+ display:flex;flex-direction:column;width:100%;max-width:none;min-height:100dvh;margin:0;padding:0;
+}
+.loom-welcome-tour{
+ --tour-glow:var(--rose);flex:1;display:flex;flex-direction:column;justify-content:space-between;
+ gap:clamp(13px,3.5dvh,38px);min-inline-size:0;width:min(100%,960px);margin-inline:auto;
+ padding:max(12px,env(safe-area-inset-top)) clamp(16px,5vw,42px) max(18px,env(safe-area-inset-bottom));
+}
+.loom-welcome-tour[data-palette=sage]{--tour-glow:var(--sage)}
+.loom-welcome-tour[data-palette=lav]{--tour-glow:var(--lav)}
+.loom-welcome-top,.loom-welcome-actions{
+ display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+}
+.loom-welcome-progress{display:grid;gap:5px;color:var(--quiet)}
+.loom-welcome-progress .eyebrow,.loom-welcome-copy .eyebrow{color:var(--quiet)}
+.loom-welcome-dots{display:flex;gap:4px}
+.loom-welcome-dots i{inline-size:15px;block-size:4px;border-radius:9px;background:var(--rule)}
+.loom-welcome-dots [data-current=true]{inline-size:25px;background:var(--accent)}
+.loom-welcome-tour .loom-welcome-skip{background:transparent}
+.loom-welcome-slide{display:grid;gap:clamp(11px,2.2dvh,25px);margin-block:auto}
+.loom-welcome-visual{
+ display:grid;place-items:center;min-block-size:0;min-inline-size:0;
+ background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--tour-glow) 62%,transparent),transparent);
+}
+.loom-welcome-visual img{
+ inline-size:clamp(112px,34dvh,270px);block-size:auto;max-inline-size:76%;object-fit:contain;
+}
+.loom-welcome-copy{display:grid;gap:8px;align-content:center;min-inline-size:0}
+.loom-welcome-copy h1{font-size:clamp(1.8rem,8.4vw,3.35rem)}
+.loom-welcome-copy h1:focus:not(:focus-visible){outline:none}
+.loom-welcome-body{font-size:clamp(.92rem,3.9vw,1.13rem);line-height:1.42;max-inline-size:34ch}
+.loom-welcome-examples{display:flex;gap:5px;flex-wrap:wrap;list-style:none;padding:0;margin:2px 0 0}
+.loom-welcome-examples li{
+ display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rule);border-radius:99px;
+ padding:4px 8px;color:var(--quiet);background:var(--white);font-size:.78rem;
+}
+.loom-welcome-examples svg{inline-size:15px;block-size:15px;flex:none}
+.loom-welcome-actions .primary{margin-inline-start:auto;min-inline-size:min(54%,160px)}
+@media(min-width:720px){
+ .loom-welcome-slide{grid-template-columns:minmax(0,.86fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,75px)}
+ .loom-welcome-visual img{inline-size:min(100%,270px);max-inline-size:100%}
+}
+@media(max-height:550px) and (max-width:719px){
+ .loom-welcome-tour{gap:8px}
+ .loom-welcome-visual img{inline-size:clamp(78px,25dvh,130px)}
+}

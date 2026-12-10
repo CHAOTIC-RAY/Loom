@@ -48,7 +48,7 @@ try{
  };
  await send('Page.enable');await send('Network.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
- await send('Page.navigate',{url:base});await page('Setup');
+ await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await page('Setup');
  await button('Skip setup');await page('Today');await button('Insights');await page('Insights');
  await click('.bento-tile.pills');await page('Pills');
  const record=()=>js('import("./storage.js").then(m=>m.read())');
@@ -58,7 +58,7 @@ try{
  assert.ok(await js('document.querySelector("#sheet").getBoundingClientRect().width===320'));
  await reply('name','Synthetic Pack');
  await reply('start','06/07/26');assert.match(await js('document.querySelector(".loom-pack-active .error").textContent'),/valid date/);
- await reply('start','today');await reply('count',"I don’t know");
+ await reply('start','today');await reply('count',"I donâ€™t know");
  assert.match(await js('document.querySelector(".loom-pack-active").innerText'),/Nothing has been saved/);
  assert.equal((await record()).packs.length,0);
  await button('Close setup');await wait(()=>js('!document.querySelector("#sheet").open'));

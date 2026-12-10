@@ -625,10 +625,12 @@ function createPlushAvatar() {
 const map={Happy:'peony',Steady:'tulip',Tender:'poppy','Low energy':'cosmos'};
 const skinFor=mood=>Object.hasOwn(map,mood)?map[mood]:'peony';
 
-// Floating portraits follow the active Today date without exposing hidden mood.
-export function resolveMascotAppearance(data,date){
- const recorded=data?.settings?.discreet?'':data?.entries?.[date]?.mood;
- const mood=Object.hasOwn(map,recorded)?recorded:'';
+// Avatars share the selected day's mood and energy. Preview picks can temporarily
+// override either field without writing a record or bypassing Discreet Home.
+export function resolveMascotAppearance(data,date,preview){
+ const row=data?.entries?.[date];
+ const energy=preview?.energy??row?.energy, recorded=preview?.mood??row?.mood;
+ const mood=data?.settings?.discreet?'':energy==='Low'?'Low energy':Object.hasOwn(map,recorded)?recorded:'';
  const skin=skinFor(mood);
  return {mood,form:skin[0].toUpperCase()+skin.slice(1),src:sources[skin]};
 }

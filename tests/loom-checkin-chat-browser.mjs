@@ -47,7 +47,7 @@ try{
  };
  await send('Page.enable');await send('Network.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:740,deviceScaleFactor:1,mobile:true});
- await send('Page.navigate',{url:base});await page('Setup');
+ await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await page('Setup');
  await button('Skip setup');await page('Today');
  const record=()=>js('import("./storage.js").then(m=>m.read())');
  const date=await js('import("./model.js").then(m=>m.dateKey())');
@@ -98,7 +98,7 @@ try{
   const expected=JSON.parse(raw).reply;
   await finishNative(2,raw,response.status);
   await wait(()=>js('document.querySelector(".checkin-talk-followup")?.textContent.includes('+JSON.stringify(expected)+')'));
-  console.log('Newest screenshot: Hi → Not so good shows a live AI follow-up on the mobile chat screen.');
+  console.log('Newest screenshot: Hi â†’ Not so good shows a live AI follow-up on the mobile chat screen.');
  }else{
   await finishNative(2,JSON.stringify({kind:'reply',reply:'Would you rather talk about it or have a quiet moment first?'}));
   await wait(()=>js('!!document.querySelector(".checkin-talk-followup")'));
@@ -179,7 +179,7 @@ try{
  assert.ok(await js('document.querySelector(".loom-checkin-window").hidden'));
  await click('.bloom-stage');
  assert.ok(await js('desktopCheckin===document.querySelector(".checkin-page")&&desktopInput===document.querySelector(".checkin-reply-input")&&desktopInput.value==="Desktop unsent thought"'));
- assert.match(await js('document.querySelector("#talk-question").textContent'),/What’s on your mind/);
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/Whatâ€™s on your mind/);
  await button('Back to check-in');await button('Energy');
  await click('[name=energy][value=Medium]');await button('Save energy');
  await wait(async()=> (await record()).entries[date]?.energy==='Medium');

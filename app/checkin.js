@@ -70,6 +70,12 @@ export function launchCheckin(date,H,startTopic){
  const canvas=Object.assign(node('canvas'),{width:360,height:360,hidden:true});
  const art=Object.assign(node('img'),{src:appearance.src,alt:''});
  stage.setAttribute('aria-hidden','true');add(stage,canvas,art);
+ function updateMascot(preview){
+  const next=resolveMascotAppearance(getData(),date,preview);
+  mood=next.mood;
+  if(art.getAttribute('src')!==next.src)art.src=next.src;
+  stage.dispatchEvent(new Event('loom:mascot-update'));
+ }
  const closeButton=add(button('',()=>close(),'quiet checkin-close'),floralIcon('next'),node('span','Back'));
  closeButton.setAttribute('aria-label','Close check-in');
  const heading=node('h1',journalMode?'Write with Loom':'With Loom');heading.id='loom-checkin-title';
@@ -359,12 +365,12 @@ export function launchCheckin(date,H,startTopic){
   scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
   question.textContent=prompt;replyChips.replaceChildren();answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
   answers.className='talk-answers';
-  if(scene.isConnected){question.focus({preventScroll:true});choiceMotion(question);stage.dispatchEvent(new Event('loom:mascot-update'));
+  if(scene.isConnected){updateMascot();question.focus({preventScroll:true});choiceMotion(question);
    if(transcript.childElementCount)requestAnimationFrame(()=>{if(scene.isConnected&&!sheet.open)question.scrollIntoView({block:'nearest'});});
   }
  }
  function completed(summary,topic){
-  changed=true;current=getData().entries[date]||{};mood=resolveMascotAppearance(getData(),date).mood;initial=M.periodOn(getData(),dateStart)||initial;
+  changed=true;current=getData().entries[date]||{};initial=M.periodOn(getData(),dateStart)||initial;
   if(journalMode){if(summary==='Journal entry saved')journalSaved();else journalComposer(topic==='desire'?summary+'. Want to write a little more?':'Mood updated. Want to write a little more?');return}
   display('I’ve saved that. Want to log anything else?');
   answers.append(node('p',summary,'talk-reply'));
@@ -455,8 +461,10 @@ export function launchCheckin(date,H,startTopic){
     const i=field(multiple?'checkbox':'radio',multiple?'symptom':key,value);
     i.checked=typedValues?(typedValues.includes(value)||multiple&&typedValues.length>0&&Boolean(current.symptoms?.includes(value))):multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
     if(multiple)i.onchange=()=>{if(i.checked)none.checked=false};
-    if(i.checked&&typedValues&&key==='mood')mood=i.value;
-    if(key==='mood')i.onchange=()=>{if(i.checked){mood=i.value;stage.dispatchEvent(new Event('loom:mascot-update'))}};
+    if(key==='mood'||key==='energy'){
+     if(i.checked&&typedValues)updateMascot({[key]:i.value});
+     i.onchange=()=>{if(i.checked)updateMascot({[key]:i.value})};
+    }
     add(fieldset,add(node('label',null,'choice'),i,multiple&&floralIcon(symptomIcon(value),'symptom-glyph'),node('span',value||'Clear entry')));
    }
    form.append(fieldset);
@@ -470,7 +478,7 @@ export function launchCheckin(date,H,startTopic){
    };
   }
   form.append(action);
-  footer.append(button(key==='desire'?'Skip':'Back',()=>{if(pending)return;mood=resolveMascotAppearance(getData(),date).mood;if(key==='dates'&&part===1)ask(key,0);else if(journalMode)journalComposer();else choose()} ,'quiet'));
+  footer.append(button(key==='desire'?'Skip':'Back',()=>{if(pending)return;if(key==='dates'&&part===1)ask(key,0);else if(journalMode)journalComposer();else choose()} ,'quiet'));
  }
  const events=new AbortController();
  if(journalMode)journalComposer();else if(startTopic)ask(startTopic);else choose();

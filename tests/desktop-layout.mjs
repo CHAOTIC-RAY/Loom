@@ -54,6 +54,8 @@ try{
  await metrics(1366,500);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await cdp('Page.navigate',{url:base});
+ await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"'))await button('Skip tour');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  await js('document.fonts.ready.then(()=>true)');
  const q=await rect('.loom-profile-question'),screen=await rect('#main'),art=await rect('.loom-profile-peony'),choice=await rect('.loom-profile-option'),action=await rect('.loom-profile-actions .primary');

@@ -30,7 +30,7 @@ for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibil
 try{
 await connect();await css(390,844);
 await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/loom-followups'){if(init?.method==='POST'){window.loomSyntheticRequests.push(JSON.parse(init.body));if(window.loomFakeRateLimit)return Promise.resolve(Response.json({error:window.loomFakeRateLimit},{status:429,headers:{'Retry-After':'120'}}));if(window.loomHoldRequest)return new Promise(resolve=>{window.loomReleaseRequest=()=>resolve(Response.json({kind:'reply',reply:'What would make today feel a little easier?'}));});}return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
-await go(base);await waitText('Make Loom yours');await click('Skip setup','#main');
+await go(base);await waitText('Welcome to Loom');await click('Skip tour','#main');await waitText('Make Loom yours');await click('Skip setup','#main');
 await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
 await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
 await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');

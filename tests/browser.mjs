@@ -35,7 +35,19 @@ if(process.env.LOOM_SKIP_REFERENCE!=='1'){
  await go('http://127.0.0.1:38137/prototype/loom-bloom-insights.html');await wait(()=>ev('!!document.querySelector("iframe")?.srcdoc'));await snap('Reference Loom preview');
  await go('http://127.0.0.1:38137/character/Bloom/index.html');await wait(()=>ev('!!document.querySelector("canvas")'));await snap('Reference Bloom preview');
 }
-events.length=0;await go(base);await waitText('Make Loom yours');await snap('Loom Setup 390');await click('Skip setup','#main');await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));await wait(()=>ev('Boolean(document.querySelector("#main[data-page=Today] .greeting h1")?.textContent.trim())'));await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="peony"'));await snap('Loom Today 390');assert.equal(await ev('document.querySelectorAll("#tabs .tab svg").length'),5);await wait(()=>ev('window.__loomCanvas["bloom-stage"]>2'));
+events.length=0;await go(base);await waitText('Welcome to Loom');await snap('Loom Welcome Tour 390');
+assert.equal(await ev('document.querySelector("#tabs").hidden'),true);
+await click('Next','#main');await waitText('See what changes over time');
+await click('Back','#main');await waitText('Welcome to Loom');
+await click('Skip tour','#main');await waitText('Make Loom yours');
+await go(base);await waitText('Make Loom yours'); // Skip is persistent, but keeps the questionnaire available.
+await go('about:blank');await send('Storage.clearDataForOrigin',{origin:new URL(base).origin,storageTypes:'all'});
+await css(320,560);await go(base);await waitText('Welcome to Loom');
+await click('Next','#main');await click('Next','#main');await waitText('Find support at your pace');
+assert.equal(await ev('document.documentElement.scrollWidth'),320);
+assert.ok(await ev('document.querySelector(".loom-welcome-actions .primary").getBoundingClientRect().bottom<=innerHeight'));
+await click('Start setup','#main');await waitText('Make Loom yours');
+await css(390,844);await snap('Loom Setup 390');await click('Skip setup','#main');await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));await wait(()=>ev('Boolean(document.querySelector("#main[data-page=Today] .greeting h1")?.textContent.trim())'));await wait(()=>ev('document.querySelector(".bloom-stage")?.dataset.rendered==="peony"'));await snap('Loom Today 390');assert.equal(await ev('document.querySelectorAll("#tabs .tab svg").length'),5);await wait(()=>ev('window.__loomCanvas["bloom-stage"]>2'));
 assert.equal(await ev('document.querySelector(".loom-dock").hidden'),true);
 await ev('scrollTo(0,document.documentElement.scrollHeight)');await wait(()=>ev('!document.querySelector(".loom-dock").hidden'));
 await delay(450);

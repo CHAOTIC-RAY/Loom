@@ -55,6 +55,8 @@ try{
  await metrics(393,791,true);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'no-preference'}]});
  await cdp('Page.navigate',{url:base});
+ await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"'))await button('Skip tour');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  assert.ok(await js('!!document.querySelector("#loom-setup-memory-text")'));
  assert.equal(await js('!!document.querySelector(".loom-profile-reply,.loom-profile-sender")'),false);

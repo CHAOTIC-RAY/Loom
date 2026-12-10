@@ -49,7 +49,7 @@ try{
  await send('Page.enable');await send('Network.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
- await send('Page.navigate',{url:base});await page('Setup');
+ await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await page('Setup');
  await button('Skip setup');await page('Today');
  await button('Tools');await button('Settings');await page('Settings');
  await button('View or edit Loom memory');
