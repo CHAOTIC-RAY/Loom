@@ -60,3 +60,19 @@ test('questionnaire distinguishes skipped, finished without answers and legacy p
  data.settings.profile={...skipped,completed:'yes'};
  assert.throws(()=>parseBackup(JSON.stringify(data)),/personalization preferences/);
 });
+
+test('periods may cross a month boundary and have multiple distinct starts in one month',()=>{
+ const d=m.blank(), today='2026-02-28';
+ for(const p of [
+  {id:'a',start:'2026-01-30',end:'2026-02-03'},
+  {id:'b',start:'2026-02-08',end:'2026-02-11'},
+  {id:'c',start:'2026-02-23',end:'2026-02-26'}
+ ])m.periodRecord(d,{...p,kind:'period'},today);
+ assert.deepEqual(d.periods.map(p=>p.id),['c','b','a']);
+ assert.equal(m.periodOn(d,'2026-02-01').id,'a');
+ assert.equal(m.cycle(d,'2026-02-23').day,1);
+ assert.equal(m.cycle(d,'2026-02-22').start,'2026-02-08');
+ assert.deepEqual(parseBackup(JSON.stringify(d)).periods,d.periods);
+ assert.throws(()=>m.periodRecord(d,{id:'d',start:'2026-02-03',end:'2026-02-07',kind:'period'},today),/overlap/);
+ assert.equal(d.periods.length,3);
+});

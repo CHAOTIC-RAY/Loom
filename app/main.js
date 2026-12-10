@@ -341,7 +341,7 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
   const type=node('select');type.name='kind';for(const [v,t] of [['period','Period'],['bleeding','Recorded bleeding (not a natural period)']]){const o=node('option',t);o.value=v;type.append(o)}type.value=p?.kind||(data.settings.mode==='pill'?'bleeding':'period');
   f.append(label('Start date',start),label('Last recorded day',end),label('Record as',type));
   submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true,journalLog:true}),err);
-  if(p)f.append(button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
+  if(p)f.append(button(data.settings.mode==='pill'?'Log separate bleeding':'Log a separate period',()=>periodEditor(null,''),'quiet'),button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
  })}
 let checkinState=null,checkinSequence=0;
 function checkin(date,topic){

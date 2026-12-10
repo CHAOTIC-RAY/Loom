@@ -360,7 +360,8 @@ export function launchCheckin(date,H,startTopic){
   }
  }
  function completed(summary,topic){
-  changed=true;current=getData().entries[date]||{};initial=M.periodOn(getData(),dateStart)||initial;
+  changed=true;current=getData().entries[date]||{};
+  if(topic==='dates')initial=M.periodOn(getData(),dateStart)||null;
   if(journalMode){if(summary==='Journal entry saved')journalSaved();else journalComposer(topic==='desire'?summary+'. Want to write a little more?':'Mood updated. Want to write a little more?');return}
   display('I’ve saved that. Want to log anything else?');
   answers.append(node('p',summary,'talk-reply'));
@@ -414,18 +415,23 @@ export function launchCheckin(date,H,startTopic){
   if(key==='dates'){
    const latest=M.dateKey(), dateInput=field('date',part?'end':'start',part?dateEnd:dateStart,{max:latest,min:part?dateStart:'',required:true});
    form.append(label(part?'Last day':'Start date',dateInput));
+   if(initial)form.prepend(node('p','Editing the saved dates from '+M.pretty(initial.start)+' to '+M.pretty(initial.end)+'.','talk-hint'));
    if(!part){
+    if(initial){
+     const newLabel=openMode()==='pill'?'Log separate bleeding':'Log a separate period';
+     footer.append(button(newLabel,()=>{if(!pending){initial=null;dateStart=dateEnd='';ask('dates')}},'quiet'));
+    }
     const ongoing=button('Still ongoing',()=>{
      if(!form.reportValidity())return;
      dateStart=dateInput.value;dateEnd=latest;
-     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing);
+     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing,'dates');
     });
     form.append(node('p','Still ongoing? Loom can save the dates through today. Update the record later when it ends.','talk-hint'),ongoing);
    }
    form.onsubmit=e=>{
     e.preventDefault();if(part===0){dateStart=dateInput.value;if(dateEnd<dateStart)dateEnd=dateStart;echo('Start date: '+M.pretty(dateStart));ask(key,1);return}
     dateEnd=dateInput.value;
-    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action);
+    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action,'dates');
    };
   }else if(key==='notes'){
    const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});
