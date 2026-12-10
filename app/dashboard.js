@@ -1,3 +1,5 @@
+import {dailyCardCopy,aiReflectionQuestion,isAiReflectionDay} from './daily-for-you.js';
+import {casualReflection,casualUnlocked,followupsEnabled,webFollowup} from './loom-casual-client.js';
 import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
 import {guide} from './guides.js';
@@ -14,21 +16,60 @@ export function selectDailyForYou(data,day=M.dateKey()){
  return g&&{guide:g,reason:preferred?'Based on the topics you chose.':today.reason};
 }
 
+const dailyAiKey='loom-for-you-reflection-v1';
+let dailyAiPending=null;
+const dailyAiAllowed=()=>followupsEnabled()||casualUnlocked();
+async function dailyAi(day){
+ if(!isAiReflectionDay(day)||!dailyAiAllowed())return null;
+ if(dailyAiPending?.day===day)return dailyAiPending.result;
+ let saved;try{saved=JSON.parse(localStorage.getItem(dailyAiKey)||'null')}catch{}
+ if(saved?.day===day)return aiReflectionQuestion(saved.question);
+ const result=(async()=>{
+  try{localStorage.setItem(dailyAiKey,JSON.stringify({day}));}catch{}
+  try{
+   // The input is the same fictional, generic category for everyone. No logs leave the app.
+   const output=followupsEnabled()?await webFollowup('feelings'):await casualReflection('feelings');
+   const question=aiReflectionQuestion(output?.reply);
+   if(question&&dailyAiAllowed())try{localStorage.setItem(dailyAiKey,JSON.stringify({day,question}));}catch{}
+   return dailyAiAllowed()?question:null;
+  }catch{return null;}
+ })();
+ dailyAiPending={day,result};return result;
+}
+
 export function renderDailyForYou({data,node,add,button,article},day=M.dateKey(),home=false){
  const item=selectDailyForYou(data,day);
  if(!item)return null;
  const g=item.guide;
  const card=node('section',null,'panel loom-daily-for-you'+(home?' bloom-reading':''));
  card.dataset.dailyGuide=g.id;
- const heading=Object.assign(node('h2',g.title),{id:'loom-daily-for-you-title'});
+ const [headline,tip]=dailyCardCopy(g,data.settings.demo?'':data.entries[day]?.mood,day);
+ const heading=Object.assign(node('h2',headline),{id:'loom-daily-for-you-title'});
+ const copy=node('p',tip);
+ const eyebrow=node('p','Today’s For You','eyebrow');
+ if(home&&!data.settings.demo&&dailyAiAllowed()&&isAiReflectionDay(day)){
+  // Render the curated tip immediately; only request an optional reflection when the card is reached.
+  const visible=new IntersectionObserver(rows=>{
+   if(!rows.some(row=>row.isIntersecting))return;
+   visible.disconnect();
+   dailyAi(day).then(question=>{
+    if(!question||!card.isConnected||!dailyAiAllowed()||document.visibilityState==='hidden'||M.dateKey()!==day)return;
+    eyebrow.textContent='Today’s For You · AI reflection';heading.textContent='A question to sit with';copy.textContent=question;
+    read.textContent='Read the related guide';
+   });
+  },{threshold:.25});
+  visible.observe(card);
+  const cleanup=new MutationObserver(()=>{if(!card.isConnected){visible.disconnect();cleanup.disconnect()}});
+  queueMicrotask(()=>{if(card.parentElement)cleanup.observe(card.parentElement,{childList:true});else visible.disconnect()});
+ }
  const mark=floralIcon('guides','loom-daily-for-you-mark');mark.setAttribute('aria-hidden','true');
  const read=button('Read the guide',()=>article(g.id,item.reason),'quiet loom-daily-for-you-link');
  const attribution=add(node('div',null,'loom-daily-for-you-attribution'),
   node('p','Educational · Source: '+g.publisher,'muted'),node('p',g.status,'muted'));
  card.setAttribute('aria-labelledby',heading.id);
  return add(card,
-  add(node('header',null,'loom-daily-for-you-head'),add(node('div'),node('p','Today’s For You','eyebrow'),heading),mark),
-  add(node('div',null,'loom-daily-for-you-copy'),...g.body.map(p=>node('p',p))),
+  add(node('header',null,'loom-daily-for-you-head'),add(node('div'),eyebrow,heading),mark),
+  add(node('div',null,'loom-daily-for-you-copy'),copy),
   add(node('footer',null,'loom-daily-for-you-foot'),attribution,read));
 }
 

@@ -46,6 +46,7 @@ final class LoomWebAssets {
    case "webmanifest": return "application/manifest+json";
    case "svg": return "image/svg+xml";
    case "png": return "image/png";
+   case "wasm": return "application/wasm";
    case "webp": return "image/webp";
    case "jpg": case "jpeg": return "image/jpeg";
    case "woff2": return "font/woff2";

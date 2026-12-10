@@ -58,7 +58,7 @@ export function parseCheckinReply(input,key,allowDesire=false){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
@@ -223,6 +223,7 @@ export function launchCheckin(date,H,startTopic){
   const tiles=replyChips;
   const talk=button('Just talk',()=>casual('Just talk',true),'talk-tile checkin-just-talk');
   talk.prepend(floralIcon('journal','talk-glyph'));tiles.append(talk);
+  if(openMeditation){const meditate=button('Meditate with Loom',openMeditation,'talk-tile meditation');meditate.prepend(floralIcon('today','talk-glyph'));tiles.append(meditate)}
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
    const t=title==='Period dates'&&openMode()==='pill'?'Bleeding dates':title;

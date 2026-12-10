@@ -1,0 +1,18 @@
+.loom-meditation{display:grid;gap:9px;color:var(--ink);text-align:center;justify-items:center}
+.loom-meditation>.muted{max-inline-size:42ch;font-size:.86rem;line-height:1.35}
+.loom-meditation-bloom{display:grid;place-items:center;inline-size:min(100%,176px);block-size:min(30dvh,168px);min-block-size:108px}
+.loom-meditation-petals{position:relative;width:100px;height:100px;transform:scale(.82);transform-origin:center}
+.loom-meditation-petals i{position:absolute;inset:0;transform:rotate(var(--petal-angle));display:grid;place-items:center}
+.loom-meditation-petals i::before{content:"";position:absolute;width:44px;height:64px;inset-block-start:0;border:1px solid color-mix(in srgb,var(--accent) 48%,var(--rule));border-radius:52% 48% 50% 50%;background:linear-gradient(154deg,var(--rose),color-mix(in srgb,var(--accent) 43%,var(--lav)));transform:translateY(-11px)}
+.loom-meditation-petals i:nth-child(even)::before{background:linear-gradient(122deg,var(--lav),color-mix(in srgb,var(--accent) 42%,var(--sage)))}
+.loom-meditation[data-started=true] .loom-meditation-petals{animation:loom-petal-breathe 8s cubic-bezier(.42,0,.58,1) infinite paused}
+.loom-meditation[data-running=true] .loom-meditation-petals{animation-play-state:running}
+@keyframes loom-petal-breathe{0%,100%{transform:scale(.82) rotate(-5deg)}50%{transform:scale(1.18) rotate(7deg)}}
+.loom-meditation[data-still=true] .loom-meditation-petals{animation:none}
+.loom-meditation-cue{font:1.45rem/1.16 Georgia,serif;min-block-size:1.2em}
+.loom-meditation-time{font-variant-numeric:tabular-nums;color:var(--quiet);line-height:1.2}
+.loom-meditation-settings,.loom-meditation-controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.loom-meditation-settings label{font-size:.86rem;color:var(--quiet)}
+.loom-meditation-controls>*{min-inline-size:92px}
+.loom-meditation-help{margin-block-start:3px}
+

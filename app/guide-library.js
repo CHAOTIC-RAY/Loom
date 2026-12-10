@@ -47,7 +47,16 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   icon.setAttribute('aria-hidden','true');
   return icon;
  };
- let shelfViews=[];
+ let shelfViews=[],frame=0,lastCatalog;
+ function queueShelfSync(){
+  if(frame)return;
+  frame=requestAnimationFrame(()=>{
+   frame=0;if(!shell.isConnected)return;
+   // Read each track before changing any controls to avoid repeated layout flushes.
+   const geometry=shelfViews.map(view=>view.measure());
+   shelfViews.forEach((view,i)=>view.paint(geometry[i]));
+  });
+ }
 
  function row(g){
   const b=add(button('',event=>{
@@ -126,10 +135,8 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
    add(node('div',null,'guide-shelf-intro'),heading,node('p',description,'muted')),buttons),track);
   add(track,...entries.map((g,i)=>shelfCard(g,track,i)));
 
-  function sync(){
-   if(!track.isConnected)return;
-   const limit=track.scrollWidth-track.clientWidth;
-   const position=Math.abs(track.scrollLeft);
+  function measure(){return {limit:track.scrollWidth-track.clientWidth,position:Math.abs(track.scrollLeft)}}
+  function paint({limit,position}){
    buttons.hidden=limit<3;
    first.setAttribute('aria-disabled',String(position<3));
    last.setAttribute('aria-disabled',String(limit-position<3));
@@ -142,18 +149,19 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
    track.scrollBy({left:rtl*direction*(cardWidth+gap),behavior:motionAllowed()?'smooth':'instant'});
   }
   track.addEventListener('scroll',()=>{
-   if(track.isConnected){shelfOffsets.set(topic,track.scrollLeft);sync()}
+   if(track.isConnected){shelfOffsets.set(topic,track.scrollLeft);queueShelfSync()}
   },{passive:true});
   track.addEventListener('keydown',event=>{
    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
    event.preventDefault();
    move((event.key==='ArrowRight'?1:-1)*(getComputedStyle(track).direction==='rtl'?-1:1));
   });
-  shelfViews.push({track,sync});
+  shelfViews.push({track,measure,paint});
   return {section,heading};
  }
 
  function draw(){
+  lastCatalog=catalogGuides();
   const data=getData(),q=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const active=document.activeElement;
   const focusId=active?.dataset?.guideId,focusTopic=active?.dataset?.guideTopic;
@@ -188,7 +196,8 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
     jumps.append(jump);shelves.append(section);
    }
    list.append(featured(),browse,jumps,shelves,readingPaths());
-   for(const {track,sync} of shelfViews){track.scrollLeft=shelfOffsets.get(track.dataset.guideShelf)||0;sync()}
+   for(const {track} of shelfViews){const offset=shelfOffsets.get(track.dataset.guideShelf);if(offset)track.scrollLeft=offset}
+   queueShelfSync();
   }
   if(focusId){
    const match=[...list.querySelectorAll('[data-guide-id]')].find(el=>el.dataset.guideId===focusId);
@@ -214,10 +223,10 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   if(event.key==='Escape'&&query){event.preventDefault();event.stopPropagation();input.value='';searchChanged()}
  });
  shell.addEventListener('loom:bookmarks',()=>{if(savedOnly)draw()});
- shell.addEventListener('loom:readings',draw);
- const size=new ResizeObserver(()=>shelfViews.forEach(({sync})=>sync()));
+ shell.addEventListener('loom:readings',()=>{if(catalogGuides()!==lastCatalog)draw()});
+ const size=new ResizeObserver(queueShelfSync);
  size.observe(shell);
- const lifetime=new MutationObserver(()=>{if(!shell.isConnected){size.disconnect();lifetime.disconnect()}});
+ const lifetime=new MutationObserver(()=>{if(!shell.isConnected){size.disconnect();lifetime.disconnect();if(frame)cancelAnimationFrame(frame)}});
  lifetime.observe(main,{childList:true});
  add(head,node('h1','Guides'));add(shell,head,status,list);main.append(shell);draw();
  return {shell,search,input};

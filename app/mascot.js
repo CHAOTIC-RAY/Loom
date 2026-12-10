@@ -1,3 +1,4 @@
+import {getSpriteKernel} from './mascot-pixels.js';
 const TAU=2*Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),mix=(a,b,t)=>a+(b-a)*t;
 function ease(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
 const tintBloomArtwork=source=>source;
@@ -282,7 +283,7 @@ function createPlushSurface(size = 640) {
   return canvas.getContext("2d");
 }
 
-function liftPlushAccent(texture, accent, seed) {
+export function liftPlushAccent(texture, accent, seed) {
   if (!seed) return;
   const { width, height, data } = texture;
   const visited = new Uint8Array(width * height);
@@ -310,7 +311,7 @@ function liftPlushAccent(texture, accent, seed) {
   }
 }
 
-function clearPlushMarks(texture, marks) {
+export function clearPlushMarks(texture, marks) {
   const { width, data } = texture;
   const start = data.slice();
   for (const [x0, y0, x1, y1] of marks) {
@@ -337,27 +338,31 @@ function clearPlushMarks(texture, marks) {
 
 function loadPlushSprite(name, separateAccent = true) {
   const info = plushSprites[name];
+  const kernel = getSpriteKernel();
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onerror = reject;
-    image.onload = () => {
+    image.onload = async () => {
+      try {
+      const fast=await kernel;
       const body = createPlushSurface();
       const accent = separateAccent && info.accent ? createPlushSurface() : null;
       body.drawImage(image, 0, 0, 640, 640);
       const texture = body.getImageData(0, 0, 640, 640);
       if (accent) {
         const accentImage = accent.createImageData(640, 640);
-        liftPlushAccent(texture, accentImage, info.accent);
+        if(!fast?.lift(texture.data,accentImage.data,info.accent))liftPlushAccent(texture, accentImage, info.accent);
         accent.putImageData(accentImage, 0, 0);
       }
       const reference = separateAccent ? createPlushSurface() : null;
       reference?.putImageData(texture, 0, 0);
-      clearPlushMarks(texture, info.marks);
+      if(!fast?.clear(texture.data,info.marks))clearPlushMarks(texture, info.marks);
       body.putImageData(texture, 0, 0);
       resolve({
         info, body: body.canvas, accent: accent?.canvas, reference: reference?.canvas,
         petals: separateAccent && name === "poppy" ? makeFallingPetals(reference.canvas) : null,
       });
+      }catch(error){reject(error)}
     };
     image.src = sources[name];
   });

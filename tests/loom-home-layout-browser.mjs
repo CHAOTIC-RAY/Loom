@@ -60,6 +60,7 @@ try{
  assert.equal(await js('!!document.querySelector(".loom-profile-reply,.loom-profile-sender")'),false);
  await button('Skip setup');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
+ assert.ok(await js('import("./mascot-pixels.js").then(m=>m.getSpriteKernel()).then(Boolean)'));
  await js('document.fonts.ready.then(()=>true)');
  for(const [w,h] of [[320,480],[320,568],[360,640],[393,791],[430,892],[740,355],[768,950],[1024,768],[1440,900]]){
   const compact=w<900;
@@ -82,7 +83,7 @@ try{
    assert.equal(await js('document.querySelectorAll(".bloom-week-panel .day").length'),7);
    const bubble=await rect('.loom-center-prompt');
    assert.ok(bubble.width>110&&bubble.bottom<=badge.top+30&&bubble.top>0,JSON.stringify({w,h,bubble,badge,nav,y:await js("scrollY")}));
-   if(w===393)await snap('Loom Center Tab');
+   if(w===393)await snap('Loom 0.1.30 - Today');
    await js('scrollTo(0,18)');
    await wait(()=>js('Number(document.querySelector("#tabs").style.getPropertyValue("--loom-center-prompt-alpha"))<.98'));
    assert.ok(!(await js('document.querySelector(".loom-center-prompt").hidden')));
@@ -110,11 +111,21 @@ try{
  assert.equal(await js('!!document.querySelector(".bloom-week .day:not([aria-current=date])[aria-pressed=true]")'),true);
  await click(".bloom-week .day[aria-current=date]");
  await click('#tabs [data-tab="Insights"]');
- assert.equal(await js('document.querySelector(".loom-center-prompt").hidden'),true);
- await click('.loom-center-tab');
+ assert.equal(await js('!!document.querySelector(".loom-center-art,.loom-center-prompt")'),false);
+ assert.equal(await js('!!document.querySelector("[data-tab=Today] svg")'),true);
+ assert.equal(await js('!!document.querySelector(".loom-reading-dock-mascot")'),true);
+ await delay(280);await snap('Loom 0.1.30 - Insights');
+ await click('#tabs [data-tab="Today"]');
  assert.equal(await js('document.querySelector("#main").dataset.page'),'Today');
  await click('.loom-center-tab');
  assert.equal(await js('document.querySelector("#main").dataset.page'),'Checkin');
+ await button('Meditate with Loom');
+ assert.equal(await js('document.querySelector("#sheet h2").textContent'),'Petal breathing');
+ await button('Start');await wait(()=>js('document.querySelector(".loom-meditation-cue").textContent.startsWith("Breathe in")'));
+ await delay(950);await snap('Loom 0.1.30 - Petal meditation');
+ await button('Pause');assert.match(await js('document.querySelector(".loom-meditation-cue").textContent'),/Paused/);
+ await button('End session');assert.match(await js('document.querySelector(".loom-meditation-cue").textContent'),/Ready/);
+ await js('window.loomBack()');await wait(()=>js('!document.querySelector("#sheet").open'));
  await js('history.back()');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  await wait(()=>js('document.activeElement.id==="loom-center-tab"'));
@@ -136,7 +147,8 @@ try{
  await click('#tabs [data-tab="Settings"]');
  await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
- await click('.loom-center-tab');
+ assert.equal(await js('!!document.querySelector("#settings-ask-loom")'),true);
+ await click('#tabs [data-tab="Today"]');
  assert.equal(await js('document.querySelector(".loom-center-prompt").textContent'),'Want a moment to check in?');
  await click('#tabs [data-tab="Settings"]');
  await button('Discreet Home');

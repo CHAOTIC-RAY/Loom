@@ -1,3 +1,4 @@
+import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
 import {createCloudBackupSettings} from './loom-cloud-backup.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView} from './loom-partner.js';
@@ -55,6 +56,12 @@ function openSheet(k,t,...content){
  if(!alreadyOpen)sheet.showModal();sheet.scrollTop=0;openMotion(sheet,alreadyOpen);
 }
 sheet.addEventListener('close',()=>{if(modalReturn?.isConnected)modalReturn.focus()});
+function openMeditation(){
+ const {root,stop}=mountPetalMeditation({node,add,button,primary,reduced:()=>Boolean(data?.settings.reduced)});
+ openSheet('WITH LOOM','Petal breathing',root);
+ const cleanup=()=>{stop();sheet.removeEventListener('close',cleanup);sheet.removeEventListener('loom:switch-sheet',cleanup)};
+ sheet.addEventListener('close',cleanup);sheet.addEventListener('loom:switch-sheet',cleanup);
+}
 function formSheet(k,t,build){const f=node('form'),err=node('p','','error');err.setAttribute('role','alert');openSheet(k,t,f);build(f,err)}
 function submit(f,text,run,err){const b=node('button',text,'primary');b.type='submit';f.append(err,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;err.textContent='';try{await run(new FormData(f))}catch(ex){err.textContent=ex.message}finally{b.disabled=false}}}
 const tabNames=['Today','Insights','Guides','Journal','Settings'];
@@ -86,14 +93,14 @@ function queueCenterSticker(){if(!centerScrollFrame)centerScrollFrame=requestAni
 window.addEventListener('scroll',queueCenterSticker,{passive:true});
 dockMotion.addEventListener('change',queueCenterSticker);
 function renderNav(){
- const mobile=!loomDesktop.matches,layout=mobile?'center':'rail';
+ const mobile=!loomDesktop.matches,layout=mobile?(route==='Today'?'center':'mobile'):'rail';
  const order=mobile?['Insights','Guides','Today','Journal','Settings']:tabNames;
  if(tabs.dataset.layout!==layout){
   tabs.dataset.layout=layout;
   const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');
   tabs.replaceChildren(rail);
   for(const name of order){
-   const center=mobile&&name==='Today';
+   const center=layout==='center'&&name==='Today';
    const b=button('',()=>{
     if(name!==route){page(name);return}
     if(center){b.focus({preventScroll:true});main.querySelector('.bloom-garden .bloom-stage')?.click();}
@@ -101,15 +108,15 @@ function renderNav(){
    b.dataset.tab=name;
    if(center)b.id='loom-center-tab';
    b.setAttribute('aria-label',name);
-   add(b,center?Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false}):
+   add(b,center?add(node('span',null,'loom-center-hit'),node('i',null,'loom-mascot-weave'),Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false})):
     floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));
    tabs.append(b);
   }
-  if(mobile)tabs.append(Object.assign(node('button',null,'quiet loom-center-prompt'),{type:'button',hidden:true,id:'loom-center-prompt'}));
+  if(layout==='center')tabs.append(Object.assign(node('button',null,'quiet loom-center-prompt'),{type:'button',hidden:true,id:'loom-center-prompt'}));
  }
  const current=tabFor(route==='Checkin'?(checkinState?.from==='Ask'?chatState?.source:checkinState?.from)||'Today':isLoomChatPanel()?(chatState?.source||'Guides'):route),ix=order.indexOf(current);
  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*Math.max(0,ix)));
- tabs.querySelector('.tab-track').hidden=ix<0||mobile;
+ tabs.querySelector('.tab-track').hidden=ix<0||layout==='center';
  for(const b of tabs.querySelectorAll('.tab')){
   b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
   if(b.classList.contains('loom-center-tab')){
@@ -300,7 +307,7 @@ function showCheckin(){
  const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
  const controls=add(node('div',null,'loom-checkin-controls'),expand);
  layoutCheckin();
- disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
  layoutCheckin();
  panel.addEventListener('keydown',e=>{
@@ -416,6 +423,8 @@ function showSettings(){
  appendGroup(prefs,'Personalization',completed?'Review your answers without clearing your journal or Loom memory.':'Answer at your own pace. Every question is optional.',redo,
   styleText&&node('p',styleText,'muted'),
   data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
+ const settingsCompanion=mountReadingDock({mount:main,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'settings-ask-loom'});
+ settingsCompanion.classList.add('loom-settings-dock');
  appendGroup(prefs,'Appearance','Choose your theme and how much Loom moves.',label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved'));
  appendGroup(prefs,'Tracking','Change what you track without deleting entries.',button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals));
  const memory=M.normalizeMemory(data.settings.memory), hasMemory=Boolean(memory.name||memory.notes||memory.topics.length);

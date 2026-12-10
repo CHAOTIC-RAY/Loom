@@ -78,7 +78,7 @@ try{
  assert.ok(garden.left>summary.right&&garden.bottom<=notebook.top);
  assert.ok(await noHorizontal());
  const todayMessage=await js('document.querySelector(".loom-daily-for-you-copy").textContent');
- assert.ok(todayMessage.length>100);
+ assert.ok(todayMessage.length>30&&todayMessage.length<180);
  assert.equal(await js('document.querySelector(".loom-daily-for-you .eyebrow").textContent'),'Today’s For You');
  assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/Source: NHS/);
  assert.match(await js('document.querySelector(".loom-daily-for-you-foot").textContent'),/not clinically reviewed/);
