@@ -85,9 +85,10 @@ export function setFollowupsEnabled(value){
  try{if(value)localStorage.setItem(followupKey,'1');else localStorage.removeItem(followupKey);return true}catch{return false}
 }
 export const followupDisclosure='OpenRouter receives only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
-export async function webFollowup(topic){
+export async function webFollowup(topic,signal){
  if(!followupsEnabled()||!topics.has(topic)||topic==='general')return null;
- const r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(16000),
+ const timeout=AbortSignal.timeout(16000);
+ const r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
   headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
  if(!followupsEnabled())return null;
  const body=await r.json().catch(()=>null);

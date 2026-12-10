@@ -60,7 +60,7 @@ export function launchCheckin(date,H,startTopic){
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
- const stage=node('div',null,'talk-mascot'),body=node('div',null,'talk-body');
+ const stage=node('div',null,'talk-mascot loom-chat-mascot'),body=node('div',null,'talk-body');
  const canvas=Object.assign(node('canvas'),{width:360,height:360,hidden:true});
  const art=Object.assign(node('img'),{src:appearance.src,alt:''});
  stage.setAttribute('aria-hidden','true');add(stage,canvas,art);

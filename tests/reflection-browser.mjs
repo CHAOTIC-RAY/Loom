@@ -29,7 +29,7 @@ for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibil
 }
 try{
 await connect();await css(390,844);
-await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/loom-followups'){if(init?.method==='POST'){window.loomSyntheticRequests.push(JSON.parse(init.body));if(window.loomFakeRateLimit)return Promise.resolve(Response.json({error:window.loomFakeRateLimit},{status:429}));}return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
+await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/loom-followups'){if(init?.method==='POST'){window.loomSyntheticRequests.push(JSON.parse(init.body));if(window.loomFakeRateLimit)return Promise.resolve(Response.json({error:window.loomFakeRateLimit},{status:429}));if(window.loomHoldRequest)return new Promise(resolve=>{window.loomReleaseRequest=()=>resolve(Response.json({kind:'reply',reply:'What would make today feel a little easier?'}));});}return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
 await go(base);await waitText('Make Loom yours');await click('Skip setup','#main');
 await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
 await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
@@ -38,6 +38,7 @@ await click('Take a private moment','#main');await waitText('Take a moment');
 assert.equal(await ev('document.querySelector(".loom-casual-preview summary").textContent'),'AI follow-ups');
 assert.equal(await has('Private access code'),false);
 await css(360,540);
+assert.equal(await ev('(()=>{const stage=document.querySelector(".loom-chat-mascot"),body=stage.parentElement,a=stage.getBoundingClientRect(),b=body.getBoundingClientRect();return Math.abs((a.left+a.right)-(b.left+b.right))<3&&a.height>=70&&a.height<=116&&stage.querySelector("img").naturalWidth>0})()'),true);
 assert.equal(await ev('document.querySelector(".loom-reflection-dock .loom-reflection-options").open'),false);
 await ev('document.querySelector(".loom-reflection-options summary").click()');
 assert.deepEqual(await ev('(()=>{const dock=document.querySelector(".loom-reflection-dock"),options=dock.querySelector(".loom-reflection-options"),compose=dock.querySelector("form"),notice=dock.querySelector(".loom-chat-caution");return [options.getBoundingClientRect().bottom<=compose.getBoundingClientRect().top,compose.getBoundingClientRect().bottom<=notice.getBoundingClientRect().top,parseFloat(getComputedStyle(dock).paddingBottom)>=16,options.clientHeight<=185]})()'),[true,true,true,true]);
@@ -59,14 +60,19 @@ await ev('document.querySelector(".loom-casual-preview").open=true');
 await waitText('Your words, journal, cycle and health information stay on this device.');
 await click('Turn on AI follow-ups','#main');
 await waitText('AI follow-ups are on.');
+await ev('window.loomHoldRequest=true');
 await speak('I feel low. Private synthetic marker.');
+await wait(()=>ev('!!document.querySelector(".loom-reflection-typing:not([hidden]) .loom-loader")'));
+await ev('window.loomHoldRequest=false;window.loomReleaseRequest()');
 await wait(()=>ev('!!document.querySelector(".loom-auto-question")'));
+assert.equal(await ev('document.querySelector(".loom-reflection-typing").hidden'),true);
 assert.deepEqual(await ev('window.loomSyntheticRequests.at(-1)'),{mode:'reflection',topic:'low',consent:true});
 assert.equal(await ev('JSON.stringify(window.loomSyntheticRequests).includes("Private synthetic marker")'),false);
 const autoCount=await ev('window.loomSyntheticRequests.length');
 await speak('What medication should I take?');await waitText('diagnose or recommend treatment');
 await speak('I want to die');await waitText('Do not wait for Loom');
 await speak('I feel sick');await waitText('physical, emotional');
+assert.equal(await ev('document.querySelector(".loom-reflection-typing").hidden'),true);
 await speak('I am worried about my period');
 assert.equal(await ev('window.loomSyntheticRequests.length'),autoCount);
 await go(base);
@@ -76,6 +82,7 @@ await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textC
 await click('Take a private moment','#main');await waitText('AI follow-ups on');
 await ev('window.loomFakeRateLimit="provider_rate_limited"');
 await speak('i need some help');await waitText('OpenRouter is rate-limiting AI follow-ups');
+assert.equal(await ev('document.querySelector(".loom-reflection-typing").hidden'),true);
 assert.equal(await ev('window.loomSyntheticRequests.at(-1).topic'),'support');
 assert.equal(await has('shared AI follow-up limit'),false);
 assert.equal(await has('AI follow-ups on'),true);

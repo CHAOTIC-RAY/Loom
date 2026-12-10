@@ -189,3 +189,24 @@
 .loom-auto-question-settings p,.loom-auto-question p{margin:0}
 .loom-auto-question-settings button{justify-self:start}
 .loom-auto-question{margin-block-start:9px;padding-block-start:8px;border-block-start:1px solid var(--rule);display:grid;gap:4px}
+
+/* Shared center stage, separate from the sticky title and composer. */
+.talk-mascot.loom-chat-mascot{
+ flex:none;inline-size:min(52vw,180px);block-size:clamp(128px,21dvh,180px);
+ margin:0 auto 4px;overflow:visible;border-radius:50%;
+ background:radial-gradient(ellipse 64% 60% at 50% 54%,color-mix(in srgb,var(--loom-halo,#efaccb) 52%,transparent),transparent 100%);
+}
+.talk-mascot.loom-chat-mascot :is(canvas,img){
+ inline-size:100%;block-size:100%;object-fit:contain;
+ filter:drop-shadow(0 8px 14px color-mix(in srgb,var(--loom-ground,#120916) 34%,transparent));
+}
+.loom-chat[data-mode=guide] .loom-chat-mascot{margin-block-start:14px}
+@media(max-height:580px){
+ .talk-mascot.loom-chat-mascot{inline-size:min(42vw,116px);block-size:clamp(70px,20dvh,108px)}
+}
+.loom-reflection-typing[hidden]{display:none}
+.loom-reflection-typing .loom-loader-compact{
+ display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:0;min-block-size:34px;
+}
+.loom-reflection-typing .loom-loader-stage{flex:none;inline-size:34px}
+.loom-reflection-typing .loom-loader-compact p{font-size:.78rem;color:var(--quiet)}

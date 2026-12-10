@@ -1,3 +1,4 @@
+import {chatMascot} from './loom-chat-mascot.js';
 import {dateKey,shift,validDate} from './model.js';
 
 const steps=[
@@ -131,10 +132,11 @@ export function mountPackChat({pack,sheet,node,add,button,primary,openSheet,sour
   active.replaceChildren(add(node('div',null,'loom-pack-bubble'),node('p','Loom · Review','eyebrow'),heading),panel,error);
   focusQuestion(heading);
  }
+ if(avatar)chat.append(chatMascot(node,avatar));
  chat.append(history,active);
  draw();openSheet('PILL SCHEDULE',pack?'Edit your pack':'Set up your pack',chat);
  sheet.classList.add('loom-pack-sheet');
- if(avatar){const art=Object.assign(node('img',null,'loom-pack-avatar'),{src:avatar,alt:'',width:42,height:42});sheet.querySelector('.sheet-head')?.prepend(art);}
+
  sheet.addEventListener('cancel',beforeClose);
  sheet.addEventListener('close',release);
  sheet.addEventListener('loom:switch-sheet',release);

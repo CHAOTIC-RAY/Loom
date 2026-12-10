@@ -1,4 +1,6 @@
 import {animate} from './motion.js';
+import {createLoomLoader} from './loom-loader.js';
+import {chatMascot} from './loom-chat-mascot.js';
 import {casualConsent,casualReflection,casualTopic,casualUnlocked,openRouterUnlocked,setCasualConsent,unlockCasual,webFollowupsSupported,followupsEnabled,setFollowupsEnabled,webFollowup,followupDisclosure} from './loom-casual-client.js';
 
 const prompts=[
@@ -167,8 +169,9 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
  const originLabel=node('p','Loom · On this device','muted');
  const avatar=()=>Object.assign(node('img'),{src:getAvatar(),alt:'',width:42,height:42});
  const heading=add(node('header',null,'loom-chat-top'),add(node('div',null,'loom-chat-top-inner'),exit,
-  avatar(),add(node('div',null,'loom-chat-title-group'),title,originLabel),controls));
+  add(node('div',null,'loom-chat-title-group'),title,originLabel),controls));
  const body=node('div',null,'loom-chat-content');shell.append(heading,body);main.append(shell);
+ add(body,chatMascot(node,getAvatar()));
  if(isReflection){
   const presence=getPresence();
   const session=state.reflection??={focus:null,decks:{},turns:[],ackCounts:{}};
@@ -183,6 +186,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind?")));
   const thread=node('div',null,'loom-chat-reflection-thread');
   thread.setAttribute('aria-live','polite');
+  const activity=node('div',null,'loom-reflection-typing');activity.hidden=true;
   const choices=node('div',null,'loom-chat-choices');choices.setAttribute('aria-label','Reflection prompts');
   const automaticPanel=node('div',null,'loom-auto-question-settings');
   const options=add(node('details',null,'loom-reflection-options'),node('summary','Reflection options'),choices,automaticPanel);
@@ -276,12 +280,31 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   function validQuestion(result){
    return result?.reply&&!/\b(?:fictional|scene|character|story)\b/u.test(result.reply.toLowerCase());
   }
+  function hideTyping(){activity.hidden=true;activity.replaceChildren();}
+  function cancelAutomatic(){
+   if(!automaticPending)return;
+   automaticPending.cancelled=true;automaticPending.abort?.abort();automaticPending=null;hideTyping();
+  }
+  const consentChanged=event=>{
+   if(web&&(event.key===null||event.key==='loom-ai-followups-consent-v1')){
+    if(!followupsEnabled())cancelAutomatic();
+    drawPreview();
+   }
+  };
+  const activeLifetime=new AbortController();
+  window.addEventListener('storage',consentChanged,{signal:activeLifetime.signal});
+  const watchRemoval=new MutationObserver(()=>{if(!shell.isConnected){cancelAutomatic();activeLifetime.abort();watchRemoval.disconnect();}});
+  watchRemoval.observe(document.getElementById('main')||main,{childList:true,subtree:true});
   async function addAutomaticQuestion(topic,turn){
    if(!topic||!autoOn()||automaticPending||waiting||Date.now()<waitUntil)return;
-   const pending={turn};automaticPending=pending;
+   const pending={turn,abort:web?new AbortController():null};automaticPending=pending;
+   if(web){
+    activity.hidden=false;
+    activity.append(createLoomLoader('Loom is thinking of a follow-up…',{compact:true}));
+   }
    let result;
-   try{result=await (web?webFollowup(topic):casualReflection(topic))}catch{}
-   finally{if(automaticPending===pending)automaticPending=null;}
+   try{result=await (web?webFollowup(topic,pending.abort.signal):casualReflection(topic))}catch{}
+   finally{if(automaticPending===pending){automaticPending=null;hideTyping();}}
    if(pending.cancelled||!shell.isConnected||!autoOn()||session.turns.at(-1)!==turn)return;
    if(providerAvailable()&&validQuestion(result)){turn.autoQuestion=result.reply;draw();return;}
    if(web){
@@ -309,6 +332,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   composer.addEventListener('submit',event=>{
    event.preventDefault();if(waiting)return;
    const message=field.value;if(!message.trim())return;
+   if(web)cancelAutomatic();
    const picked=reflectionIntent(message);
    field.value='';options.open=false;session.clinical=false;typedStatus.textContent='';
    const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
@@ -372,7 +396,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    }catch{}finally{unlock.disabled=false;}error.textContent='The code was not accepted or the preview is offline.';});
    preview.append(form);
   }
-  add(body,opening,casualSupported&&preview,thread,typedStatus,composerDock);drawPreview();draw();
+  add(body,opening,casualSupported&&preview,thread,activity,typedStatus,composerDock);drawPreview();draw();
   // Keep the input within the visual viewport when a mobile overlay keyboard
   // does not resize the layout viewport. It is scoped to this conversation.
   if(window.visualViewport){

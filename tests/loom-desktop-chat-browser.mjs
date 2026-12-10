@@ -58,7 +58,8 @@ try{
  assert.equal(await js('document.querySelector("#tabs").inert'),true);
  await delay(360);
  const box=await js('(()=>{const r=document.querySelector(".loom-desktop-chat-window").getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,right:r.right}})()');
- assert.equal(await js('document.querySelectorAll(".loom-desktop-chat-toolbar .loom-chat-icon svg").length'),2);
+ assert.equal(await js('document.querySelectorAll(".loom-desktop-chat-toolbar .loom-chat-icon svg").length'),3);
+ assert.ok(await js('(()=>{const stage=document.querySelector(".loom-chat-mascot"),a=stage.getBoundingClientRect(),b=stage.parentElement.getBoundingClientRect();return a.height>=128&&Math.abs((a.left+a.right)-(b.left+b.right))<3})()'));
  assert.ok(await js('getComputedStyle(document.querySelector(".loom-chat-veil")).backdropFilter.includes("blur")'));
  assert.ok(box.width>550&&box.height>650&&box.left>600&&box.right<=1440,JSON.stringify(box));
  assert.equal(await js('getComputedStyle(document.querySelector(".loom-desktop-chat-window>.loom-chat")).scrollbarWidth'),'none');
@@ -123,24 +124,25 @@ try{
  await metrics(1440,900,false);await button('Settings');await wait(()=>pageIs('Settings'));
  await button('Discreet Home');await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="false"'));
  await js(`window.syntheticReflection=[];const original=window.fetch;window.fetch=async(url,options)=>{
-  if(url!=='/api/casual-reflection')return original(url,options);
+  if(url!=='/api/loom-followups')return original(url,options);
   if(options.method==='GET')return Response.json({available:true});
   window.syntheticReflection.push(JSON.parse(options.body));
   return Response.json({kind:'reply',reply:'What feels manageable for the next few minutes?'});
  }`);
  await button('Guides');await wait(()=>pageIs('Guides'));await button('Take a moment');await wait(panel);
- await click('.loom-casual-preview summary');await button('Allow AI preview');
- await js('document.querySelector("input[type=password]").value="'+('A'.repeat(43))+'"');await button('Unlock AI preview');
+ await click('.loom-casual-preview summary');await button('Turn on AI follow-ups');
  await wait(()=>js('document.querySelector(".loom-reflection-privacy").textContent.includes("broad topic")'));
  await type('reflection-intent','I am overwhelmed by the synthetic PineDesk 91');await button('Reply');
  await wait(()=>js('document.querySelector(".loom-chat-reflection-thread").textContent.includes("manageable")'));
- assert.deepEqual(await js('window.syntheticReflection'),[{topic:'pressure',consent:true}]);
+ assert.deepEqual(await js('window.syntheticReflection'),[{mode:'reflection',topic:'pressure',consent:true}]);
  assert.equal(await js('document.querySelector(".loom-chat-reflection-thread").textContent.includes("PineDesk")'),true);
  assert.doesNotMatch(await raw(),/PineDesk/);
  await type('reflection-intent','Which medication should I take?');await button('Reply');
  assert.equal((await js('window.syntheticReflection')).length,1);
- await click('.loom-casual-preview summary');await button('Lock AI preview');
+ await click('.loom-chat-veil');await wait(()=>pageIs('Guides'));
+ await button('Settings');await wait(()=>pageIs('Settings'));await button('Turn off AI follow-ups');
+ await button('Guides');await wait(()=>pageIs('Guides'));await button('Take a moment');await wait(panel);
  await type('reflection-intent','I feel lonely');await button('Reply');
  assert.equal((await js('window.syntheticReflection')).length,1);
- console.log('Desktop chat passed: anchored panel, minimize/drafts, expand/restore, guide/browser/native Back, private metadata history and clear, mobile full page, and no provider traffic.');
+ console.log('Desktop chat passed: anchored panel, minimize/drafts, expand/restore, guide/browser/native Back, private metadata history and clear, mobile full page, and only preset IDs on the mocked follow-up path.');
 }finally{ws?.close();chrome.kill();server.kill()}
