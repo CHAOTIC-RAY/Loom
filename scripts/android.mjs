@@ -117,7 +117,7 @@ if(firebaseConfig){
  // Add this tree with JDK jar instead; it writes portable '/' archive paths.
  run(java('jar'),'uf',unsigned,'-C',w,'assets','-C',dex,'classes.dex');
 }
-run(android('zipalign'),'-f','4',unsigned,aligned);
+run(android('zipalign'),'-f','-P','16','4',unsigned,aligned);
 fs.mkdirSync('deliverables',{recursive:true});
 const apk=path.join(project,'deliverables',releaseStore?'Loom.apk':preview?'Loom-preview.apk':'Loom-debug.apk');
 let args;
@@ -130,7 +130,7 @@ if(releaseStore){
  args=['--ks',store,'--ks-pass','pass:android','--key-pass','pass:android','--ks-key-alias','androiddebugkey'];
 }
 run(java('java'),'-jar',path.join(bt,'lib','apksigner.jar'),'sign',...args,'--out',apk,aligned);
-run(android('zipalign'),'-c','4',apk);
-run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomApkAssetsTest',apk,path.join(project,'dist'),nightAssetDir);
+run(android('zipalign'),'-c','-P','16','4',apk);
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomApkAssetsTest',apk,path.join(project,'dist'),nightAssetDir,...(firebaseConfig?['firebase']:[]));
 run(java('java'),'-jar',path.join(bt,'lib','apksigner.jar'),'verify','--verbose','--print-certs',apk);
 run(android('aapt2'),'dump','badging',apk);console.log('APK: '+apk);

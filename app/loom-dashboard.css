@@ -291,6 +291,7 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  #tabs[data-layout=center] {
   --today-shelf:color-mix(in srgb,var(--paper) 92%,var(--loom-blossom));
   --today-shelf-height:calc(101px + var(--loom-center-art) * .92 + env(safe-area-inset-bottom));
+  --today-frost-depth:clamp(120px, 27vw + 36px, 164px);
   --today-shelf-drop:calc((var(--loom-center-art) * .62 + 20px) * var(--loom-center-progress));
  }
  #tabs[data-layout=center]::before {
@@ -299,10 +300,11 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
   block-size:var(--today-shelf-height);
   transform:translate3d(-50%,var(--today-shelf-drop),0);
   background:linear-gradient(to bottom,transparent 0%,
-   color-mix(in srgb,var(--today-shelf) 10%,transparent) 13%,
-   color-mix(in srgb,var(--today-shelf) 40%,transparent) 31%,
-   color-mix(in srgb,var(--today-shelf) 67%,transparent) 52%,
-   color-mix(in srgb,var(--today-shelf) 87%,transparent) 72%,var(--paper) 97%);
+   color-mix(in srgb,var(--today-shelf) 3%,transparent) 14%,
+   color-mix(in srgb,var(--today-shelf) 15%,transparent) 32%,
+   color-mix(in srgb,var(--today-shelf) 34%,transparent) 51%,
+   color-mix(in srgb,var(--today-shelf) 62%,transparent) 70%,
+   color-mix(in srgb,var(--today-shelf) 90%,transparent) 88%,var(--paper) 100%);
  }
  /* Keep the frost on just the transition edge, below the tint and the tab
     labels. The blur radius is fixed; scroll moves the existing shelf as one. */
@@ -310,13 +312,13 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
   @media (prefers-reduced-motion:no-preference) {
    :root:not([data-reduced=true]) #tabs[data-layout=center]::after {
     content:"";position:absolute;z-index:-2;pointer-events:none;left:50%;width:100vw;
-    inset-block-end:calc(var(--today-shelf-height) - 112px - 10px - env(safe-area-inset-bottom));
-    block-size:112px;
+    inset-block-end:calc(var(--today-shelf-height) - var(--today-frost-depth) - 10px - env(safe-area-inset-bottom));
+    block-size:var(--today-frost-depth);
     transform:translate3d(-50%,var(--today-shelf-drop),0);
     -webkit-backdrop-filter:blur(8px);
     backdrop-filter:blur(8px);
-    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 38%,#000 76%,transparent);
-    mask-image:linear-gradient(to bottom,transparent,#000 38%,#000 76%,transparent);
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#0002 18%,#0008 39%,#000d 59%,#0008 81%,transparent 100%);
+    mask-image:linear-gradient(to bottom,transparent 0%,#0002 18%,#0008 39%,#000d 59%,#0008 81%,transparent 100%);
    }
   }
  }

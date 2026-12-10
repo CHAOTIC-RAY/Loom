@@ -16,3 +16,4 @@
 .dev.vars.*
 .env
 .env.*
+google-services.json
