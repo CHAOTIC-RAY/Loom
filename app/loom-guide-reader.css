@@ -71,3 +71,7 @@
 .loom-guide-reader-contents .quiet {text-align:start;font-size:.85rem;min-block-size:39px}
 .loom-guide-reader-deep-section h3 {scroll-margin-block-start:calc(70px + env(safe-area-inset-top,0px))}
 .loom-guide-reader-deep-section h3:focus-visible {outline:2px solid var(--accent);outline-offset:4px}
+
+.loom-guide-reader-sources-title {cursor:pointer;font-weight:700;padding:8px 0;min-block-size:40px}
+.loom-guide-reader-sources-body {display:grid;gap:8px;padding-block:5px 12px}
+.loom-guide-reader-sources .loom-guide-reader-source-links {overflow-wrap:anywhere}

@@ -4,7 +4,6 @@ import {guideTopicArtwork} from './guide-topic-art.js';
 import {guides,topics,guide} from './guides.js';
 import {messageCards,memoryGuidePrefs} from './model.js';
 import {catalogGuides,knowledgeGuide,suggestedGuideIds} from './knowledge-library.js';
-import {sourceReferences} from './loom-source-references.js';
 import {motionAllowed} from './motion.js';
 
 const allGuides=()=>[...guides,...catalogGuides().filter(item=>!guide(item.id))];
@@ -110,15 +109,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   const motif=guideMotifs[g.id]||['guides','personal','notes','insights'][index%4];
   return add(b,cover(g.topic,index,motif,g.id),add(node('span',null,'guide-shelf-title-zone'),add(node('span',null,'guide-shelf-card-copy'),node('strong',g.title),readableKind(g)&&node('small',readableKind(g),'guide-result-kind')),arrow()));
  }
- function referenceCard(ref,index){
-  const link=node('a',null,'guide-shelf-card guide-shelf-reference');link.href=ref.source;
-  link.target='_blank';link.rel='noopener noreferrer';
-  link.setAttribute('aria-label',ref.title+', source reference (opens in a new tab)');
-  const detail=add(node('span',null,'guide-shelf-title-zone'),node('span','Source reference','guide-shelf-kicker'),
-   node('strong',ref.title),node('span',ref.publisher,'guide-shelf-summary'));
-  return add(link,cover(ref.topic,index,'guides',ref.id),detail);
- }
- function shelf(topic,entries,refs){
+ function shelf(topic,entries){
   const slug=topicSlug(topic),section=node('section',null,'guide-shelf');section.id='guide-shelf-'+slug;
   const heading=node('h3',topic);heading.id=section.id+'-title';heading.tabIndex=-1;
   section.setAttribute('aria-labelledby',heading.id);
@@ -129,12 +120,11 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   first.setAttribute('aria-label','Previous '+topic+' cards');last.setAttribute('aria-label','Next '+topic+' cards');
   first.setAttribute('aria-controls',track.id);last.setAttribute('aria-controls',track.id);
   const buttons=add(node('div',null,'guide-shelf-steps'),first,last);
-  const description=[entries.length?entries.length+(entries.length===1?' guide':' guides'):null,
-   refs.length?refs.length+(refs.length===1?' source reference':' source references'):null].filter(Boolean).join(' · ');
+  const description=entries.length+(entries.length===1?' guide':' guides');
   buttons.setAttribute('role','group');buttons.setAttribute('aria-label',topic+' card navigation');
   add(section,add(node('div',null,'guide-shelf-head'),
    add(node('div',null,'guide-shelf-intro'),heading,node('p',description,'muted')),buttons),track);
-  add(track,...entries.map((g,i)=>shelfCard(g,track,i)),...refs.map((ref,i)=>referenceCard(ref,entries.length+i)));
+  add(track,...entries.map((g,i)=>shelfCard(g,track,i)));
 
   function sync(){
    if(!track.isConnected)return;
@@ -186,11 +176,11 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
    const shelves=node('div',null,'guide-shelves');
    const available=allGuides();
    const formats=['Research','Book summaries'];
-   const ordered=[...new Set([...topics.filter(topic=>!formats.includes(topic)),...available.map(g=>g.topic).filter(topic=>!formats.includes(topic)),...sourceReferences.map(g=>g.topic),...formats])];
+   const ordered=[...new Set([...topics.filter(topic=>!formats.includes(topic)),...available.map(g=>g.topic).filter(topic=>!formats.includes(topic)),...formats])];
    for(const topic of ordered){
-    const entries=available.filter(g=>g.topic===topic),refs=sourceReferences.filter(ref=>ref.topic===topic);
-    if(!entries.length&&!refs.length)continue;
-    const {section,heading}=shelf(topic,entries,refs);
+    const entries=available.filter(g=>g.topic===topic);
+    if(!entries.length)continue;
+    const {section,heading}=shelf(topic,entries);
     const jump=button(topic,()=>{
      heading.focus({preventScroll:true});section.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});
     },'quiet');

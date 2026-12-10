@@ -57,11 +57,10 @@ try{
  assert.match(await results(),/Source: NHS/);
  assert.match(await results(),/Not clinically reviewed/);
  await find('NCAH');
- assert.match(await results(),/Congenital adrenal hyperplasia/);
- assert.match(await results(),/Book reference; link only/);
- assert.equal(await js('document.querySelector(".loom-guide-search-results article a").hostname'),'www.ncbi.nlm.nih.gov');
+ assert.match(await results(),/Questions to ask about NCAH/);
+ assert.doesNotMatch(await results(),/Book reference; link only/);
  await find('married life');
- assert.match(await results(),/The Seven Principles for Making Marriage Work/);
+ assert.match(await results(),/A calmer check-in with your partner/);
  await find('my private synthetic test note today');
  assert.match(await results(),/not your records/);
  await find('id:cycle-days');

@@ -1,3 +1,4 @@
+import {originalSourceGuides} from './loom-source-references.js';
 import {researchGuides} from './loom-guide-research.js';
 import {bookGuides} from './loom-guide-books.js';
 
@@ -242,6 +243,7 @@ export const guides=[
     "status": "Draft · not clinically reviewed",
     "reviewedAt": null
   },
+  ...originalSourceGuides,
   ...researchGuides,
   ...bookGuides
 ];

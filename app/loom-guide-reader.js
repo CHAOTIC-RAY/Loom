@@ -31,7 +31,7 @@ export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,
  const kind=g.kind==='research'?'Research explainer':g.kind==='book'?'Book summary':g.topic;
  const intro=add(node('div',null,'loom-guide-reader-intro'),node('p',kind,'eyebrow'),heading,node('p',g.short,'loom-guide-reader-lead'),
   g.bookAuthor&&node('p',[g.bookAuthor,g.bookYear,g.edition].filter(Boolean).join(' \u00b7 '),'loom-guide-reader-author'),
-  node('p','Source: '+(g.publisher||'Official reference')+' · '+(g.status||'Not clinically reviewed'),'loom-guide-reader-reason muted'),
+  // References live in the Sources panel rather than the guide introduction.
   reason&&node('p',reason,'loom-guide-reader-reason muted'));
  const art=diagram?.(g);
  const hero=add(node('section',null,'loom-guide-reader-hero'+(art?' has-diagram':'')),intro,art);
@@ -72,11 +72,14 @@ export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,
  }
  const status=node('p',g.status||'Not clinically reviewed','muted loom-guide-reader-review');
  const publisher=g.publisher||'Official reference';
- const sources=add(node('section',null,'loom-guide-reader-sources'),node('h2','Sources and review'),status,
-  node('p','Educational information, not clinical advice.','muted'),
-  g.sourceChecked&&add(node('p',null,'muted'),node('span','Source checked: '),Object.assign(node('time',g.sourceChecked),{dateTime:g.sourceChecked})),
-  add(node('div',null,'loom-guide-reader-source-links'),sourceLink(g.kind==='book'?'Book and publisher details':g.kind==='research'?'Read the original publication':'Read the '+publisher+' source',g.source),
-   ...(extra?.sources||[]).filter(s=>s.url!==g.source).map(s=>sourceLink(s.label,s.url))));
+ const primary={label:g.kind==='book'?'Book and publisher details':g.kind==='research'?'Read the original publication':'Read the '+publisher+' source',url:g.source};
+ const links=new Map([primary,...(g.sources||[]),...(extra?.sources||[])].filter(entry=>entry.url).map(entry=>[entry.url,entry.label]));
+ const sources=add(node('details',null,'loom-guide-reader-sources'),
+  node('summary','Sources and review','loom-guide-reader-sources-title'),
+  add(node('div',null,'loom-guide-reader-sources-body'),status,
+   node('p','Educational information, not clinical advice.','muted'),
+   g.sourceChecked&&add(node('p',null,'muted'),node('span','Source checked: '),Object.assign(node('time',g.sourceChecked),{dateTime:g.sourceChecked})),
+   add(node('div',null,'loom-guide-reader-source-links'),...[...links].map(([url,label])=>sourceLink(label,url)))));
  const footer=add(node('footer',null,'loom-guide-reader-end'),finish);
  add(article,hero,body,sources,finish&&footer);
  add(main,header,article);

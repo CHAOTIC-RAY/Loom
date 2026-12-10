@@ -52,17 +52,17 @@ test('ranking is deterministic and yields a single record per ID with bundled pr
  assert.equal(index.size,base.size);
 });
 
-test('linked references are not journal records, guides, reviewed advice or copied bodies',()=>{
+test('former link-only sources resolve as original Loom guides with searchable legacy IDs',()=>{
  for(const [query,expected] of [
   ['NCAH','ncah-book'],['married life','marriage-communication-book'],
-  ['intimacy','sexual-health-communication-book'],
+  ['intimacy','sexual-health-communication-book'],['endometriosis','endometriosis-book'],
+  ['perimenopause','perimenopause-book'],['emotional intimacy','emotional-intimacy-book'],
  ]){
-  const ref=matches(query).find(result=>result.id===expected);
-  assert.equal(ref?.type,'reference',query);
-  assert.equal(ref?.reviewLabel,'Book reference; link only');
-  assert.equal(new URL(ref.source).protocol,'https:');
-  assert.equal(ref.body,undefined);
-  assert.equal(ref.savedOffline,false);
+  const source=matches('id:'+expected)[0];
+  assert.equal(source?.type,'guide',query);
+  assert.equal(source?.reviewLabel,'Not clinically reviewed');
+  assert.equal(source?.source,undefined);
+  assert.ok(matches(query).some(hit=>hit.type==='guide'),query);
  }
 });
 
