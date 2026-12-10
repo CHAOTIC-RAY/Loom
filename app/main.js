@@ -64,15 +64,43 @@ function page(next,noFocus=false){clearTimeout(toastTimer);live.classList.remove
 }
 function section(k,t,...rest){return add(node('section',null,'panel'),node('p',k,'eyebrow'),node('h2',t),...rest)}
 function renderNav(){
- if(!tabs.childElementCount){
-  const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');tabs.append(rail);
-  for(const name of tabNames){const b=button('',()=>{if(name!==route)page(name)},'tab');b.setAttribute('aria-label',name);b.dataset.tab=name;add(b,floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));tabs.append(b)}
+ const mobile=!loomDesktop.matches,layout=mobile?'center':'rail';
+ const order=mobile?['Insights','Guides','Today','Journal','Settings']:tabNames;
+ if(tabs.dataset.layout!==layout){
+  tabs.dataset.layout=layout;
+  const rail=node('span',null,'tab-track');rail.setAttribute('aria-hidden','true');
+  tabs.replaceChildren(rail);
+  for(const name of order){
+   const center=mobile&&name==='Today';
+   const b=button('',()=>{
+    if(name!==route){page(name);return}
+    if(center){b.focus({preventScroll:true});main.querySelector('.bloom-garden .bloom-stage')?.click();}
+   },center?'tab loom-center-tab':'tab');
+   b.dataset.tab=name;
+   b.setAttribute('aria-label',name);
+   add(b,center?Object.assign(node('img',null,'loom-center-art'),{alt:'',width:144,height:144,draggable:false}):
+    floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));
+   tabs.append(b);
+  }
  }
- const current=tabFor(route==='Checkin'?(checkinState?.from==='Ask'?chatState?.source:checkinState?.from)||'Today':isLoomChatPanel()?(chatState?.source||'Guides'):route), ix=tabNames.indexOf(current);
+ const current=tabFor(route==='Checkin'?(checkinState?.from==='Ask'?chatState?.source:checkinState?.from)||'Today':isLoomChatPanel()?(chatState?.source||'Guides'):route),ix=order.indexOf(current);
  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*Math.max(0,ix)));
- tabs.querySelector('.tab-track').hidden=ix<0;
- for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
+ tabs.querySelector('.tab-track').hidden=ix<0||mobile;
+ for(const b of tabs.querySelectorAll('.tab')){
+  b.setAttribute('aria-current',b.dataset.tab===current?'page':'false');
+  if(b.classList.contains('loom-center-tab')){
+   b.setAttribute('aria-label',route==='Today'?'Today: check in with Loom':'Today');
+   const art=b.querySelector('img'),src=resolveMascotAppearance(data,selected).src;
+   if(art.getAttribute('src')!==src)art.src=src;
+  }
+ }
 }
+loomDesktop.addEventListener('change',()=>{
+ if(!data||tabs.hidden||['Ask','Checkin'].includes(route))return;
+ const y=window.scrollY;
+ if(route==='Today')render();else renderNav();
+ window.scrollTo(0,y);
+});
 function showToday(){
  const now=today(),discreet=data.settings.discreet,log=data.entries[selected],d=M.cycle(data,selected),pack=M.packDay(data,selected),p=M.periodOn(data,selected),pill=data.settings.mode==='pill',pastOrToday=selected<=now;
  const selectedLabel=M.pretty(selected,{weekday:'long',month:'short',day:'numeric'});
@@ -139,8 +167,10 @@ function showToday(){
  const notebook=section('YOUR RECORDS',selected===now?'Today’s notebook':selectedLabel+' notebook',node('p',!discreet&&log?'Your check-in is saved in Journal.':'Your records stay on this device.','muted'),button('Open Journal',()=>page('Journal')));
  notebook.classList.add('home-notebook');
  add(main,hero,weekPanel,viewing,garden,summary,featuredCard,insightsCard,notebook,dock);
- disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
- disposeSticker=connectSticker({stage,dock,bubble:b,onReduce:()=>data.settings.reduced});
+ if(loomDesktop.matches){
+  disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
+  disposeSticker=connectSticker({stage,dock,bubble:b,onReduce:()=>data.settings.reduced});
+ }
 }
 function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'Edit recorded dates':'Log dates',(f,err)=>{
   f.append(node('p','Use the same start and end for a single day.','muted'));

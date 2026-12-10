@@ -65,18 +65,36 @@ try{
   const compact=w<900;
   await metrics(w,h,compact);
   await js('scrollTo(0,0)');
-  await wait(()=>js('document.querySelector(".bloom-stage").dataset.docked==="false"'));
+  await wait(()=>js('document.querySelector("#tabs").dataset.layout==='+JSON.stringify(compact?"center":"rail")));
   await delay(100);
-  const art=await rect('.bloom-stage :is(canvas,img):not([hidden])'),nav=await rect('#tabs');
-  const face=art.top+art.height*.78, boundary=compact?nav.top:h;
   assert.ok(await noHorizontal());
-  assert.ok(face+7<=boundary,JSON.stringify({w,h,face,boundary}));
-  console.log(w+'x'+h+': face clearance '+Math.round(boundary-face)+'px');
   if(compact){
+   const badge=await rect('.loom-center-art'),nav=await rect('#tabs');
+   const faceY=badge.top+badge.height*.65,faceX=(badge.left+badge.right)/2;
+   assert.ok(badge.width>=86&&Math.abs(faceX-w/2)<2,JSON.stringify({w,h,badge}));
+   assert.ok(faceY<nav.top&&faceY>0,JSON.stringify({w,h,faceY,nav}));
+   assert.ok(await js('document.elementFromPoint('+faceX+','+faceY+').closest(".loom-center-tab")!==null'));
+   assert.deepEqual(await js('[...document.querySelectorAll("#tabs .tab")].map(x=>x.dataset.tab)'),['Insights','Guides','Today','Journal','Settings']);
+   assert.equal(await js('getComputedStyle(document.querySelector(".bloom-stage")).display'),'none');
+   if(w===393)await snap('Loom Center Tab');
    await js('scrollTo(0,240)');
-   await wait(()=>js('document.querySelector(".loom-home-dock").dataset.visible==="true"'));
+   assert.ok(Math.abs((await rect('.loom-center-art')).top-badge.top)<1);
+   console.log(w+'x'+h+': center mascot stays visible on scroll');
+  }else{
+   assert.equal(await js('!!document.querySelector(".loom-center-tab")'),false);
+   const art=await rect('.bloom-stage :is(canvas,img):not([hidden])');
+   assert.ok(art.top+art.height*.78<h);
   }
  }
+ await metrics(393,791,true);
+ await wait(()=>js('!!document.querySelector(".loom-center-tab")'));
+ await click('#tabs [data-tab="Insights"]');
+ await click('.loom-center-tab');
+ assert.equal(await js('document.querySelector("#main").dataset.page'),'Today');
+ await click('.loom-center-tab');
+ assert.equal(await js('document.querySelector("#main").dataset.page'),'Checkin');
+ await js('history.back()');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  await metrics(320,568,true);
  await click('#tabs [data-tab="Guides"]');
  await wait(()=>js('!!document.querySelector("#guides-ask-loom")'));
