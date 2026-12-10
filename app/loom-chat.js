@@ -77,6 +77,7 @@ export function reflectionIntent(value){
  if(has(/^(?:(?:ok|okay|yeah|yes|sure)(?: please| that would help| i guess| i think so)?|that would help|lets try that|go on|keep going)$/u))return 'another';
  if(has(/^(?:thanks|thank you|thank you loom|thats helpful|that helped|im good for now|thats enough(?: for now)?|i think thats enough|got it)$/u))return 'enough';
 
+ if(/^(?:i )?(?:need|could (?:use|do with)) (?:some |a little )?help(?: please)?$/u.test(text))return {focus:2,cue:'support'};
  const relationship=/(?:\b(?:troubl\w*|torubl\w*|argu\w*|fight\w*|conflict\w*|tension|drift\w*|difficult\w*|problem\w*|struggl\w*)\b.{0,55}\b(?:wife|husband|spouse|partner|girlfriend|boyfriend|marriage|relationship)\b|\b(?:wife|husband|spouse|partner|girlfriend|boyfriend|marriage|relationship)\b.{0,55}\b(?:troubl\w*|torubl\w*|argu\w*|fight\w*|conflict\w*|tension|drift\w*|difficult\w*|problem\w*|struggl\w*)\b)/u;
  if(has(relationship))return {focus:0,cue:'relationship'};
  if(has(/\b(?:someone to talk to|someone to listen|someone who will listen|who (?:can|should) i talk to|no one to talk to|nobody (?:to talk to|to turn to|understands|gets it)|reach out|ask (?:someone|a friend|for help)|find someone to talk to|tell (?:a friend|my friend|my partner|my family)|(?:talk|chat|text) (?:with|to) (?:someone|a friend|my friend|my partner|my family)|need (?:some )?support|looking for support|need company)\b/u))
@@ -285,7 +286,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    if(providerAvailable()&&validQuestion(result)){turn.autoQuestion=result.reply;draw();return;}
    if(web){
     waitUntil=Date.now()+(result?.limited?300000:60000);
-    typedStatus.textContent=result?.limited?'Loom’s shared AI follow-up limit has been reached. Your conversation still works on this device.':result?.busy?'OpenRouter is rate-limiting AI follow-ups. Your conversation still works on this device.':'No AI follow-up this time. Your conversation still works on this device.';
+    typedStatus.textContent=result?.limited?'Loom’s shared AI follow-up limit has been reached. Your conversation still works on this device.':result?.throttled?'Too many AI follow-ups in a short time. Try again in a minute. Your conversation still works on this device.':result?.busy?'OpenRouter is rate-limiting AI follow-ups. Your conversation still works on this device.':result?.unavailable?'The free AI service couldn’t add a follow-up. Loom’s on-device replies still work.':'No AI follow-up this time. Your conversation still works on this device.';
     return;
    }
    session.autoQuestions=false;drawPreview();draw();
@@ -332,7 +333,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   });
   function medicalNotice(){session.clinical=true;draw();typedStatus.textContent='I can help you find general, source-linked information. I can’t diagnose or recommend treatment for your situation. A qualified clinician or pharmacist can help with personal questions.';}
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
-  const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,composer);
+  const composerDock=add(node('div',null,'loom-reflection-dock'),options,privacy,composer,caution);
   const preview=node('details',null,'loom-casual-preview');
   function drawPreview(){
    if(web){
@@ -371,7 +372,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    }catch{}finally{unlock.disabled=false;}error.textContent='The code was not accepted or the preview is offline.';});
    preview.append(form);
   }
-  add(body,opening,casualSupported&&preview,thread,typedStatus,options,caution,composerDock);drawPreview();draw();
+  add(body,opening,casualSupported&&preview,thread,typedStatus,composerDock);drawPreview();draw();
   // Keep the input within the visual viewport when a mobile overlay keyboard
   // does not resize the layout viewport. It is scoped to this conversation.
   if(window.visualViewport){

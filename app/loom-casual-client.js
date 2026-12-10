@@ -92,6 +92,7 @@ export async function webFollowup(topic){
  if(!followupsEnabled())return null;
  const body=await r.json().catch(()=>null);
  if(r.status===429)return {limited:body?.error==='quota_exhausted',busy:body?.error==='provider_rate_limited',throttled:body?.error==='client_rate_limited'};
+ if(r.status===502||r.status===503)return {unavailable:true};
  return r.ok&&body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300?{reply:body.reply}:null;
 }
 

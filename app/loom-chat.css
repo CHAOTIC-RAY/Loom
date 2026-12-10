@@ -155,7 +155,7 @@
 .loom-reflection-privacy{font-size:.72rem;margin-block-start:-8px}
 .loom-reflection-dock{
  position:sticky;inset-block-end:var(--loom-reflection-keyboard,0px);z-index:2;
- display:grid;gap:5px;padding:7px 0 calc(7px + env(safe-area-inset-bottom));
+ display:grid;gap:6px;padding:7px 0 calc(16px + env(safe-area-inset-bottom));
  border-block-start:1px solid var(--rule);background:var(--paper);
 }
 /* Fill the conversation with the dock, not a blank strip below the Reply field. */
@@ -165,7 +165,11 @@
  margin-block:0;padding-block-end:0;
 }
 .loom-chat[data-mode=reflection] .loom-reflection-dock{margin-block-start:auto}
-.loom-reflection-dock .loom-reflection-privacy{margin:0}
+.loom-reflection-dock .loom-reflection-privacy,.loom-reflection-dock .loom-chat-caution{margin:0}
+.loom-reflection-dock .loom-reflection-options[open]{
+ max-block-size:clamp(78px,30dvh,185px);overflow-y:auto;overscroll-behavior:contain;scroll-padding:4px;
+}
+.loom-reflection-dock .loom-reflection-options summary{padding-block:8px}
 .loom-chat .loom-reflection-compose input{border-radius:18px;background:var(--white)}
 .loom-chat[data-mode=reflection] .loom-chat-reflection-status{max-inline-size:min(92%,620px)}
 

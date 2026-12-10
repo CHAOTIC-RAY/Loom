@@ -37,9 +37,11 @@ test('recognises relationship difficulty without treating any mention of a spous
 });
 
 test('automatic questions select only a curated topic from a matching local turn',()=>{
- const topic=value=>{const picked=reflectionIntent(value);return automaticQuestionTopic(picked,localReflectionTurn(value,{picked}));};
+ const topic=value=>{const picked=reflectionIntent(value);return automaticQuestionTopic(picked,localReflectionTurn(value,{picked}),value);};
  assert.equal(topic('I feel low today'),'low');
  assert.equal(topic('I had a fight with my partner'),'support');
+ assert.equal(topic('i need some help'),'support');
+ assert.equal(topic('I need help with my period'),null);
  for(const value of ['hi','not sure','I feel sick','I want to die','What medication should I take?','Open my journal','another question'])
   assert.equal(topic(value),null);
  assert.equal(automaticQuestionTopic({cue:'low'},{cue:'positive'}),null);

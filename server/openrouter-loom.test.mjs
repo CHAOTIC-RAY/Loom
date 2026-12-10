@@ -169,6 +169,9 @@ test('no-code follow-ups accept only consenting browser categories under rate an
   assert.equal(h.authCalls[0].name,'loom-openrouter-v1');
   assert.deepEqual(JSON.parse(h.providerCalls[0].messages[1].content),{fictionalScenario:'a fictional friend offers to listen'});
   assert.equal(JSON.stringify(h.providerCalls[0]).includes(ip),false);
+  h.responseStatus(404);
+  assert.deepEqual(await (await h.handle(post())).json(),{error:'provider_unavailable',reason:'provider_no_route'});
+  h.responseStatus(200);
   h.reservation(429);
   assert.deepEqual(await (await h.handle(post())).json(),{error:'quota_exhausted'});
   h.reservation(503);
@@ -179,5 +182,5 @@ test('no-code follow-ups accept only consenting browser categories under rate an
   assert.equal((await h.handle(post())).status,503);
   delete h.env.LOOM_PARTNER_RATE;
   assert.equal((await h.handle(post())).status,503);
-  assert.equal(h.providerCalls.length,1);
+  assert.equal(h.providerCalls.length,2);
 });

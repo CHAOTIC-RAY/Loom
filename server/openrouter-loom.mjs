@@ -9,6 +9,7 @@ const ZDR_REGISTRY = 'https://openrouter.ai/api/v1/endpoints/zdr';
 const MODEL = 'meta/muse-ember-1.1:free';
 const CANONICAL_MODEL = 'meta/muse-ember-1.1-20261208';
 const UPSTREAM_THROTTLED = Symbol('upstream-throttled');
+const upstreamFailure = reason => ({ reason });
 const ENDPOINT = 'google-vertex/global';
 const BUDGET = 'loom-openrouter-v1';
 const COUNTER = 'https://loom-casual-reflection-budget.internal/reserve';
@@ -140,7 +141,8 @@ function cleanQuestion(s) {
 }
 async function generate(env,mode,scene,fetchImpl) {
   const reflection=mode==='reflection';
-  const response=await fetchImpl(URL,{
+  let response;
+  try{response=await fetchImpl(URL,{
     method:'POST',redirect:'manual',signal:AbortSignal.timeout(10500),
     headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},
     body:JSON.stringify({
@@ -151,17 +153,34 @@ async function generate(env,mode,scene,fetchImpl) {
       messages:[{role:'system',content:reflection?REFLECTION_PROMPT:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
     }),
   });
-  if(!response.ok){void response.body?.cancel().catch(()=>{});return response.status===429 ? UPSTREAM_THROTTLED : null;}
+  }catch(error){return upstreamFailure(error?.name==='TimeoutError'?'provider_timeout':'provider_connection');}
+  if(!response.ok){
+    const status=response.status;
+    if(status===429){void response.body?.cancel().catch(()=>{});return UPSTREAM_THROTTLED;}
+    const raw=await boundedText(response,8192);
+    let message='';
+    try{const value=JSON.parse(raw)?.error?.message;if(typeof value==='string')message=value;}catch{}
+    // Only fixed, nonprivate classifications leave this boundary; never copy
+    // upstream messages, secrets, prompts, headers or model content into errors.
+    if([401,403].includes(status))return upstreamFailure('provider_access_denied');
+    if(status===402)return upstreamFailure('provider_credit_required');
+    if(status===404&&/data policy|data collection|privacy settings|guardrail/iu.test(message))return upstreamFailure('provider_policy_no_route');
+    if(status===404)return upstreamFailure('provider_no_route');
+    if(status===400||status===422)return upstreamFailure('provider_request_rejected');
+    return upstreamFailure('provider_http_failure');
+  }
   const raw=await boundedText(response,16*1024);
-  if(!raw)return null;
-  const data=JSON.parse(raw);
+  if(!raw)return upstreamFailure('provider_response_missing');
+  let data;
+  try{data=JSON.parse(raw);}catch{return upstreamFailure('provider_response_invalid');}
   const freeAlias = data?.model===MODEL || data?.model===CANONICAL_MODEL+':free';
   const confirmedCanonical = data?.model===CANONICAL_MODEL && zero(data?.usage?.cost);
-  if((!freeAlias && !confirmedCanonical) || data?.provider!=='Google' || !Array.isArray(data.choices) || data.choices.length!==1)return null;
-  if(data.usage && Object.hasOwn(data.usage,'cost') && !zero(data.usage.cost))return null;
+  if((!freeAlias&&!confirmedCanonical)||data?.provider!=='Google')return upstreamFailure('provider_route_unverified');
+  if(data.usage && Object.hasOwn(data.usage,'cost') && !zero(data.usage.cost))return upstreamFailure('provider_cost_unverified');
+  if(!Array.isArray(data.choices)||data.choices.length!==1)return upstreamFailure('provider_response_invalid');
   const choice=data.choices[0], message=choice?.message;
-  if(choice?.finish_reason!=='stop'||message?.role!=='assistant'||message.refusal||message.tool_calls?.length)return null;
-  return message.content;
+  if(choice?.finish_reason!=='stop'||message?.role!=='assistant'||message.refusal||message.tool_calls?.length)return upstreamFailure('provider_completion_unusable');
+  return typeof message.content==='string'?message.content:upstreamFailure('provider_response_invalid');
 }
 const outputGuide = guide => ({
   id:guide.id,title:guide.title,
@@ -215,9 +234,12 @@ export async function handleOpenRouterLoom(request,env,{fetchImpl=globalThis.fet
     const scene=reflect ? {fictionalScenario:REFLECTION[value.topic]} : {catalogueTopic:value.topic,availableGuideIds:guides.map(g=>g.id)};
     const result=await generate(env,value.mode,scene,fetchImpl);
     if(result===UPSTREAM_THROTTLED)return json({error:'provider_rate_limited'},429);
+    const noQuestion=reason=>json({error:'provider_unavailable',...(publicWeb?{reason}:{})},502);
+    if(result?.reason)return noQuestion(result.reason);
     if(reflect) {
       const reply=cleanQuestion(result);
       if(reply)return json({kind:'reply',reply});
+      return noQuestion('provider_question_unusable');
     } else {
       const selected=typeof result==='string' && result.length<=64 && guides.find(guide=>guide.id===result.trim());
       if(selected)return json({kind:'guide',guide:outputGuide(selected)});

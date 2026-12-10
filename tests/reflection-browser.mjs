@@ -37,6 +37,11 @@ await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textC
 await click('Take a private moment','#main');await waitText('Take a moment');
 assert.equal(await ev('document.querySelector(".loom-casual-preview summary").textContent'),'AI follow-ups');
 assert.equal(await has('Private access code'),false);
+await css(360,540);
+assert.equal(await ev('document.querySelector(".loom-reflection-dock .loom-reflection-options").open'),false);
+await ev('document.querySelector(".loom-reflection-options summary").click()');
+assert.deepEqual(await ev('(()=>{const dock=document.querySelector(".loom-reflection-dock"),options=dock.querySelector(".loom-reflection-options"),compose=dock.querySelector("form"),notice=dock.querySelector(".loom-chat-caution");return [options.getBoundingClientRect().bottom<=compose.getBoundingClientRect().top,compose.getBoundingClientRect().bottom<=notice.getBoundingClientRect().top,parseFloat(getComputedStyle(dock).paddingBottom)>=16,options.clientHeight<=185]})()'),[true,true,true,true]);
+await ev('document.querySelector(".loom-reflection-options summary").click()');await css(390,844);
 const speak=async m=>{await set('reflection-intent',m);await click('Reply','#main')};
 await speak('hi');await waitText('How are you feeling today?');
 await speak('im not feeling well');await waitText('physical, emotional');
@@ -70,7 +75,8 @@ await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.t
 await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
 await click('Take a private moment','#main');await waitText('AI follow-ups on');
 await ev('window.loomFakeRateLimit="provider_rate_limited"');
-await speak('I feel worried about my trip');await waitText('OpenRouter is rate-limiting AI follow-ups');
+await speak('i need some help');await waitText('OpenRouter is rate-limiting AI follow-ups');
+assert.equal(await ev('window.loomSyntheticRequests.at(-1).topic'),'support');
 assert.equal(await has('shared AI follow-up limit'),false);
 assert.equal(await has('AI follow-ups on'),true);
 await go(base);
