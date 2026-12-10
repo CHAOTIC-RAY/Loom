@@ -178,4 +178,10 @@
 
 .loom-reflection-options summary{cursor:pointer;color:var(--muted,var(--ink));font-size:.8rem;padding-block:11px;min-block-size:44px}
 .loom-reflection-options[open] .loom-chat-choices{padding-block-end:8px}
-.loom-reflection-options:not([open])>.loom-chat-choices{display:none}
+.loom-reflection-options:not([open])>:not(summary){display:none}
+
+.loom-auto-question-settings{border-block-start:1px solid var(--rule);padding-block:10px;display:grid;gap:6px;font-size:.82rem}
+.loom-auto-question-settings[hidden]{display:none}
+.loom-auto-question-settings p,.loom-auto-question p{margin:0}
+.loom-auto-question-settings button{justify-self:start}
+.loom-auto-question{margin-block-start:9px;padding-block-start:8px;border-block-start:1px solid var(--rule);display:grid;gap:4px}

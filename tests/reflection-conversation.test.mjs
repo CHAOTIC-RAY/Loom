@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia??=()=>({matches:false});
-const {localReflectionTurn}=await import('../app/loom-chat.js');
+const {localReflectionTurn,reflectionIntent,automaticQuestionTopic}=await import('../app/loom-chat.js');
 test('says hello without inventing a scene',()=>{
  assert.equal(localReflectionTurn('hi').reply,'Hi. I’m here. How are you feeling today?');
 });
@@ -34,4 +34,14 @@ test('recognises relationship difficulty without treating any mention of a spous
  assert.equal(localReflectionTurn('My spouse and I had an argument',{previousCue:'low'}).cue,'relationship');
  assert.equal(localReflectionTurn('My wife made me breakfast',{previousCue:null}).cue,null);
  assert.equal(localReflectionTurn('My partner threatened to hurt me',{previousCue:'relationship'}).action,'urgent');
+});
+
+test('automatic questions select only a curated topic from a matching local turn',()=>{
+ const topic=value=>{const picked=reflectionIntent(value);return automaticQuestionTopic(picked,localReflectionTurn(value,{picked}));};
+ assert.equal(topic('I feel low today'),'low');
+ assert.equal(topic('I had a fight with my partner'),'support');
+ for(const value of ['hi','not sure','I feel sick','I want to die','What medication should I take?','Open my journal','another question'])
+  assert.equal(topic(value),null);
+ assert.equal(automaticQuestionTopic({cue:'low'},{cue:'positive'}),null);
+ assert.equal(automaticQuestionTopic({cue:'includes private text'},{cue:'includes private text'}),null);
 });

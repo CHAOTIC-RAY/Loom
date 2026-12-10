@@ -35,7 +35,7 @@ await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));awai
 await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
 await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
 await click('Take a private moment','#main');await waitText('Take a moment');
-await ev('document.querySelector(".loom-casual-preview").open=true');await click('Allow AI replies','#main');
+await ev('document.querySelector(".loom-casual-preview").open=true');await click('Allow topic-only AI questions','#main');
 await ev('document.querySelector("[aria-label=\\\"Private access code\\\"]").value="X".repeat(43)');
 await click('Unlock AI preview','#main');await waitText('Reflection options');
 await wait(()=>ev('Array.from(document.querySelectorAll(".loom-reflection-options button")).some(b=>b.textContent==="Suggest an AI question")'));
@@ -66,5 +66,25 @@ await ev('window.loomFakeRateLimit="quota_exhausted"');
 await click('Suggest an AI question','#main');
 await waitText('The shared preview has reached its daily limit');
 console.log('Mobile reflection stayed local; explicit AI used a broad category; provider and preview limits are distinct.');
+await ev('window.loomFakeRateLimit=null');
+await click('Enable automatic questions for this chat','#main');
+await waitText('Automatic AI questions are on for this chat');
+assert.equal(await ev('document.querySelector(".loom-reflection-options").open'),false);
+assert.equal(await has('Turn off automatic questions'),false);
+await speak('I feel low. Private synthetic marker.');
+await wait(()=>ev('!!document.querySelector(".loom-auto-question")'));
+assert.equal(await ev('document.querySelector(".loom-auto-question .eyebrow").textContent'),'Optional AI follow-up');
+assert.deepEqual(await ev('window.loomSyntheticRequests.at(-1)'),{mode:'reflection',topic:'low',consent:true});
+assert.equal(await ev('JSON.stringify(window.loomSyntheticRequests).includes("Private synthetic marker")'),false);
+const autoCount=await ev('window.loomSyntheticRequests.length');
+await speak('What medication should I take?');await waitText('I can’t diagnose');
+await speak('I want to die');await waitText('Do not wait for Loom');
+await speak('I feel sick');await waitText('physical, emotional');
+assert.equal(await ev('window.loomSyntheticRequests.length'),autoCount);
+await ev('document.querySelector(".loom-reflection-options summary").click()');
+await click('Turn off automatic questions','#main');
+await speak('I feel really low today');
+assert.equal(await ev('window.loomSyntheticRequests.length'),autoCount);
+console.log('Mobile: automatic questions require a separate opt-in; requests only used a category and guarded turns stayed local.');
 
 }finally{ws?.close();bin.kill();}
