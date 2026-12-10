@@ -1,13 +1,14 @@
-// Keep the space reserved for the Home mascot, and move its rendered art with the scroll.
+// Animate the Home mascot from its garden to the dock, then let the cards move up.
 export function connectSticker({stage,dock,bubble,onReduce}) {
  const lifetime=new AbortController(), signal=lifetime.signal;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const garden=stage.parentElement;
+ const handset=matchMedia('(max-width:899px)');
  const clamp=(n,min=0,max=1)=>Math.min(max,Math.max(min,n));
  const ramp=(n,lo,hi)=>{const p=clamp((n-lo)/(hi-lo));return p*p*(3-2*p)};
  const px=n=>Math.round(n*10)/10+'px';
- let frame=0, prior=0, progress=0, measured=null, measuredAgain=true, active=null, painted=null;
- stage.dataset.loomHandoff='';dock.dataset.loomHandoff='';
+ let frame=0, prior=0, progress=0, pull=0, measured=null, measuredAgain=true, active=null, painted=null;
+ garden.dataset.loomHandoff='';stage.dataset.loomHandoff='';dock.dataset.loomHandoff='';
 
  function measure(y) {
   const host=garden.getBoundingClientRect();
@@ -16,17 +17,23 @@ export function connectSticker({stage,dock,bubble,onReduce}) {
   if(hidden)dock.hidden=false;
   const stageArt=stage.querySelector('canvas:not([hidden]),img:not([hidden])');
   const dockArt=dock.querySelector('img');
+  // Measure the resting endpoint, not the temporary entry translation.
+  const enter=dock.style.getPropertyValue('--loom-compact-enter');
+  if(enter)dock.style.removeProperty('--loom-compact-enter');
   const target=dockArt.getBoundingClientRect();
+  if(enter)dock.style.setProperty('--loom-compact-enter',enter);
   const stageSize=stageArt?.offsetWidth||Math.min(stage.offsetWidth,stage.offsetHeight)||1;
   const dockSize=dockArt?.offsetWidth||target.width||1;
   if(hidden)dock.hidden=true;
-  const max=Math.max(document.documentElement.scrollHeight-innerHeight,0);
+  const max=Math.max(document.documentElement.scrollHeight-innerHeight,0)+pull;
   const begin=Math.min(24,max*.18), end=Math.min(begin+96,max*.84);
+  // Keep enough scroll range to complete the handoff even on a short feed.
+  const reclaim=handset.matches?Math.max(0,Math.min(host.height-8,max-end-24)):0;
   measured={
    x:host.left+stage.offsetLeft+stage.offsetWidth/2,
    y:host.top+y+stage.offsetTop+stage.offsetHeight/2,
    dockX:target.left+target.width/2,dockY:target.top+target.height/2,
-   scale:clamp(dockSize/stageSize,.13,.75), begin,end
+   scale:clamp(dockSize/stageSize,.13,.75), begin,end,reclaim
   };
   measuredAgain=false;painted=null;
  }
@@ -51,6 +58,13 @@ export function connectSticker({stage,dock,bubble,onReduce}) {
   if(painted&&painted.length===key.length&&painted.every((v,i)=>v===key[i]))return;
   const wasAtTop=painted?.[0]===0;
   const fade=ramp(p,.71,.96);
+  // Keep the stage box stable for the motion, but pull following cards into
+  // its former space once the art is almost entirely in the dock.
+  const nextPull=Math.round(measured.reclaim*ramp(p,.85,1)*10)/10;
+  if(nextPull!==pull){
+   pull=nextPull;
+   garden.style.setProperty('--loom-garden-pull',px(-pull));
+  }
   if(between){
    const path=ramp(p,0,1), originY=measured.y-y;
    const x=(measured.dockX-measured.x)*path;

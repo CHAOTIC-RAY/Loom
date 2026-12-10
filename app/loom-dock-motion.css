@@ -1,4 +1,7 @@
-/* The garden remains in document flow when its mascot parks in the dock. */
+/* Preserve the animated garden geometry while removing unused room from the mobile feed. */
+main[data-page=Today] .bloom-garden[data-loom-handoff]{
+ margin-block-end:var(--loom-garden-pull,0px);
+}
 main[data-page=Today] .bloom-stage[data-loom-handoff] {
  transition:none;
  opacity:var(--loom-stage-alpha,1);
@@ -18,12 +21,18 @@ main[data-page=Today] .bloom-garden>.speech{
  transform-origin:center;
 }
 main[data-page=Today] .loom-home-dock[data-loom-handoff]{
- top:max(10px,env(safe-area-inset-top));bottom:auto;
+ bottom:calc(76px + env(safe-area-inset-bottom));
  width:max-content;max-width:min(calc(100vw - 30px),15rem);height:auto;
  display:flex;gap:4px;align-items:center;justify-content:flex-end;
  padding:4px 5px 4px 12px;border-radius:20px;
  background:var(--white);color:var(--ink);border-color:var(--rule);
  transform:translateY(var(--loom-compact-enter,0px));
+}
+/* At the end of the feed, the final card can scroll clear of the floating button. */
+#app>#main[data-page=Today]{padding-block-end:48px}
+@media (min-width:900px){
+ main[data-page=Today] .loom-home-dock[data-loom-handoff]{bottom:max(18px,env(safe-area-inset-bottom))}
+ #app>#main[data-page=Today]{padding-block-end:90px}
 }
 main[data-page=Today] .loom-home-dock img{flex:none;width:46px;height:46px}
 main[data-page=Today] .loom-dock-message{

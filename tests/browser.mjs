@@ -39,12 +39,14 @@ events.length=0;await go(base);await waitText('Make Loom yours');await snap('Loo
 assert.equal(await ev('document.querySelector(".loom-dock").hidden'),true);
 await ev('scrollTo(0,document.documentElement.scrollHeight)');await wait(()=>ev('!document.querySelector(".loom-dock").hidden'));
 await delay(450);
-assert.ok(await ev('document.querySelector(".loom-dock").getBoundingClientRect().bottom < document.querySelector("nav").getBoundingClientRect().top'));
-assert.ok(await ev('document.querySelector(".loom-home-dock").getBoundingClientRect().top<60 && document.querySelector(".loom-dock-message").textContent.trim().length>0'));
+assert.ok(await ev('(()=>{const dock=document.querySelector(".loom-home-dock"), r=dock.getBoundingClientRect(), nav=document.querySelector("#tabs").getBoundingClientRect(), note=document.querySelector(".home-notebook").getBoundingClientRect();return nav.top-r.bottom>=4&&nav.top-r.bottom<=20&&note.bottom<=r.top})()'));
+assert.ok(await ev('(()=>{const m=document.querySelector(".loom-dock-message"), b=document.querySelector(".bloom-garden>.speech");return m.textContent.trim().length>0&&m.textContent===b.textContent&&parseFloat(getComputedStyle(m).fontSize)<parseFloat(getComputedStyle(b).fontSize)})()'));
+assert.ok(await ev('parseFloat(getComputedStyle(document.querySelector(".bloom-garden")).marginBlockEnd)<-100'));
 await snap('Loom Floating Sticker 390');
 await ev('document.querySelector(".loom-home-dock").click()');await waitText('Have you noticed any symptoms today?');assert.equal(await ev('!!document.querySelector(".bloom-stage")'),false);const pausedFrames=await ev('window.__loomCanvas["bloom-stage"]');await delay(260);assert.equal(await ev('window.__loomCanvas["bloom-stage"]'),pausedFrames);await wait(()=>ev('window.__loomCanvas["talk-mascot"]>2'));await endChat();
 await ev('scrollTo(0,0)');await wait(()=>ev('document.querySelector(".loom-dock").hidden'));
 assert.equal(await ev('document.querySelector(".bloom-stage").tabIndex'),0);
+assert.equal(await ev('parseFloat(getComputedStyle(document.querySelector(".bloom-garden")).marginBlockEnd)'),0);
 
 await ev('document.querySelector(".bloom-stage").focus();document.querySelector(".bloom-stage").click()');await waitText('What would you like to log right now?');await wait(()=>ev('document.querySelector(".talk-mascot")?.dataset.rendered==="peony"'));await snap('Loom Guided Check-in');
 await chat('Period dates');assert.equal(await ev('document.querySelectorAll("#main[data-page=Checkin] input[type=date]").length'),1);await set('start',shift(-3));await chat('Continue');await set('end',date);await chat('Save dates');await waitText('Dates saved');await endChat('Done');await waitText('Period · Day 4');await waitText('Period day 4');
