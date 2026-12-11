@@ -533,7 +533,7 @@ function createPlushAvatar() {
   }
 
   return {
-    draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gazeFocus, gesture, moodIndex, phaseTints, accentY, homeLighting }) {
+    draw(surface, name, appearance, { now, time, strength, gazeX, gazeY, gazeFocus, gesture, moodIndex, phaseTints, accentY, homeLighting, stillExpression }) {
       if (sprites.has(name) && name !== target) {
         previous = target && strength > 0 ? mixture(now) : [];
         target = name;
@@ -562,7 +562,7 @@ function createPlushAvatar() {
         if (!asset) continue;
         const tint = phaseTints?.[key];
         rig.clearRect(0, 0, 640, 640);
-        if (strength === 0) {
+        if (strength === 0 && !stillExpression) {
           rig.drawImage(tintBloomArtwork(asset.reference, key, tint), 0, 0);
         } else {
           rig.drawImage(tintBloomArtwork(asset.body, key, tint), 0, 0);
@@ -666,7 +666,7 @@ export function createMascotGaze(){
  };
 }
 
-export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=()=>skinFor(getMood())}={}) {
+export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=()=>skinFor(getMood()),stillExpression=false}={}) {
  const canvas=stage.querySelector('canvas'),portrait=stage.querySelector('img'),ctx=canvas.getContext('2d');
  if(!ctx)return ()=>{};
  const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now()),gaze=createMascotGaze();
@@ -705,9 +705,10 @@ export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=(
   const look=gaze.sample(now);
   const gesture=still?null:idle.sample(now,nowMood,phase,1);
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:look.x,gazeY:look.y,gazeFocus:look.focus,gesture,moodIndex:nowMood,accentY:isHome?120:164,homeLighting:isHome})){
+  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:look.x,gazeY:look.y,gazeFocus:look.focus,gesture,moodIndex:nowMood,accentY:isHome?120:164,homeLighting:isHome,stillExpression})){
    if(canvas.hidden){canvas.hidden=false;portrait.hidden=true;measured=null}
    if(stage.dataset.rendered!==form)stage.dataset.rendered=form;
+   if(stillExpression)stage.dataset.expression=moods[nowMood].name;
   }
   dirty=false;
   if(!still){

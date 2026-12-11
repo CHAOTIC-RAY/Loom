@@ -142,3 +142,50 @@
  .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-visual img{inline-size:100%;max-inline-size:100%}
  .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-copy h1{padding-inline-end:61px}
 }
+
+/* Four reachable flowers share a ring around one live preview. */
+.loom-welcome-orbit {
+ position:relative;isolation:isolate;display:grid;place-items:center;
+ inline-size:min(100%,390px);block-size:clamp(174px,31dvh,278px);margin-inline:auto;
+}
+.loom-welcome-orbit-ring {
+ position:absolute;inset:12% 11%;border:1px dashed var(--tour-bloom-border);
+ border-radius:50%;transform:rotate(-8deg);pointer-events:none;
+ background:radial-gradient(ellipse at center,color-mix(in srgb,var(--tour-glow) 20%,transparent),transparent 69%);
+}
+.loom-welcome-orbit-ring::before,.loom-welcome-orbit-ring::after {
+ content:"";position:absolute;inline-size:5px;block-size:5px;border-radius:100%;
+ background:var(--accent);opacity:.54;
+}
+.loom-welcome-orbit-ring::before{inset:1% auto auto 35%}
+.loom-welcome-orbit-ring::after{inset:auto 33% 1% auto}
+.loom-welcome-orbit .loom-welcome-bloom-art {
+ inline-size:min(53%,180px);aspect-ratio:1;border-radius:50%;filter:none;
+}
+.loom-welcome-orbit .loom-welcome-bloom-art :is(canvas,img) {
+ grid-area:1/1;inline-size:100%;max-inline-size:100%;block-size:auto;aspect-ratio:1;
+ filter:none;
+}
+.loom-welcome-orbit .loom-welcome-bloom-art [hidden]{display:none}
+.loom-welcome-orbit .loom-welcome-bloom-picker {position:absolute;inset:0;display:block;pointer-events:none}
+.loom-welcome-orbit .loom-welcome-bloom-choice {
+ position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
+ inline-size:clamp(60px,19vw,82px);min-block-size:52px;gap:0;border-radius:999px;
+ background:var(--white);padding:4px 2px;
+}
+.loom-welcome-orbit .loom-welcome-bloom-choice img{inline-size:30px;block-size:30px}
+.loom-welcome-orbit .loom-welcome-bloom-choice[aria-pressed=true]{background:var(--lav)}
+.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(1){left:22%;top:21%}
+.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(2){left:78%;top:21%}
+.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(3){left:22%;top:79%}
+.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(4){left:78%;top:79%}
+.loom-welcome-mood-actions{display:flex;justify-content:space-between;align-items:center;gap:5px}
+.loom-welcome-mood-actions button{font-size:.77rem;min-block-size:44px;padding-block:4px}
+.loom-welcome-mood-actions button[hidden]{display:none}
+@media(max-width:719px){
+ .loom-welcome-bloom-slide .loom-welcome-copy h1{font-size:clamp(1.58rem,7vw,2rem);line-height:1.08}
+ .loom-welcome-bloom-slide .loom-welcome-copy{gap:4px}
+ .loom-welcome-bloom-slide .loom-welcome-phase-picker{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .loom-welcome-bloom-slide .loom-welcome-phase-choice{font-size:.66rem}
+ .loom-welcome-bloom-slide .loom-welcome-bloom-description{min-block-size:2.5em}
+}

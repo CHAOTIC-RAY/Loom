@@ -1,5 +1,5 @@
 import { floralIcon } from './floral-icons.js';
-import { cycleMascotLook, resolveMascotAppearance } from './mascot.js';
+import { cycleMascotLook, mountMascot, resolveMascotAppearance } from './mascot.js';
 import { normalizeMemory } from './model.js';
 
 const stops = [
@@ -28,11 +28,8 @@ const stops = [
 
 // Example values only: the tour never reads or changes a person's records.
 const bloomExamples = [
- ['Happy', {mood:'Happy'}, 'The pink peony is also my everyday look.'],
- ['Steady', {mood:'Steady'}, 'Pick Steady in Mood and I’ll be a tulip.'],
- ['Tender', {mood:'Tender'}, 'Pick Tender in Mood and I’ll be a poppy.'],
- ['Low energy', {energy:'Low'}, 'Log Low in Energy or Low energy in Mood to see my sleepy cosmos.'],
-].map(([label,entry,description])=>({label,description,...resolveMascotAppearance({entries:{example:entry}},'example')}));
+ {mood:'Happy'}, {mood:'Steady'}, {mood:'Tender'}, {energy:'Low'},
+].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
 const accents = [
  ['period','Period'],
  ['follicular','Before ovulation'],
@@ -42,6 +39,7 @@ const accents = [
 
 export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
  let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0, accent='';
+ let disposeBloom=null;
  let nameDraft=normalizeMemory({name:firstName}).name;
  const shell=node('section',null,'loom-welcome-tour');
  shell.setAttribute('aria-labelledby','loom-welcome-title');
@@ -114,47 +112,82 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   return {slide,controls};
  }
  function bloomScene(title,stop){
+  const examples=[
+   ['Steady','A soft smile and an easy sway.'],
+   ['Happy','Bright eyes and a little bounce.'],
+   ['Tender','A gentler, quieter expression.'],
+   ['Low energy','Sleepy eyes and slower movement.'],
+  ];
+  let expressionIndex=0,paused=false,timer=0,look=bloomExamples[bloomIndex],disposeMascot=()=>{};
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const img=Object.assign(node('img'),{alt:'',width:220,height:220});
-  const art=add(node('div',null,'loom-welcome-visual loom-welcome-bloom-art'),img);
+  const canvas=Object.assign(node('canvas'),{width:320,height:320,hidden:true});
+  const art=add(node('div',null,'loom-welcome-visual loom-welcome-bloom-art'),canvas,img);
   art.setAttribute('aria-hidden','true');
-  const label=node('strong');
-  const description=node('span');
-  const announcer=add(node('p',null,'loom-welcome-bloom-description'),label,description);
-  announcer.setAttribute('aria-live','polite');announcer.setAttribute('aria-atomic','true');
   const picker=node('div',null,'loom-welcome-bloom-picker');
-  picker.setAttribute('role','group');picker.setAttribute('aria-label','Example appearances');
-  for(const [index,look] of bloomExamples.entries()){
-   picker.append(add(button('',()=>{bloomIndex=index;accent='';refresh()},'loom-welcome-bloom-choice'),
-    Object.assign(node('img'),{src:look.src,alt:'',width:36,height:36}),node('span',look.form)));
+  picker.setAttribute('role','group');picker.setAttribute('aria-label','Choose a flower');
+  for(const [index,flower] of bloomExamples.entries()){
+   picker.append(add(button('',()=>{bloomIndex=index;accent='';expressionIndex=0;refresh();schedule()},'loom-welcome-bloom-choice'),
+    Object.assign(node('img'),{src:flower.src,alt:'',width:44,height:44}),node('span',flower.form)));
   }
+  const ring=node('span',null,'loom-welcome-orbit-ring');ring.setAttribute('aria-hidden','true');
+  const orbit=add(node('div',null,'loom-welcome-orbit'),ring,art,picker);
+  const label=node('strong'),description=node('span');
+  const narrator=add(node('p',null,'loom-welcome-bloom-description'),label,description);
+  const moodAction=button('Next mood',()=>{advance();schedule()},'quiet loom-welcome-mood-next');
+  const pauseAction=button('Pause moods',()=>{paused=!paused;renderPlayback();schedule()},'quiet loom-welcome-mood-pause');
+  const actions=add(node('div',null,'loom-welcome-mood-actions'),moodAction,pauseAction);
   const phasePicker=node('div',null,'loom-welcome-phase-picker');
   phasePicker.setAttribute('role','group');phasePicker.setAttribute('aria-label','Example cycle appearances');
-  for(const [key,name] of accents)phasePicker.append(button(name,()=>{accent=accent===key?'':key;refresh()},'loom-welcome-phase-choice'));
+  for(const [key,name] of accents)phasePicker.append(button(name,()=>{
+   accent=accent===key?'':key;expressionIndex=0;refresh();schedule()
+  },'loom-welcome-phase-choice'));
+  function renderPlayback(){
+   pauseAction.hidden=reduced.matches||document.documentElement.dataset.reduced==='true';
+   pauseAction.textContent=paused?'Play moods':'Pause moods';
+  }
+  function schedule(){
+   clearTimeout(timer);
+   if(!paused&&!pauseAction.hidden&&!document.hidden&&art.isConnected){
+    timer=setTimeout(()=>{advance();schedule()},3200);
+   }
+  }
+  function advance(){expressionIndex=(expressionIndex+1)%examples.length;refresh();}
   function refresh(){
    const cycleLook=cycleMascotLook(accent);
-   const look=cycleLook||bloomExamples[bloomIndex];
-   art.dataset.form=look.form;
+   look=cycleLook||bloomExamples[bloomIndex];
+   const [mood,note]=examples[expressionIndex];
+   art.dataset.form=look.form;art.dataset.mood=mood;
    if(accent)art.dataset.phase=accent;else delete art.dataset.phase;
-   if(img.src!==look.src){
-    img.src=look.src;
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&document.documentElement.dataset.reduced!=='true'){
-     img.getAnimations?.().forEach(animation=>animation.cancel());
-     img.animate?.([{opacity:.68,transform:'translateY(3px) scale(.97)'},{opacity:1,transform:'none'}],
-      {duration:300,easing:'ease-out'});
-    }
-   }
-   const heading=cycleLook?cycleLook.form:look.label;
-   const note=cycleLook?'Example for '+accents.find(([key])=>key===accent)[1].toLowerCase()+'.':look.description;
-   if(label.textContent!==heading||description.textContent!==note){label.textContent=heading;description.textContent=note;}
-   [...picker.children].forEach((el,index)=>el.setAttribute('aria-pressed',String(!accent&&index===bloomIndex)));
+   if(img.src!==look.src)img.src=look.src;
+   label.textContent=look.form+' · '+mood;
+   description.textContent=note;
+   [...picker.children].forEach(el=>el.setAttribute('aria-pressed',String(el.textContent===look.form)));
    [...phasePicker.children].forEach((el,index)=>el.setAttribute('aria-pressed',String(accents[index][0]===accent)));
+   art.dispatchEvent(new Event('loom:mascot-update'));
   }
   refresh();
   const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,
-   node('p','Tap a bloom or a cycle stage to see Loom change.','loom-welcome-body'),picker,announcer,
+   node('p','Tap a flower to see its moods.','loom-welcome-body'),narrator,actions,
    add(node('div',null,'loom-welcome-cycle-sample'),node('p','Cycle looks','eyebrow'),phasePicker,
-    node('p','Cycle looks use logged dates and estimates. They do not tell Loom how you feel.','muted')));
-  return add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),art,words);
+    node('p','Cycle looks follow your dates, not your mood.','muted')));
+  const slide=add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),orbit,words);
+  const syncMotion=()=>{renderPlayback();art.dispatchEvent(new Event('loom:mascot-update'));schedule()};
+  const detach=new MutationObserver(()=>{if(!shell.isConnected)disposeBloom?.()});
+  disposeBloom=()=>{
+   clearTimeout(timer);disposeMascot();detach.disconnect();
+   reduced.removeEventListener('change',syncMotion);document.removeEventListener('visibilitychange',syncMotion);
+   disposeBloom=null;
+  };
+  queueMicrotask(()=>{
+   if(!art.isConnected)return;
+   disposeMascot=mountMascot(art,()=>examples[expressionIndex][0],()=>paused||document.documentElement.dataset.reduced==='true',
+    {compact:true,stillExpression:true,getSkin:()=>look.skin});
+   detach.observe(main,{childList:true});
+   reduced.addEventListener('change',syncMotion);document.addEventListener('visibilitychange',syncMotion);
+   syncMotion();
+  });
+  return slide;
  }
  function explain(key){
   const details=node('details',null,'loom-welcome-detail');
@@ -175,6 +208,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   return null;
  }
  function render() {
+  disposeBloom?.();
   const isName=step===stops.length;
   const stop=isName?{title:'What should Loom call you?',color:'rose'}:stops[step];
   shell.dataset.palette=stop.color;shell.dataset.welcomeStep=isName?'name':'tour';

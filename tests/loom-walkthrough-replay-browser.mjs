@@ -69,7 +69,18 @@ try{
  await click('.loom-welcome-bloom-choice:nth-child(2)');await checkBloom('Tulip','');
  await button('Period');await checkBloom('Poppy','period');
  await assertRow(['Back','Skip tour','Next']);
- await shot('loom-tour-period-bloom');
+
+ await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Steady'"),'Initial live expression');
+ await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Happy'"),'Automatic mood should animate without swapping the flower');
+ await checkBloom('Poppy','period');
+ await button('Pause moods');
+ await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.motionState==='still'"),'Pausing stops art motion');
+ await button('Next mood');
+ await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Tender'"),'Manual mood should update the paused flower expression');
+ assert.match(await run("document.querySelector('.loom-welcome-bloom-description').textContent"),/Poppy · Tender/);
+ assert.equal(await run("document.querySelectorAll('.loom-welcome-orbit button').length"),4);
+ await assertRow(['Back','Skip tour','Next']);
+ await shot('loom-tour-orbit-mobile');
  await button('Skip tour');await visible(name);
  await assertRow(['Back','Continue to setup']);
  assert.ok(await run('document.querySelector(".loom-welcome-dock input").getBoundingClientRect().bottom<document.querySelector(".loom-welcome-actions").getBoundingClientRect().top'));
@@ -95,6 +106,9 @@ try{
  await run(`(()=>{const s=document.querySelector('#sheet input[name=start]'),e=document.querySelector('#sheet input[name=end]');if(!s.value||s.value!==e.value)throw Error('Expected single-day input');document.querySelector('#sheet form').requestSubmit();return true})()`);
  await checkTodayBloom('Poppy','period');
  await shot('loom-today-period-bloom');
+ await send('Emulation.setDeviceMetricsOverride',{width:1200,height:940,deviceScaleFactor:1,mobile:false});
+ await until(()=>run("document.querySelector('.bloom-stage')?.dataset.rendered==='poppy'"),'Desktop canvas should render the logged period bloom');
+ await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:2,mobile:true});
  await run('(async()=>{const s=await import("/storage.js");await s.transact(d=>{d.settings.profile={goals:["cycle"],pillTracking:false,context:[],checkinStyle:"brief",completed:true};d.entries["2026-01-01"]={mood:"Steady",notes:"Synthetic replay regression note"};});return true})()');
  await send('Page.reload');await page('Today');await checkTodayBloom('Poppy','period');await settings();
  const before=await snapshot();
