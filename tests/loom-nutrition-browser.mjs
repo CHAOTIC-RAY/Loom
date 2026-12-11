@@ -1,7 +1,7 @@
 import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -95,12 +95,15 @@ try{
  assert.deepEqual(requests,['?q=fixture+cereal','?barcode=3017620422003']);
  await close();
  if(process.env.LOOM_LABEL_PHOTO){
-  const b64=(await readFile(process.env.LOOM_LABEL_PHOTO)).toString('base64');
-  await button('Scan label');await button('Choose photo');await wait(()=>js('!!document.querySelector("#sheet input[type=file]")'));
-  await js('(()=>{const t=new DataTransfer();t.items.add(new File([Uint8Array.from(atob('+JSON.stringify(b64)+'),x=>x.charCodeAt(0))],"local-scan-test.jpg",{type:"image/jpeg"}));const input=document.querySelector("#sheet input[type=file]");input.files=t.files;input.dispatchEvent(new Event("change"));})()');
-  for(let i=0;i<135;i++){if(await js('!!document.querySelector("#sheet [name=kcal]")'))break;await delay(150);}
+  await cdp('Page.setInterceptFileChooserDialog',{enabled:true});
+  await button('Scan label');await button('Choose photo');
+  const {root:doc}=await cdp('DOM.getDocument');
+  const {nodeId}=await cdp('DOM.querySelector',{nodeId:doc.nodeId,selector:'#sheet input[type=file]'});
+  assert.ok(nodeId,'Expected the intercepted file picker');
+  await cdp('DOM.setFileInputFiles',{nodeId,files:[process.env.LOOM_LABEL_PHOTO]});
+  for(let i=0;i<235;i++){if(await js('!!document.querySelector("#sheet [name=kcal]")'))break;await delay(150);}
   const values=await js('[...document.querySelectorAll("#sheet [name]")].filter(f=>["basis","kcal","fat","satFat","carbs","fibre","sodium","protein","sugar","cholesterol"].includes(f.name)).map(f=>[f.name,f.value])');
-  assert.ok(values.length,'Expected the scan review form');
+  assert.ok(values.length,'Expected the scan review form: '+await js('document.querySelector("#sheet .loom-food-notice")?.textContent'));
   console.log('Local label review: '+JSON.stringify(values));
   assert.equal(requests.length,2,'Label scanning must not trigger the public database');
   await snap('Loom Nutrition - Label scan review');await close();
