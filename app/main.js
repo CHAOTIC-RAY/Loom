@@ -13,7 +13,7 @@ import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
 import {createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-backup.js';
 import {createPartnerBackupSettings} from './partner-backup-settings.js';
-import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates} from './loom-partner.js';
+import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {configureApprovedAi,configurePersonalAi,restoreApprovedAi,signOutSharedAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
@@ -708,6 +708,7 @@ function showWelcomeTour(){
  };
  welcomeBack=launchWelcomeTour({main,node,add,button,primary,firstName,startAtName:session.startAtName,finishLabel:session.replay?'Done':'Continue to setup',
   onExit:session.replay||session.editing?goBack:undefined,
+  onPartnerSetup:data.settings.demo?null:{join:createPartnerJoinForm,share:()=>mountWalkthroughPartnerShare(()=>data)},
   onBackupSetup:data.settings.demo?undefined:done=>openWelcomeBackup(session,done),
   onAiSetup:!data.settings.demo&&topicFollowupsSupported()?done=>openAiConnection(()=>{session.aiChosen=true;done('AI follow-ups are on.');}):undefined,
   onOptionalSkip:id=>{if(id==='ai')session.aiChosen=true; },

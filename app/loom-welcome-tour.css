@@ -224,3 +224,29 @@
 .loom-optional-status:empty{display:none}
 @media(max-width:719px){.loom-welcome-optional .loom-welcome-visual img{inline-size:clamp(105px,23dvh,200px)}}
 .loom-welcome-dock .loom-setup-nav [data-optional-skip=true]{grid-column:2/-1;inline-size:100%;background:var(--white);color:var(--ink);border-color:var(--rule)}
+
+.loom-welcome-partner-slide{width:min(100%,640px);grid-template-columns:1fr;gap:clamp(10px,2.2dvh,20px);margin-inline:auto}
+.loom-welcome-partner-lead{gap:5px}
+.loom-welcome-partner-lead p{margin:0}
+.loom-welcome-partner-choices{display:grid;gap:10px}
+.loom-welcome-partner-option{
+ min-height:84px;min-width:0;display:grid;grid-template-columns:70px minmax(0,1fr) 18px;align-items:center;gap:10px;
+ text-align:start;padding:8px 12px;color:var(--ink);background:color-mix(in srgb,var(--rose) 50%,var(--white));
+ border:1px solid var(--rule);border-radius:18px;
+}
+.loom-welcome-partner-option[data-partner-path=join]{background:color-mix(in srgb,#b94e40 17%,var(--white))}
+.loom-welcome-partner-option>img{width:69px;height:69px;object-fit:contain}
+.loom-welcome-partner-option>svg{width:18px;height:18px;color:var(--accent)}
+.loom-welcome-partner-option-copy{display:grid;gap:3px}
+.loom-welcome-partner-option-copy .eyebrow{font-size:.66rem}
+.loom-welcome-partner-option-copy strong{font:400 clamp(1.06rem,4vw,1.43rem)/1.08 Georgia,serif}
+.loom-welcome-partner-option-copy .muted{font-size:.73rem;line-height:1.22}
+.loom-welcome-partner-slide .loom-welcome-detail{margin:0}
+.loom-welcome-partner-slide .loom-welcome-detail>p{margin:8px 0 0}
+.loom-welcome-link-share,.loom-partner-code-form{display:grid;justify-items:start;min-width:0;gap:8px}
+.loom-welcome-link-share p,.loom-partner-code-form p{margin:0}
+.loom-welcome-link-share label,.loom-partner-code-form label{width:100%;max-width:40ch}
+.loom-welcome-link-share input,.loom-partner-code-form input{min-height:44px;font-size:16px}
+.loom-welcome-link-share .partner-status:empty,.loom-partner-code-form .partner-status:empty{display:none}
+.loom-welcome-tour[data-welcome-step=partner] .loom-welcome-actions{justify-content:space-between}
+@media(min-width:720px){.loom-welcome-partner-choices{grid-template-columns:1fr 1fr}}

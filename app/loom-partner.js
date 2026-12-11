@@ -58,6 +58,65 @@ const markerPublisher=createSharedMarkerPublisher({
  withLock:fn=>navigator.locks?.request?navigator.locks.request('loom-partner-shared-markers-v1',fn):fn()
 });
 export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force).then(()=>markerPublisher.queue(data,{force}));
+const calendarDisclosure='Linking shares period dates and sex logs from the last 90 days, estimated ovulation, and shared date plans with anyone linked by this code. New logs update while linked. Mood and journals stay private.';
+function startPartnerLink(data){
+ const published=publisher.enable(data);
+ return markerPublisher.set(true,data,{defer:true}).then(()=>published).then(()=>markerPublisher.queue(data,{force:true}));
+}
+export function createPartnerJoinForm(){
+ const form=el('form',null,'loom-partner-code-form'),input=el('input',null,'partner-code'),feedback=status(),submit=el('button','Open partner view','primary');
+ input.autocomplete='off';input.spellcheck=false;input.autocapitalize='none';input.maxLength=80;input.required=true;input.placeholder='Paste your partner’s code';
+ feedback.setAttribute('aria-live','polite');submit.type='submit';
+ form.append(label('Partner code',input),submit,feedback);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(submit.disabled)return;
+  const p=parseCode(input.value);
+  if(!p){feedback.textContent='Paste the full Loom sharing code.';return}
+  submit.disabled=true;feedback.textContent='Checking your code…';
+  try{
+   if(window.LoomAndroid&&!nativePartnerSupported())throw Error('Update Loom to connect from the Android app.');
+   const response=await exchange('read',p);if(!form.isConnected)return;
+   if(response.snapshot)await decryptUpdate(p,response.snapshot);
+   if(!form.isConnected)return;
+   localStorage.setItem(readerKey,getCode(p));location.reload();
+  }catch(error){if(form.isConnected)feedback.textContent=error.message}
+  finally{submit.disabled=false}
+ });
+ return form;
+}
+export function mountWalkthroughPartnerShare(getData){
+ const root=el('div',null,'loom-welcome-link-share'),feedback=status();
+ let busy=false,active=true;
+ const draw=state=>{
+  if(!active)return;
+  root.replaceChildren(el('p',calendarDisclosure,'loom-welcome-body'));
+  if(window.LoomAndroid&&!nativePartnerSupported()){
+   root.append(el('p','Update Loom to share a partner code from the Android app.','muted'));return;
+  }
+  const consent=markerPublisher.status();
+  if(state.revoking){root.append(el('p','This link is disconnecting. Try again in Settings.','muted'));return;}
+  if(state.code&&state.active&&consent.enabled){
+   const code=Object.assign(el('input',null,'partner-code'),{value:state.code,readOnly:true,spellcheck:false,autocomplete:'off'});
+   root.append(label('Your partner code',code),btn('Copy code',()=>copied(code,feedback),'primary'),
+    el('p','Share privately. Anyone with this code can join until you disconnect or it expires after 14 days.','muted'),feedback);
+   return;
+  }
+  const enable=btn(state.active?'Update and share code':'Create my partner code',async()=>{
+   if(busy||!confirm(calendarDisclosure+' Continue?'))return;
+   busy=true;feedback.textContent='Preparing your link…';draw(publisher.status());
+   try{
+    if(state.active)await markerPublisher.set(true,getData());
+    else await startPartnerLink(getData());
+    const after=publisher.status(),error=markerPublisher.status().error;
+    feedback.textContent=error||(!after.code?'Could not prepare a code. Check your connection and try again.':'');
+   }catch(error){feedback.textContent=error.message}
+   finally{busy=false;draw(publisher.status())}
+  },'primary');
+  enable.disabled=busy;root.append(enable,feedback);
+ };
+ const unsubscribe=publisher.subscribe(draw);
+ return {root,stop(){active=false;unsubscribe()}};
+}
 function calendarActions(getPair){
  const client=createPartnerDatesClient({getPair,exchange});
  return {read:client.read,
@@ -85,7 +144,7 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
    btn('Open Loom web',()=>window.LoomAndroid.openSource(production),'primary')));return;
  }
  const calendarBox=el('div',null,'stack'),calendarStatus=status();
- const calendarDisclosure='Linking shares period dates and sex logs from the last 90 days, estimated ovulation, and shared date plans with anyone linked by this code. New logs update while linked. Mood and journals stay private.';
+
  let calendarBusy=false;
  async function confirmCalendarUpgrade(){
   if(calendarBusy||!confirm(calendarDisclosure+' Continue with this partner link?'))return;
@@ -129,13 +188,7 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   const previouslyAllowed=state.hasOwner&&!state.active&&!state.revoking;
   const primary=btn(previouslyAllowed?'Restore partner link':'Link and share calendar',()=>{
    if(!confirm(calendarDisclosure+' You can disconnect at any time.'))return;
-   act(()=>{
-    const current=getData?.();
-    const published=publisher.enable(current);
-    void markerPublisher.set(true,current,{defer:true}).then(()=>published).then(
-     ()=>markerPublisher.queue(current,{force:true}),
-     error=>{calendarStatus.textContent=error.message});
-   });
+   act(()=>{void startPartnerLink(getData?.()).catch(error=>{calendarStatus.textContent=error.message})});
   },'primary');
   const next=state.active||state.revoking?turningOff:primary;
   display.append(el('h3',title),intro,next);
@@ -156,15 +209,7 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
     label('Sharing code',code),btn('Copy code',()=>copied(code,info))));
   }
  };
- const join=el('form'),input=el('input',null,'partner-code'),joinStatus=status(),joinBtn=el('button','Open partner view','primary');
- input.autocomplete='off';input.spellcheck=false;input.maxLength=80;input.placeholder='Paste the code they shared';joinBtn.type='submit';join.append(label('Partner sharing code',input),joinBtn,joinStatus);
- join.onsubmit=async e=>{
-  e.preventDefault();const p=parseCode(input.value);if(!p){joinStatus.textContent='Paste the full Loom sharing code.';return}
-  joinBtn.disabled=true;
-  try{const response=await exchange('read',p);if(response.snapshot)await decryptUpdate(p,response.snapshot);
-   localStorage.setItem(readerKey,getCode(p));location.reload()
-  }catch(err){joinStatus.textContent=err.message}finally{joinBtn.disabled=false}
- };
+ const join=createPartnerJoinForm();
  root.append(panel('Automatic cycle updates',consentBox,info),shareBox,panel('Shared calendar',calendarBox),
   panel('Have a code from your partner?',el('p','Opening partner view keeps your own companion journal separate.','muted'),join));
  unsubscribe=publisher.subscribe(update);

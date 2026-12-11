@@ -1,5 +1,5 @@
 import { floralIcon } from './floral-icons.js';
-import { mountMascot, resolveMascotAppearance } from './mascot.js';
+import { mountMascot, resolveMascotAppearance, velvetBudSource } from './mascot.js';
 import { normalizeMemory } from './model.js';
 
 const coreStops = [
@@ -32,7 +32,7 @@ const bloomExamples = [
 ].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
 const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimated ovulation",Cosmos:"Luteal phase"};
 
-export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onBackupSetup,onAiSetup,onNotificationsSetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onPartnerSetup,onBackupSetup,onAiSetup,onNotificationsSetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
  const setupStops=[
   {id:'backup',title:'Keep an encrypted backup',asset:'memory-notebook',color:'rose',action:'Set up Google backup',run:onBackupSetup,
    body:'Use Google to sign in, then create an encrypted backup or restore one you already made.',note:'Signing in does not upload anything. Loom encrypts your backup on this device before upload.'},
@@ -41,17 +41,19 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   {id:'notifications',title:'Allow reminders',asset:'check-in-bubble',color:'sage',action:'Set up notifications',run:onNotificationsSetup,
    body:'Allow notifications now if you want to set discreet reminders later.',note:'This does not create a reminder or show journal details on your lock screen.'}
  ].filter(item=>typeof item.run==='function');
- const stops=[...coreStops.slice(0,-1),...setupStops,coreStops.at(-1)];
+ const pairStop={title:'Use Loom together',color:'rose',partnerChoice:true};
+ const stops=[coreStops[0],...(onPartnerSetup?[pairStop]:[]),...coreStops.slice(1,-1),...setupStops,coreStops.at(-1)];
  const optionalDone=new Set();
  let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0;
- let disposeBloom=null,nextBloom=null,prevBloom=null;
+ let disposeBloom=null,nextBloom=null,prevBloom=null,disposePartner=null;
+ let partnerPane=null;
  const seenBlooms=new Set();
  let nameDraft=normalizeMemory({name:firstName}).name;
  const shell=node('section',null,'loom-welcome-tour');
  shell.setAttribute('aria-labelledby','loom-welcome-title');
  main.append(shell);
  function exit(){
-  if(!finishing)onExit?.();
+  if(!finishing){disposePartner?.();onExit?.()}
  }
  shell.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&onExit&&!finishing){event.preventDefault();exit();}
@@ -91,6 +93,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    step=nameBack??0;render();return;
   }
   if(step===0){if(onExit)exit();else toName();return;}
+  if(stops[step]?.partnerChoice&&partnerPane){partnerPane=null;render();return;}
   if(stops[step]?.blooms&&prevBloom?.())return;
   step--;render();
  }
@@ -302,7 +305,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   if(key==='privacy'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
-    add(node('p'),node('strong','Partner sharing: '),node('span','You can share cycle details and energy with a partner. Partner sharing does not include your moods or journal.')),
+    add(node('p'),node('strong','Partner sharing: '),node('span','A linked partner can see the shared calendar and date plans. Logged energy is optional; moods and journals stay private.')),
     add(node('p'),node('strong','Backups: '),node('span','Google handles sign-in. Loom encrypts your backup on this device before uploading it.')),
     add(node('p'),node('strong','AI follow-ups: '),node('span','If you opt in, Loom sends a broad topic. It does not send your name, email, messages, journal or health logs.')),
     add(node('p'),node('strong','Settings: '),node('span','Change the look of Loom or use Discreet Home to hide personal details on Today.')));
@@ -310,11 +313,41 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   return null;
  }
+ function partnerScene(title){
+  const lead=add(node('div',null,'loom-welcome-copy loom-welcome-partner-lead'),node('p','PARTNER MODE','eyebrow'),title);
+  if(partnerPane==='share'){
+   title.textContent='Share your partner code';
+   const view=onPartnerSetup.share();
+   disposePartner=view.stop;
+   return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,view.root);
+  }
+  if(partnerPane==='join'){
+   title.textContent='Continue as a partner';
+   lead.append(node('p','Enter the code your partner shared with you. You’ll go straight to Amber Loom, without setting up cycle tracking.','loom-welcome-body'));
+   return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,onPartnerSetup.join());
+  }
+  lead.append(node('p','Share a calendar and date plans, without sharing your moods or journal.','loom-welcome-body'));
+  const choices=node('div',null,'loom-welcome-partner-choices');
+  for(const [id,brand,action,body,src] of [
+   ['share','Peony Loom','Share my code','Track your cycle and invite your partner.', './assets/peony.webp'],
+   ['join','Amber Loom','Continue as a partner','Enter their code to see the shared calendar.',velvetBudSource]
+  ]){
+   const choose=button('',()=>{partnerPane=id;render()},'loom-welcome-partner-option');
+   choose.dataset.partnerPath=id;
+   const art=Object.assign(node('img'),{src,alt:'',width:132,height:132,draggable:false});
+   const text=add(node('span',null,'loom-welcome-partner-option-copy'),node('span',brand,'eyebrow'),node('strong',action),node('span',body,'muted'));
+   choose.append(art,text,floralIcon('next'));choices.append(choose);
+  }
+  const details=add(node('details',null,'loom-welcome-detail'),node('summary','What’s shared?'),
+   node('p','A linked partner can see cycle dates, estimated ovulation, sex logs and date plans. Logged energy is shared only if you turn it on. Moods, journal entries and other private records are not shared.','muted'));
+  return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,choices,details);
+ }
  function render() {
+  disposePartner?.();disposePartner=null;
   disposeBloom?.();
   const isName=step===stops.length;
   const stop=isName?{title:'What should Loom call you?',color:'rose'}:stops[step];
-  shell.dataset.palette=stop.color;shell.dataset.welcomeStep=isName?'name':'tour';
+  shell.dataset.palette=stop.color;shell.dataset.welcomeStep=isName?'name':stop.partnerChoice?'partner':'tour';
   const rail=Object.assign(node('progress'),{max:stops.length+1,value:step+1});
   rail.setAttribute('aria-label','Walkthrough progress');
   const label=add(node('div',null,'loom-profile-progress'),
@@ -329,6 +362,13 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   if(isName){
    const next=nameScene(title);
    shell.replaceChildren(head,next.slide,next.controls);
+   window.scrollTo(0,0);title.focus({preventScroll:true});return;
+  }
+  if(stop.partnerChoice){
+   const slide=partnerScene(title);
+   const next=partnerPane==='join'?null:primary('Continue for myself',()=>{partnerPane=null;step++;render()});
+   const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),button('Back',back,'quiet loom-setup-back'),next);
+   shell.replaceChildren(head,slide,add(node('footer',null,'loom-setup-dock loom-welcome-dock'),actions));
    window.scrollTo(0,0);title.focus({preventScroll:true});return;
   }
   let optionalAction,optionalStatus;
