@@ -32,7 +32,7 @@ const bloomExamples = [
 ].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
 const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimated ovulation",Cosmos:"Luteal phase"};
 
-export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onBackupSetup,onAiSetup,onNotificationsSetup,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
  let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0;
  let disposeBloom=null,nextBloom=null,prevBloom=null;
  const seenBlooms=new Set();
@@ -293,9 +293,16 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   if(key==='privacy'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
     add(node('p'),node('strong','Partner sharing: '),node('span','You can share cycle details and energy with a partner. Partner sharing does not include your moods or journal.')),
-    add(node('p'),node('strong','Backups: '),node('span','Sign in with Google if you want to create an encrypted backup.')),
+    add(node('p'),node('strong','Backups: '),node('span','Google handles sign-in. Loom encrypts your backup on this device before uploading it.')),
+    add(node('p'),node('strong','AI follow-ups: '),node('span','If you opt in, Loom sends a broad topic. It does not send your name, email, messages, journal or health logs.')),
     add(node('p'),node('strong','Settings: '),node('span','Change the look of Loom or use Discreet Home to hide personal details on Today.')));
-   return add(details,node('summary','Sharing, backups, and privacy'),body);
+   const backup=onBackupSetup&&button('Set up Google backup',onBackupSetup,'quiet loom-welcome-backup-button');
+   const ai=onAiSetup&&button('Choose AI follow-ups',()=>onAiSetup(ai),'quiet loom-welcome-ai-button');
+   const notifications=onNotificationsSetup&&button('Notification permission',()=>onNotificationsSetup(notifications),'quiet loom-welcome-notification-button');
+   const controls=add(node('div',null,'loom-welcome-privacy-controls'),backup,ai,notifications);
+   return add(node('div',null,'loom-welcome-backup'),controls.childElementCount&&controls,
+    controls.childElementCount&&node('p','All optional. You can change these in Settings.','muted'),
+    add(details,node('summary','Sharing, backups, and privacy'),body));
   }
   return null;
  }
@@ -330,8 +337,9 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    art.setAttribute('aria-hidden','true');
    const examples=node('ul',null,'loom-welcome-examples');
    for(const [icon,text] of stop.examples)examples.append(add(node('li'),floralIcon(icon),node('span',text)));
-   const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,node('p',stop.body,'loom-welcome-body'),examples,stop.detail?explain(stop.detail):null);
+   const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,node('p',stop.body,'loom-welcome-body'),stop.detail==='privacy'?null:examples,stop.detail?explain(stop.detail):null);
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
+   if(stop.detail)slide.dataset.tourDetail=stop.detail;
   }
   const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),
    primary('Next',()=>{

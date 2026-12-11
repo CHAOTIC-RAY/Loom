@@ -9,6 +9,8 @@ test('no-code native follows the default and sends only single allowed topic, ne
  const calls=[];
  globalThis.LoomAndroid={requestAiFollowup(...args){calls.push(args);return true;}};
  assert.equal(client.topicFollowupsSupported(),true);
+ assert.equal(client.topicFollowupsEnabled(),false);
+ assert.ok(client.setFollowupsEnabled(true));
  assert.equal(client.topicFollowupsEnabled(),true);
  assert.equal(client.followupsEnabled(),false);
  assert.equal(await client.webFollowup('support'),null);

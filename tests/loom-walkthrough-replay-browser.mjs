@@ -60,7 +60,7 @@ try{
  await button('Next');await button('Next');
  await click('.loom-welcome-detail summary');
  const privacy=await run('document.querySelector(".loom-welcome-detail-body").textContent');
- assert.match(privacy,/encrypted backup/);assert.match(privacy,/Partner sharing does not include your moods or journal/);
+ assert.match(privacy,/encrypts your backup on this device/);assert.match(privacy,/Partner sharing does not include your moods or journal/);
  await assertRow(['Back','Next']);
  await shot('loom-tour-tools-privacy');
  await button('Next');await visible('.loom-orbit-phase');

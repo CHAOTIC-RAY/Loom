@@ -34,10 +34,10 @@ const actionArt=Object.freeze({
 const poseSrc=name=>'./assets/questionnaire-art/'+name+'.svg';
 
 /** This draft lives only in setup. Nothing saves until the final action. */
-export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,casualReflectionDisclosure=null}){
+export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,showCloudQuestion=true,casualReflectionDisclosure=null}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
  const pillDraft={query:'',id:draft.pillProduct??null};
- const availableSteps=()=>[...questions.slice(0,2),...(draft.pillTracking===true?[pillQuestion]:[]),...questions.slice(2),...(casualReflectionSupported?[cloudQuestion]:[])];
+ const availableSteps=()=>[...questions.slice(0,2),...(draft.pillTracking===true?[pillQuestion]:[]),...questions.slice(2),...(casualReflectionSupported&&showCloudQuestion?[cloudQuestion]:[])];
  const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
  const noteDraft={text:''};
  let reflectionOptIn=casualReflectionConsent===true;

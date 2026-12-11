@@ -614,6 +614,9 @@ function showWelcomeTour(){
  };
  welcomeBack=launchWelcomeTour({main,node,add,button,primary,firstName,startAtName:session.startAtName,finishLabel:session.replay?'Done':'Continue to setup',
   onExit:session.replay||session.editing?goBack:undefined,
+  onBackupSetup:data.settings.demo?undefined:()=>openWelcomeBackup(session),
+  onAiSetup:!data.settings.demo&&topicFollowupsSupported()?()=>openWelcomeAi(session):undefined,
+  onNotificationsSetup:!data.settings.demo&&onNative()&&typeof window.LoomAndroid?.permission==='function'?()=>openWelcomeNotifications(session):undefined,
   onFinish:async({firstName:entry})=>{
    if(route!=='Welcome'||welcomeSession!==session)return false;
    const normalized=M.normalizeMemory({name:entry}).name;
@@ -628,6 +631,45 @@ function showWelcomeTour(){
    return true;
   }});
 }
+function openWelcomeAi(session){
+ if(route!=='Welcome'||welcomeSession!==session)return;
+ const choose=value=>{
+  if(route!=='Welcome'||welcomeSession!==session)return;
+  if(!setFollowupsEnabled(value)){toast('This device could not save your preference.');return;}
+  session.aiChosen=true;sheet.close();toast(value?'AI follow-ups are on.':'AI follow-ups are off.');
+ };
+ openSheet('OPTIONAL AI','AI follow-ups',node('p',followupDisclosure),
+  node('p','Your name and email are not sent to AI for follow-ups.','muted'),
+  primary('Allow AI follow-ups',()=>choose(true)),button(topicFollowupsEnabled()?'Turn off AI follow-ups':'Keep AI follow-ups off',()=>choose(false),'quiet'));
+}
+function openWelcomeNotifications(session){
+ if(route!=='Welcome'||welcomeSession!==session)return;
+ const native=window.LoomAndroid,status=node('p','','muted');status.setAttribute('role','status');
+ const allow=primary('Allow notifications',()=>{
+  if(native.permission()==='request'&&typeof native.requestReminderPermission==='function'){native.requestReminderPermission();refresh();}
+  else if(native.permission()!=='allowed')native.notificationSettings?.();
+ });
+ const refresh=()=>{
+  const state=native.permission();
+  status.textContent=state==='allowed'?'Notifications are allowed. No reminder has been scheduled.':
+   state==='request'?'Android will ask whether Loom can send notifications.':'Notifications are off. You can change this in Android settings.';
+  allow.hidden=state==='allowed';allow.textContent=state==='request'?'Allow notifications':'Open Android settings';
+ };
+ const cleanup=event=>{if(event?.type==='close'&&sheet.open&&status.isConnected)return;removeEventListener('loom:reminder-permission',refresh);sheet.removeEventListener('close',cleanup);sheet.removeEventListener('loom:switch-sheet',cleanup);};
+ openSheet('OPTIONAL NOTIFICATIONS','Notifications',node('p','Allow notifications if you want to set discreet reminders later. You can keep going without them.','muted'),status,allow);
+ refresh();addEventListener('loom:reminder-permission',refresh);sheet.addEventListener('close',cleanup);sheet.addEventListener('loom:switch-sheet',cleanup);
+}
+function openWelcomeBackup(session){
+ if(route!=='Welcome'||welcomeSession!==session)return;
+ const panel=createCloudBackupSettings({walkthrough:true,active:()=>sheet.open&&route==='Welcome'&&welcomeSession===session,
+  getJournal:read,saveLocalBackup:exportBackup,
+  restoreJournal:async(choice,ensureActive)=>{
+   data=await restore(choice,ensureActive);await dismissWelcomeTour().catch(()=>{});
+   selected=today();reconcileReminder();if(sheet.open)sheet.close();welcomeBack=()=>{};
+   page('Today');checkUpdates();toast('Encrypted backup restored');
+  }});
+ openSheet('OPTIONAL BACKUP','Google backup',panel);
+}
 function personalize(editing=false){
  if(!data.settings.demo&&!M.normalizeMemory(data.settings.memory).name){
   enterWelcomeTour({editing,startAtName:true});
@@ -638,7 +680,7 @@ function personalize(editing=false){
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
- launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,casualReflectionSupported:topicFollowupsSupported()&&!data.settings.demo,casualReflectionConsent:topicFollowupsEnabled(),casualReflectionDisclosure:followupDisclosure,
+ launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,showCloudQuestion:editing||!welcomeSession.aiChosen,casualReflectionSupported:topicFollowupsSupported()&&!data.settings.demo,casualReflectionConsent:topicFollowupsEnabled(),casualReflectionDisclosure:followupDisclosure,
   onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
     x.settings.profile=profile;

@@ -191,7 +191,7 @@ function dataRef(c, uid, role) {
  * This settings section does not start Firebase until the user asks for it.
  * getJournal returns validated local data; restoreJournal commits one already validated snapshot.
  */
-export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role } = {}) {
+export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role, walkthrough = false, active = () => true } = {}) {
   if (role && role !== 'publisher' && role !== 'reader') throw new Error('Unknown backup role');
   const label = role ? 'Encrypted partner connection backup' : 'Encrypted cloud backup';
   const section = element('section', null, 'stack');
@@ -208,6 +208,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     return section;
   }
 
+  const connected = () => section.isConnected && active();
   let loaded = Boolean(client), busy = false, known = false, saved, task, choice;
   function say(text) { status.textContent = text; }
   function toggleControls(disabled) {
@@ -219,7 +220,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     return { uid, project: client.project, role };
   }
   function stillActive(uid) {
-    if (!section.isConnected || client.currentUser?.uid !== uid) {
+    if (!connected() || client.currentUser?.uid !== uid) {
       fail('The backup screen closed or the account changed.');
     }
   }
@@ -238,7 +239,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     catch (error) { say(cloudError(error)); }
     finally {
       busy = false;
-      if (section.isConnected) render();
+      if (connected()) render();
     }
   }
   function lockedTask(next) {
@@ -266,7 +267,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       body.append(button('Set up Google backup', () => run('Opening backup settings…', async () => {
         await loadClient();
         loaded = true;
-        if (client.currentUser && section.isConnected) await refresh();
+        if (client.currentUser && connected()) await refresh();
       })));
       return;
     }
@@ -274,7 +275,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       body.append(element('p', 'Google signs you in only. Choose a separate passphrase for the backup itself.', 'muted'));
       body.append(button('Continue with Google', () => run('Waiting for Google sign-in…', async () => {
         await client.signIn();
-        if (!section.isConnected) return;
+        if (!connected()) return;
         await refresh();
         return 'Signed in for this session.';
       }),'primary'));
@@ -289,10 +290,10 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       const time = typeof saved?.updatedAt === 'number' ? new Date(saved.updatedAt) : saved?.updatedAt?.toDate?.();
       body.append(element('p', saved ? 'One encrypted backup saved' + (time ? ' on ' + time.toLocaleString() : '') + '.'
         : 'No encrypted backup is saved yet.', 'muted'));
-      body.append(button(saved ? 'Replace cloud backup' : 'Make an encrypted backup', () => lockedTask('save')));
+      if (!saved || !walkthrough)body.append(button(saved ? 'Replace cloud backup' : 'Make an encrypted backup', () => lockedTask('save')));
       if (saved) {
-        body.append(button('Open backup to restore', () => lockedTask('decrypt')),
-          button('Delete cloud backup', () => lockedTask('delete')));
+        body.append(button('Open backup to restore', () => lockedTask('decrypt')));
+        if(!walkthrough)body.append(button('Delete cloud backup', () => lockedTask('delete')));
       }
     } else if (task === 'save' || task === 'decrypt') {
       const saving = task === 'save';
@@ -370,8 +371,10 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     })));
   }
   render();
-  if (loaded && client.currentUser) {
-    queueMicrotask(() => { if (section.isConnected) void run('Looking for your backup…', refresh); });
+  if (walkthrough && !loaded) {
+    queueMicrotask(() => { if (connected()) body.querySelector('button')?.click(); });
+  } else if (loaded && client.currentUser) {
+    queueMicrotask(() => { if (connected()) void run('Looking for your backup…', refresh); });
   }
   return section;
 }

@@ -66,6 +66,6 @@ export const checkInPetal=()=>state(true,(s,raw,sample,petals)=>{
 },true);
 export const startSample=fill=>state(true,(s,raw,sample)=>{const live=select(s,raw,sample);if(live.settings.demo)return live;const next=blank();next.settings={...live.settings,reminder:null,demo:true};fill(next);s.put(next,'sample');return next});
 export const exitSample=()=>state(true,(s,raw,sample,_petals,marks)=>{select(s,raw,sample);s.delete('sample');return calendarView(raw?.settings?.demo?blank():journal(raw),marks)});
-export const restore=next=>state(true,(s,_raw,_sample,_petals,marks)=>{const checked=parseBackup(JSON.stringify(next));s.put(checked,'local');s.delete('sample');return calendarView(checked,marks)});
+export const restore=(next,ensureActive=()=>{})=>state(true,(s,_raw,_sample,_petals,marks)=>{const checked=parseBackup(JSON.stringify(next));ensureActive();s.put(checked,'local');s.delete('sample');return calendarView(checked,marks)});
 export const recoverRaw=()=>state(false,(s,raw,sample)=>({journal:raw??null,sample:sample??null}));
 export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);s.delete(calendarMarksKey);s.delete('auto-cloud-backup-v1');s.delete('journal-revision-v1');return blank()});

@@ -214,3 +214,14 @@
 .loom-orbit-moods .loom-orbit-mood{min-block-size:44px;padding:5px 11px;border:1px solid var(--rule);border-radius:99px;font-size:.78rem;background:var(--white);color:var(--ink)}
 .loom-orbit-moods .loom-orbit-mood[aria-pressed=true]{border-color:var(--plum);background:var(--lav);box-shadow:inset 0 0 0 1px var(--plum)}
 .loom-welcome-orbit:focus-visible{outline:2px solid var(--plum);outline-offset:-2px;border-radius:14px}
+
+.loom-welcome-backup{display:grid;gap:6px;min-width:0}
+.loom-welcome-backup>.muted{margin:0;font-size:.78rem;line-height:1.35}
+.loom-welcome-backup-button{justify-self:start;min-height:44px;border-radius:999px}
+.loom-welcome-backup .loom-welcome-detail{margin-block-start:5px}
+.loom-welcome-privacy-controls{display:flex;flex-wrap:wrap;gap:5px}
+.loom-welcome-privacy-controls button{min-height:44px;border-radius:999px;font-size:.8rem;padding:6px 10px}
+@media(max-width:370px){.loom-welcome-privacy-controls{gap:4px}.loom-welcome-privacy-controls button{font-size:.75rem;padding-inline:8px}}
+@media(max-width:719px){
+ .loom-welcome-slide[data-tour-detail=privacy]:not(:has(details[open])) .loom-welcome-visual img{inline-size:clamp(96px,19dvh,170px)}
+}

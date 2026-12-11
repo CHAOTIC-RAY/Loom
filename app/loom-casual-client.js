@@ -115,7 +115,7 @@ export const topicFollowupsEnabled=()=>{
  try{
   if(!topicFollowupsSupported())return false;
   const preference=localStorage.getItem(followupKey);
-  return preference==='1'||(preference===null&&Boolean(globalThis.LoomAndroid));
+  return preference==='1';
  }catch{return false}
 };
 export const followupsEnabled=()=>webFollowupsSupported()&&topicFollowupsEnabled();
