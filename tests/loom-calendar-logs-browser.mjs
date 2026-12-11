@@ -53,23 +53,39 @@ try{
  }
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await pause(220);await shot('calendar-today-mobile-preview');
- await tap('#today-week-previous');assert.equal(await selectToday(),dates.previousWeek);
+ assert.equal(await evalJs('document.querySelector(".bloom-summary").dataset.cycleArt'),'period');
+ assert.equal(await evalJs('document.querySelector(".bloom-cycle-glyph").getAttribute("aria-hidden")'),'true');
+
+ await tap('#today-week-previous');await until(async()=>await selectToday()===dates.previousWeek,'Previous arrow did not settle');
  assert.equal(await evalJs('document.activeElement.id'),'today-week-previous');
- await tap('#today-week-next');assert.equal(await selectToday(),dates.now);
- const swipe=async(dx,dy)=>{
+ await tap('#today-week-next');await until(async()=>await selectToday()===dates.now,'Next arrow did not settle');
+ const swipe=async(dx,dy,{expectDrag=false}={})=>{
   const pos=await evalJs('(()=>{const r=document.querySelector(".bloom-week").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()');
   const point=(p)=>({x:pos.x+dx*p,y:pos.y+dy*p,id:1,radiusX:5,radiusY:5});
   await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0)]});
   for(let i=1;i<=5;i++){await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(i/5)]});await pause(30)}
+  if(expectDrag){
+   const drag=await evalJs('(()=>{const t=document.querySelector(".bloom-week-track"),s=t.querySelector(".bloom-week:not([data-week-preview])"),p=[...t.querySelectorAll("[data-week-preview]")];return {x:new DOMMatrix(getComputedStyle(t).transform).m41,previews:p.length,inert:p.every(n=>n.inert&&n.getAttribute("aria-hidden")==="true"),days:s.children.length}})()');
+   assert.ok(Math.abs(drag.x-dx)<3,'Dates must follow the finger before release: '+JSON.stringify(drag));
+   assert.deepEqual([drag.previews,drag.inert,drag.days],[2,true,7]);
+  }
   await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await pause(270);
  };
- await swipe(-110,5);assert.equal(await selectToday(),dates.nextWeek);
+ await swipe(-25,0,{expectDrag:true});assert.equal(await selectToday(),dates.now);
+ assert.equal(await evalJs('getComputedStyle(document.querySelector(".bloom-week-track")).transform'),"none");
+ await swipe(-110,5,{expectDrag:true});assert.equal(await selectToday(),dates.nextWeek);
  await swipe(110,4);assert.equal(await selectToday(),dates.now);
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ await swipe(-105,0);assert.equal(await selectToday(),dates.nextWeek);
+ assert.equal(await evalJs('document.querySelectorAll("[data-week-preview]").length'),0);
+ await swipe(105,0);assert.equal(await selectToday(),dates.now);
+ await send('Emulation.setEmulatedMedia',{features:[]});
+
  await swipe(-6,-115);assert.equal(await selectToday(),dates.now);
  assert.ok(await evalJs('scrollY')>15,'Vertical swipe should scroll the page');
  await evalJs('scrollTo(0,0)');
- await tap('#today-week-previous');await evalJs('[...document.querySelectorAll(".home-viewing button")].find(b=>b.textContent==="Back to today").click()');
+ await tap('#today-week-previous');await until(async()=>await selectToday()===dates.previousWeek,'Previous arrow did not settle');await evalJs('[...document.querySelectorAll(".home-viewing button")].find(b=>b.textContent==="Back to today").click()');
  assert.equal(await selectToday(),dates.now);
  await tap('#tabs [data-tab=Insights]');await loaded('Insights');
  const b=await info(day('#insights-calendar',dates.now));assert.deepEqual(b,a);
@@ -123,11 +139,19 @@ try{
  const auto=await info(day('.bloom-week',dates.now));
  assert.deepEqual(auto.marks,['calendar-ovulationEstimate-shape']);
  assert.match(auto.label,/Estimated ovulation from cycle history/);
+ assert.equal(await evalJs('document.querySelector(".bloom-summary").dataset.cycleArt'),'ovulation');
+
  await tap('#tabs [data-tab=Insights]');await loaded('Insights');
  assert.deepEqual(await info(day('#insights-calendar',dates.now)),auto);
  await tap(day('#insights-calendar',dates.now));
  assert.ok(await evalJs('document.querySelector(".calendar-detail").textContent.includes("Estimated from your last 3 complete cycles")'));
  assert.match(await evalJs('document.querySelector(".calendar-marker-hint").textContent'),/should not be used for birth control/);
+ for(const [age,art] of [[9,'follicular'],[18,'luteal']]){
+  await evalJs('(async()=>{const [s,m]=await Promise.all([import("/storage.js"),import("/model.js")]);const now=m.dateKey(),age='+age+';await s.transact(d=>d.periods=[84,56,28,0].map(i=>({id:"synthetic-"+i,kind:"period",start:m.shift(now,-i-age),end:m.shift(now,-i-age+4),ongoing:false})));return true})()');
+  await send('Page.reload');await loaded('Today');
+  assert.equal(await evalJs('document.querySelector(".bloom-summary").dataset.cycleArt'),art);
+ }
+
  await evalJs('(async()=>{const s=await import("/storage.js");await s.erase();return true})()');
  assert.deepEqual(errors,[]);
 

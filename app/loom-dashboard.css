@@ -354,10 +354,35 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 .bloom-week-head .bloom-week-arrow{display:grid;place-items:center;inline-size:44px;block-size:44px;padding:0;border:0;background:transparent}
 .bloom-week-head .bloom-week-arrow svg{width:16px;height:16px}
 .bloom-week-state{text-align:center;color:var(--ink);font-size:.72rem}
-.bloom-week{touch-action:pan-y pinch-zoom}
-@media(prefers-reduced-motion:no-preference){
- :root:not([data-reduced=true]) .bloom-week[data-week-slide]{animation:loom-week-swap .22s ease-out both}
- .bloom-week[data-week-slide=forward]{--loom-week-entry:16px}
- .bloom-week[data-week-slide=back]{--loom-week-entry:-16px}
+/* A stable hit area lets the three week strips move on one composited track. */
+.bloom-week-viewport{overflow:hidden;touch-action:pan-y pinch-zoom}
+.bloom-week-track{position:relative}
+.bloom-week[data-week-preview]{position:absolute;top:0;left:100%;width:100%;pointer-events:none}
+.bloom-week[data-week-preview="-1"]{left:-100%}
+
+/* A small botanical illustration, never a separate card or a prediction. */
+.bloom-summary[data-cycle-art] {
+ --cycle-art-color:var(--quiet);
+ --cycle-art-size:clamp(42px,13vw,60px);
 }
-@keyframes loom-week-swap{from{opacity:.45;transform:translateX(var(--loom-week-entry,0px))}}
+.bloom-summary[data-cycle-art=period],.bloom-summary[data-cycle-art=bleeding]{--cycle-art-color:light-dark(#9c395c,#ff9bbc)}
+.bloom-summary[data-cycle-art=follicular]{--cycle-art-color:light-dark(#526439,#bddb96)}
+.bloom-summary[data-cycle-art=ovulation]{--cycle-art-color:light-dark(#794a86,#e2bcf8)}
+.bloom-summary[data-cycle-art=luteal]{--cycle-art-color:light-dark(#646099,#c0b9ff)}
+.bloom-summary[data-cycle-art] :is(h2,.bloom-summary-detail){max-inline-size:calc(100% - var(--cycle-art-size) - 8px)}
+.bloom-summary .bloom-cycle-glyph {
+ z-index:0;pointer-events:none;opacity:.93;inset-block-start:12px;inset-inline-end:12px;
+ inline-size:var(--cycle-art-size);block-size:var(--cycle-art-size);color:var(--cycle-art-color);
+ rotate:-8deg;transform:none;filter:drop-shadow(0 2px 4px color-mix(in srgb,currentColor 22%,transparent));
+}
+.bloom-summary[data-cycle-art=follicular] .bloom-cycle-glyph{rotate:8deg}
+.bloom-summary[data-cycle-art=ovulation] .bloom-cycle-glyph{rotate:0deg}
+.bloom-summary[data-cycle-art=luteal] .bloom-cycle-glyph{rotate:-12deg}
+.bloom-cycle-glyph path:first-child{fill:color-mix(in srgb,currentColor 21%,transparent)}
+.bloom-summary[data-cycle-art=neutral] .bloom-cycle-glyph path:first-child{fill:none}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-reduced=true]) .bloom-summary:is([data-cycle-art=period],[data-cycle-art=follicular],[data-cycle-art=ovulation],[data-cycle-art=luteal]) .bloom-cycle-glyph{
+  animation:loom-cycle-art-arrive .38s cubic-bezier(.2,.72,.23,1) both
+ }
+}
+@keyframes loom-cycle-art-arrive{from{opacity:.46;transform:translateY(4px) scale(.94)}}

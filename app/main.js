@@ -274,17 +274,15 @@ loomDesktop.addEventListener('change',()=>{
  if(route==='Today')render();else renderNav();
  window.scrollTo(0,y);
 });
-let todayWeekSlide=0;
 function showToday(){
  const now=today(),discreet=data.settings.discreet,log=data.entries[selected],d=M.cycle(data,selected),pack=M.packDay(data,selected),p=M.periodOn(data,selected),pill=data.settings.mode==='pill',pastOrToday=selected<=now;
  const selectedLabel=M.pretty(selected,{weekday:'long',month:'short',day:'numeric'});
- const visit=(date,{slide=0,focus=true}={})=>{
-  selected=date;todayWeekSlide=slide;render();
+ const visit=(date,{focus=true}={})=>{
+  selected=date;render();
   const target=typeof focus==='string'?document.getElementById(focus):focus?main.querySelector('.bloom-week [aria-pressed=true]'):null;
   target?.focus({preventScroll:true});
  };
- const weekPanel=mountWeekCalendar({data,selected,now,node,add,button,visit,slide:todayWeekSlide});
- todayWeekSlide=0;
+ const weekPanel=mountWeekCalendar({data,selected,now,node,add,button,visit});
  const welcome=loomPresence(data,new Date());
  const hero=title(M.pretty(now,{weekday:'long',month:'short',day:'numeric'}),welcome.greet);hero.classList.add('greeting','bloom-greeting');
  const h=hero.querySelector('h1');
@@ -300,14 +298,27 @@ function showToday(){
  const pillAction=selected>now?'Review schedule':pack?(pack.scheduled?'Check in with Loom':'Review schedule'):'Set up with Loom';
  const openPill=()=>{if(pastOrToday&&(!pack||pack.scheduled)){checkin(selected,'pill');return}pillsDay=selected;page('Pills')};
  const openDates=()=>pastOrToday?periodEditor(p,selected):periodEditor(null,now);
+ const {mood,form,src,skin,phase:cyclePhase}=resolveMascotAppearance(data,selected);
  const summary=discreet?null:section(pill?'PILL STATUS':'CYCLE',status,detail&&node('p',detail,'muted bloom-summary-detail'),
   add(node('div',null,'bloom-summary-actions'),primary(pill?pillAction:!pastOrToday?'Log today':p?(p.kind==='bleeding'?'Edit bleeding dates':'Edit period dates'):hormone?'Log bleeding':'Log period',pill?openPill:openDates),
    pill?null:button('Cycle history',history,'quiet bloom-history')));
- if(summary){summary.classList.add('bloom-summary');if(pill)summary.classList.add('pill-checkin-tile');if(!detail)summary.classList.add('bloom-summary-empty');const mark=floralIcon(pill?'pill':'cycle','bloom-summary-glyph');summary.append(mark)}
+ if(summary){
+  summary.classList.add('bloom-summary');
+  if(!detail)summary.classList.add('bloom-summary-empty');
+  if(pill){
+   summary.classList.add('pill-checkin-tile');
+   summary.append(floralIcon('pill','bloom-summary-glyph'));
+  }else{
+   const art=p?.kind==='bleeding'?'bleeding':hormone?'paused':cyclePhase||'neutral';
+   const glyphs={period:'cycle-poppy',follicular:'cycle-tulip',ovulation:'cycle-peony',luteal:'cycle-cosmos',bleeding:'flow',paused:'cycle-paused',neutral:'cycle'};
+   summary.dataset.cycleArt=art;
+   summary.append(floralIcon(glyphs[art],'bloom-summary-glyph bloom-cycle-glyph'));
+  }
+ }
  const openCheckin=()=>checkin(pastOrToday?selected:now);
  const forYou={data,node,add,button,article};
  const insightsCard=renderDailyForYou(forYou,now,true),featuredCard=renderFeaturedForYou(forYou,now,true);
- const garden=node('section',null,'garden bloom-garden'),{mood,form,src,skin,phase:cyclePhase}=resolveMascotAppearance(data,selected);
+ const garden=node('section',null,'garden bloom-garden');
  if(cyclePhase)garden.dataset.phase=cyclePhase;
  if(!discreet&&(mood||log?.energy))garden.dataset.aura=mood?mood.toLowerCase().replace(/\s+/g,'-'):'logged';
  const pillDue=pill&&pack?.scheduled&&!dose&&selected===now;
