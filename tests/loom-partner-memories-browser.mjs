@@ -80,6 +80,15 @@ try{
   await mem('Take a photo');await until(()=>evalJs('!!document.querySelector(".loom-memory-editor input[type=file]")'),'Editor did not load');
   await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-editor input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
   await until(()=>evalJs('!![...document.querySelectorAll(".loom-memory-editor button")].find(b=>b.textContent==="Send to partner"&&!b.hidden&&!b.disabled)'),'Send control did not appear');
+  if(process.env.LOOM_TEST_STICKER_FIXTURE!=='1'){
+   await mem('Stickers');
+   for(const group of ['Pia','Ember','Together']){
+    await mem(group);
+    await evalJs('document.querySelectorAll(".loom-memory-sticker-list img").forEach(i=>i.loading="eager")');
+    await until(()=>evalJs('(()=>{const images=[...document.querySelectorAll(".loom-memory-sticker-list img")];return images.length===9&&images.every(i=>i.naturalWidth>0)})()'),'Sticker group not loaded: '+group);
+   }
+   await tap('.loom-memory-sticker-list button');
+  }
   await mem('Send to partner');try{await until(()=>has('Photo sent.'),'Partner could not send a synthetic photo')}catch(e){console.log(await evalJs('document.querySelector(".loom-memory").innerText'));throw e}
   assert.equal(await tile('From you'),true);assert.equal(await tile('From your partner'),false);
   await evalJs('localStorage.removeItem("loom-partner-reader-v1")');await send('Page.navigate',{url});await loaded('Today');

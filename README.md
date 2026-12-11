@@ -86,3 +86,11 @@ npm run serve
 ```
 
 Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Run `npm test` for the automated suite. See the [Android build and release guide](docs/ANDROID-RELEASE.md) for signing and update channels.
+
+### Partner photos, daily cards, and Google Calendar
+
+- **Memories:** both linked partners turn on photo sharing before a transfer. Take a photo with the front or back camera, use charcoal or one of 27 Pia and Ember stickers, and tap **Send to partner**. Loom flattens and encrypts the photo before transfer. The relay holds an undelivered copy for up to 72 hours or until the pair expires, whichever comes first. The recipient's copy is saved on their device before the relay copy is removed. The sender's gallery has its own device copy. These photos are not part of a Loom backup.
+- **Android widgets:** Polaroid, Film Frame, and Pixel Frame always show just the latest received photo after Loom syncs. A postcard setting keeps the photo off the home screen. A separate Pia & Ember widget animates on compatible launchers. No continuous background photo sync is required or implied.
+- **Daily insights:** short cycle explanations and one practical suggestion for each view, an optional quiz with local answers, and opt-in Android reminders without health details on the notification.
+- **Google Calendar:** from Partner dates, connect Google separately and select the plans to copy. Loom only writes all-day titles, dates and repeat rules into a dedicated Loom calendar. Nothing imports from Google, no guests are invited, and no health or photo records are sent. Permissions expire; reconnect to sync again. Each partner independently grants permission.
+- **About Loom:** the bottom of Settings shows the running version, manual checks, and optional app-update notices. Browser notices appear while Loom is open.

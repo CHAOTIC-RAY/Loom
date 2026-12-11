@@ -1,3 +1,4 @@
+import {velvetBudSource} from './mascot.js';
 import {companionNoteLimit,readCompanionJournal,saveCompanionNote,deleteCompanionNote} from './companion-journal-storage.js';
 const prompts=[
  'What’s one thing you want to remember about today?',
@@ -12,7 +13,7 @@ export function mountCompanionJournal({mount,preview,el,add,btn,heading,status})
  const caption=preview?'Practice writing a sample note. This notebook is separate from both real journals.':
   'Your notes stay on this device. They aren’t shared with your partner or added to the cycle journal.';
  mount.append(heading('MY PRIVATE NOTEBOOK','Your journal',caption),notice,sections);
- const art=()=>Object.assign(el('img',null,'companion-journal-mascot'),{src:'./assets/velvet-bud.png',alt:'',width:108,height:108});
+ const art=()=>Object.assign(el('img',null,'companion-journal-mascot'),{src:velvetBudSource,alt:'',width:108,height:108});
  function showEditor(entry,usePrompt,trigger){
   composer=null;
   const context=el('div',null,'companion-journal-exchange'), message=el('p',usePrompt?prompts[promptIndex]:'Take your time. This page is yours.','companion-journal-prompt');

@@ -4,10 +4,10 @@ import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const url='http://127.0.0.1:4327/';
-const port=39487;
+const url='http://127.0.0.1:4427/';
+const port=39772;
 const prof=await mkdtemp(path.join(os.tmpdir(),'loom-partner-bud-qa-'));
-const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'4327'},stdio:'ignore',windowsHide:true});
+const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:'4427'},stdio:'ignore',windowsHide:true});
 const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
 async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
 let cdp;
@@ -47,7 +47,7 @@ try{
  await evalJs('window.loomBack()');
  assert.equal(await evalJs('document.querySelector(".partner-loom-shortcuts").open'),false);
  assert.equal(await rootCss('--accent'),'#922936');
- assert.match(await evalJs('document.querySelector("#tabs img.loom-center-art").src'),/velvet-bud\.png/);
+ assert.match(await evalJs('document.querySelector("#tabs img.loom-center-art").src'),/velvet-bud-forward\.png/);
  assert.equal(await evalJs('document.querySelector("#tabs .loom-center-hit").dataset.expression'),'Tender');
  const frame=()=>evalJs('document.querySelector("#tabs canvas").toDataURL()');
  const moving=await frame();await pause(180);assert.notEqual(await frame(),moving);
@@ -64,7 +64,7 @@ try{
  await metrics(1280,820,false);await visibleVelvet('.partner-bud-stage');
  assert.equal(await rootCss('--accent'),'#ffa69a');
  await click('[data-tab=Journal]');await ready('PartnerJournal');
- assert.match(await evalJs('document.querySelector(".companion-journal-mascot").src'),/velvet-bud\.png/);
+ assert.match(await evalJs('document.querySelector(".companion-journal-mascot").src'),/velvet-bud-forward\.png/);
  await textButton('Exit preview');await ready('Partner');assert.equal(await rootCss('--accent'),'#913e62');
  await metrics(390,844,true);await click('[data-tab=Today]');await ready('Today');
  assert.match(await evalJs('document.querySelector("#tabs img.loom-center-art").src'),/peony\.webp/);

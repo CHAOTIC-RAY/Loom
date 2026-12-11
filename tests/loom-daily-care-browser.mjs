@@ -38,7 +38,7 @@ try{
  assert.equal(await evalJs('document.querySelector(".loom-daily-insight h3").textContent'),'One small thing to try');
  await textButton('Open quiz');await until(()=>evalJs('!!document.querySelector(".loom-couples-quiz[open]")'),'Owner quiz did not open');
  await click('.loom-couples-quiz input[type=radio]');await evalJs('window.loomBack()');
- await textButton('Open quiz');assert.equal(await evalJs('!!document.querySelector(".loom-couples-quiz input:checked")'),true);
+ await textButton('Open quiz');await until(()=>evalJs('!!document.querySelector(".loom-couples-quiz input:checked")'),'Owner quiz draft was not restored');
  await evalJs('window.loomBack()');
  await click('[data-tab=Tools]');await ready('Tools');await click('[data-tool=settings]');await ready('Settings');
  assert.equal(await evalJs('!!document.querySelector(".loom-daily-insight-reminder")'),false);

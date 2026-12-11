@@ -22,6 +22,7 @@ export function createPartnerGoogleCalendarPanel({document:doc=document,grant,co
   if(stopped)return;
   list.replaceChildren(el('legend','Date plans to sync'));
   auth.textContent=account?'Switch Google account':'Connect Google Calendar';
+  auth.hidden=Boolean(account&&grant.canSwitch===false);
   disconnect.hidden=!account;sync.hidden=!account;list.hidden=!account;
   if(!account)return;
   const {upcoming}=groupPartnerDates(entries||[],today());
@@ -85,5 +86,5 @@ export function createPartnerGoogleCalendarPanel({document:doc=document,grant,co
  const refresh=()=>{if(!doc.hidden&&!stopped&&account&&baseline.size)void doSync(true)};
  const timer=doc.defaultView?.setInterval(refresh,90_000);
  doc.addEventListener('visibilitychange',refresh);
- return {root:card,update,stop(){stopped=true;clearTimeout(scheduled);doc.defaultView?.clearInterval(timer);doc.removeEventListener('visibilitychange',refresh);grant.forget()}};
+ return {root:card,update,stop(){stopped=true;clearTimeout(scheduled);doc.defaultView?.clearInterval(timer);doc.removeEventListener('visibilitychange',refresh);if(grant.dispose)grant.dispose();else grant.forget()}};
 }

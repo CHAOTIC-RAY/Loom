@@ -26,6 +26,7 @@ import org.json.JSONTokener;
 public final class Main extends Activity {
  private WebView web;
  private Runnable closeFirebaseBackup;
+ private LoomGoogleCalendarHost googleCalendar;
  private FrameLayout root;
  private View loadFailure;
  private static final int REMINDER_PERMISSION_REQUEST=42;
@@ -134,6 +135,10 @@ public final class Main extends Activity {
     });
    }
   });
+  try {
+   googleCalendar=(LoomGoogleCalendarHost)Class.forName("com.chaosstudio.loom.LoomGoogleCalendarNative")
+    .getMethod("attach",Activity.class,WebView.class).invoke(null,this,web);
+  } catch(ReflectiveOperationException|LinkageError ignored){}
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
     if(ownInlineRequest(v,request))return null;  // Only native's byte-for-byte internal bootstrap.
@@ -338,6 +343,7 @@ public final class Main extends Activity {
   catch(ActivityNotFoundException e){notice("No browser available.");}
  }
  private void disposeWebView(){
+  if(googleCalendar!=null){googleCalendar.close();googleCalendar=null;}
   partnerMemoryCameraUntil=0;partnerMemoryCameraOwner=null;
   if(pendingFoodScan!=null){pendingFoodScan.close(this);pendingFoodScan=null;pendingFoodScanOwner=null;}
   if(closeFirebaseBackup!=null){closeFirebaseBackup.run();closeFirebaseBackup=null;}
@@ -707,6 +713,7 @@ public final class Main extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent intent){
   super.onActivityResult(request,result,intent);
+  if(googleCalendar!=null&&googleCalendar.onActivityResult(request,result,intent))return;
   if(request==LoomFoodScan.REQUEST){
    final LoomFoodScan job=pendingFoodScan;final WebView owner=pendingFoodScanOwner;
    pendingFoodScan=null;pendingFoodScanOwner=null;if(job==null||owner==null)return;

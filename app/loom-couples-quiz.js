@@ -30,7 +30,7 @@ export function createCouplesQuiz({doc=document,role,scope,sample=false,storage=
  dialog.setAttribute('aria-label','Our little quiz');
  const body=el('div',null,'loom-quiz-body');
  const close=btn('Close',()=>dialog.close(),'quiet loom-quiz-close');
- dialog.addEventListener('close',()=>{selected.clear();body.replaceChildren();if(open.isConnected)open.focus();});
+ dialog.addEventListener('close',()=>{if(dialog.open)return;selected.clear();body.replaceChildren();if(open.isConnected)open.focus();});
  join(dialog,close,body);
  join(card,el('h2','Our little quiz'),el('p','A few small questions to get to know each other.'),open,dialog);
  function save(){

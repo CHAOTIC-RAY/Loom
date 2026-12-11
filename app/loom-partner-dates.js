@@ -1,5 +1,6 @@
 import {mountDateInvite} from './loom-date-invite.js';
 import {createWebCalendarGrant} from './loom-partner-google-auth.js';
+import {makeNativeCalendarGrant} from './loom-partner-google-native-grant.js';
 import {createPartnerGoogleCalendarPanel} from './loom-partner-google-panel.js';
 import {createGoogleDateCoordinator} from './loom-partner-google-coordinator.js';
 import {backArrow,floralIcon} from './floral-icons.js';
@@ -20,8 +21,9 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
   node('p','Dates and notes are visible to anyone linked by this partner code. They’re available while the code is active.','muted partner-date-privacy'),live,area);
  let entries=[],active=true,busy=false,invite=null,inviteId=null;
  let google=null;
- if(!globalThis.LoomAndroid&&pairScope?.()){
-  const grant=createWebCalendarGrant(),coordinator=createGoogleDateCoordinator({getScope:pairScope,grant,readPlans:read,today});
+ const grant=pairScope?.()&&(globalThis.LoomAndroid?makeNativeCalendarGrant():createWebCalendarGrant());
+ if(grant){
+  const coordinator=createGoogleDateCoordinator({getScope:pairScope,grant,readPlans:read,today,makeTransport:grant.request?()=>grant.request:null});
   google=createPartnerGoogleCalendarPanel({grant,coordinator,today,loadFresh:read});
   root.insertBefore(google.root,area);
  }

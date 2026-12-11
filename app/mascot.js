@@ -5,8 +5,9 @@ const TAU=2*Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),mix=(a,b,t)=>a+(b-
 function ease(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
 const tintBloomArtwork=source=>source;
 const sources=Object.fromEntries(['peony','tulip','poppy','cosmos'].map(form=>[form,new URL('./assets/'+form+'.webp',import.meta.url).href]));
-export const velvetBudSource=new URL('./assets/velvet-bud.png',import.meta.url).href;
-sources.velvet=velvetBudSource;
+// Static surfaces use the same forward-facing rest pose as the animated rig.
+export const velvetBudSource=new URL('./assets/velvet-bud-forward.png',import.meta.url).href;
+sources.velvet=new URL('./assets/velvet-bud.png',import.meta.url).href;
 const basePose ={ pace: 1, bounce: 0, droop: 0, sway: 0.045, eye: 1, blush: 0.78, spread: 0 };
 
 const moods = [
@@ -263,7 +264,7 @@ function paintBloomHead(surface, artwork, gesture, dotted = false) {
 
 // Coordinates are in the exported 640 × 640 transparent PNGs.
 const plushSprites = {
-  velvet: {mood:4, center:349, eyeY:354, eyeTilt:-13, eyeGap:66, mouthY:389, ink:"#472027",
+  velvet: {mood:4, center:349, eyeY:353, eyeGap:63, mouthY:392, ink:"#472027",
     marks:[[257,342,308,391],[393,315,437,364],[331,376,388,399]]},
   tulip: {
     path: "bloom-steady-tulip.png", mood: 0, center: 320, eyeY: 403, eyeGap: 65, mouthY: 438,
@@ -342,6 +343,31 @@ export function clearPlushMarks(texture, marks) {
   }
 }
 
+// The baked portrait has raised eyes at different heights. Rebuild only those
+// small regions with nearby fibers so the leveled face doesn't sit on smooth squares.
+function restoreVelvetNap(texture, untouched) {
+  const {width,data}=texture, cleared=data.slice();
+  data.set(untouched);
+  const patches=[
+    [284,368,32,29,-16,-58],
+    [414,338,29,28,14,-56],
+    [355,390,31,17,-8,-65],
+  ];
+  for(const [cx,cy,rx,ry,dx,dy] of patches){
+    for(let y=cy-ry;y<=cy+ry;y++)for(let x=cx-rx;x<=cx+rx;x++){
+      const r=Math.hypot((x-cx)/rx,(y-cy)/ry);
+      const weight=ease((1-r)/.24);
+      if(weight<=0)continue;
+      const at=(y*width+x)*4, donor=((y+dy)*width+x+dx)*4;
+      for(let c=0;c<3;c++){
+        const smooth=(untouched[donor-12+c]+untouched[donor+12+c]+untouched[donor-width*12+c]+untouched[donor+width*12+c])*.25;
+        const fiber=clamp((untouched[donor+c]-smooth)*1.75,-22,22);
+        data[at+c]=mix(untouched[at+c], cleared[at+c]+fiber, weight);
+      }
+    }
+  }
+}
+
 function loadPlushSprite(name, separateAccent = true) {
   const info = plushSprites[name];
   const kernel = getSpriteKernel();
@@ -362,7 +388,9 @@ function loadPlushSprite(name, separateAccent = true) {
       }
       const reference = separateAccent ? createPlushSurface() : null;
       reference?.putImageData(texture, 0, 0);
+      const untouched = name === "velvet" ? texture.data.slice() : null;
       if(!fast?.clear(texture.data,info.marks))clearPlushMarks(texture, info.marks);
+      if(untouched)restoreVelvetNap(texture, untouched);
       body.putImageData(texture, 0, 0);
       resolve({
         info, body: body.canvas, accent: accent?.canvas, reference: reference?.canvas,
@@ -474,7 +502,7 @@ function paintPlushFace(surface, info, appearance, yaw, pitch, blink, anime = fa
   surface.globalAlpha = 1;
 }
 
-function paintVelvetFace(surface, info, appearance, yaw, pitch, blink, anime = false, reaction = null) {
+function paintVelvetFace(surface, info, appearance, blink, reaction = null) {
   const { pose, mouth, brow } = appearance;
   const feel = plushReactionProfile(reaction);
   const amount = reaction?.amount ?? 0;
@@ -485,19 +513,17 @@ function paintVelvetFace(surface, info, appearance, yaw, pitch, blink, anime = f
   const frown = mouth["3:1"] ?? 0;
   const smile = mouth["1:2"] ?? 0;
   const mouthOpacity = mouth["2:0"] ?? 0;
-  const glance = appearance.glanceOffset ?? 0;
-  const x = info.center + yaw * 9.5 + glance * 3.5;
-  const eyeLine = info.eyeY + pitch * 5.2 + focus * 10;
+  const x = info.center;
+  const eyeLine = info.eyeY + focus * 4;
   const dark = info.ink ?? "#65304a";
   surface.lineCap = "round";
   surface.lineJoin = "round";
 
   for (const side of [-1, 1]) {
-    const y = eyeLine + side * (info.eyeTilt ?? 0);
-    const depth = 1 - side * yaw * .10;
+    const y = eyeLine;
     const eyeX = x + info.eyeGap * side;
     const shut=ease(Math.max(blink*.96,appearance.restLid??0));
-    const rx=eyeRadius*depth, ry=Math.max(3.5,height*depth*(1-shut*.48));
+    const rx=eyeRadius, ry=Math.max(3.5,height*(1-shut*.48));
     if(shut>.82){
       const closed=ease((shut-.82)/.18);
       surface.globalAlpha=closed;
@@ -509,11 +535,12 @@ function paintVelvetFace(surface, info, appearance, yaw, pitch, blink, anime = f
     }
     if(shut<.99){
       surface.save();
-      surface.beginPath();surface.ellipse(eyeX,y,rx,ry,yaw*.06,0,TAU);surface.clip();
+      // Set the pupils on the eyes’ own center on every frame. The offset is a catchlight, not gaze.
+      surface.beginPath();surface.ellipse(eyeX,y,rx,ry,0,0,TAU);surface.clip();
       const jewel=surface.createRadialGradient(eyeX-rx*.27,y-ry*.39,1,eyeX,y+ry*.22,Math.max(rx,ry)*1.05);
       jewel.addColorStop(0,'#704238');jewel.addColorStop(.52,'#361918');jewel.addColorStop(.95,'#250e13');
       surface.fillStyle=jewel;surface.fillRect(eyeX-rx-3,y-ry-3,rx*2+6,ry*2+6);
-      const irisX=eyeX+yaw*3.8+glance*3.2;
+      const irisX=eyeX;
       const glint=surface.createRadialGradient(irisX,y+ry*.55,1,irisX,y+ry*.55,rx*.85);
       glint.addColorStop(0,'#9f5b4c80');glint.addColorStop(1,'#9f5b4c00');
       surface.fillStyle=glint;surface.fillRect(eyeX-rx,y-ry,rx*2,ry*2);
@@ -521,12 +548,12 @@ function paintVelvetFace(surface, info, appearance, yaw, pitch, blink, anime = f
       surface.beginPath();
       surface.ellipse(irisX-rx*.24,y-ry*.32,4.5*(1-shut*.65),3.4*(1-shut*.65),-.40,0,TAU);
       surface.fill();
-      if(anime&&ry>11){surface.fillStyle='#f7aeaa';surface.beginPath();surface.arc(irisX+rx*.40,y+ry*.35,2.3,0,TAU);surface.fill()}
+      if(ry>11){surface.fillStyle='#f7aeaa';surface.beginPath();surface.arc(irisX+rx*.40,y+ry*.35,2.3,0,TAU);surface.fill()}
       surface.restore();
     }
     surface.globalAlpha = 1;
 
-    const sleepyLid = anime ? ease((.62 - pose.eye - (feel?.eye ?? 0) * amount) / .27) : 0;
+    const sleepyLid = ease((.62 - pose.eye - (feel?.eye ?? 0) * amount) / .27);
     if (sleepyLid > .02) {
       surface.globalAlpha = sleepyLid;
       surface.strokeStyle = dark;
@@ -567,14 +594,14 @@ function paintVelvetFace(surface, info, appearance, yaw, pitch, blink, anime = f
   }
 
   if (amount > .01) {
-    paintPlushMouth(surface, x, info.mouthY + pitch * 5, feel.mouth, amount, true);
+    paintPlushMouth(surface, x, info.mouthY, feel.mouth, amount, true);
   }
   if (appearance.velvetMouth) {
-    paintPlushMouth(surface, x, info.mouthY + pitch * 5, appearance.velvetMouth, 1 - amount, true);
+    paintPlushMouth(surface, x, info.mouthY, appearance.velvetMouth, 1 - amount, true);
     return;
   }
   if (mouthOpacity * (1 - amount) <= .01) return;
-  const lipY = info.mouthY + pitch * 5;
+  const lipY = info.mouthY;
   const width = 14 + smile * 8 - frown * 2;
   surface.globalAlpha = mouthOpacity * (1 - amount);
   surface.strokeStyle = "#94495b";
@@ -665,12 +692,16 @@ function createPlushAvatar() {
       if (target === null) return false;
       const breathing = Math.sin(time * 2.05);
       const idleGaze = 1 - gazeFocus;
-      const yaw = clamp(gazeX * .74 + (gesture?.glance ?? 0) * .48 * idleGaze, -1, 1);
+      const forward = name === 'velvet';
+      const yaw = forward ? 0 : clamp(gazeX * .74 + (gesture?.glance ?? 0) * .48 * idleGaze, -1, 1);
       const pitch = gazeY + (gesture?.lift ?? 0) * .14 * idleGaze;
       const bounce = Math.max(0, Math.sin(time * 2.5)) ** 3 * appearance.pose.bounce;
       const float = 3.0 * breathing * mix(.24, 1, strength) + (gesture?.lift ?? 0) * 12
         + bounce * 15 * strength;
-      const tilt = .039 * Math.sin(time * 1.48) * strength + yaw * .043 + (gesture?.lean ?? 0) * .12 * (1 - gazeFocus * .76);
+      const lean = gesture?.lean ?? 0;
+      const tilt = forward
+        ? clamp(.013*Math.sin(time*1.48)*strength + gazeX*.008 + lean*.018, -.026, .026)
+        : .039 * Math.sin(time * 1.48) * strength + yaw * .043 + lean * .12 * (1 - gazeFocus * .76);
       const stretch = 1 + breathing * mix(.0025, .015, strength) + (gesture?.spread ?? 0) * .39;
       const blink = Math.max((1 - ease(Math.abs((time * .33 + (appearance.blinkOffset ?? 0)) % 1 - .75) / (name==="velvet" ? .044 : .061))) * strength, gesture?.squint ?? 0);
       const shedding = name === "poppy" ? plushShedStates(gesture?.shed) : [];
@@ -689,8 +720,8 @@ function createPlushAvatar() {
           rig.drawImage(tintBloomArtwork(asset.reference, key, tint), 0, 0);
         } else {
           rig.drawImage(tintBloomArtwork(asset.body, key, tint), 0, 0);
-          const paintFace=key==='velvet'?paintVelvetFace:paintPlushFace;
-          paintFace(rig, asset.info, appearance, yaw, pitch, blink, true, gesture?.expression);
+          if (key === 'velvet') paintVelvetFace(rig, asset.info, appearance, blink, gesture?.expression);
+          else paintPlushFace(rig, asset.info, appearance, yaw, pitch, blink, true, gesture?.expression);
         }
         if (key === "poppy") maskShedPetals(rig, shedding);
         warped.clearRect(0, 0, 640, 640);
@@ -699,7 +730,7 @@ function createPlushAvatar() {
         warped.rotate(tilt);
         warped.transform(
           (.94 - Math.abs(yaw) * .034) * stretch,
-          tap * .04, 0, .94 / stretch, 0, 0,
+          tap * (forward ? .008 : .04), 0, .94 / stretch, 0, 0,
         );
         warped.drawImage(rig.canvas, -320, -310);
         warped.restore();
@@ -796,7 +827,7 @@ const velvetMouth=['laugh','smile','smile','yawn','pout','focus'];
 const velvetPresets=velvetBudMoods.map((name,i)=>{
  const base=moods[velvetBase[i]];
  return {...base,name,velvetMouth:velvetMouth[i],eyeWidth:[19.5,17.4,17.8,17.2,18.7,17][i],
-  restLid:[0,.93,.06,.28,0,.32][i],glanceOffset:[0,0,-.37,.04,.22,-.10][i],blinkOffset:[.07,.52,.29,.38,.57,.12][i],
+  restLid:[0,.11,.06,.28,0,.32][i],blinkOffset:[.07,.52,.29,.38,.57,.12][i],
   pose:{...base.pose,bounce:i===0 ? .38 : base.pose.bounce,eye:[1,.73,.82,.35,.96,.35][i]}};
 });
 export function mountVelvetBud(stage,getExpression,getReduced,{compact=false}={}){
