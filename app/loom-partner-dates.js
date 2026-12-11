@@ -1,8 +1,11 @@
 import {mountDateInvite} from './loom-date-invite.js';
+import {createWebCalendarGrant} from './loom-partner-google-auth.js';
+import {createPartnerGoogleCalendarPanel} from './loom-partner-google-panel.js';
+import {createGoogleDateCoordinator} from './loom-partner-google-coordinator.js';
 import {backArrow,floralIcon} from './floral-icons.js';
 import {formatPartnerDate,groupPartnerDates,partnerDateKinds,partnerDateRepeat,partnerDateRepeatLabels} from './loom-partner-dates-model.js';
 
-export function mountPartnerDates({node,add,button,primary,back,today,read,save,remove,draft=null}){
+export function mountPartnerDates({node,add,button,primary,back,today,read,save,remove,pairScope,draft=null}){
  const root=node('section',null,'loom-partner-dates'), area=node('div',null,'partner-date-content');
  const live=node('p','','partner-date-status');live.setAttribute('role','status');
  const art=add(node('span',null,'partner-date-art'),floralIcon('dates'));art.setAttribute('aria-hidden','true');
@@ -16,6 +19,12 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
  root.append(add(node('div',null,'partner-date-top'),toolsBack,add(node('div',null,'partner-date-actions'),plan,addDate)),headline,
   node('p','Dates and notes are visible to anyone linked by this partner code. They’re available while the code is active.','muted partner-date-privacy'),live,area);
  let entries=[],active=true,busy=false,invite=null,inviteId=null;
+ let google=null;
+ if(!globalThis.LoomAndroid&&pairScope?.()){
+  const grant=createWebCalendarGrant(),coordinator=createGoogleDateCoordinator({getScope:pairScope,grant,readPlans:read,today});
+  google=createPartnerGoogleCalendarPanel({grant,coordinator,today,loadFresh:read});
+  root.insertBefore(google.root,area);
+ }
  const closeInvite=()=>{if(!invite)return false;const id=inviteId;render();const target=[...area.querySelectorAll('[data-invite-date]')].find(b=>b.dataset.inviteDate===id);target?.focus({preventScroll:true});return true;};
  function openInvite(item){
   if(busy)return;
@@ -65,7 +74,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
    try{
     const saved=await save({title:titleInput.value,day:day.value,kind:kind.value,note:note.value,repeat:repeat.value},id);
     if(!active)return;
-    entries=saved;render();live.textContent=id?'Changes saved.':'Date saved.';
+    entries=saved;render();google?.update(entries,true);live.textContent=id?'Changes saved.':'Date saved.';
     focus(id?findEdit(id):addDate);
    }catch(error){if(active)live.textContent=error.message||'Could not save the date.'}
    finally{busy=false;done.disabled=cancel.disabled=false}
@@ -81,7 +90,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
    busy=true;drop.disabled=cancel.disabled=true;
    try{
     const saved=await remove(item.id);
-    if(active){entries=saved;render();focus(addDate);live.textContent='Date removed.'}
+    if(active){entries=saved;render();google?.update(entries,true);focus(addDate);live.textContent='Date removed.'}
    }catch(error){if(active)live.textContent=error.message||'Could not remove the date.'}
    finally{busy=false;drop.disabled=cancel.disabled=false}
   },'danger');
@@ -107,7 +116,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
  }
  function render(){
   invite?.stop();invite=null;inviteId=null;
-  plan.hidden=addDate.hidden=false;area.replaceChildren();
+  plan.hidden=addDate.hidden=false;area.replaceChildren();google?.update(entries);
   const {upcoming,past}=groupPartnerDates(entries,today());
   const group=(caption,items)=>add(node('section',null,'partner-date-group'),node('h2',caption),add(node('ul'),...items.map(card)));
   if(!entries.length){
@@ -127,5 +136,5 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
  }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
  }
  load();
- return {root,handleBack:closeInvite,stop(){active=false;invite?.stop();invite=null;}};
+ return {root,handleBack:closeInvite,stop(){active=false;google?.stop();invite?.stop();invite=null;}};
 }

@@ -125,7 +125,7 @@ export function mountWalkthroughPartnerShare(getData){
 }
 function calendarActions(getPair){
  const client=createPartnerDatesClient({getPair,exchange});
- return {read:client.read,
+ return {read:client.read,pairScope:()=>getPair()?.slot||null,
   save:(value,id)=>client.change(rows=>updatePartnerDates(rows,value,id,()=>crypto.randomUUID())),
   remove:id=>client.change(rows=>rows.filter(item=>item.id!==id))};
 }
