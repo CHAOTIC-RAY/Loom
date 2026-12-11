@@ -7,7 +7,7 @@
 
 Loom is a local-first cycle, pill, and wellness journal for adults. Track what matters to you without making an account. The peony companion helps you check in, and your entries stay on your device unless you choose to back them up or share supported information.
 
-[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.62 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.62) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
+[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.63 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.63) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
 
 The optional Calorie tracker adds local meal logging, product lookup, and on-device barcode and nutrition-label scans. Loom chat can prepare an editable food log. You can also connect your own Gemini key for optional follow-up questions and generic greetings. Loom still works without AI.
 
