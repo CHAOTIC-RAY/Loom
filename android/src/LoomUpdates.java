@@ -29,6 +29,7 @@ final class LoomUpdates {
  private static final long AUTO_DELAY=6L*60*60*1000, MANUAL_DELAY=15000, FILE_LIFETIME=7L*24*60*60*1000;
  private final Activity app;
  private final SharedPreferences prefs;
+ final LoomUpdateAlerts alerts;
  private final String installed;
  private final boolean supported;
  private boolean checking,downloading,installing;
@@ -50,7 +51,7 @@ final class LoomUpdates {
   DownloadStop(String status){super(status);this.status=status;}
  }
  LoomUpdates(Activity app,String installed){
-  this.app=app;this.installed=installed;supported="com.chaosstudio.loom".equals(app.getPackageName());
+  this.app=app;alerts=new LoomUpdateAlerts(app);this.installed=installed;supported="com.chaosstudio.loom".equals(app.getPackageName());
   prefs=app.getSharedPreferences("loom_updates",Context.MODE_PRIVATE);
   File[] old=cache(app).listFiles();
   if(old!=null)for(File file:old)if((file.getName().matches(FILE_PATTERN)||file.getName().matches("temp-[0-9]{1,22}\\.apk"))&&
@@ -143,6 +144,7 @@ final class LoomUpdates {
    }catch(Exception ignored){/* Keep a last verified APK if the network fails. */}
    finally{
     synchronized(this){checking=false;lastFailedCheck="error".equals(status)?SystemClock.elapsedRealtime():0;}
+    if(!manual&&("available".equals(status)||"ready".equals(status)))alerts.announce(version);
     response.deliver(status,version);
     if("available".equals(status)&&mayAutoDownload()&&online()&&!metered())download(false,true,response);
    }

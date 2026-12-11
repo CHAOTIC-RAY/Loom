@@ -7,6 +7,7 @@ import {ownerDailyInsight,renderDailyInsight} from './loom-daily-insight.js';
 import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {writeQuizDraft} from './loom-couples-quiz-model.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
+import {readWebBuild,checkWebBuild,webUpdateAlerts,setWebUpdateAlerts,watchWebUpdates} from './loom-about-update.js';
 import {partnerDateCalendar,partnerDatesVisible} from './loom-partner-dates-model.js';
 import {mountNutrition,mountNutritionShortcut} from './loom-nutrition.js';
 import {nutritionVisible} from './loom-nutrition-model.js';
@@ -857,7 +858,7 @@ function showSettings(){
   jump.addEventListener('click',event=>{event.preventDefault();heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});});
   jumps.append(jump);stack.append(section);return list;
  };
- const prefs=group('Preferences','preferences','settings'),privateData=group('Privacy & data','privacy','journal'),device=group('AI & device','device','tools');
+ const prefs=group('Preferences','preferences','settings'),privateData=group('Privacy & data','privacy','journal'),device=group('AI & device','device','tools'),about=group('About Loom','about','today');
  const actions=(...rows)=>add(node('div',null,'settings-actions'),...rows);
  const details=(name,...rows)=>rows.some(Boolean)&&add(node('details',null,'settings-details'),node('summary',name),actions(...rows));
  const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h3',name),detail&&node('p',detail,'settings-note'),rows.some(Boolean)&&actions(...rows));where.append(panel);return panel};
@@ -966,12 +967,44 @@ function showSettings(){
    nowUpdate={state:'idle',version:''};refreshUpdateUI();checkUpdates(true);
   });
   previews.setAttribute('aria-pressed',String(Boolean(native.updatePreviews?.())));
-  appendGroup(device,'Android updates','Loom '+native.installedVersion()+' · Downloads are verified before installation.',
-   toggle('Check automatically','autoCheck','Update preference saved'),update,check,native.downloadAvailableUpdate&&get,native.installAvailableUpdate&&install,
+  const alertControl=typeof native.updateAlertsEnabled==='function'?button('Update notifications',async e=>{
+   const control=e.currentTarget;
+   if(native.updateAlertsEnabled()){native.setUpdateAlerts(false);control.setAttribute('aria-pressed',String(native.updateAlertsEnabled()));return}
+   const state=native.updateAlertPermission?.();
+   if(state==='request'){
+    const granted=event=>{if(event.detail!=='result')return;window.removeEventListener('loom:reminder-permission',granted);clearTimeout(timeout);if(control.isConnected&&native.updateAlertPermission?.()==='allowed')control.click();};
+    const timeout=setTimeout(()=>window.removeEventListener('loom:reminder-permission',granted),60_000);
+    window.addEventListener('loom:reminder-permission',granted);native.requestReminderPermission?.();return;
+   }
+   if(state==='settings'||state==='channel'){native.openUpdateAlertSettings?.();toast('Allow Loom notifications in Android Settings, then turn this on again.');return}
+   if(!native.setUpdateAlerts(true)){toast('Update notifications could not be enabled.');return}
+   control.setAttribute('aria-pressed','true');
+   if(!automaticUpdates())await save(x=>x.settings.autoCheck=true,'Automatic checks and update alerts are on');
+   checkUpdates();
+  }):null;
+  if(alertControl){alertControl.setAttribute('aria-pressed',String(native.updateAlertsEnabled()));alertControl.title='Alerts when an automatic check finds a newer version';}
+  appendGroup(about,'Version and updates','Loom '+native.installedVersion()+' · Downloads are verified before installation.',
+   check,update,alertControl,toggle('Check automatically','autoCheck','Update preference saved'),native.downloadAvailableUpdate&&get,native.installAvailableUpdate&&install,
    details('More update options',native.setAutomaticUpdateDownloads&&unmetered,native.setUpdatePreviews&&previews,native.setUpdatePreviews&&node('p','Test releases may have bugs.','muted')));
   refreshUpdateUI();
  }
- appendGroup(device,'About Loom','A private cycle and pill journal. Guides are educational, not medical advice.',button('Browse guides',()=>page('Guides')));
+ if(!native?.checkForUpdates||native.updatesSupported?.()===false){
+  const web=readWebBuild(),feedback=node('p',null,'settings-note');feedback.setAttribute('role','status');
+  const refresh=button('Reload Loom',()=>location.reload());refresh.hidden=true;
+  const check=button('Check for updates',async()=>{
+   check.disabled=true;feedback.textContent='Checking for an update.';refresh.hidden=true;
+   try{const result=await checkWebBuild();feedback.textContent=result.state==='available'?'A new Loom build is available.':result.state==='current'?'You’re up to date.':'Version checks are available in the published web app.';refresh.hidden=result.state!=='available';}
+   catch{feedback.textContent='Couldn’t check for updates. Try again when you’re online.';}
+   finally{check.disabled=false}
+  });
+  const notices=button('Show update notices',e=>{
+   const enabled=!webUpdateAlerts();if(!setWebUpdateAlerts(enabled)){toast('Could not save your update preference.');return}
+   e.currentTarget.setAttribute('aria-pressed',String(enabled));toast(enabled?'Update notices are on while Loom is open.':'Update notices are off.');
+  });
+  notices.setAttribute('aria-pressed',String(webUpdateAlerts()));
+  appendGroup(about,'Version and updates',web?'Loom '+web.version+' · Web':'Loom · Development build',check,web&&notices,feedback,refresh);
+ }
+ appendGroup(about,'About the app','A private cycle and pill journal. Guides are educational, not medical advice.',button('Browse guides',()=>page('Guides')));
 }
 function editLoomMemory(){
  const current=M.normalizeMemory(data.settings.memory);
@@ -1322,7 +1355,7 @@ window.loomOpenDailyInsight=()=>{
  selected=today();page('Today');return true;
 };
 const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
-if(!inPartnerView)boot();
+if(!inPartnerView){boot();if(!onNative())watchWebUpdates(toast,{canWatch:()=>Boolean(data&&!data.settings.demo&&!stopPartnerPreview)});}
 // Only poll in a visible native Loom window. The bridge enforces the six-hour network interval.
 if(!inPartnerView&&onNative())setInterval(()=>{if(!document.hidden)checkUpdates()},15*60*1000);
 window.addEventListener('pageshow',e=>{if(e.persisted&&!inPartnerView)read().then(x=>{data=x;render()}).catch(()=>{})});

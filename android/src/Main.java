@@ -497,6 +497,23 @@ public final class Main extends Activity {
   @JavascriptInterface public long availableUpdateBytes(){return updates.availableSize();}
   @JavascriptInterface public boolean availableIsPreview(){return updates.availableIsPreview();}
   @JavascriptInterface public String updateDownloadState(){return updates.downloadState();}
+  @JavascriptInterface public boolean updateAlertsEnabled(){return web==previewView&&updates.alerts.enabled();}
+  @JavascriptInterface public boolean setUpdateAlerts(boolean enabled){return web==previewView&&!booting&&updates.supported()&&updates.alerts.setEnabled(enabled);}
+  @JavascriptInterface public String updateAlertPermission(){
+   if(web!=previewView||booting)return "settings";
+   String state=updates.alerts.permission();
+   return "settings".equals(state)&&"request".equals(reminderPermissionState())?"request":state;
+  }
+  @JavascriptInterface public void openUpdateAlertSettings(){
+   runOnUiThread(()->{
+    if(!canUseReminderPermissionUi(previewView))return;
+    boolean channel="channel".equals(updates.alerts.permission());
+    Intent settings=new Intent(channel?android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS:android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
+     .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,LoomUpdateAlerts.CHANNEL);
+    try{startActivity(settings);}catch(ActivityNotFoundException ignored){}
+   });
+  }
   @JavascriptInterface public void setAutomaticUpdateChecks(boolean enabled){updates.setAutomatic(enabled);}
   @JavascriptInterface public boolean automaticUpdateDownloads(){return updates.autoDownload();}
   @JavascriptInterface public void setAutomaticUpdateDownloads(boolean enabled){updates.setAutoDownload(enabled);}
