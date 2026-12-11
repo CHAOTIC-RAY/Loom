@@ -113,11 +113,19 @@ try{
  const {region:zoomRegion,...zoomTouch}=zoomTap;
  await sendTouch('touchStart',zoomTouch);await sendTouch('touchEnd');
  assert.equal(await getFill(zoomRegion),'#ed96b0');
+ const touchRegionStyle='getComputedStyle(document.querySelector('+JSON.stringify(region(zoomRegion))+'))';
+ assert.equal(await js(touchRegionStyle+'.webkitTapHighlightColor'),'rgba(0, 0, 0, 0)','Touch coloring must not draw a browser box over the ink');
+ assert.equal(await js(touchRegionStyle+'.outlineStyle'),'none','Touch does not add a region outline');
  await button('Undo');
  assert.deepEqual(await fills(),before);
  // Keyboard-only controls can reset the same canvas without a zoom button.
  await js('document.querySelector(".quiet-games-color-paper").dispatchEvent(new KeyboardEvent("keydown",{key:"0"}))');
  assert.deepEqual(await camera(),[1,0,0]);
+ await js('document.querySelector(".quiet-games-color-paper").focus()');
+ await cdp("Input.dispatchKeyEvent",{type:"keyDown",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+ await cdp("Input.dispatchKeyEvent",{type:"keyUp",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+ assert.equal(await js('document.activeElement.matches("[data-region]:focus-visible")'),true,"Keyboard users can still focus individual regions");
+ assert.equal(await js('getComputedStyle(document.activeElement).stroke'),"rgb(49, 21, 43)","Keyboard focus still follows the region shape");
  const positions=await js('(()=>{const top=document.querySelector(".quiet-games-color-header-actions").getBoundingClientRect(),paper=document.querySelector(".quiet-games-color-paper").getBoundingClientRect(),palette=document.querySelector(".quiet-games-palette").getBoundingClientRect();return [top.bottom<=paper.top,paper.bottom<=palette.top,palette.bottom<=innerHeight]})()');
  assert.deepEqual(positions,[true,true,true]);
  await button('Sky');await touchArt(275,40);assert.equal(await getFill(0),'#a4c9e2');
