@@ -136,7 +136,7 @@ test('coloring is keyboard playable, can erase, replay, stop, and reset with no 
   assert.equal(storage.size,0);
   assert.ok(petals.every(p=>p.getAttribute('fill')===paper));
   assert.ok(byText(root,'Replay coloring').disabled);
-  click(byText(root,'‹ Coloring library'));
+  click(find(root,e=>e.getAttribute('aria-label')==='Back to coloring library')[0]);
   assert.equal(document.activeElement,choose(root,'quick-flower'));
   click(find(root,e=>e.getAttribute('aria-label')==='Back to all games')[0]);
   assert.equal(document.activeElement,tile);
