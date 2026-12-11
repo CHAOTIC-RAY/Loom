@@ -162,7 +162,7 @@ function showNutrition(){
   available:nutritionVisible(data.settings),openInsights:nutritionReturn==='Insights',draft,
   save:saveNutritionEntry,remove:removeNutritionEntry,favorite:toggleNutritionFavorite,
   openSheet,closeSheet:()=>sheet.close(),isSheetOpen:()=>sheet.open,back:()=>page(nutritionReturn)});
- const cancel=()=>view.cancelScan();
+ const cancel=event=>{if(event.type!=='close'||!sheet.open)view.cancelScan();};
  sheet.addEventListener('close',cancel);sheet.addEventListener('loom:switch-sheet',cancel);
  disposeTools=()=>{view.stop();sheet.removeEventListener('close',cancel);sheet.removeEventListener('loom:switch-sheet',cancel);};
  main.append(view.root);
