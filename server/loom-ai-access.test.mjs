@@ -39,3 +39,10 @@ test('personal Gemini uses the fixed provider and only fictional text; rejects u
  assert.equal(good.status,200);assert.equal((await good.json()).kind,'reply');assert.equal(seen,1);
  assert.equal((await handleConfiguredAi(request(path,key,payload),env,{fetcher:async()=>Response.json({candidates:[{content:{parts:[{text:'You should take medication now.'}]}}]})})).status,502);
 });
+
+test('worker enables strict redirect rejection for credentials on its original compatibility date',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const c=JSON.parse(await readFile(new URL('../wrangler.json',import.meta.url),'utf8'));
+ assert.ok(!c.compatibility_flags?.includes('no_fetch_redirect_error'));
+ assert.ok(c.compatibility_date>='2026-12-22'||c.compatibility_flags?.includes('fetch_redirect_error'));
+});
