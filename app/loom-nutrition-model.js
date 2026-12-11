@@ -74,12 +74,15 @@ export function parseNutritionLabel(raw){
  const ambiguous=multipleRows||units.size>1||(units.size===1&&serving)||/\bper\s+(?:serving|portion)\b[^\n]{0,30}\bper\s+(?:serving|portion)\b/iu.test(source);
  const basis=units.size===1&&!ambiguous?(units.has('ml')?'100ml':'100g'):serving&&!ambiguous?'serving':null;
  if(ambiguous)return {values:{},basis:null,servingSize,needsReview:true,ambiguous:true};
- const values={};
+ const values={},contested=new Set();
  const numbers=(line,re)=>[...line.matchAll(re)].map(x=>x[1].replace(',','.'));
  const assign=(key,nums)=>{
   const match=[...new Set(nums)];
-  if(match.length!==1||Object.hasOwn(values,key))return;
-  const n=nutritionNumber(match[0],nutrients.find(x=>x[0]===key)[3]);if(n!==null)values[key]=n;
+  if(!match.length||contested.has(key))return;
+  if(match.length>1){contested.add(key);delete values[key];return;}
+  const n=nutritionNumber(match[0],nutrients.find(x=>x[0]===key)[3]);if(n===null)return;
+  if(Object.hasOwn(values,key)&&values[key]!==n){contested.add(key);delete values[key];return;}
+  values[key]=n;
  };
  for(const rawLine of lines){
   // A boxed calorie figure can acquire brackets during OCR. Do not infer unlabeled values or strip arbitrary words.

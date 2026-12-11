@@ -37,3 +37,9 @@ test('silently selecting a column is never permitted, and unknown bases are not 
  assert.equal(parseNutritionLabel('Per 100 g\nFat 1 g 2 g\nCalories 200').ambiguous,true);
 });
 
+
+test('conflicting full-photo and crop readings are not guessed',()=>{
+ const r=parseNutritionLabel('Amount per serving\n| [Calories 100] §\nProtein 5g\nCalories 180\nProtein 5 g');
+ assert.equal(r.basis,'serving');
+ assert.deepEqual(r.values,{protein:5});
+});
