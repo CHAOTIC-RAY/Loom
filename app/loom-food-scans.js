@@ -23,7 +23,7 @@ function scriptApi(name,path){
  return pending;
 }
 
-async function imageCanvas(input,maxEdge,gray=false){
+async function imageCanvas(input,maxEdge){
  let bitmap=null,img,release=()=>{};
  try{
   if(input instanceof Blob){
@@ -47,7 +47,7 @@ async function imageCanvas(input,maxEdge,gray=false){
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(!ctx)throw new Error('Image processing is not supported on this device.');
   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
-  if(gray&&'filter' in ctx)ctx.filter='grayscale(100%) contrast(115%)';
+
   ctx.drawImage(img,0,0,canvas.width,canvas.height);
   return canvas;
  }finally{bitmap?.close();release();}
@@ -122,9 +122,19 @@ function labelLines(text,rank){
   (rank!==2||!/\b(?:saturated|trans)\s+fat\b/i.test(line))&&
   (rank!==6||!/\badded\s+sugars?\b/i.test(line)));
 }
+function enhanceLabel(input){
+ const canvas=document.createElement('canvas');
+ canvas.width=input.width;canvas.height=input.height;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return input;
+ ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+ if('filter' in ctx)ctx.filter='grayscale(100%) contrast(115%)';
+ ctx.drawImage(input,0,0);
+ return canvas;
+}
 function focusCanvas(original){
- const cx=Math.round(original.width*.22),cy=Math.round(original.height*.07);
- const w=Math.max(1,Math.round(original.width*.59)),h=Math.max(1,Math.round(original.height*.85));
+ const cx=Math.floor(original.width*.22),cy=Math.floor(original.height*.07);
+ const w=Math.max(1,Math.floor(original.width*.59)),h=Math.max(1,Math.floor(original.height*.85));
  const scale=Math.max(1,Math.min(3,2300/Math.max(w,h)));
  const focused=document.createElement('canvas');
  focused.width=Math.round(w*scale);focused.height=Math.round(h*scale);
@@ -132,16 +142,16 @@ function focusCanvas(original){
  if(!c)return null;
  c.imageSmoothingQuality='high';
  c.drawImage(original,cx,cy,w,h,0,0,focused.width,focused.height);
- return focused;
+ const enhanced=enhanceLabel(focused);if(enhanced!==focused){focused.width=1;focused.height=1;}return enhanced;
 }
 
 let ocrBusy=false;
 export async function scanNutritionLabel(file){
  if(ocrBusy)throw new Error('A label is already being read.');
  ocrBusy=true;
- let canvas,focused,worker,timeout,expired=false;
+ let canvas,enhanced,focused,worker,timeout,expired=false;
  try{
-  canvas=await imageCanvas(file,2500,true);
+  canvas=await imageCanvas(file,2500);enhanced=enhanceLabel(canvas);
   const api=await scriptApi('Tesseract','tesseract.min.js');
   const work=(async()=>{
    worker=await new Promise((resolve,reject)=>api.createWorker('eng',1,{
@@ -152,7 +162,7 @@ export async function scanNutritionLabel(file){
    }).then(resolve,reject));
    if(expired){await worker.terminate();return '';}
    await worker.setParameters({tessedit_pageseg_mode:'6',user_defined_dpi:'180',preserve_interword_spaces:'1'});
-   const {data}=await worker.recognize(canvas);
+   const {data}=await worker.recognize(enhanced);
    // Never turn OCR into stored nutrition values here. This is review text.
    const first=String(data.text||'').slice(0,12000).trim();
    if(canvas.width<200||canvas.height<220||ocrRows.slice(0,5).every((_,i)=>labelLines(first,i)))return first;
@@ -175,7 +185,7 @@ export async function scanNutritionLabel(file){
   },55000);})]);
  }finally{
   clearTimeout(timeout);if(worker)await worker.terminate().catch(()=>{});
-  if(canvas){canvas.width=1;canvas.height=1;}if(focused){focused.width=1;focused.height=1;}ocrBusy=false;
+  if(canvas){canvas.width=1;canvas.height=1;}if(enhanced&&enhanced!==canvas){enhanced.width=1;enhanced.height=1;}if(focused){focused.width=1;focused.height=1;}ocrBusy=false;
  }
 }
 
