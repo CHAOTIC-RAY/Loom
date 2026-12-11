@@ -84,5 +84,7 @@ test('pill values/schedule and period overlaps must be explicit, guided otherwis
  assert.equal(d.periods.find(p=>p.id==='p3').end,'2026-12-06');
  assert.equal(previewLocalLog('Log period 2026-12-05',d,time).kind,'guided');
  d.settings.mode='pill';
+ assert.equal(previewLocalLog('Log period yesterday',d,time).kind,'preview','Pill view alone cannot identify a hormone');
+ d.settings.profile={context:['hormone-meds']};
  assert.equal(previewLocalLog('Log period yesterday',d,time).kind,'guided');
 });

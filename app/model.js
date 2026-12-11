@@ -12,7 +12,7 @@ export function pretty(s,options={month:'short',day:'numeric'}){return new Date(
 export function week(s){const i=(new Date(s+'T12:00:00Z').getUTCDay()+6)%7;return Array.from({length:7},(_,j)=>shift(s,j-i))}
 export const desireLevels=Object.freeze(['Lower than usual','About usual','Higher than usual']);
 export const profileGoals=Object.freeze(['cycle','pills','mood','desire','hormones']);
-export const profileContexts=Object.freeze(['pcos','hormonal-bc','clinician-care']);
+export const profileContexts=Object.freeze(['pcos','hormonal-bc','hormone-meds','clinician-care']);
 export const memoryTopics=Object.freeze(['cycle','pills','mood','desire','hormones']);
 export const emptyMemory=()=>({name:'',notes:'',topics:[]});
 export function normalizeMemory(input){
@@ -37,7 +37,7 @@ export function normalizeProfile(value){
  return {goals,pillTracking,context,checkinStyle,completed,...(pillProduct?{pillProduct}:{})};
 }
 const goalGuideIds={cycle:['cycle-days','flow'],pills:['pill-record','bleeding'],mood:['journal'],desire:['intimacy'],hormones:['changes','questions']};
-const contextGuideIds={pcos:['pcos','questions'],'hormonal-bc':['pill-record','bleeding'],'clinician-care':['questions']};
+const contextGuideIds={pcos:['pcos','questions'],'hormonal-bc':['pill-record','bleeding'],'hormone-meds':['questions'],'clinician-care':['questions']};
 export function profilePreferences(data){
  // These are explicit interests, not inferred conditions or health predictions.
  const p=normalizeProfile(data?.settings?.profile);

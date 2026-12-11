@@ -12,8 +12,9 @@ const questions=[
  {key:'pillTracking',question:'Do you want pill tracking?',hint:'Use the schedule from your own pack.',form:'tulip',options:[
   [true,'Yes, show pill tracking'],[false,'Not right now']
  ]},
- {key:'context',multi:true,question:'What could make your guides more useful?',hint:'Select any that apply. This helps Loom suggest guides, not make a diagnosis.',form:'poppy',options:[
+ {key:'context',multi:true,question:'What should Loom keep in mind?',hint:'Select any that apply. This helps Loom suggest guides and know when to pause calendar estimates.',form:'poppy',options:[
   ['pcos',"I've been diagnosed with PCOS"],['hormonal-bc','I use hormonal contraception'],
+  ['hormone-meds','I currently take other hormone medicine that may affect my cycle'],
   ['clinician-care','I get care for another hormone-related condition']
  ]},
  {key:'checkinStyle',question:'How should check-ins feel?',form:'cosmos',options:[

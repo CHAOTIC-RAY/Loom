@@ -7,6 +7,7 @@ import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEna
 import {createLoomLoader} from './loom-loader.js';
 import {guidedJournalDraft} from './guided-journal-drafts.js';
 import * as M from './model.js';
+import {cycleDateKind,cycleMedicationForDates} from './ovulation-estimate.js';
 import {mountMascot,resolveMascotAppearance} from './mascot.js';
 
 const topics=[
@@ -97,8 +98,8 @@ export function launchCheckin(date,H,startTopic){
  const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,openNutritionDraft,saveDateMarkers,onSettled=()=>{}}=H;
  const manualJournal=startTopic==='journal-manual';
  const journalMode=manualJournal||startTopic==='journal'||startTopic==='journal-guided';
- const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
- let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
+ const isOtherBleeding=()=>Boolean(cycleMedicationForDates(getData(),date)),appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
+ let initial=M.periodOn(getData(),date),dateKindChoice=null,journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null;
  const recentTalkReplies=[];
  let current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
@@ -270,7 +271,7 @@ export function launchCheckin(date,H,startTopic){
   if(openMeditation){const meditate=button('Meditate with Loom',openMeditation,'talk-tile meditation');meditate.prepend(floralIcon('today','talk-glyph'));tiles.append(meditate)}
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
-   const t=title==='Period dates'&&openMode()==='pill'?'Bleeding dates':title;
+   const t=title==='Period dates'&&isOtherBleeding()?'Bleeding dates':title;
    const b=button('',()=>{echo(t);ask(id)},'talk-tile '+id);b.setAttribute('aria-label',t);if(logged[id])b.setAttribute('aria-description','Saved for this date');
    const badge=logged[id]?node('span',null,'talk-saved'):null;badge?.setAttribute('aria-hidden','true');
    add(b,floralIcon(id==='desire'?glyph:id,'talk-glyph'),node('span',t),badge);tiles.append(b);
@@ -368,7 +369,7 @@ export function launchCheckin(date,H,startTopic){
  }
  function offerLog(line,proposal){
   echo(line);
-  const names={mood:'your mood',energy:'your energy',symptoms:proposal.values?.length===1?'that symptom':'those symptoms',flow:'your flow',pill:'your pill',dates:openMode()==='pill'?'your bleeding dates':'your period start'};
+  const names={mood:'your mood',energy:'your energy',symptoms:proposal.values?.length===1?'that symptom':'those symptoms',flow:'your flow',pill:'your pill',dates:isOtherBleeding()?'your bleeding dates':'your period start'};
   const subject=names[proposal.key];
   display('Would you like to log '+subject+'?','talk');
   pendingLog=proposal;
@@ -423,7 +424,7 @@ export function launchCheckin(date,H,startTopic){
    replyNotice.textContent=M.packDay(getData(),pillDate)?.scheduled?'Choose Taken or Skipped above to confirm. Nothing has been saved.':'There’s no scheduled tablet for that date. You can choose a different day.';
    return;
   }
-  const title=next.key==='dates'&&openMode()==='pill'?'Bleeding dates':topic[1];
+  const title=next.key==='dates'&&isOtherBleeding()?'Bleeding dates':topic[1];
   echo(next.key==='desire'?'A private check-in':next.values?.length?next.values.join(', '):title);
   ask(next.key,0,next.values,next.draft);
  }
@@ -525,23 +526,33 @@ export function launchCheckin(date,H,startTopic){
   if(key==='dates'){
    const latest=M.dateKey(), dateInput=field('date',part?'end':'start',part?dateEnd:dateStart,{max:latest,min:part?dateStart:'',required:true});
    form.append(label(part?'Last day':'Start date',dateInput));
+   if(!initial&&isOtherBleeding())form.append(node('p','Loom suggests Other bleeding for dates that overlap recorded hormone use. Choose Natural period only if that is what you meant to record.','talk-hint'));
    if(initial)form.prepend(node('p','Editing the saved dates from '+M.pretty(initial.start)+' to '+M.pretty(initial.end)+'.','talk-hint'));
    if(!part){
+    const type=node('select');type.name='kind';
+    for(const [value,text] of [['period','Natural period'],['bleeding','Other bleeding (pill-break, spotting, or unsure)']]){
+     const option=node('option',text);option.value=value;type.append(option);
+    }
+    const defaultKind=()=>cycleDateKind(getData(),dateInput.value||date,dateInput.value||date);
+    type.value=initial?.kind??dateKindChoice??defaultKind();
+    type.onchange=()=>{dateKindChoice=type.value};
+    dateInput.onchange=()=>{if(!initial&&!dateKindChoice)type.value=defaultKind()};
+    form.append(label('Record as',type));
     if(initial){
-     const newLabel=openMode()==='pill'?'Log separate bleeding':'Log a separate period';
-     footer.append(button(newLabel,()=>{if(!pending){initial=null;dateStart=dateEnd='';ask('dates')}},'quiet'));
+     const newLabel=isOtherBleeding()?'Log separate bleeding':'Log a separate period';
+     footer.append(button(newLabel,()=>{if(!pending){initial=null;dateKindChoice=null;dateStart=dateEnd='';ask('dates')}},'quiet'));
     }
     const ongoing=button('Still ongoing',()=>{
      if(!form.reportValidity())return;
      dateStart=dateInput.value;dateEnd=latest;
-     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing,'dates');
+     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:dateKindChoice||initial?.kind||cycleDateKind(x,dateStart,latest),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing,'dates');
     });
     form.append(node('p','Still ongoing? Loom can save the dates through today. Update the record later when it ends.','talk-hint'),ongoing);
    }
    form.onsubmit=e=>{
     e.preventDefault();if(part===0){dateStart=dateInput.value;if(dateEnd<dateStart)dateEnd=dateStart;echo('Start date: '+M.pretty(dateStart));ask(key,1);return}
     dateEnd=dateInput.value;
-    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:initial?.kind||(openMode()==='pill'?'bleeding':'period'),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action,'dates');
+    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:dateKindChoice||initial?.kind||cycleDateKind(x,dateStart,dateEnd),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action,'dates');
    };
   }else if(key==='notes'){
    const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});

@@ -6,6 +6,7 @@ import * as M from './model.js';
 import {guide} from './guides.js';
 import {suggestedGuideIds} from './knowledge-library.js';
 import {motionAllowed} from './motion.js';
+import {cycleMedicationForDates,ovulationForecast} from './ovulation-estimate.js';
 import {mountInsightCalendar} from './insight-calendar.js';
 import {resolveMascotAppearance} from './mascot.js';
 
@@ -135,12 +136,13 @@ export function renderDashboard(H){
   for(const icon of b.querySelectorAll('.bento-glyph,.bento-arrow'))icon.setAttribute('aria-hidden','true');
   return b;
  }
- const cycleTile=widget('Cycle',cycle&&mode!=='pill'?'Day '+cycle.day:stats.length?stats.length+' days logged':'No dates yet',mode==='pill'?'Natural cycle history only.':cycle?'From the start date you recorded.':'Open your calendar and past dates.',history,'cycle');
+ const hormone=cycleMedicationForDates(data,now);
+ const cycleTile=widget('Cycle',cycle&&mode!=='pill'&&!hormone?'Day '+cycle.day:stats.length?stats.length+' days logged':'No dates yet',hormone?'Recorded natural periods only.':mode==='pill'?'Natural cycle history only.':cycle?'From the start date you recorded.':'Open your calendar and past dates.',history,'cycle');
  const pillTile=widget('Pills',pill?'Pack day '+pill.day:pillText,pill?pillText:records.length?'View prior doses.':'Set up a pack or see your history.',()=>page('Pills'),'pills');
  const patterns=widget('Patterns',counts.length?counts[0][0]:'Your patterns',counts.length?counts[0][1]+' recorded '+(counts[0][1]===1?'day':'days')+' in the last two weeks.':'See what you’ve logged over 14 days.',()=>page('Patterns'),'patterns');
  const byGoal={cycle:cycleTile,pills:pillTile,mood:patterns,desire:patterns};
  widgets.append(...new Set([...(pref.focus||[]).map(k=>byGoal[k]).filter(Boolean),...(mode==='pill'?[pillTile,cycleTile]:[cycleTile,pillTile]),patterns]));
- const thisPeriod=M.periodOn(data,now),natural=cycle&&mode!=='pill';
+ const thisPeriod=M.periodOn(data,now),natural=cycle&&mode!=='pill'&&!hormone;
  const periodLabel=natural?(thisPeriod?.kind==='period'?'Period · Day ':'Cycle day ')+cycle.day:'Your recorded cycle';
  const measures=node('dl',null,'loom-cycle-stats');
  for(const [name,value] of [
@@ -148,7 +150,7 @@ export function renderDashboard(H){
   ['Last logged period',stats.length===null?'No dates yet':stats.length+' days'],
   ['Recorded cycle range',stats.range?stats.range[0]+'–'+stats.range[1]+' days':'Not enough dates']
  ])measures.append(add(node('div'),node('dt',name),node('dd',value)));
- const record=section('CYCLE SUMMARY',periodLabel,node('p',natural?'Started '+M.pretty(cycle.start)+'. Based on your recorded dates.':'Add past dates to build your cycle summary. Loom does not predict your next period.','muted'),measures,button('View cycle history',history));
+ const record=section('CYCLE SUMMARY',periodLabel,node('p',natural?'Started '+M.pretty(cycle.start)+'. Based on your recorded dates.':'This summary uses dates you recorded as natural periods.','muted'),measures,button('View cycle history',history));
  record.classList.add('loom-cycle-summary');
  const rhythm=node('div',null,'loom-pattern-strip');rhythm.setAttribute('role','group');rhythm.setAttribute('aria-label','Check-ins over the last 14 days');
  for(const day of days){
@@ -165,6 +167,28 @@ export function renderDashboard(H){
  }
  const foot=section('WHEN YOU FEEL LIKE IT','A moment with Loom',node('p','Log one thing or a few. Loom will ask one question at a time.','muted'),primary('Check in with Loom',()=>checkin(now)));
  foot.classList.add('bento-foot');
+ const forecast=ovulationForecast(data,now);
+ const recentBleeding=data.periods.filter(p=>p.kind==='bleeding'&&p.start<=now&&p.end>=days[0]).length;
+ if(recentBleeding)patternsPanel.append(node('p',recentBleeding+(recentBleeding===1?' other bleeding entry':' other bleeding entries')+
+  ' in the last 14 days. These are observations, not predicted periods.','muted'));
+ const note=forecast.info?.message??({
+  pcos:'Loom pauses calendar estimates when PCOS is selected because timing may vary.',
+  history:'Loom needs four recorded natural period start dates to estimate three complete cycles.',
+  'variable-history':'Your recent cycle lengths vary too much for this calendar estimate.',
+  outdated:'The previous estimate has passed. A new recorded natural period can update it.',
+  manual:'Your own calendar mark is shown instead of a new ovulation estimate.',
+  bleeding:'The estimated day overlaps logged bleeding, so Loom is not showing a new estimate.',
+ })[forecast.reason]??'';
+ const dates=forecast.estimate;
+ const forecastCopy='Estimates update on this device as you edit or add natural period dates. Symptoms, mood, pill doses and bleeding that is not a period are not used to calculate a date.';
+ const forecastPanel=!data.settings.discreet&&section('ESTIMATE, NOT A RECORD',dates?'Cycle estimate':'No calendar estimate',
+  dates&&add(node('dl',null,'loom-cycle-stats'),
+   add(node('div'),node('dt','Estimated next period'),node('dd',M.pretty(dates.expectedPeriod))),
+   add(node('div'),node('dt','Estimated ovulation'),node('dd',M.pretty(dates.date)))),
+  note&&node('p',note,'muted'),
+  forecast.info?.source&&H.sourceLink?.('Read the source',forecast.info.source),
+  node('p',forecastCopy+' Estimates do not confirm ovulation and are not for birth control.','muted'));
+ forecastPanel?.classList.add('loom-cycle-estimate');
  const calendar=mountInsightCalendar(H);
  const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
  const daily=renderDailyForYou(H,now),featured=renderFeaturedForYou(H,now);
@@ -172,5 +196,5 @@ export function renderDashboard(H){
  const emptyHero=isEmpty?add(node('section',null,'panel loom-insights-empty'),
   Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:76,height:76}),
   add(node('div'),node('p','GETTING STARTED','eyebrow'),node('h2','Your patterns will bloom here'),node('p','Log a first period date, pill dose, or quick check-in with Loom to start building your timeline.','muted'),primary('Check in with Loom',()=>checkin(now)))):null;
- add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,patternsPanel,calendar,renderGameHistory(H,now),daily,featured,foot);
+ add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,forecastPanel,patternsPanel,calendar,renderGameHistory(H,now),daily,featured,foot);
 }

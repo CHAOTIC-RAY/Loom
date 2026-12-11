@@ -1,6 +1,11 @@
 // Curated public product labels. Product strengths identify a pack, not a dose or schedule.
 const dm=id=>'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid='+id;
 const uk=id=>'https://www.medicines.org.uk/emc/product/'+id+'/smpc';
+const cycleEffectById=Object.freeze({
+ 'yaz-us':'combined','yasmin-us':'combined','microgynon-30-uk':'combined','microgynon-30-ed-uk':'combined',
+ 'cerazette-uk':'ovulation-inhibiting-pop','slynd-us':'ovulation-inhibiting-pop','camila-us':'variable-pop','opill-us':'variable-pop',
+ 'prometrium-100-us':'other-progesterone','prometrium-200-us':'other-progesterone',
+});
 const rows=[
  ['yaz-us','Yaz','US','Combined contraceptive','Drospirenone 3 mg + ethinyl estradiol 20 mcg',['Headache','Nausea','Bleeding changes'],dm('065f33e4-b587-4e66-b896-ca9ab7b7c876')],
  ['yasmin-us','Yasmin','US','Combined contraceptive','Drospirenone 3 mg + ethinyl estradiol 30 mcg',['Headache','Breast tenderness','Nausea'],dm('d7ea6a60-5a56-4f81-b206-9b27b7e58875')],
@@ -14,7 +19,7 @@ const rows=[
  ['prometrium-200-us','Prometrium','US','Oral progesterone, not a contraceptive','Micronized progesterone 200 mg',['Dizziness','Headache','Breast tenderness'],dm('1cf237ff-c4f8-4faa-a7aa-77599c856889')]
 ];
 export const pillCatalog=Object.freeze(rows.map(([id,name,market,type,ingredients,effects,source])=>
- Object.freeze({id,name,market,type,ingredients,effects:Object.freeze(effects),source})));
+ Object.freeze({id,name,market,type,ingredients,effects:Object.freeze(effects),source,cycleEffect:cycleEffectById[id]})));
 const byId=new Map(pillCatalog.map(p=>[p.id,p]));
 export const pillLabel=id=>byId.get(id)||null;
 export const normalizePillLabel=id=>pillLabel(id)?.id??null;
@@ -24,7 +29,43 @@ export function findPillLabels(query) {
  if(q.length<2)return [];
  return pillCatalog.filter(record=>key(record.name).startsWith(q)||key(record.ingredients).startsWith(q)).slice(0,6);
 }
-export const pillEstimatePaused=profile=>Boolean(pillLabel(profile?.pillProduct));
+const cycleEffectNotes=Object.freeze({
+ "combined": [
+  "This combined pill works mainly by preventing ovulation. Bleeding during a pill break is not a reliable cycle start.",
+  "https://www.nhs.uk/contraception/methods-of-contraception/combined-pill/how-to-take-it/"
+ ],
+ "ovulation-inhibiting-pop": [
+  "This progestogen-only pill works mainly by preventing ovulation. Bleeding changes do not show when ovulation happens.",
+  "https://www.cdc.gov/contraception/hcp/usspr/progestin-only-pills.html"
+ ],
+ "variable-pop": [
+  "With this progestogen-only pill, ovulation can still occur, but its timing varies. Bleeding does not show when it happened.",
+  "https://www.cdc.gov/contraception/hcp/usspr/progestin-only-pills.html"
+ ],
+ "other-progesterone": [
+  "This progesterone medicine is not a contraceptive and can cause bleeding after treatment. That bleeding is not a reliable cycle start.",
+  null
+ ],
+ "reported-hormones": [
+  "You marked current hormonal contraception or hormone medicine. Without a verified method and cycle history, Loom cannot estimate timing.",
+  null
+ ],
+ "hormone-pack": [
+  "A pack you marked as hormonal overlaps the cycle dates. Loom needs new natural-period dates outside that pack before estimating.",
+  null
+ ]
+});
+export function cycleEffectInfo(kind,product=null){
+ if(!Object.hasOwn(cycleEffectNotes,kind))return null;
+ const [message,reference]=cycleEffectNotes[kind];
+ return {kind,message,source:product?.id==='cerazette-uk'?product.source:reference??product?.source??null};
+}
+export function cycleMedicationInfo(profile){
+ const product=pillLabel(profile?.pillProduct);
+ if(product?.cycleEffect)return cycleEffectInfo(product.cycleEffect,product);
+ if(profile?.context?.some(x=>x==='hormonal-bc'||x==='hormone-meds'))return cycleEffectInfo('reported-hormones');
+ return null;
+}
 // An optional local model may rank existing public ID candidates. Unrecognised IDs,
 // generated drug facts, partial matches, and unavailable models have no effect.
 export async function suggestPillLabel(query,model=globalThis.LanguageModel){

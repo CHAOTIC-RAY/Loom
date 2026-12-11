@@ -1,6 +1,6 @@
 import {getSpriteKernel} from './mascot-pixels.js';
 import {dateKey,periodOn} from './model.js';
-import {estimatedOvulation} from './ovulation-estimate.js';
+import {estimatedOvulation,cycleMedicationForDates} from './ovulation-estimate.js';
 const TAU=2*Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),mix=(a,b,t)=>a+(b-a)*t;
 function ease(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
 const tintBloomArtwork=source=>source;
@@ -633,7 +633,7 @@ export function cycleMascotLook(phase){
  return Object.hasOwn(cycleSkins,phase)?lookFor(cycleSkins[phase]):null;
 }
 function mascotCyclePhase(data,date){
- if(data?.settings?.discreet||data?.settings?.mode==='pill'||!data?.periods?.length||date>dateKey())return '';
+ if(data?.settings?.discreet||data?.settings?.mode==='pill'||!data?.periods?.length||date>dateKey()||cycleMedicationForDates(data,date))return '';
  if(periodOn(data,date)?.kind==='period')return 'period';
  const estimate=estimatedOvulation(data,date);
  if(!estimate)return '';

@@ -24,7 +24,8 @@ import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
 import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
-import {pillLabel} from './loom-pill-catalog.js';
+import {cycleDateKind,cycleMedicationForDates} from './ovulation-estimate.js';
+import {pillLabel,cycleEffectInfo} from './loom-pill-catalog.js';
 import {read,transact,erase,startSample,exitSample,restore,recoverRaw,saveCalendarMarks,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour,readNutrition,setNutritionEnabled,saveNutritionEntry,removeNutritionEntry,toggleNutritionFavorite} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
@@ -293,13 +294,14 @@ function showToday(){
  }).catch(()=>{});
  const viewing=selected!==now?add(node('p',null,'home-viewing'),node('span','Viewing '+selectedLabel),button('Back to today',()=>visit(now),'quiet')):null;
  const dose=data.pills[selected];
- const status=pill?(pack?'Pack day '+pack.day:'No pack yet'):(d?(p&&p.kind==='period'?'Period · Day ':'Cycle day ')+d.day:'No period logged');
- const detail=pill?(pack?pack.p.name+' · '+(pack.scheduled?(selected>now?'Scheduled':state(dose)):'No pill scheduled'):null):(d?'Started '+M.pretty(d.start):null);
+ const hormone=cycleMedicationForDates(data,selected);
+ const status=pill?(pack?'Pack day '+pack.day:'No pack yet'):(p?.kind==='bleeding'?'Bleeding logged':hormone?'Calendar estimate paused':d?(p&&p.kind==='period'?'Period · Day ':'Cycle day ')+d.day:'No period logged');
+ const detail=pill?(pack?pack.p.name+' · '+(pack.scheduled?(selected>now?'Scheduled':state(dose)):'No pill scheduled'):null):(hormone?'Medication context can make cycle timing unreliable.':d?'Started '+M.pretty(d.start):null);
  const pillAction=selected>now?'Review schedule':pack?(pack.scheduled?'Check in with Loom':'Review schedule'):'Set up with Loom';
  const openPill=()=>{if(pastOrToday&&(!pack||pack.scheduled)){checkin(selected,'pill');return}pillsDay=selected;page('Pills')};
  const openDates=()=>pastOrToday?periodEditor(p,selected):periodEditor(null,now);
  const summary=discreet?null:section(pill?'PILL STATUS':'CYCLE',status,detail&&node('p',detail,'muted bloom-summary-detail'),
-  add(node('div',null,'bloom-summary-actions'),primary(pill?pillAction:!pastOrToday?'Log today':p?'Edit period dates':'Log period',pill?openPill:openDates),
+  add(node('div',null,'bloom-summary-actions'),primary(pill?pillAction:!pastOrToday?'Log today':p?(p.kind==='bleeding'?'Edit bleeding dates':'Edit period dates'):hormone?'Log bleeding':'Log period',pill?openPill:openDates),
    pill?null:button('Cycle history',history,'quiet bloom-history')));
  if(summary){summary.classList.add('bloom-summary');if(pill)summary.classList.add('pill-checkin-tile');if(!detail)summary.classList.add('bloom-summary-empty');const mark=floralIcon(pill?'pill':'cycle','bloom-summary-glyph');summary.append(mark)}
  const openCheckin=()=>checkin(pastOrToday?selected:now);
@@ -310,7 +312,7 @@ function showToday(){
  if(!discreet&&(mood||log?.energy))garden.dataset.aura=mood?mood.toLowerCase().replace(/\s+/g,'-'):'logged';
  const pillDue=pill&&pack?.scheduled&&!dose&&selected===now;
  const askSymptoms=!discreet&&!pill&&selected===now&&!Array.isArray(log?.symptoms);
- const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':askSymptoms?'Have you noticed any symptoms today?':!log&&d&&!pill?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
+ const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':askSymptoms?'Have you noticed any symptoms today?':!log&&d&&!pill&&!hormone?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
  garden.dataset.form=form;
  const tapTarget=pillDue?()=>checkin(now,'pill'):openCheckin;
  const speechAction=askSymptoms?()=>checkin(now,'symptoms'):tapTarget;
@@ -361,12 +363,15 @@ function showToday(){
 }
 function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'Edit recorded dates':'Log dates',(f,err)=>{
   f.append(node('p','Use the same start and end for a single day.','muted'));
+  if(cycleMedicationForDates(data,date))f.append(node('p','Pill-break bleeding and unexpected bleeding can be logged separately from natural periods.','muted'));
   const start=field('date','start',p?.start||date,{max:now,required:true}),end=field('date','end',p?.end||date,{max:now,required:true});
-  start.onchange=()=>{if(end.value<start.value)end.value=start.value};
-  const type=node('select');type.name='kind';for(const [v,t] of [['period','Period'],['bleeding','Recorded bleeding (not a natural period)']]){const o=node('option',t);o.value=v;type.append(o)}type.value=p?.kind||(data.settings.mode==='pill'?'bleeding':'period');
+  start.onchange=()=>{if(end.value<start.value)end.value=start.value;updateKind()};
+  const type=node('select');type.name='kind';for(const [v,t] of [['period','Natural period'],['bleeding','Other bleeding (pill-break, spotting, or unsure)']]){const o=node('option',t);o.value=v;type.append(o)}let kindChosen=Boolean(p);type.onchange=()=>{kindChosen=true;};
+  const updateKind=()=>{if(!kindChosen)type.value=cycleDateKind(data,start.value||date,end.value||date);};
+  end.onchange=updateKind;type.value=p?.kind||cycleDateKind(data,date);
   f.append(label('Start date',start),label('Last recorded day',end),label('Record as',type));
   submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true,journalLog:true}),err);
-  if(p)f.append(button(data.settings.mode==='pill'?'Log separate bleeding':'Log a separate period',()=>periodEditor(null,''),'quiet'),button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
+  if(p)f.append(button(cycleMedicationForDates(data,date)?'Log separate bleeding':'Log a separate period',()=>periodEditor(null,''),'quiet'),button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
  })}
 let checkinState=null,checkinSequence=0;
 function checkin(date,topic){
@@ -479,7 +484,7 @@ function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=
  const fields=add(node('div',null,'toolbar'),primary(p?'Add a new pack':'Set up a pack',()=>packEditor()),p&&button('Edit '+p.name,()=>packEditor(p)),button('Reminder',reminder));
  main.append(fields);
  const product=!data.settings.demo&&pillLabel(data.settings.profile?.pillProduct);
- if(product)main.append(section('SAVED PILL',product.name,node('p',product.ingredients),node('p',product.type+' · '+product.market+' label','muted'),node('p','Calendar ovulation estimates are paused while this hormone pill is saved.','muted'),sourceLink('Open the official product label',product.source),button('Edit saved pill',()=>personalize(true),'quiet')));
+ if(product)main.append(section('SAVED PILL',product.name,node('p',product.ingredients),node('p',product.type+' · '+product.market+' label','muted'),node('p',cycleEffectInfo(product.cycleEffect,product)?.message,'muted'),sourceLink('Open the official product label',product.source),button('Edit saved pill',()=>personalize(true),'quiet')));
  if(p){const grid=node('div',null,'blister');for(let i=0;i<p.count+p.breakDays;i++){const k=M.shift(p.start,i),v=data.pills[k],b=button(String(i+1)+(v==='taken'?' ✓':v==='skipped'?' –':''),()=>{pillsDay=k;render();main.querySelector('.blister [aria-pressed=true]')?.focus()},'pill-slot '+(v||'')+(i>=p.count?' pause':''));b.setAttribute('aria-pressed',String(day===k));b.setAttribute('aria-label','Pack day '+(i+1)+', '+M.pretty(k)+', '+(i>=p.count?'no pill scheduled':state(v)));grid.append(b)}main.append(section('PACK OVERVIEW',p.name,grid,node('p','Filled = recorded. Dashed = no pill scheduled.','muted')))}
  const picker=field('date','pill-date',day);picker.onchange=()=>{if(M.validDate(picker.value)){pillsDay=picker.value;render();$('pill-date')?.focus()}};picker.id='pill-date';
  const actions=node('div',null,'toolbar');
@@ -494,7 +499,7 @@ function packEditor(p){
  mountPackChat({pack:p,sheet,node,add,button,primary,openSheet,sourceLink,avatar:resolveMascotAppearance(data,selected).src,onSave:values=>save(x=>{
   if(p){
    const saved=x.packs.find(pack=>pack.id===p.id);
-   if(!saved||['name','start','count','breakDays','leaflet'].some(k=>saved[k]!==p[k]))throw Error('This saved pack changed. Close setup and open it again.');
+   if(!saved||['name','start','count','breakDays','leaflet','cycleHormonal'].some(k=>saved[k]!==p[k]))throw Error('This saved pack changed. Close setup and open it again.');
   }
   M.packRecord(x,{id:p?.id||crypto.randomUUID(),...values},today());
   x.settings.mode='pill';pillsDay=x.packs.some(y=>y.start<=today()&&M.delta(today(),y.start)<y.count+y.breakDays)?today():values.start;

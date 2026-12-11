@@ -90,7 +90,7 @@ test('automatic estimate is withheld for insufficient, erratic or hormonally aff
  d.settings.profile={context:['pcos']};
  assert.equal(estimatedOvulation(d,today),null);
  d.settings.profile=null;
- d.packs=[{start:'2026-10-01',count:21,breakDays:7}];
+ d.packs=[{start:'2026-10-01',count:21,breakDays:7,cycleHormonal:true}];
  assert.equal(estimatedOvulation(d,today),null);
  d.packs=[];
  d.periods.push({kind:'bleeding',start:'2026-12-14',end:'2026-12-15'});

@@ -28,7 +28,7 @@ export function renderPillLookup({node,add,button,sourceLink,state,onSelect}){
   if(saved&&q.length>=2&&!matches.some(p=>p.id===saved.id))list.prepend(add(node('p',null,'muted'),
    node('span','Saved: '+saved.name+' '),button('Remove',()=>select(null),'quiet')));
   status.textContent=suggestion?'Possible match. Check the name and ingredients on your pack.':
-   q.length>=2?(matches.length?'Compare the name and strength with your own pack.':'No verified match in Loom. You can skip this step and still track pills.'):
+   q.length>=2?(matches.length?'Compare the name and strength with your own pack.':'No verified match in Loom. If this is a hormone medicine that can affect your cycle, tell Loom on the next screen. You can still track your pills.'):
    saved?'Pack match saved in this draft.':'Check the name and strength printed on your pack.';
   if(!matches.length&&q.length>=2){
    if(aiPossible&&/^[a-z]{3,32}$/i.test(q)) {

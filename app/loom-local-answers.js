@@ -1,3 +1,4 @@
+import {cycleMedicationForDates} from './ovulation-estimate.js';
 import {dateKey,validDate,shift,week,periodOn,packDay,delta,normalizeMemory,normalizeProfile,symptoms,moods,desireLevels,dose,periodRecord} from './model.js';
 
 const categories=Object.freeze({
@@ -10,7 +11,7 @@ const fields=['mood','energy','desire','symptoms','flow'];
 const examples=['What are my saved preferences?','When was my last period?','Did I log my pill yesterday?','What did I log today?'];
 const dateExamples=['What was my mood today?','What symptoms did I log yesterday?','Show my pill history for the last 7 days'];
 const labels={cycle:'Periods and cycle',pills:'Pill routines',mood:'Mood and energy',desire:'Sexual desire',hormones:'Learning about hormones'};
-const contexts={pcos:'Clinician-diagnosed PCOS selected','hormonal-bc':'Hormonal contraception selected','clinician-care':'Care for another hormone-related condition selected'};
+const contexts={pcos:'Clinician-diagnosed PCOS selected','hormonal-bc':'Hormonal contraception selected','hormone-meds':'Hormone medicine selected','clinician-care':'Care for another hormone-related condition selected'};
 const clean=q=>String(q??'').slice(0,350).trim().toLowerCase().replaceAll('’',"'").replaceAll('–','-');
 const item=(key,text,date=null,label=categories[key][0])=>({label,text,date,source:categories[key][1]});
 const response=(message,items=[],suggestions=[])=>({message,items,suggestions});
@@ -196,7 +197,7 @@ export function previewLocalLog(command,data,{now=dateKey(),revealed=false}={}){
  if(!date)return guide(when.problem||'Tell me the day first, such as today, yesterday or YYYY-MM-DD. Or open the guided logger.');
  if(key==='period'){
   const end=when.end||date;
-  if(savedValue||data.settings.mode==='pill'||data.periods.some(p=>p.start<=end&&p.end>=date))
+  if(savedValue||cycleMedicationForDates(data,date,end)||data.periods.some(p=>p.start<=end&&p.end>=date))
    return guide('Use the guided logger to review overlapping dates or distinguish a period from other bleeding.');
   return {kind:'preview',key,date,end,label:'Period dates',value:date===end?date:date+' through '+end};
  }
@@ -213,7 +214,7 @@ export function previewLocalLog(command,data,{now=dateKey(),revealed=false}={}){
 export function applyLocalLog(data,log,{now=dateKey(),id=()=>crypto.randomUUID()}={}){
  if(log?.kind!=='preview'||!validDate(log.date)||log.date>now)throw Error('Please review a valid date before saving.');
  if(log.key==='period'){
-  if(data.settings.mode==='pill')throw Error('Open the guided logger to choose the recorded bleeding type.');
+  if(cycleMedicationForDates(data,log.date,log.end))throw Error('Open the guided logger to choose the recorded bleeding type.');
   return periodRecord(data,{id:id(),start:log.date,end:log.end,kind:'period'},now);
  }
  if(!Object.hasOwn(commandTopic,log.key))throw Error('This record type is not supported.');

@@ -42,6 +42,7 @@ export function parsePackAnswer(key,input,{today=dateKey()}={}){
 
 export function mountPackChat({pack,sheet,node,add,button,primary,openSheet,sourceLink,avatar,onSave}){
  const draft=pack?{name:pack.name,start:pack.start,count:pack.count,breakDays:pack.breakDays,leaflet:pack.leaflet||''}:{};
+ let cycleHormonal=pack?.cycleHormonal===true;
  const chat=node('section',null,'loom-pack-chat');
  const history=node('div',null,'loom-pack-history');history.setAttribute('aria-label','Your answers so far');
  const active=node('div',null,'loom-pack-active');
@@ -116,17 +117,20 @@ export function mountPackChat({pack,sheet,node,add,button,primary,openSheet,sour
    edit.setAttribute('aria-label','Change '+step.label.toLowerCase());
    fields.append(add(node('div',null,'loom-pack-review-row'),node('dt',step.label),node('dd',showValue(step,draft[step.key])),edit));
   }
+  const hormonal=Object.assign(node('input'),{type:'checkbox',checked:cycleHormonal});
+  hormonal.onchange=()=>{cycleHormonal=hormonal.checked;};
+  const hormoneChoice=add(node('label',null,'field'),node('span','This pack is hormonal contraception or another hormone medicine that can affect bleeding.'),hormonal);
   const save=primary('Save confirmed pack',async()=>{
    if(saving)return;
    saving=true;error.textContent='';
    const controls=[...chat.querySelectorAll('button,input'),sheet.querySelector('.close')].filter(Boolean);
    for(const e of controls)e.disabled=true;
-   try{await onSave({...draft});}
+   try{await onSave({...draft,...(cycleHormonal?{cycleHormonal:true}:{})});}
    catch(e){if(chat.isConnected)error.textContent=e.message;}
    finally{saving=false;for(const e of controls)e.disabled=false;}
   });
   const questions=button('Check the leaflet first',showPause);
-  const panel=add(node('section',null,'loom-pack-composer'),fields,
+  const panel=add(node('section',null,'loom-pack-composer'),fields,hormoneChoice,
    node('p','Save only if you’ve checked this schedule against your own pack or confirmed it with a pharmacist or prescriber. Loom doesn’t set doses.','muted'),
    add(node('div',null,'loom-pack-actions'),save,questions));
   active.replaceChildren(add(node('div',null,'loom-pack-bubble'),node('p','Loom · Review','eyebrow'),heading),panel,error);
