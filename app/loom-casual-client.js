@@ -140,9 +140,10 @@ globalThis.addEventListener?.('storage',event=>{
 });
 const personalKeyOk=(kind,key)=>kind==='gemini'?/^(?:[A-Za-z0-9_-]{30,128}|AQ\.[A-Za-z0-9_-]{30,125})$/u.test(key):
  kind==='openrouter'&&/^sk-or-v1-[A-Za-z0-9_-]{40,150}$/u.test(key);
-export function configurePersonalAi(kind,input){
+export function configurePersonalAi(kind,input,{enableFollowups=false}={}){
  const key=String(input??'').trim();
  if(!topicFollowupsSupported()||!personalKeyOk(kind,key))return false;
+ if(enableFollowups&&!setFollowupsEnabled(true))return false;
  void dropShared().catch(()=>{});
  if(kind==='gemini')lockCasual();
  aiConnection={kind,key};clearFollowupCooldown();return true;

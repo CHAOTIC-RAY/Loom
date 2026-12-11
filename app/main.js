@@ -662,12 +662,12 @@ function showWelcomeTour(){
    return true;
   }});
 }
-function openAiConnection(onConnected=()=>{}){
+function openAiConnection(onConnected=()=>{},{geminiOnly=false}={}){
  const status=node('p','','muted');status.setAttribute('role','status');
  const content=node('div',null,'stack');
  let account, busy=false;
- const activate=()=>{
-  if(!setFollowupsEnabled(true)){status.textContent='Loom could not save your choice.';return;}
+ const activate=(saved=false)=>{
+  if(!saved&&!setFollowupsEnabled(true)){status.textContent='Loom could not save your choice.';return;}
   sheet.close();onConnected();toast('AI follow-ups are on.');
  };
  const google=button('Use an approved Google account',async()=>{
@@ -694,14 +694,20 @@ function openAiConnection(onConnected=()=>{}){
  const provider=node('select');
  for(const [value,name] of [['gemini','Google Gemini'],['openrouter','OpenRouter']])provider.append(Object.assign(node('option',name),{value}));
  const key=Object.assign(node('input'),{type:'password',autocomplete:'off',spellcheck:false,maxLength:160,required:true});
- const use=primary('Use key for this session',()=>{});
+ const use=primary(geminiOnly?'Use Gemini for this session':'Use key for this session',()=>{});
  use.type='submit';use.onclick=null;
- const form=add(node('form',null,'stack'),label('AI provider',provider),label('Personal API key',key),use);
+ const form=add(node('form',null,'stack'),!geminiOnly&&label('AI provider',provider),label(geminiOnly?'Gemini API key':'Personal API key',key),use);
  form.addEventListener('submit',event=>{
   event.preventDefault();const value=key.value;key.value='';
-  if(!configurePersonalAi(provider.value,value)){status.textContent='That key does not match the selected provider.';return;}
-  activate();
+  if(!configurePersonalAi(geminiOnly?'gemini':provider.value,value,{enableFollowups:geminiOnly})){status.textContent=geminiOnly?'Loom could not use that Gemini key. Check the key and try again.':'That key does not match the selected provider.';return;}
+  activate(geminiOnly);
  });
+ if(geminiOnly){
+  add(content,node('p','Loom works without AI. Gemini receives broad topics, not your name, email, chat text, journal, or health records.'),
+   node('p','This switches follow-ups and generic greetings to Gemini for this session. Loom never saves the key. Google may charge your account.','muted'),form,status);
+  openSheet('OPTIONAL AI','Gemini API key',content);
+  return;
+ }
  personal.append(node('p','Loom keeps the key in memory until you close the app. Gemini handles everyday follow-ups and generic greetings without switching to another provider. Health guides stay source-based. Your provider may charge your account.','muted'),form);
  add(content,node('p','Loom works without AI. If you turn it on, only a broad topic goes to the provider, not your name, email, chat text, journal, or health records. Loom remembers an approved Google AI connection on this device until you turn it off or sign out.'),google,personal,status);
  openSheet('OPTIONAL AI','Connect AI follow-ups',content);
@@ -766,28 +772,40 @@ function showSetup(){
 function showSettings(){
  const demo=data.settings.demo,native=window.LoomAndroid,
  toggle=(name,key,msg)=>{const b=button(name,async()=>{const value=!data.settings[key];if(await save(x=>x.settings[key]=value,msg)){main.querySelector('[data-setting='+key+']')?.focus({preventScroll:true});if(key==='autoCheck')checkUpdates()}});b.dataset.setting=key;b.setAttribute('aria-pressed',String(Boolean(data.settings[key])));return b};
- const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h2',name),detail&&node('p',detail,'muted'),rows.some(Boolean)&&add(node('div',null,'stack settings-actions'),...rows));where.append(panel);return panel};
- const prefs=node('div',null,'settings-grid');
+ const stack=node('div',null,'settings-groups');
+ const jumps=node('nav',null,'settings-jumps');jumps.setAttribute('aria-label','Settings sections');
+ const group=(name,id,glyph)=>{
+  const heading=Object.assign(node('h2',name),{id:'settings-'+id,tabIndex:-1});
+  const list=node('div',null,'settings-grid');
+  const section=add(node('section',null,'settings-group'),add(node('div',null,'settings-group-heading'),floralIcon(glyph),heading),list);
+  section.setAttribute('aria-labelledby',heading.id);
+  const jump=node('a',name);jump.href='#'+heading.id;
+  jump.addEventListener('click',event=>{event.preventDefault();heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});});
+  jumps.append(jump);stack.append(section);return list;
+ };
+ const prefs=group('Preferences','preferences','settings'),privateData=group('Privacy & data','privacy','journal'),device=group('AI & device','device','tools');
+ const actions=(...rows)=>add(node('div',null,'settings-actions'),...rows);
+ const details=(name,...rows)=>rows.some(Boolean)&&add(node('details',null,'settings-details'),node('summary',name),actions(...rows));
+ const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h3',name),detail&&node('p',detail,'settings-note'),rows.some(Boolean)&&actions(...rows));where.append(panel);return panel};
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
  const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=clearGameHistory();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
- main.append(backArrow(button,()=>page('Tools'),'Back to Tools','loom-tools-back'),title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
+ main.append(backArrow(button,()=>page('Tools'),'Back to Tools','loom-tools-back'),title('YOUR LOOM','Settings'),jumps,stack);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
  const replay=!demo&&button('Replay app walkthrough',()=>enterWelcomeTour({replay:true}));
  if(replay)replay.id='replay-app-walkthrough';
- const styleText={brief:'Today check-ins: Keep it short.',reflective:'Today check-ins: Make space to reflect.'}[checkinStyle];
- appendGroup(prefs,'Personalization',completed?'Review your answers without clearing your journal or Loom memory.':'Answer at your own pace. Every question is optional.',redo,replay,
-  styleText&&node('p',styleText,'muted'),
-  data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>updateCycleProfile(x,M.emptyProfile()),'Preferences cleared',{close:true}))));
+ const styleText={brief:'Check-ins: Brief',reflective:'Check-ins: Reflective'}[checkinStyle];
+ appendGroup(prefs,'Appearance',null,label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),details('Layout options',toggle('Right-to-left layout preview','rtl','Layout saved')));
+ appendGroup(prefs,'Personalization',styleText||null,redo,replay,
+  details('Reset options',data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>updateCycleProfile(x,M.emptyProfile()),'Preferences cleared',{close:true})))));
  const settingsCompanion=mountReadingDock({mount:main,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'settings-ask-loom'});
  settingsCompanion.classList.add('loom-settings-dock');
- appendGroup(prefs,'Appearance','Choose your theme and how much Loom moves.',label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved'));
- appendGroup(prefs,'Tracking','Change what you track without deleting entries.',button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals));
+ appendGroup(prefs,'Tracking',null,button('Tracking: '+(data.settings.mode==='pill'?'Pills':'Cycle'),tracking),button('Personalize guide topics',goals));
+ appendGroup(privateData,'Privacy','Discreet Home hides tracking details on Today and pauses reading history. Your records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Partner sharing',()=>page('Partner')));
  const memory=M.normalizeMemory(data.settings.memory), hasMemory=Boolean(memory.name||memory.notes||memory.topics.length);
- appendGroup(prefs,'Loom memory','Choose what Loom remembers on this device. Personal notes are for you; only the topics you choose shape suggestions.',!demo&&button('View or edit Loom memory',editLoomMemory),
-  !demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true}))));
- appendGroup(prefs,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?'Manage discreet alerts on this device.':'Background reminders are available in the Android app, not in the browser.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
- appendGroup(prefs,'Privacy','Discreet Home hides cycle, pill and check-in details on Today and pauses reading history. Records stay on this device.',toggle('Discreet Home','discreet','Home privacy setting saved'),!demo&&button('Partner sharing',()=>page('Partner')));
+ appendGroup(privateData,'Loom memory','Only the topics you choose shape suggestions. Your notes stay private.',!demo&&button('View or edit Loom memory',editLoomMemory),
+  details('Reset options',!demo&&hasMemory&&button('Clear Loom memory',()=>confirmSheet('Clear Loom memory?','This clears the name, note, and topics saved here. It does not delete your journal or setup answers.',()=>save(x=>x.settings.memory=M.emptyMemory(),'Loom memory cleared',{close:true})))));
+
  if(typeof native?.screenshotsAllowed==='function'&&typeof native?.setScreenshotsAllowed==='function'){
   const capture=button('Allow screenshots',()=>{
    if(native.screenshotsAllowed()){native.setScreenshotsAllowed(false);return;}
@@ -805,7 +823,7 @@ function showSettings(){
    if(!capture.isConnected){removeEventListener('loom:screenshot-privacy',refreshCapture);return;}
    update();
   });
-  appendGroup(prefs,'Screenshots','Screenshots are on by default. Turn them off here to protect what’s on screen. Startup errors can always be captured.',capture,status);
+  appendGroup(privateData,'Screenshots','Startup errors can always be captured.',capture,status);
  }
  if(topicFollowupsSupported()&&!demo){
   const focus=()=>main.querySelector('#loom-ai-followup-setting')?.focus({preventScroll:true});
@@ -815,7 +833,9 @@ function showSettings(){
    else openAiConnection(()=>render());
   });
   toggle.id='loom-ai-followup-setting';toggle.setAttribute('aria-pressed',String(topicFollowupsEnabled()));
-  appendGroup(prefs,'AI follow-ups','Loom replies on this device. For everyday topics, AI can add a follow-up question.',toggle,
+  const gemini=button(aiConnectionType()==='gemini'?'Replace Gemini API key':'Add Gemini API key',()=>openAiConnection(()=>{render();main.querySelector('#loom-gemini-key-setting')?.focus({preventScroll:true});},{geminiOnly:true}));
+  gemini.id='loom-gemini-key-setting';
+  appendGroup(device,'AI follow-ups','Optional follow-up questions for everyday topics.',toggle,gemini,
    aiConnectionType()==='shared'&&button(onNative()?'Sign out of Google (AI and backup)':'Sign out of Google AI',async()=>{
     if(await signOutSharedAi())toast('Signed out of Google.');
     else toast('AI is off, but Google sign-out did not complete.');
@@ -836,14 +856,19 @@ function showSettings(){
    else openSheet('YOUR CHOICE','AI guides',node('p',guideDraftDisclosure),primary('Allow AI guides',()=>apply(true)));
   });
   toggle.id='loom-ai-guide-setting';toggle.setAttribute('aria-pressed',String(guideDraftsEnabled()));
-  appendGroup(prefs,'AI guide fallback','When there’s no local match, Loom can assemble a general guide from checked sources. Private writing stays on this device.',toggle);
+  appendGroup(device,'AI guides','Creates a guide from checked sources when there’s no local match. Private writing stays on this device.',toggle);
  }
- const backups=appendGroup(prefs,'Journal & backups','Export a copy before clearing app data or switching devices. Cloud backup is optional and never automatic.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger'));
- if(!demo)backups.append(createCloudBackupSettings({
+ appendGroup(privateData,'Journal data','Export a copy before clearing data or switching devices.',!demo&&button('Export my data (JSON)',exportBackup),!demo&&button('Import backup (JSON)',()=>importBackup()),details('More data options',!demo&&button('Load a sample journal',sample),!demo&&button('Delete all local data',eraseJournal,'danger')));
+ if(!demo){
+  const backup=createCloudBackupSettings({
   getJournal:read,
   restoreJournal:async choice=>{data=await restore(choice);selected=today();reconcileReminder();page('Today');checkUpdates();toast('Encrypted backup restored')},
-  saveLocalBackup:exportBackup
- }));
+   saveLocalBackup:exportBackup
+  });
+  backup.classList.add('panel','settings-section','settings-backup');
+  privateData.append(backup);
+ }
+ appendGroup(device,'Reminders',demo?'Sample mode does not change real reminders.':onNative()?null:'Background reminders are available in the Android app.',onNative()&&!demo&&button(data.settings.reminder?'Daily reminder: '+data.settings.reminder:'Set a reminder',reminder));
  if(native?.checkForUpdates&&native.updatesSupported?.()!==false&&!demo){
   const cached=native.availableVersion?.(),stage=native.updateDownloadState?.();
   if(stage&&stage!=='idle'&&nowUpdate.state==='idle')nowUpdate={state:stage,version:cached||''};
@@ -865,12 +890,12 @@ function showSettings(){
    nowUpdate={state:'idle',version:''};refreshUpdateUI();checkUpdates(true);
   });
   previews.setAttribute('aria-pressed',String(Boolean(native.updatePreviews?.())));
-  appendGroup(prefs,'Android updates','Loom '+native.installedVersion()+' · Downloads are verified before Android asks you to install. Test releases may have bugs.',
-   toggle('Check automatically','autoCheck','Update preference saved'),native.setAutomaticUpdateDownloads&&unmetered,native.setUpdatePreviews&&previews,
-   update,check,native.downloadAvailableUpdate&&get,native.installAvailableUpdate&&install);
+  appendGroup(device,'Android updates','Loom '+native.installedVersion()+' · Downloads are verified before installation.',
+   toggle('Check automatically','autoCheck','Update preference saved'),update,check,native.downloadAvailableUpdate&&get,native.installAvailableUpdate&&install,
+   details('More update options',native.setAutomaticUpdateDownloads&&unmetered,native.setUpdatePreviews&&previews,native.setUpdatePreviews&&node('p','Test releases may have bugs.','muted')));
   refreshUpdateUI();
  }
- appendGroup(prefs,'About Loom','A private cycle and pill journal. Loom shows your records and educational guides, not medical advice.',button('Browse guides',()=>page('Guides')));
+ appendGroup(device,'About Loom','A private cycle and pill journal. Guides are educational, not medical advice.',button('Browse guides',()=>page('Guides')));
 }
 function editLoomMemory(){
  const current=M.normalizeMemory(data.settings.memory);
