@@ -82,7 +82,8 @@ try{
  assert.deepEqual(await result(),[{completed:true,consent:{casualReflectionConsent:true}}]);
  await run('mount({})');await finalStep();await btn('Finish setup');
  assert.deepEqual(await result(),[{completed:true,consent:{casualReflectionConsent:false}}]);
- await run('mount({})');await finalStep();await toggle();await btn('Skip setup');
+ await run('mount({})');await finalStep();await toggle();
+ for(let i=0;i<6;i++)await btn('Back');await btn('Skip setup');
  assert.deepEqual(await result(),[{completed:false}]);
  await run('mount({casualReflectionSupported:false})');await finalStep();
  assert.equal(await checked(),null);await btn('Finish setup');assert.deepEqual(await result(),[{completed:true}]);

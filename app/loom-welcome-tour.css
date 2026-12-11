@@ -108,3 +108,11 @@
  .loom-welcome-name-slide .loom-welcome-visual img{inline-size:clamp(86px,22vw,132px)}
  .loom-welcome-name-slide+.loom-welcome-actions .primary:only-child{width:100%}
 }
+
+.loom-welcome-tour .loom-welcome-dock{inline-size:100%;margin-block:0 2px}
+.loom-welcome-dock .loom-welcome-name-field{inline-size:100%}
+.loom-welcome-tour[data-welcome-step=name] .loom-welcome-dock{margin-block-start:auto}
+.loom-welcome-name-slide .loom-welcome-copy{gap:8px}
+@media(max-width:719px){
+ .loom-welcome-tour[data-welcome-step=name] .loom-welcome-name-slide{margin-block-start:clamp(8px,7dvh,50px)}
+}

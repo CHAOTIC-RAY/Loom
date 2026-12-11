@@ -106,5 +106,5 @@ export function renderSetupMaterials({node,add,button,sourceLink}){
  }
  query.addEventListener('input',()=>{status.textContent='';output.replaceChildren()});
  form.addEventListener('submit',event=>{event.preventDefault();go(query.value);});
- return add(section,picks,node('p','Swipe or scroll for more topics.','muted loom-setup-material-scroll-tip'),form,status,output);
+ return add(section,picks,node('p','Swipe or scroll for more topics.','muted loom-setup-material-scroll-tip'),status,output,form);
 }

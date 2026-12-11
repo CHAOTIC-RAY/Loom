@@ -36,6 +36,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  const guide=node('figure',null,'loom-profile-character');
  guide.setAttribute('aria-hidden','true');
  const content=node('div',null,'loom-profile-content');
+ const footer=node('footer',null,'loom-profile-footer loom-setup-dock');
  const header=node('header',null,'loom-profile-header');
  const exit=editing?button('',()=>{if(!pending)onExit();},'quiet close'):
   button('Skip setup',()=>void complete(emptyProfile(),[],false),'quiet loom-profile-text');
@@ -43,13 +44,13 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   exit.setAttribute('aria-label','Cancel setup changes');
   add(exit,floralIcon('close'));
  }
- add(header,node('h1',editing&&draft.completed?'Your preferences':'Set up Loom'),exit);
+ add(header,node('h1',editing&&draft.completed?'Your preferences':'Set up Loom'),editing?exit:null);
  const error=node('p','','error');
  error.setAttribute('role','alert');
  let index=-1,pending=false;
  const isCurrent=()=>main.dataset.page==='Setup'&&main.contains(scene);
  function lockChoices(busy){
-  for(const control of scene.querySelectorAll('button,input,textarea'))control.disabled=busy;
+  for(const control of [...scene.querySelectorAll('button,input,textarea'),...footer.querySelectorAll('button')])control.disabled=busy;
   exit.disabled=busy;
   scene.setAttribute('aria-busy',String(busy));
  }
@@ -113,8 +114,8 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   const start=primary('Get started',()=>{if(!pending){index=0;step();}});
   content.replaceChildren(add(node('div',null,'loom-profile-prompt'),heading,
    node('p','A few quick questions help me tailor your check-ins and guides to what matters to you.','loom-profile-intro-copy'),
-   node('p','Skip anything you\'d rather not answer.','muted loom-profile-intro-note')),
-   add(node('footer',null,'loom-profile-footer'),error,add(node('div',null,'loom-profile-actions'),start)));
+   node('p','Skip anything you\'d rather not answer.','muted loom-profile-intro-note')));
+  footer.replaceChildren(error,add(node('div',null,'loom-profile-actions loom-setup-nav'),!editing&&exit,start));
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});
  }
@@ -143,19 +144,21 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
    else draft[key]=multi?[]:null;
    advance();
   }
-  const skipButton=button('Skip for now',skip,'quiet loom-profile-text');
-  const actions=add(node('div',null,'loom-profile-actions'),
-    button('Back',()=>{if(!pending){index--;step();}},'quiet loom-profile-back'),
+  const skipButton=button('Skip for now',skip,'quiet loom-profile-text loom-setup-skip');
+  const actions=add(node('div',null,'loom-profile-actions loom-setup-nav'),
+    button('Back',()=>{if(!pending){index--;step();}},'quiet loom-profile-back'),skipButton,
     primary(last?(editing&&draft.completed?'Save changes':'Finish setup'):'Continue',advance));
   const fields=key==='cloud'?reflectionChoice():questionChoices(item,heading,hint);
   const extra=key==='goals'?disclosure('note','Add a private note',()=>renderSetupMemoryNote({node,add,previous:savedMemory.notes,state:noteDraft})):
    key==='context'?disclosure('guides','Find guides',()=>renderSetupMaterials({node,add,button,sourceLink})):null;
   error.textContent='';
-  content.replaceChildren(progress,add(node('div',null,'loom-profile-prompt'),heading,hint,fields,extra),
-   add(node('footer',null,'loom-profile-footer'),error,actions,skipButton));
+  content.replaceChildren(progress,add(node('div',null,'loom-profile-prompt'),heading,hint,fields));
+  if(extra)content.append(extra);
+  footer.replaceChildren(error,actions);
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});
  }
- main.append(header,add(scene,guide,content));
+ if(!editing)exit.classList.add('loom-setup-skip');
+ main.append(header,add(scene,guide,content),footer);
  step();
 }

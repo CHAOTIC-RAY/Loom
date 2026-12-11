@@ -113,3 +113,43 @@
  .loom-profile-question{font-size:clamp(1.75rem,5.5vh,2.15rem)}
  .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Shared bottom controls for Setup and the walkthrough. The dock stays in flow
+   so a scroll can uncover the last option, note, or guide search result. */
+.loom-setup-dock{
+ position:sticky;z-index:3;inset-block-end:calc(8px + env(safe-area-inset-bottom));
+ display:grid;gap:6px;align-self:center;inline-size:calc(100% - 32px);max-inline-size:32rem;
+ margin:10px auto calc(8px + env(safe-area-inset-bottom));padding:8px;
+ border:1px solid var(--rule);border-radius:19px;background:var(--white);
+ box-shadow:0 6px 22px color-mix(in srgb,var(--ink) 10%,transparent);
+}
+.loom-setup-dock .loom-setup-nav{
+ display:grid;grid-template-columns:minmax(44px,.8fr) minmax(72px,1.15fr) minmax(0,1.4fr);
+ align-items:stretch;gap:5px;
+}
+.loom-setup-dock .loom-setup-nav button{
+ min-inline-size:0;min-block-size:44px;margin:0;padding:7px 4px;
+ font-size:clamp(.78rem,3.5vw,.92rem);line-height:1.15;border-radius:11px;text-align:center;
+}
+.loom-setup-nav .loom-profile-back,.loom-setup-nav .loom-setup-back{grid-column:1}
+.loom-setup-nav .loom-setup-skip{grid-column:2;background:transparent;border-color:transparent}
+.loom-setup-dock .loom-setup-nav .primary{grid-column:3;inline-size:100%}
+.loom-setup-dock .loom-setup-nav .primary:only-child{grid-column:1/-1}
+.loom-profile-content>.loom-profile-disclosure{align-self:end}
+#main:is([data-page=Setup],[data-page=Welcome]) :is(input,textarea,summary){scroll-margin-block-end:88px}
+.loom-profile-disclosure :is(input[type=search],textarea){font-size:1rem}
+.loom-profile-disclosure textarea{min-block-size:74px}
+
+@media(max-width:760px){
+ .loom-profile-setup:not([data-step=intro]):has(.loom-profile-disclosure){align-content:stretch}
+ .loom-profile-content:has(>.loom-profile-disclosure){grid-template-rows:auto auto 1fr}
+}
+
+.loom-setup-dock .loom-setup-nav:not(:has(.loom-setup-skip)) .primary:not(:only-child){grid-column:2/-1}
+@media(max-width:370px) and (max-height:650px){
+ .loom-profile-header{min-block-size:48px}
+ .loom-profile-setup:not([data-step=intro]){padding-block:9px 8px}
+ .loom-profile-content{gap:9px}
+ .loom-profile-progress{min-block-size:34px}
+ .loom-profile-option{min-block-size:44px}
+}

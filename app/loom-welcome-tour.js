@@ -99,10 +99,13 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   });
   const art=add(node('div',null,'loom-welcome-visual'),Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:220,height:220}));
   art.setAttribute('aria-hidden','true');
-  const words=add(node('div',null,'loom-welcome-copy'),title,hint,add(node('div',null,'loom-welcome-name-field'),input,warning));
+  const words=add(node('div',null,'loom-welcome-copy'),title,hint);
   const slide=add(node('div',null,'loom-welcome-slide loom-welcome-name-slide'),art,words);
-  const controls=add(node('footer',null,'loom-welcome-actions'),nameBack!==null&&button('Back',back,'quiet'),
+  const field=add(node('div',null,'loom-welcome-name-field'),input,warning);
+  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),nameBack!==null&&button('Back',back,'quiet loom-setup-back'),
+   onExit&&button('Exit walkthrough',exit,'quiet loom-welcome-skip loom-setup-skip'),
    primary(finishLabel,()=>void finish(input,warning)));
+  const controls=add(node('footer',null,'loom-setup-dock loom-welcome-dock'),field,actions);
   return {slide,controls};
  }
  function bloomScene(title,stop){
@@ -157,8 +160,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    dots.append(dot);
   }
   const label=add(node('div',null,'loom-welcome-progress'),node('span',isName?'Final step':'Quick tour · '+(step+1)+' of '+(stops.length+1),'eyebrow'),dots);
-  const skip=onExit?button('Exit walkthrough',exit,'quiet loom-welcome-skip'):!isName&&button('Skip tour',toName,'quiet loom-welcome-skip');
-  const head=add(node('header',null,'loom-welcome-top'),label,skip);
+  const skip=onExit?button('Exit walkthrough',exit,'quiet loom-welcome-skip loom-setup-skip'):!isName&&button('Skip tour',toName,'quiet loom-welcome-skip loom-setup-skip');
+  const head=add(node('header',null,'loom-welcome-top'),label);
   const title=node('h1',stop.title);
   title.id='loom-welcome-title';title.tabIndex=-1;
   let slide;
@@ -176,12 +179,12 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,node('p',stop.body,'loom-welcome-body'),examples);
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
   }
-  const controls=add(node('footer',null,'loom-welcome-actions'),step>0&&button('Back',back,'quiet'),
+  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),skip,
    primary('Next',()=>{
     if(step===stops.length-1){toName();return;}
     step++;render();
    }));
-  shell.replaceChildren(head,slide,controls);
+  shell.replaceChildren(head,slide,add(node('footer',null,'loom-setup-dock loom-welcome-dock'),actions));
   window.scrollTo(0,0);
   title.focus({preventScroll:true});
  }
