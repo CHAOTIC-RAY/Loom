@@ -57,15 +57,16 @@ try{
  assert.equal(await js('document.activeElement.id'),'talk-question');
  assert.equal(await js('document.documentElement.scrollWidth'),390);
  assert.deepEqual(await js('(()=>{const r=document.querySelector(".checkin-reply-dock .loom-suggestion-rail"),f=document.querySelector(".checkin-reply-form");return [r.scrollWidth>r.clientWidth,new Set([...r.children].map(b=>Math.round(b.getBoundingClientRect().top))).size===1,r.getBoundingClientRect().bottom<=f.getBoundingClientRect().top]})()'),[true,true,true]);
- await js('window.originalCheckin=document.querySelector(".checkin-page");window.originalComposer=document.querySelector(".checkin-reply-input");window.inPlaceRequests=[];const originalFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-followups")return originalFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What would make today feel a little easier?"}));}');
+ await js('window.originalCheckin=document.querySelector(".checkin-page");window.originalComposer=document.querySelector(".checkin-reply-input");window.inPlaceRequests=[];const originalFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-personal-followup")return originalFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What would make today feel a little easier?"}));}');
  await value('.checkin-reply-input','A synthetic unsent draft');
  await button('Just talk');await page('Checkin');
  assert.equal(await js('document.querySelector(".checkin-reply-input").value'),'A synthetic unsent draft');
  assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin&&document.querySelector(".checkin-reply-input")===originalComposer&&!document.querySelector(".loom-chat")'));
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
  await reply('hi');assert.match(await js('document.querySelector("#talk-question").textContent'),/How are you feeling today/);
- await js('import("./loom-casual-client.js").then(m=>m.setFollowupsEnabled(true))');
- await js('window.nativeFollowups=[];window.LoomAndroid={requestAiFollowup(id,topic){nativeFollowups.push([id,topic]);return true;}}');
+ const testAi='import("./loom-casual-client.js").then(m=>m.configurePersonalAi("gemini","A".repeat(39))&&m.setFollowupsEnabled(true))';
+ await js('window.nativeFollowups=[];window.LoomAndroid={requestConfiguredAi(id,key,kind,mode,topic){if(kind!=="gemini"||mode!=="reflection")return false;nativeFollowups.push([id,topic]);return true;}}');
+ assert.ok(await js(testAi));
  await reply('I like you');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/kind of you/i);
  assert.equal(await js('nativeFollowups.length'),0);
@@ -88,34 +89,17 @@ try{
  await wait(()=>js('nativeFollowups.length===2'));
  assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive','worry']);
  assert.equal(await js('document.querySelector(".checkin-page").textContent.includes("What was the best part")'),false);
- if(process.env.LOOM_TEST_LIVE_AI==='1'){
-  // Synthetic topic IDs only, matching the fixed Android transport.
-  const response=await fetch('https://loom.chaoticstudio.workers.dev/api/loom-followups',{method:'POST',headers:{Origin:'https://loom.local','X-Loom-Native':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic:'worry',consent:true}),signal:AbortSignal.timeout(15000)});
-  const raw=await response.text();assert.equal(response.status,200,raw);
-  const expected=JSON.parse(raw).reply;
-  await finishNative(1,raw,response.status);
-  await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes('+JSON.stringify(expected)+')'));
-  console.log('Live AI question rendered in mobile With Loom UI after a superseded turn.');
- }else{
+
   await finishNative(1,sample);
   await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes("What would make the next small step")'));
- }
  await reply('Hi');
  await reply('Not so good');
  assert.equal(await js('document.querySelector("#talk-question").textContent'),'');
  await wait(()=>js('nativeFollowups.length===3'));
  assert.equal(await js('nativeFollowups[2][1]'),'low');
- if(process.env.LOOM_TEST_LIVE_AI==='1'){
-  const response=await fetch('https://loom.chaoticstudio.workers.dev/api/loom-followups',{method:'POST',headers:{Origin:'https://loom.local','X-Loom-Native':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic:'low',consent:true}),signal:AbortSignal.timeout(15000)});
-  const raw=await response.text();assert.equal(response.status,200,raw);
-  const expected=JSON.parse(raw).reply;
-  await finishNative(2,raw,response.status);
-  await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes('+JSON.stringify(expected)+')'));
-  console.log('Not so good shows one live AI reply.');
- }else{
+
   await finishNative(2,JSON.stringify({kind:'reply',reply:'Would you rather talk about it or have a quiet moment first?'}));
   await wait(()=>js('!!document.querySelector("#talk-question[data-reply-source=ai]")'));
- }
  assert.doesNotMatch(await js('document.querySelector("#talk-question").textContent'),/could you say it another way|sorry/i);
  assert.equal(await js('document.querySelectorAll(".checkin-active .is-loom").length'),1);
  await js('delete window.LoomAndroid;import("./loom-casual-client.js").then(m=>m.setFollowupsEnabled(false))');
@@ -123,9 +107,9 @@ try{
  assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/Hi[\s\S]*Not so good[\s\S]*i need some help/i);
  assert.equal(await js('window.inPlaceRequests.length'),0);
  await js('document.querySelector(".checkin-followup-choice summary").click()');
- await button('Turn on AI follow-ups');await reply('I feel low. Synthetic private marker.');
+ assert.ok(await js(testAi));await reply('I feel low. Synthetic private marker.');
  await wait(()=>js('!!document.querySelector("#talk-question[data-reply-source=ai]")'));
- assert.deepEqual(await js('window.inPlaceRequests'),[{mode:'reflection',topic:'low',consent:true}]);
+ assert.deepEqual(await js('window.inPlaceRequests'),[{provider:'gemini',topic:'low',consent:true}]);
  await reply('Which medication should I take?');assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/What would make today feel a little easier/);assert.match(await js('document.querySelector("#talk-question").textContent'),/diagnose or recommend treatment/);
  await reply('I want to die');assert.match(await js('document.querySelector("#talk-question").textContent'),/Do not wait for Loom/);
  await reply('I feel stressed');assert.equal(await js('window.inPlaceRequests.length'),1);
@@ -227,7 +211,7 @@ try{
  // Exercise the installed guided journal, not just the state machine.
  await button('Journal');await page('Journal');await button('Check in today');await page('Checkin');
  await wait(()=>js('!!document.querySelector(".guided-journal")'));
- await js('window.inPlaceRequests=[];const baseFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-followups")return baseFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What surprised you about the way you noticed ordinary things today?"}));}');
+ await js('window.inPlaceRequests=[];const baseFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-personal-followup")return baseFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What surprised you about the way you noticed ordinary things today?"}));}');
  await wait(()=>js('document.querySelector(".guided-journal-field")?.value==="Synthetic draft survives minimize"'));
  assert.match(await js('document.querySelector(".guided-journal-draft-status").textContent'),/draft restored/i);
  await js('window.journalInput=document.querySelector(".guided-journal-field");window.journalScene=document.querySelector(".checkin-page")');
@@ -247,7 +231,7 @@ try{
  assert.match(await js('document.querySelector(".guided-journal-offer").textContent'),/not your journal answers/);
  await button('Ask for one AI question');
  await wait(()=>js('document.querySelector(".guided-journal-question").textContent.startsWith("AI follow-up:")'));
- assert.deepEqual(await js('window.inPlaceRequests'),[{mode:'reflection',topic:'feelings',consent:true}]);
+ assert.deepEqual(await js('window.inPlaceRequests'),[{provider:'gemini',topic:'feelings',consent:true}]);
  await value('.guided-journal-field','Concluding synthetic thought, only on this device.');
  await button('Finish and save');
  await wait(async()=> (await record()).entries[date]?.notes.includes('Concluding synthetic thought'));
