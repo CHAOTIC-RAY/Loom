@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const url='http://127.0.0.1:4419/';
+const port=39531;
+const prof=await mkdtemp(path.join(os.tmpdir(),'loom-partner-bud-qa-'));
+const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:'4419'},stdio:'ignore',windowsHide:true});
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
+async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
+let cdp;
+try{
+ const t=await until(async()=>{const l=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return l.find(x=>x.type==='page')},'No browser target');
+ cdp=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,x)=>{cdp.onopen=r;cdp.onerror=x});
+ let id=0;const pending=new Map(), errors=[];
+ cdp.onmessage=e=>{const d=JSON.parse(e.data);if(d.id){const h=pending.get(d.id);pending.delete(d.id);if(d.error)h.reject(Error(d.error.message));else h.resolve(d.result)}else if(d.method==='Runtime.exceptionThrown')errors.push(d.params.exceptionDetails.text)};
+ const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++id,{resolve,reject});cdp.send(JSON.stringify({id,method,params}))});
+ const evalJs=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
+
+
+ await send('Page.enable');await send('Runtime.enable');
+ await until(async()=> (await fetch(url+'manifest.webmanifest')).ok,'Local server not ready');
+ const metrics=(width,height,mobile)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+ const ready=page=>until(()=>evalJs('document.querySelector("#main")?.dataset.page==='+JSON.stringify(page)),page+' did not load');
+ const click=selector=>evalJs('document.querySelector('+JSON.stringify(selector)+').click()');
+ const textButton=(label)=>evalJs('Array.from(document.querySelectorAll("#main button")).find(b=>b.textContent.trim()==='+JSON.stringify(label)+').click()');
+ const rootCss=prop=>evalJs('getComputedStyle(document.documentElement).getPropertyValue('+JSON.stringify(prop)+').trim()');
+ const change=(selector,value)=>evalJs('(()=>{const input=document.querySelector('+JSON.stringify(selector)+');input.value='+JSON.stringify(value)+';input.dispatchEvent(new Event("change",{bubbles:true}))})()');
+ const dock='#tabs .loom-center-hit';
+ await metrics(390,844,true);
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
+ await send('Page.navigate',{url:url+'manifest.webmanifest'});
+ await until(()=>evalJs('location.href.startsWith('+JSON.stringify(url)+')'),'Local origin not loaded');
+ await evalJs('(async()=>{const s=await import("/storage.js");await s.dismissWelcomeTour();await s.transact(d=>{d.settings.profile={goals:[],pillTracking:null,context:[],checkinStyle:null,completed:true};d.settings.theme="light"})})()');
+ await send('Page.navigate',{url});await ready('Today');
+ assert.equal(await evalJs('document.querySelector(".loom-daily-insight h3").textContent'),'One small thing to try');
+ await textButton('Open quiz');await until(()=>evalJs('!!document.querySelector(".loom-couples-quiz[open]")'),'Owner quiz did not open');
+ await click('.loom-couples-quiz input[type=radio]');await evalJs('window.loomBack()');
+ await textButton('Open quiz');assert.equal(await evalJs('!!document.querySelector(".loom-couples-quiz input:checked")'),true);
+ await evalJs('window.loomBack()');
+ await click('[data-tab=Tools]');await ready('Tools');await click('[data-tool=settings]');await ready('Settings');
+ assert.equal(await evalJs('!!document.querySelector(".loom-daily-insight-reminder")'),false);
+ await textButton('Partner sharing');await ready('Partner');await textButton('Preview partner mode');await ready('PartnerToday');
+ assert.equal(await evalJs('document.querySelector(".loom-daily-insight h2").textContent'),'Menstruation');
+ assert.equal(await evalJs('document.querySelector(".loom-daily-insight h3").textContent'),'One way to help today');
+ await textButton('Open quiz');
+ assert.match(await evalJs('document.querySelector(".loom-quiz-note").textContent'),/not saved or shared/);
+ assert.equal(await evalJs('!!document.querySelector(".loom-couples-quiz input:checked")'),false);
+ await click('.loom-couples-quiz input[type=radio]');await evalJs('window.loomBack()');
+ await textButton('Open quiz');assert.equal(await evalJs('!!document.querySelector(".loom-couples-quiz input:checked")'),false);
+ await evalJs('window.loomBack()');
+ await metrics(320,700,true);
+ assert.equal(await evalJs('document.querySelector(".loom-daily-insight").getBoundingClientRect().right <= innerWidth'),true);
+ await metrics(1280,820,false);
+ assert.equal(await evalJs('document.querySelector(".loom-daily-insight").getBoundingClientRect().right <= innerWidth'),true);
+ await textButton('Exit preview');await ready('Partner');
+ assert.deepEqual(errors,[]);
+ console.log('Chrome verified isolated owner and partner preview insights and quiz, including 320px and desktop fit.');
+}finally{cdp?.close();chrome.kill();server.kill();}

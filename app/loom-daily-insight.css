@@ -1,0 +1,17 @@
+.loom-daily-insight{
+  min-width:0;
+  margin-block:12px;
+  padding:clamp(15px,4vw,20px);
+  border:1px solid var(--rule);
+  border-radius:20px;
+  background:var(--white);
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+.loom-daily-insight p,.loom-daily-insight h2,.loom-daily-insight h3{margin:0}
+.loom-daily-insight h2{margin-block:4px 6px;font-size:clamp(1.15rem,4vw,1.42rem);line-height:1.2}
+.loom-daily-insight .loom-daily-insight-context,.loom-daily-insight-action p{font-size:.925rem;line-height:1.45}
+.loom-daily-insight .loom-daily-insight-status{margin-block-start:5px;color:var(--quiet);font-size:.79rem;line-height:1.4}
+.loom-daily-insight-action{margin-block-start:12px;padding-block-start:11px;border-block-start:1px solid var(--rule)}
+.loom-daily-insight-action h3{margin-block-end:4px;font-size:.88rem;line-height:1.35;font-weight:700}
+

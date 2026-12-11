@@ -1,0 +1,21 @@
+.loom-couples-quiz-card{background:var(--white,Canvas);color:var(--ink,CanvasText);border:1px solid var(--rule,currentColor);border-radius:22px;padding:16px;display:grid;gap:8px;justify-items:start}
+.loom-couples-quiz-card h2,.loom-couples-quiz-card p,.loom-couples-quiz h2,.loom-couples-quiz p{margin:0}
+.loom-couples-quiz{box-sizing:border-box;max-inline-size:min(520px,calc(100% - 24px));inline-size:100%;max-block-size:calc(100dvh - 32px);padding:16px;border:1px solid var(--rule,currentColor);border-radius:22px;background:var(--white,Canvas);color:var(--ink,CanvasText);overscroll-behavior:contain;overflow:auto}
+.loom-couples-quiz::backdrop{background:#1f111e66}
+.loom-quiz-close{display:block;margin-inline-start:auto;margin-block-end:8px}
+.loom-couples-quiz button,.loom-couples-quiz-card button{min-block-size:44px}
+.loom-quiz-body{display:grid;gap:12px;overflow-wrap:anywhere}
+.loom-quiz-body [hidden]{display:none}
+.loom-quiz-eyebrow{font-size:.875rem;font-weight:650}
+.loom-quiz-note,.loom-quiz-status{font-size:.9rem}
+.loom-quiz-status:empty{display:none}
+.loom-quiz-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.loom-quiz-controls>.primary:last-child{margin-inline-start:auto}
+.loom-quiz-options{display:grid;gap:8px;min-inline-size:0;margin:0;padding:0;border:0}
+.loom-quiz-options legend{padding:0;margin-block-end:8px}
+.loom-quiz-options label{display:flex;gap:10px;align-items:center;min-block-size:44px;padding:6px 10px;border:1px solid var(--rule,currentColor);border-radius:12px;cursor:pointer}
+.loom-quiz-options input{inline-size:1rem;block-size:1rem;flex:none;accent-color:auto}
+.loom-quiz-options small{display:block;margin-block-start:2px}
+.loom-quiz-preview{box-sizing:border-box;inline-size:100%;resize:vertical;min-block-size:5rem;padding:8px;color:inherit;background:transparent;border:1px solid var(--rule,currentColor);border-radius:12px}
+.loom-quiz-sr{position:absolute;clip-path:inset(50%);inline-size:1px;block-size:1px;overflow:hidden;white-space:nowrap}
+@media(max-width:360px){.loom-couples-quiz{padding:12px}}

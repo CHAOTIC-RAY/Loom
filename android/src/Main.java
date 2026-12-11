@@ -50,10 +50,12 @@ public final class Main extends Activity {
  private final AtomicReference<byte[]> pendingInvite=new AtomicReference<>();
  private volatile boolean nightUiResumed;
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
+ private boolean dailyInsightRouteRequest;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   LoomFoodScan.prune(this);
   rememberNightSoundsIntent(getIntent());
+  rememberDailyInsightIntent(getIntent());
   setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
   setScreenshotProtection(!allowScreenshots());
   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
@@ -219,6 +221,7 @@ public final class Main extends Activity {
      removeBootCover();
      applyScreenshotPreference();
      offerNightSoundsRoute();
+     offerDailyInsightRoute();
     }else root.postDelayed(()->checkBootReady(opening,attempt),300);
    });
   }catch(RuntimeException e){bootFailed(opening,"B-CHECK");}
@@ -508,6 +511,28 @@ public final class Main extends Activity {
     previewView.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
    });
   }
+  @JavascriptInterface public String dailyInsightReminderTime(){return web==previewView?LoomDailyInsightReminder.time(Main.this):"";}
+  @JavascriptInterface public String dailyInsightReminderPermission(){
+   if(web!=previewView)return "settings";
+   String block=LoomDailyInsightReminder.block(Main.this);
+   return "settings".equals(block)&&"request".equals(reminderPermissionState())?"request":block;
+  }
+  @JavascriptInterface public String setDailyInsightReminder(String time){
+   if(web!=previewView)return "unavailable";
+   if("".equals(time))return LoomDailyInsightReminder.disable(Main.this)?"ok":"unavailable";
+   return LoomDailyInsightReminder.enable(Main.this,time);
+  }
+  @JavascriptInterface public void dailyInsightReminderSettings(){
+   runOnUiThread(()->{
+    if(!canUseReminderPermissionUi(previewView))return;
+    boolean channel="channel".equals(LoomDailyInsightReminder.block(Main.this));
+    Intent settings=new Intent(channel?android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS:
+     android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());
+    if(channel)settings.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,LoomDailyInsightReminder.CHANNEL);
+    try{startActivity(settings);}catch(RuntimeException ignored){}
+   });
+  }
   @JavascriptInterface public String permission(){return reminderPermissionState();}
   @JavascriptInterface public void requestReminderPermission(){
    runOnUiThread(()->{
@@ -703,11 +728,22 @@ public final class Main extends Activity {
    if(web==expected&&"true".equals(answer))nightRouteRequest.set(false);
   });
  }
+ private void rememberDailyInsightIntent(Intent intent){
+  if(intent!=null&&LoomDailyInsightReminder.OPEN.equals(intent.getAction()))dailyInsightRouteRequest=true;
+ }
+ private void offerDailyInsightRoute(){
+  if(!dailyInsightRouteRequest||!nightUiResumed||!canUseReminderPermissionUi(web))return;
+  WebView expected=web;
+  expected.evaluateJavascript("typeof window.loomOpenDailyInsight==='function' && window.loomOpenDailyInsight() === true",result->{
+   if(web==expected&&"true".equals(result))dailyInsightRouteRequest=false;
+  });
+ }
  @Override protected void onNewIntent(Intent intent){
   super.onNewIntent(intent);setIntent(intent);rememberNightSoundsIntent(intent);offerNightSoundsRoute();
+  rememberDailyInsightIntent(intent);offerDailyInsightRoute();
  }
  @Override protected void onResume(){
-  super.onResume();nightUiResumed=true;offerNightSoundsRoute();reminderPermissionEvent(web,false);
+  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();reminderPermissionEvent(web,false);
  }
  @Override protected void onPause(){nightUiResumed=false;super.onPause();}
  @Override protected void onDestroy(){

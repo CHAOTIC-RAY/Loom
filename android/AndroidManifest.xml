@@ -15,4 +15,5 @@
  <provider android:name=".LoomUpdateFile" android:authorities="com.chaosstudio.loom.updates" android:exported="false" android:grantUriPermissions="true"/>
  <provider android:name=".LoomFoodScanFile" android:authorities="com.chaosstudio.loom.foodscan" android:exported="false" android:grantUriPermissions="true"/>
  <receiver android:name=".Reminder" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+ <receiver android:name=".LoomDailyInsightReminder" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
 </application></manifest>

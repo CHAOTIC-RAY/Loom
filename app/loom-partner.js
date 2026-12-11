@@ -1,6 +1,9 @@
 import {createSharedMarkerPublisher,readSharedMarkers} from './loom-shared-calendar.js';
+import {createDailyInsightReminder} from './loom-daily-insight-reminder.js';
 import {sharedCalendarView} from './loom-shared-calendar-ui.js';
 import {partnerDateCalendar} from './loom-partner-dates-model.js';
+import {partnerDailyInsight,renderDailyInsight} from './loom-daily-insight.js';
+import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {createPartnerDatesClient} from './loom-partner-dates-client.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
@@ -225,7 +228,7 @@ function previewToggle(active,run){
 export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup}){
  const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
  delete tabs.dataset.storeNav;document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
- const previousBack=window.loomBack;
+ const previousBack=window.loomBack,previousDailyInsight=window.loomOpenDailyInsight;
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
  let canLeaveJournal=()=>true,stopCalendar=()=>{},backCalendar=()=>false,stopNavBud=()=>{},stopHeroBud=()=>{};
@@ -307,6 +310,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
  window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
+  if(page==='Today'&&root.querySelector('.loom-couples-quiz[open]'))return;
   stopCalendar();stopCalendar=()=>{};backCalendar=()=>false;stopHeroBud();stopHeroBud=()=>{};
   paintNav();
   main.dataset.page='Partner'+page;
@@ -349,7 +353,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
      current?.stage==='period-recorded'&&el('p','A period was recorded for today.','muted')),
     panel('Logged energy',el('p',current?.energy||'No energy check-in shared today.')),
     panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
-    panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')));
+    panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
+    renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
    if(!preview)root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,
     selection:calendarDay,onSelect:selectSharedDay}),btn('Refresh update',()=>load()));
    return;
@@ -375,6 +380,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    else{
     root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
      btn('Open partner dates',()=>switchPage('PartnerDates'),'primary')));
+    const dailyReminder=createDailyInsightReminder();
+    if(dailyReminder)root.append(panel('Daily reminder',el('p','A simple nudge to open Loom. No shared or personal details appear in notifications.','muted'),dailyReminder));
     root.append(panel('Connection',btn('Disconnect and return to my Loom',()=>{
      if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
      remove(readerKey);location.reload();
@@ -396,16 +403,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(!preview)root.append(add(el('div',null,'partner-action-row'),btn('Open shared calendar',()=>switchPage('Insights'))));
   if(energy)root.append(add(el('section',null,'partner-energy-strip'),floralIcon('insights','partner-shared-icon'),
    add(el('div'),el('span','Energy they logged today','eyebrow'),el('strong',energy))));
-  const ideas=add(el('section',null,'partner-action-shelf'),el('p','A SMALL WAY TO HELP','eyebrow'),el('h2','Ask, don’t assume'));
-  const prompts=[
-   'Would you like some company, or would a quiet moment feel better?',
-   'Is there one thing I can take off your plate today?',
-   'Would you rather talk about today or do something together?'
-  ];
-  const suggestion=el('p',prompts[0],'partner-suggestion');
-  suggestion.setAttribute('aria-live','polite');let idea=0;
-  ideas.append(suggestion,add(el('div',null,'partner-action-row'),btn('Another idea',()=>{idea=(idea+1)%prompts.length;suggestion.textContent=prompts[idea]}),btn('Browse guides',()=>switchPage('Guides'))));
-  root.append(ideas,add(el('div',null,'partner-action-row partner-today-links'),btn('See shared insights',()=>switchPage('Insights')),btn('Open my journal',()=>switchPage('Journal'))));
+  root.append(renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
+  root.append(createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview}));
+  root.append(add(el('div',null,'partner-action-row partner-today-links'),btn('Browse guides',()=>switchPage('Guides')),btn('See shared insights',()=>switchPage('Insights')),btn('Open my journal',()=>switchPage('Journal'))));
   if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh update',()=>load());refresh.disabled=busy;root.append(add(el('div',null,'toolbar'),refresh,live))}
  }
  async function load(){
@@ -420,8 +420,13 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=partnerDateCalendar([]);msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
- const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(closeOpenCouplesQuiz())return true;if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
+ const openDailyInsight=()=>{
+  if(shortcut.open)shortcut.close();
+  switchPage('Today');return true;
+ };
+ if(!preview)window.loomOpenDailyInsight=openDailyInsight;
  const onVisible=()=>{if(!document.hidden)load()};
  let timer;
  if(!preview){document.addEventListener('visibilitychange',onVisible);timer=setInterval(onVisible,60_000)}
@@ -432,6 +437,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
   shortcut.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   if(window.loomBack===back)window.loomBack=previousBack;
+  if(window.loomOpenDailyInsight===openDailyInsight)window.loomOpenDailyInsight=previousDailyInsight;
   delete document.documentElement.dataset.loomPartner;
  };
 }
