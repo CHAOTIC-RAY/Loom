@@ -31,6 +31,15 @@ public final class LoomPartnerTransportTest {
   Fixture revoke=new Fixture(200,"{\"ok\":true}");
   result(revoke,"revoke",OWNER,"","",false,200,"{\"ok\":true}");
   check(revoke.body().equals("{\"action\":\"revoke\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\"}"));
+  Fixture dates=new Fixture(200,"{\"revision\":0,\"calendar\":null}");
+  result(dates,"dates-read",OWNER,"","",false,200,"{\"revision\":0,\"calendar\":null}");
+  check(dates.body().contains("\"owner\":\""+OWNER+"\""));
+  Fixture initialized=new Fixture(200,"{\"ok\":true}");
+  result(initialized,"dates-init",OWNER,"",OWNER,false,200,"{\"ok\":true}");
+  check(initialized.body().contains("\"ciphertext\":\""+OWNER+"\""));
+  Fixture written=new Fixture(200,"{\"ok\":true}");
+  result(written,"dates-write",OWNER,IV,"0."+BLOB,false,200,"{\"ok\":true}");
+  check(written.body().contains("\"ciphertext\":\"0."+BLOB+"\"")&&written.body().contains("\"iv\":\""+IV+"\""));
   Fixture bad=new Fixture(200,"{}");
   result(bad,"read",OWNER,"","",false,0,"{}");
   result(bad,"read","","","",true,0,"{}");
@@ -38,6 +47,9 @@ public final class LoomPartnerTransportTest {
   result(bad,"publish",OWNER,IV,new String(new char[641]).replace('\0','a'),false,0,"{}");
   result(bad,"https://somewhere.example",OWNER,IV,BLOB,true,0,"{}");
   result(bad,"revoke",OWNER,IV,BLOB,false,0,"{}");
+  result(bad,"dates-write",OWNER,IV,BLOB,false,0,"{}");
+  result(bad,"dates-write",OWNER,IV,"00."+BLOB,false,0,"{}");
+  result(bad,"dates-read","","","",false,0,"{}");
   check(bad.count==0);
   Fixture expired=new Fixture(404,"{\"error\":\"not_found\"}");
   result(expired,"read","","","",false,404,"{\"error\":\"not_found\"}");check(expired.conn.opened);

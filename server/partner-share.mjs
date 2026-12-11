@@ -11,7 +11,7 @@ async function smallJson(request){
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
  let count=0,raw='';
  try{for(;;){const {done,value}=await reader.read();if(done)break;
-  count+=value.length;if(count>2048){await reader.cancel();throw Error()}
+  count+=value.length;if(count>61024){await reader.cancel();throw Error()}
   raw+=decoder.decode(value,{stream:true});
  }return JSON.parse(raw+decoder.decode())}finally{reader.releaseLock()}
 }
@@ -32,17 +32,29 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke'].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write'].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
-  b.action==='revoke'?['action','slot','owner']:['action','slot'];
+    ['revoke','dates-read'].includes(b.action)?['action','slot','owner']:
+  b.action==='dates-init'?['action','slot','owner','ciphertext']:
+  b.action==='dates-write'?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
+ if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
+ let revision,ciphertext;
+ if(b.action==='dates-write'){
+  if(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||typeof b.ciphertext!=='string')return err('invalid_request',400);
+  const parts=/^(0|[1-9][0-9]{0,11})\.([A-Za-z0-9_-]{24,60000})$/u.exec(b.ciphertext);
+  if(!parts)return err('invalid_request',400);
+  revision=Number(parts[1]);ciphertext=parts[2];
+ }
  if(b.action==='publish'&&(b.protocol!==2||!validBlob(b)||('resumeOnly' in b&&typeof b.resumeOnly!=='boolean')))return err('invalid_request',400);
  try{
   const remote=request.headers.get('CF-Connecting-IP')||'local';
   const limit=await env.LOOM_PARTNER_RATE.limit({key:b.action+':'+remote});
   if(!limit.success)return err('rate_limited',429);
   const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
+  if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
+  if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
   if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext;data.protocol=2;data.resumeOnly=b.resumeOnly===true}
   const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
   return await stub.fetch(new Request('https://partner.internal/'+b.action,{
@@ -62,6 +74,23 @@ export class PartnerShare {
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
     return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
    }
+   if(action.startsWith('/dates-')){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    if(action==='/dates-init'){
+     if(!same(r.ownerHash,b.ownerHash))return err('not_found',404);
+     if(r.datesHash&&!same(r.datesHash,b.datesHash))return err('not_found',404);
+     if(!r.datesHash)await store.put('share',{...r,datesHash:b.datesHash});
+     return reply({ok:true});
+    }
+    if(!r.datesHash)return err('dates_not_ready',412);
+    if(!same(r.datesHash,b.ownerHash))return err('not_found',404);
+    const revision=r.calendar?.revision??0;
+    if(action==='/dates-read')return reply({revision,calendar:r.calendar?{iv:r.calendar.iv,ciphertext:r.calendar.ciphertext}:null});
+    if(action!=='/dates-write')return err('not_found',404);
+    if(b.revision!==revision)return err('conflict',409);
+    await store.put('share',{...r,calendar:{revision:revision+1,iv:b.iv,ciphertext:b.ciphertext}});
+    return reply({ok:true});
+   }
    if(!matches(b?.ownerHash,/^[0-9a-f]{64}$/u))return err('invalid_request',400);
    if(r&&(r.revoked||r.expires<=now||!same(r.ownerHash,b.ownerHash)))return err('not_found',404);
    if(action==='/revoke'){
@@ -72,7 +101,7 @@ export class PartnerShare {
    if(action!=='/publish'||b.protocol!==2||!validBlob(b))return err('invalid_request',400);
    if(!r&&b.resumeOnly===true)return err('not_found',404);
    const expires=r?.expires??now+shareLifetime;
-   const record={ownerHash:b.ownerHash,expires,snapshot:{protocol:2,iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
+   const record={...r,ownerHash:b.ownerHash,expires,snapshot:{protocol:2,iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
    await store.setAlarm(record.snapshot.until);await store.put('share',record);
    return reply({ok:true,expires});
   });

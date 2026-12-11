@@ -1,3 +1,4 @@
+import {parsePartnerDateRequest} from './loom-partner-dates-model.js'; import {dateKey as partnerDateKey} from './model.js';
 import {backArrow} from './floral-icons.js';
 import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {animate} from './motion.js';
@@ -229,7 +230,7 @@ function usePrompt(session,focus,tone){
  deck.used.push(id);deck.last=id;
  return id;
 }
-export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,openNutritionDraft,casualSupported=false}){
+export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,openNutritionDraft,openPartnerDateDraft,casualSupported=false}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
  const exit=backArrow(button,back,state.from==='Ask'?'Back to Ask Loom':'Back to '+state.from,'loom-chat-back');exit.id='loom-chat-back';
@@ -386,6 +387,8 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    if(turn.action==='clinical'){medicalNotice();putTurn({user:message,reply:typedStatus.textContent});typedStatus.textContent='';return;}
    if(nutritionPending&&openNutritionDraft&&acceptsNutritionDraft(message)){openNutritionDraft(nutritionPending);return;}
    nutritionPending=null;
+   const dateDraft=openPartnerDateDraft&&parsePartnerDateRequest(message,partnerDateKey());
+   if(dateDraft){openPartnerDateDraft(dateDraft);return;}
    const food=parseNutritionDraft(message);
    if(food){
     nutritionPending=openNutritionDraft?food:null;

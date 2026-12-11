@@ -1,3 +1,4 @@
+import {parsePartnerDateRequest} from './loom-partner-dates-model.js';
 import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {createLoomLoader} from './loom-loader.js';
 import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,openRouterGuide,openRouterGuideTopic,openRouterUnlocked,
@@ -22,7 +23,7 @@ function localTopic(question){
  if(named.includes('mood')&&named.length>1&&!/\bmoods?\b/iu.test(question))named.splice(named.indexOf('mood'),1);
  return named.length===1?named[0]:'';
 }
-export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,openNutritionDraft,
+export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,openNutritionDraft,openPartnerDateDraft,
  showLauncher=true,searchOnOpen=false,mode='default',renderReading,present,chatState,getAvatar=()=> './assets/peony.webp'}){
  if(!container)return;
  let refreshOpenSearch;
@@ -366,6 +367,8 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   form.addEventListener('submit',event=>{
    event.preventDefault();
    const text=query.value.trim();
+   const dateDraft=openPartnerDateDraft&&parsePartnerDateRequest(text,getToday());
+   if(dateDraft){query.value='';openPartnerDateDraft(dateDraft);return;}
    if(pendingFood&&acceptsNutritionDraft(text)){query.value='';openNutritionDraft(pendingFood);pendingFood=null;return;}
    pendingFood=null;
    const food=parseNutritionDraft(text);

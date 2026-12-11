@@ -1,0 +1,84 @@
+import {newShare,getCode} from '../app/partner-crypto.js';
+import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
+
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const url='http://127.0.0.1:4319/';
+const port=39449;
+const prof=await mkdtemp(path.join(os.tmpdir(),'loom-date-qa-'));
+const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'4319'},stdio:'ignore',windowsHide:true});
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
+async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
+let cdp;
+try{
+ const t=await until(async()=>{const l=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return l.find(x=>x.type==='page')},'No browser target');
+ cdp=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,x)=>{cdp.onopen=r;cdp.onerror=x});
+ let id=0;const pending=new Map(), errors=[];
+ cdp.onmessage=e=>{const d=JSON.parse(e.data);if(d.id){const h=pending.get(d.id);pending.delete(d.id);if(d.error)h.reject(Error(d.error.message));else h.resolve(d.result)}else if(d.method==='Runtime.exceptionThrown')errors.push(d.params.exceptionDetails.text)};
+ const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++id,{resolve,reject});cdp.send(JSON.stringify({id,method,params}))});
+ const evalJs=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
+
+  const pair=newShare(), relayData=new Map();
+  const worker=new PartnerShare({blockConcurrencyWhile:fn=>fn(),storage:{get:k=>relayData.get(k),put:(k,v)=>relayData.set(k,v),setAlarm:()=>{},deleteAll:()=>relayData.clear()}});
+  cdp.addEventListener('message',async event=>{
+   const d=JSON.parse(event.data);if(d.method!=='Fetch.requestPaused')return;
+   const {requestId,request}=d.params;
+   try{
+    const answer=await handlePartnerShare(new Request(request.url,{method:'POST',headers:{Origin:new URL(url).origin,'Content-Type':'application/json'},body:request.postData}),{
+      LOOM_PARTNER_RATE:{limit:()=>({success:true})},LOOM_PARTNER_SHARE:{idFromName:s=>s,get:()=>worker}
+    });
+    await send('Fetch.fulfillRequest',{requestId,responseCode:answer.status,responseHeaders:[...answer.headers].map(([name,value])=>({name,value})),body:Buffer.from(await answer.text()).toString('base64')});
+   }catch{await send('Fetch.failRequest',{requestId,errorReason:'Failed'})}
+  });
+  await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'*/api/partner-share'}]});
+  await until(async()=> (await fetch(url+'manifest.webmanifest')).ok,'Server not ready');
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await send('Page.navigate',{url:url+'manifest.webmanifest'});
+  await until(()=>evalJs('location.href.startsWith('+JSON.stringify(url)+')'),'Origin not loaded');
+  const consentId=crypto.randomUUID();
+  const day=await evalJs('(async()=>{const s=await import("/storage.js");const m=await import("/model.js");await s.dismissWelcomeTour();await s.transact(d=>d.settings.profile={completed:true,goals:[],context:[],pillTracking:null,checkinStyle:null});const day=m.dateKey();await s.saveCalendarMarks(day,{sex:true,ovulationEstimate:false});localStorage.setItem("loom-partner-publisher-v1",'+JSON.stringify(JSON.stringify({...pair,consentId,startedAt:Date.now()}))+');localStorage.setItem("loom-partner-auto-consent-v2",'+JSON.stringify(JSON.stringify({slot:pair.slot,id:consentId,energy:false}))+');return day})()');
+  await send('Page.navigate',{url});
+  const loaded=page=>until(()=>evalJs('document.querySelector("#main")?.dataset.page==='+JSON.stringify(page)),page+' did not open');
+  const tap=sel=>evalJs('document.querySelector('+JSON.stringify(sel)+').click()');
+  const labelled=async(text,parent='.loom-partner-dates')=>evalJs('Array.from(document.querySelectorAll('+JSON.stringify(parent+' button')+')).find(b=>b.textContent.trim()==='+JSON.stringify(text)+').click()');
+  await loaded('Today');await until(()=>relayData.get('share'),'Owner did not establish pairing');
+  await tap('[data-tab=Tools]');await loaded('Tools');
+  await tap('[data-tool=dates]');await loaded('PartnerDates');
+  await until(()=>evalJs('!!document.querySelector(".partner-date-empty")'),'Shared date tracker did not load');
+  await labelled('Plan with Loom');await labelled('Dinner together');
+  assert.equal(await evalJs('document.querySelector("[name=title]").value'),'Dinner together');
+  await evalJs('document.querySelector(".partner-date-editor").requestSubmit()');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Date did not save');
+  const marker='.bloom-week [data-date="'+day+'"] .calendar-date-glow';
+  await tap('[data-tab=Today]');await loaded('Today');
+  await until(()=>evalJs('!!document.querySelector('+JSON.stringify(marker)+')'),'Today did not show the local glow');
+  await tap('[data-tab=Insights]');await loaded('Insights');
+  await until(()=>evalJs('!!document.querySelector(".insight-day .calendar-date-glow")'),'Insights did not show the local glow');
+  assert.equal(JSON.stringify(relayData.get('share')).includes('Dinner together'),false);
+  await evalJs('localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(getCode(pair))+')');
+  await send('Page.navigate',{url});
+  await loaded('PartnerToday');
+  await tap('[data-tab=Tools]');await loaded('PartnerTools');
+  await labelled('Open partner dates','.loom-partner-view');await loaded('PartnerPartnerDates');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Linked partner did not receive the saved date');
+  await tap('[data-edit-date]');await evalJs('document.querySelector("[name=title]").value="Dinner and a walk";document.querySelector(".partner-date-editor").requestSubmit()');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner and a walk"'),'Partner edit did not save');
+  assert.equal(await evalJs('!!document.querySelector(".calendar-date-glow")'),false);
+  assert.equal(await evalJs('window.loomBack()'),true);await loaded('PartnerTools');
+  await evalJs('localStorage.removeItem("loom-partner-reader-v1")');
+  await send('Page.navigate',{url});await loaded('Today');
+  await tap('[data-tab=Tools]');
+  await tap('#tools-ask-loom');await loaded('Ask');
+  await evalJs('const field=document.querySelector("#loom-guide-chat-input");field.value="Log date night: Picnic today";field.form.requestSubmit()');
+  await loaded('PartnerDates');
+  await until(()=>evalJs('document.querySelector("[name=title]")?.value==="Picnic"'),'Ask Loom did not draft a log');
+  assert.equal(relayData.get('share').calendar.revision,2,'Draft must not be shared before saving');
+  await labelled('Cancel');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner and a walk"'),'Owner did not get partner edit');
+  assert.deepEqual(errors,[]);
+  console.log('Partner Dates Chrome passed: planning, save, both calendars with local glow, two-way edits and Android back handler.');
+ } finally{cdp?.close();chrome.kill();server.kill();}

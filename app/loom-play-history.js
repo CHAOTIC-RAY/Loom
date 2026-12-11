@@ -4,7 +4,7 @@ import {dateKey, pretty, shift, validDate} from './model.js';
 export const playHistoryKey='loom-games-played-v1';
 const titles=Object.freeze({
  color:'Flower Coloring',loops:'Petal Loops',path:'Garden Path',pairs:'Petal Pairs',
- shade:'Shade Garden',dream:'Dream Grove'
+ shade:'Shade Garden',dream:'Dream Grove',balls:'Ball Sort'
 });
 const allowed=settings=>Boolean(settings&&!settings.discreet&&!settings.demo);
 const same=(a,b)=>a.game===b.game&&a.day===b.day;

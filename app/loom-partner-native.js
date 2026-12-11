@@ -4,7 +4,7 @@ const failure=()=>Error(navigator.onLine===false?'Connect to the internet to use
 window.loomPartnerShareResult=(id,status,json)=>{
  const request=pending.get(id);if(!request)return;
  pending.delete(id);clearTimeout(request.timer);
- if(!Number.isInteger(status)||status<200||status>=600||(status>=300&&status<400)||typeof json!=='string'||json.length>2048){
+ if(!Number.isInteger(status)||status<200||status>=600||(status>=300&&status<400)||typeof json!=='string'||json.length>(request.dates?61024:2048)){
   request.no(failure());return;
  }
  try{
@@ -13,15 +13,22 @@ window.loomPartnerShareResult=(id,status,json)=>{
  }catch{request.no(failure())}
 };
 export const nativePartnerSupported=()=>typeof window.LoomAndroid?.requestPartnerShare==='function';
-export function exchangeNativePartner(action,slot,owner='',iv='',ciphertext='',resumeOnly=false){
+function nativeRequest(action,slot,owner='',iv='',ciphertext='',resumeOnly=false){
  if(!nativePartnerSupported())return Promise.reject(failure());
  if(pending.size)return Promise.reject(Error('Partner sharing is already checking for an update. Try again in a moment.'));
  return new Promise((ok,no)=>{
   const id=crypto.randomUUID();
   const cancel=()=>{pending.delete(id);clearTimeout(timer);no(failure())};
   const timer=setTimeout(cancel,deadline);
-  pending.set(id,{ok,no,timer});
+  pending.set(id,{ok,no,timer,dates:action.startsWith('dates-')});
   try{if(window.LoomAndroid.requestPartnerShare(id,action,slot,owner,iv,ciphertext,resumeOnly)!==true)cancel()}
   catch{cancel()}
  });
+}
+
+let queue=Promise.resolve();
+export function exchangeNativePartner(...args){
+ const result=queue.then(()=>nativeRequest(...args));
+ queue=result.catch(()=>{});
+ return result;
 }

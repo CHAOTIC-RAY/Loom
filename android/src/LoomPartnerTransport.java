@@ -32,6 +32,10 @@ final class LoomPartnerTransport {
  static boolean allowed(String action,String slot,String owner,String iv,String ciphertext,boolean resumeOnly){
   if(action==null||!exact(slot,22))return false;
   switch(action){
+   case "dates-init":return exact(owner,43)&&empty(iv)&&exact(ciphertext,43)&&!resumeOnly;
+   case "dates-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "dates-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=60013&&
+    ciphertext.matches("(0|[1-9][0-9]{0,11})\\.[A-Za-z0-9_-]{24,60000}")&&!resumeOnly;
    case "read":return empty(owner)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "revoke":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "publish":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()>=24&&
@@ -68,11 +72,14 @@ final class LoomPartnerTransport {
     body+=",\"protocol\":2,\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
     if(resumeOnly)body+=",\"resumeOnly\":true";
    }
+   if("dates-init".equals(action)||"dates-write".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
+   if("dates-write".equals(action))body+=",\"iv\":\""+iv+"\"";
+   int responseCap=action.startsWith("dates-")?61024:MAX_RESPONSE_BYTES;
    byte[] bytes=(body+"}").getBytes(StandardCharsets.UTF_8);
    conn.setFixedLengthStreamingMode(bytes.length);
    try(OutputStream out=conn.getOutputStream()){out.write(bytes);}
    int status=conn.getResponseCode();
-   if(status<200||status>=600||(status>=300&&status<400)||conn.getContentLengthLong()>MAX_RESPONSE_BYTES)return failed();
+   if(status<200||status>=600||(status>=300&&status<400)||conn.getContentLengthLong()>responseCap)return failed();
    String type=conn.getContentType();
    if(type==null||!"application/json".equals(type.split(";",2)[0].trim().toLowerCase(Locale.ROOT)))return failed();
    InputStream response=status>=400?conn.getErrorStream():conn.getInputStream();
@@ -81,7 +88,7 @@ final class LoomPartnerTransport {
     ByteArrayOutputStream result=new ByteArrayOutputStream();
     byte[] buffer=new byte[512];int n;
     while((n=in.read(buffer))!=-1){
-     if(System.nanoTime()>deadline||result.size()+n>MAX_RESPONSE_BYTES)return failed();
+     if(System.nanoTime()>deadline||result.size()+n>responseCap)return failed();
      result.write(buffer,0,n);
     }
     String json=StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(result.toByteArray())).toString().trim();

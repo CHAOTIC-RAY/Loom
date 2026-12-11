@@ -88,6 +88,7 @@ export function mountInsightCalendar(H){
   }
   if(markers.includes('ovulationEstimate'))addRow('Estimated ovulation',data.calendarMarks?.[d]?.ovulationEstimate===true?'Recorded by you':'Estimated from your last 3 complete cycles');
   if(markers.includes('sex'))addRow('Sex','Logged on this device');
+  if(markers.includes('partnerDate'))addRow('Partner dates','A date is saved for this day.');
   if(check){
    addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Flow',check.flow);addRow('Symptoms',Array.isArray(check.symptoms)?check.symptoms.join(', ')||'None recorded':undefined);
   }

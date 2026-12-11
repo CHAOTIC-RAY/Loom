@@ -153,3 +153,33 @@
  .loom-night-page-head{min-block-size:54px}
  .loom-night-page .loom-night-sounds.has-scene{--night-mix-start:57svh}
 }
+
+.loom-tool-dates{background:linear-gradient(147deg,var(--rose),var(--white) 82%)}
+.loom-partner-dates{width:min(100%,640px);margin-inline:auto;padding:10px 0 42px;display:grid;gap:14px;color:var(--ink)}
+.partner-date-top,.partner-date-meta,.partner-date-actions,.partner-date-time{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.partner-date-top,.partner-date-meta{justify-content:space-between}
+.partner-date-top button,.partner-date-actions button{min-height:44px}
+.partner-date-top [hidden]{display:none}
+.partner-date-header{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:15px;
+ padding:clamp(14px,4.5vw,24px);border-radius:23px;background:linear-gradient(135deg,var(--rose),var(--white));border:1px solid var(--rule)}
+.partner-date-art{width:51px;height:51px;display:grid;place-items:center;border-radius:46% 54% 49% 51%;color:var(--accent);background:var(--white)}
+.partner-date-art svg{width:28px;height:28px}
+.partner-date-header h1{font:400 clamp(1.8rem,7vw,3.1rem)/1.04 Georgia,serif;margin:.12em 0}
+.partner-date-header p,.partner-date-card h3,.partner-date-group h2,.partner-date-empty p,.partner-date-editor h2,.partner-date-privacy{margin:0}
+.partner-date-privacy{font-size:.78rem;line-height:1.4}
+.partner-date-content,.partner-date-group,.partner-date-group ul,.partner-date-card,.partner-date-editor{display:grid;gap:10px;min-width:0}
+.partner-date-group ul{padding:0;margin:0;list-style:none}
+.partner-date-card,.partner-date-empty,.partner-date-editor{padding:14px;border:1px solid var(--rule);border-radius:17px;background:var(--white);overflow-wrap:anywhere}
+.partner-date-empty h2{margin:0 0 .35em}
+.partner-date-countdown{padding:5px 9px;border-radius:99px;color:var(--ink);background:var(--rose);font-size:.78rem}
+.partner-date-time{font-size:.86rem}
+.partner-date-time .muted{font-size:.75rem}
+.partner-date-note{margin:0;white-space:pre-wrap}
+.partner-date-actions{justify-content:flex-end}
+.partner-date-editor label{display:grid;gap:5px;min-width:0;color:var(--ink)}
+.partner-date-editor :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;box-sizing:border-box;font-size:16px;min-height:44px}
+.partner-date-editor textarea{resize:vertical}
+.partner-date-editor .partner-date-repeat{display:flex;align-items:center;gap:8px;min-height:40px}
+.partner-date-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.partner-date-status{color:var(--quiet);font-size:.85rem;margin:0}
+.partner-date-status:empty{display:none}

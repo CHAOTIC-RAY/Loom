@@ -1,0 +1,113 @@
+import {backArrow,floralIcon} from './floral-icons.js';
+import {formatPartnerDate,groupPartnerDates,partnerDateKinds} from './loom-partner-dates-model.js';
+
+export function mountPartnerDates({node,add,button,primary,back,today,read,save,remove,draft=null}){
+ const root=node('section',null,'loom-partner-dates'), area=node('div',null,'partner-date-content');
+ const live=node('p','','partner-date-status');live.setAttribute('role','status');
+ const art=add(node('span',null,'partner-date-art'),floralIcon('dates'));art.setAttribute('aria-hidden','true');
+ const title=node('h1','Partner dates');title.id='partner-dates-title';
+ root.setAttribute('aria-labelledby',title.id);
+ const headline=add(node('header',null,'partner-date-header'),art,add(node('div'),
+  node('p','YOUR LOOM','eyebrow'),title,node('p','Make time for each other.','muted')));
+ const plan=button('Plan with Loom',()=>edit(null,{planning:true}));plan.disabled=true;
+ const addDate=primary('Add a date',()=>edit());addDate.disabled=true;
+ const toolsBack=backArrow(button,back,'Back to Tools');
+ root.append(add(node('div',null,'partner-date-top'),toolsBack,add(node('div',null,'partner-date-actions'),plan,addDate)),headline,
+  node('p','Dates and notes are visible to anyone linked by this partner code. They’re available while the code is active.','muted partner-date-privacy'),live,area);
+ let entries=[],active=true,busy=false;
+ const focus=x=>x?.focus({preventScroll:true});
+ function edit(item,idea=null){
+  if(busy)return;
+  live.textContent='';
+  const form=node('form',null,'partner-date-editor');
+  const titleInput=Object.assign(node('input'),{name:'title',type:'text',maxLength:80,required:true,value:item?.title||idea?.title||'',placeholder:'Dinner by the sea'});
+  const day=Object.assign(node('input'),{name:'day',type:'date',min:'1900-01-01',max:'9999-12-31',required:true,value:item?.day||idea?.day||today()});
+  const kind=Object.assign(node('select'),{name:'kind'});
+  for(const [key,label] of Object.entries(partnerDateKinds))kind.append(Object.assign(node('option',label),{value:key}));
+  kind.value=item?.kind||'date';
+  const yearly=Object.assign(node('input'),{name:'yearly',type:'checkbox',checked:item?.yearly??false});
+  const note=Object.assign(node('textarea'),{name:'note',maxLength:240,rows:3,value:item?.note||'',placeholder:'A place, an idea, or something to remember'});
+  const labeled=(text,input)=>add(node('label'),node('span',text),input);
+  const done=Object.assign(node('button',item?'Save changes':'Save date','primary'),{type:'submit'});
+  const cancel=button('Cancel',()=>{render();focus(item?findEdit(item.id):addDate)});
+  form.append(node('h2',item?'Edit date':'Add a date'),labeled('Title',titleInput),
+   add(node('div',null,'partner-date-fields'),labeled('Date',day),labeled('Type',kind)),
+   add(node('label',null,'partner-date-repeat'),yearly,node('span','Repeat every year')),labeled('Note (optional)',note),
+   add(node('div',null,'partner-date-actions'),cancel,done));
+  if(idea?.planning){
+   const suggestions=add(node('div',null,'partner-date-actions partner-date-ideas'),...[
+    ['Sunset walk','Grab a drink and pick a quiet route.'],
+    ['Dinner together','Choose a favorite meal to cook together.'],
+    ['Movie night','Pick a film in advance and bring a snack.'],
+   ].map(([name,detail])=>button(name,()=>{titleInput.value=name;note.value=detail;focus(day)})));
+   form.insertBefore(add(node('div',null,'stack'),node('p','Pick an idea or make it your own.','muted'),suggestions),form.children[1]);
+  }
+  plan.hidden=addDate.hidden=true;area.replaceChildren(form);focus(titleInput);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(busy)return;
+   busy=true;done.disabled=cancel.disabled=true;live.textContent='';
+   const id=item?.id;
+   try{
+    const saved=await save({title:titleInput.value,day:day.value,kind:kind.value,note:note.value,yearly:yearly.checked},id);
+    if(!active)return;
+    entries=saved;render();live.textContent=id?'Changes saved.':'Date saved.';
+    focus(id?findEdit(id):addDate);
+   }catch(error){if(active)live.textContent=error.message||'Could not save the date.'}
+   finally{busy=false;done.disabled=cancel.disabled=false}
+  });
+ }
+ function findEdit(id){return [...area.querySelectorAll('[data-edit-date]')].find(b=>b.dataset.editDate===id)}
+ function confirmRemoval(item){
+  if(busy)return;
+  live.textContent='';plan.hidden=addDate.hidden=true;
+  const cancel=button('Keep date',()=>{render();focus(findEdit(item.id))});
+  const drop=button('Remove date',async()=>{
+   if(busy)return;
+   busy=true;drop.disabled=cancel.disabled=true;
+   try{
+    const saved=await remove(item.id);
+    if(active){entries=saved;render();focus(addDate);live.textContent='Date removed.'}
+   }catch(error){if(active)live.textContent=error.message||'Could not remove the date.'}
+   finally{busy=false;drop.disabled=cancel.disabled=false}
+  },'danger');
+  area.replaceChildren(add(node('div',null,'partner-date-editor'),node('h2','Remove this date?'),
+   node('p',item.title,'muted'),add(node('div',null,'partner-date-actions'),cancel,drop)));
+  focus(cancel);
+ }
+ function card(item){
+  const countdown=item.days===0?'Today':item.days===1?'Tomorrow':item.days>0?'In '+item.days+' days':'';
+  const editButton=button('Edit',()=>edit(item));editButton.dataset.editDate=item.id;
+  editButton.setAttribute('aria-label','Edit '+item.title);
+  const removeButton=button('Remove',()=>confirmRemoval(item));removeButton.setAttribute('aria-label','Remove '+item.title);
+  const badge=add(node('div',null,'partner-date-meta'),node('span',partnerDateKinds[item.kind],'eyebrow'));
+  if(countdown)badge.append(node('span',countdown,'partner-date-countdown'));
+  const time=Object.assign(node('time',formatPartnerDate(item.occurrence)),{dateTime:item.occurrence});
+  const card=add(node('li',null,'partner-date-card'),badge,node('h3',item.title),
+   add(node('div',null,'partner-date-time'),time,...(item.yearly?[node('span','Repeats yearly','muted')]:[])));
+  if(item.note)card.append(node('p',item.note,'partner-date-note'));
+  card.append(add(node('div',null,'partner-date-actions'),editButton,removeButton));return card;
+ }
+ function render(){
+  plan.hidden=addDate.hidden=false;area.replaceChildren();
+  const {upcoming,past}=groupPartnerDates(entries,today());
+  const group=(caption,items)=>add(node('section',null,'partner-date-group'),node('h2',caption),add(node('ul'),...items.map(card)));
+  if(!entries.length){
+   const empty=add(node('div',null,'partner-date-empty'),node('h2','Something to look forward to'),
+    node('p','Save your next date, an anniversary, or a little milestone.','muted'));
+   area.append(empty);return;
+  }
+  if(upcoming.length)area.append(group('Coming up',upcoming));
+  else area.append(node('p','No upcoming dates.','muted'));
+  if(past.length)area.append(group('Past dates',past));
+ }
+ function load(){
+ area.replaceChildren();live.textContent='Loading your dates…';
+ read().then(value=>{
+  if(!active)return;
+  entries=value;live.textContent='';plan.disabled=addDate.disabled=false;render();if(draft){const idea=draft;draft=null;edit(null,idea);}
+ }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
+ }
+ load();
+ return {root,stop(){active=false}};
+}

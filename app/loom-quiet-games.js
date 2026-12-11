@@ -1,7 +1,9 @@
 import {endlessColoringPage,loadEndlessColorIndex,markEndlessColorLevel,nextEndlessColorLevel,readEndlessColorLevel} from './loom-endless-coloring.js';
 import {mountColorGestures} from './loom-color-gestures.js';
+import {mountBallSort} from './loom-ball-sort.js';
 import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
+import {petalColoringCategory,petalRewardPages} from './loom-petal-reward-pages.js';
 import {detailedColoringPages} from './loom-coloring-pages.js';
 import {safeRound,nextRound,gameRandom,gardenTrail,loopCover,pairsForRound,readPuzzleRound,rememberPuzzleWin} from './loom-puzzle-levels.js';
 // Offline, untimed play. Puzzle levels and coloring pages are stored on this device.
@@ -16,6 +18,7 @@ const GAMES=[
  {id:'pairs',title:'Petal Pairs',copy:'Find the matching flowers at your own pace.',tag:'MEMORY',art:'star',tone:'lav'}
 ];
 const ART={
+ tube:'<path d="M11 4h10m-8 0v6l-1 2v12a4 4 0 0 0 8 0V12l-1-2V4"/><circle cx="16" cy="16" r="1.4"/><circle cx="16" cy="22" r="1.4"/>',
  peony:'<path d="M16 26c-5.6 1.6-10.3-1.3-10.3-5.4 0-.9.2-1.7.7-2.5C2 14.7 5.1 8.4 10 9.7c.3-5.4 7.4-7.3 10-2.2 4.7-1.7 8.4 3.1 6.1 7.2 5.5 2.8 2.7 9.7-2.5 9.6-1.8 2-4.6 2.9-7.6 1.7Z"/><path d="M10.2 15.2c1.2-.4 2.6 0 3.1 1.3 1.3-3.2 5.6-3.2 7.2-.2 1 .1 1.7.5 2.3 1.2M13 22c1.6.8 4.4.8 6-.6"/>',
  tulip:'<path d="M16 27v-8m0 5c-2.8-3-5.5-3.1-7.1-3M16 19c-6.2 0-8.8-4.3-8.8-12.1 4.1.1 6 1.4 8.8 4.2 2.5-2.9 4.9-4 8.8-4.2 0 7.8-2.6 12.1-8.8 12.1Z"/><path d="m12 8.5 4-4 3.9 4"/>',
  poppy:'<path d="M16 11c-.5-5.7-6.6-7.6-8.5-2.5-4.9 1.5-4.4 7.9.7 9.2-2.2 5.1 2.4 8.1 6.1 5.5 3.8 3.8 9.1 2.1 9.1-3 5.4-1.6 5.6-8.7.6-10.4-2.2-3.5-6.4-2.6-8 1.2Z"/><circle cx="16" cy="16" r="3.2"/>',
@@ -492,7 +495,7 @@ export function coloringThumbnail(page,fills=null){
  const signature=painted?fills.join(','):'';
  if(painted&&coloredPreviews.get(page.id)?.signature===signature)return coloredPreviews.get(page.id).src;
  if(!painted&&previewImages.has(page.id))return previewImages.get(page.id);
- const tint=painted?INK:coloringCategories.find(category=>category.id===page.category)?.ink||INK;
+ const tint=painted?INK:(page.unlock?petalColoringCategory.ink:coloringCategories.find(category=>category.id===page.category)?.ink)||INK;
  const path=(d,a)=>'<path d="'+d+'" '+a+'/>';
  let strokes;
  if(page.ink){
@@ -534,7 +537,12 @@ function coloringLibrary(deps){
  let galleryPage=0,sessionLevel=1;
  const galleryPageSize=12;
  const cardMap=new Map(),filterMap=new Map();
- const allCategories=[{id:'all',title:'All pages'},{id:'endless',title:'Endless garden'},...coloringCategories];
+ const rewards=new Set(deps.petalRewards?.unlocked??[]);
+ const availablePages=[...coloringPages,...petalRewardPages.filter(page=>rewards.has(page.unlock))];
+ const categories=availablePages.some(page=>page.unlock)?[...coloringCategories,petalColoringCategory]:coloringCategories;
+ const direct=availablePages.find(page=>page.unlock&&page.id===deps.openColoring);
+ if((direct||deps.openColoring==='petal-rewards')&&categories.includes(petalColoringCategory))category='petal-rewards';
+ const allCategories=[{id:'all',title:'All pages'},{id:'endless',title:'Endless garden'},...categories];
  for(const group of allCategories){
   const filter=button(group.filter||group.title,()=>{
    category=group.id;drawShelf();filter.focus({preventScroll:true});
@@ -543,7 +551,7 @@ function coloringLibrary(deps){
   filter.dataset.colorCategory=group.id;
   filters.append(filter);
  }
- const getProgress=()=>new Map(coloringPages.map(page=>[page.id,resumeColoring(page)]));
+ const getProgress=()=>new Map(availablePages.map(page=>[page.id,resumeColoring(page)]));
  const endlessIndex=()=>{try{return loadEndlessColorIndex(localStorage,COLOR_HISTORY_KEY)}catch{return []}};
  function currentLevel(rows){
   let level=sessionLevel;
@@ -564,7 +572,7 @@ function coloringLibrary(deps){
  function drawGallery(){
   const progress=getProgress(),cards=node('div',null,'quiet-games-color-cards');
   const completed=[
-   ...coloringPages.filter(page=>progress.get(page.id).finished).map(page=>({page,completedAt:progress.get(page.id).completedAt})),
+   ...availablePages.filter(page=>progress.get(page.id).finished).map(page=>({page,completedAt:progress.get(page.id).completedAt})),
    ...endlessIndex().filter(row=>row.finished),
   ].sort((a,b)=>b.completedAt-a.completedAt);
   const total=Math.max(1,Math.ceil(completed.length/galleryPageSize));
@@ -612,7 +620,7 @@ function coloringLibrary(deps){
   if(category==='all'||category==='endless')list.append(endlessCard(generated));
   if(category==='all'){
    const recent=[
-    ...coloringPages.filter(page=>{const {count,finished}=progress.get(page.id);return count>0&&!finished})
+    ...availablePages.filter(page=>{const {count,finished}=progress.get(page.id);return count>0&&!finished})
      .map(page=>({page,updatedAt:progress.get(page.id).updatedAt})),
     ...generated.filter(row=>!row.finished),
    ].sort((left,right)=>right.updatedAt-left.updatedAt).slice(0,4)
@@ -632,9 +640,9 @@ function coloringLibrary(deps){
     list.append(section);
    }
   }
-  const active=category==='all'?coloringCategories:coloringCategories.filter(c=>c.id===category);
+  const active=category==='all'?categories:categories.filter(c=>c.id===category);
   for(const group of active){
-   const cards=node('div',null,'quiet-games-color-cards'),pages=coloringPages.filter(p=>p.category===group.id);
+   const cards=node('div',null,'quiet-games-color-cards'),pages=availablePages.filter(p=>p.category===group.id);
    if(!pages.length)continue;
    const section=add(node('section',null,'quiet-games-color-category'),
     add(node('header',null,'quiet-games-color-category-head'),node('h4',group.title),node('span',pages.length+' pages')),cards);
@@ -682,6 +690,7 @@ function coloringLibrary(deps){
  drawShelf();
  root.append(shelf);
  onColorStage(null);
+ if(direct)open(direct);
  return {view:root,back,stop(){editor?.stop()}};
 }
 
@@ -774,10 +783,11 @@ export function mountQuietGames(deps){
  const {node,add,button,mountShadeGame,mountDreamGrove}=deps;
  const root=node('section',null,'loom-quiet-games'),menu=node('div',null,'quiet-games-menu');
  const intro=node('p','A collection of quiet games, at your own pace.','quiet-games-note');
- const registry={color:coloringLibrary,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove};
+ const registry={color:coloringLibrary,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove,balls:mountBallSort};
  const games=[...GAMES,
   {id:'shade',title:'Shade Garden',copy:'Sort the color tiles into a gentle gradient.',tag:'COLOR PUZZLE',art:'hue',tone:'gold'},
-  {id:'dream',title:'Dream Grove',copy:'Link matching flowers to light the grove.',tag:'FLOWER PUZZLE',art:'dream',tone:'lav'}
+  {id:'dream',title:'Dream Grove',copy:'Link matching flowers to light the grove.',tag:'FLOWER PUZZLE',art:'dream',tone:'lav'},
+  {id:'balls',title:'Ball Sort',copy:'Stack matching colors in glass tubes.',tag:'COLOR PUZZLE',art:'tube',tone:'rose'}
  ].filter(game=>typeof registry[game.id]==='function');
  const plays=new Map(),openers=new Map();
  let active=null,menuScroll=0;
@@ -798,7 +808,7 @@ export function mountQuietGames(deps){
   if(!plays.has(game.id)){
    const backButton=backArrow(button,back,'Back to all games','quiet-games-back');
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
-   const tip={color:null,path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
+   const tip={color:null,balls:'Move one ball at a time onto a matching color or into an empty tube.',path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
    const headerActions=game.id==='color'?node('div',null,'quiet-games-color-header-actions'):null;
    const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){
@@ -825,5 +835,6 @@ export function mountQuietGames(deps){
   add(el,add(node('span',null,'quiet-games-medallion'),art(game.art)),meta,arrow);menu.append(el);
  }
  showMenu();
+ if(deps.openColoring)open(games.find(g=>g.id==='color'));
  return {root,back,stop(){for(const play of plays.values())play.stop?.()}};
 }

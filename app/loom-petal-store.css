@@ -1,0 +1,43 @@
+.loom-petal-store{width:min(100%,800px);margin-inline:auto;display:grid;gap:16px;padding:6px 0 34px;color:var(--ink)}
+.petal-store-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.petal-store-header h1{font:400 clamp(2.35rem,8vw,4.1rem)/1 Georgia,serif;margin:.12em 0 .18em}
+.petal-store-header p,.petal-store-copy p,.petal-store-streak p,.petal-store-fine,.petal-store-status{margin:0}
+.petal-store-symbol{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:40% 53% 42% 52%;background:var(--rose);color:var(--accent)}
+.petal-store-symbol svg{width:29px;height:29px}
+.petal-store-streak{border:1px solid var(--rule);border-radius:23px;padding:14px;background:linear-gradient(125deg,var(--rose),var(--white));display:grid;gap:8px}
+.petal-store-streak:empty{display:none}
+.petal-store-tallies{display:flex;gap:1em 2em;flex-wrap:wrap}
+.petal-store-tallies>div{display:grid;gap:2px}
+.petal-store-tallies .muted,.petal-store-streak-foot,.petal-store-fine{font-size:.84rem}
+.petal-store-tallies strong{font:400 1.55rem/1.1 Georgia,serif}
+.petal-store-streak progress{display:block;inline-size:100%;block-size:8px;accent-color:var(--accent)}
+.petal-store-streak-foot{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.petal-store-fine,.petal-store-status{font-size:.82rem;line-height:1.45}
+.petal-store-status:empty{display:none}
+.petal-store-shelf{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.petal-store-shelf:empty{display:none}
+.petal-store-card{border:1px solid var(--rule);border-radius:19px;display:grid;grid-template-rows:auto 1fr;background:var(--white);overflow:hidden;min-width:0}
+.petal-store-preview{display:grid;place-items:center;position:relative;isolation:isolate;aspect-ratio:1.45;background:radial-gradient(ellipse at 50% 64%,var(--rose),var(--lav) 87%);min-width:0}
+.petal-store-preview>img{display:block;width:75%;height:100%;max-height:180px;object-fit:contain}
+.petal-store-preview[data-show-cosmetic]::after{content:'';position:absolute;top:50%;left:50%;width:auto;height:100%;max-height:180px;aspect-ratio:1;transform:translate(-50%,-50%);background:var(--petal-asset) center/contain no-repeat;pointer-events:none}
+.petal-store-copy{display:grid;align-items:start;grid-template-rows:auto auto 1fr auto;gap:5px;padding:11px;min-width:0}
+.petal-store-tag{justify-self:start;background:var(--lav);color:var(--ink);border-radius:99px;font-size:.71rem;padding:3px 7px;line-height:1.2}
+.petal-store-card[data-unlocked=true] .petal-store-tag{background:var(--sage)}
+.petal-store-copy h2{margin:0;font:400 clamp(1.1rem,4.4vw,1.55rem)/1.05 Georgia,serif;overflow-wrap:anywhere}
+.petal-store-copy p{font-size:.78rem;line-height:1.35}
+.petal-store-copy button,.petal-store-streak-foot button{min-height:44px;max-width:100%;font-size:.83rem;padding-inline:9px}
+:root[data-petal-cosmetic=silk-bow],[data-show-cosmetic=silk-bow]{--petal-asset:url('./assets/petal-silk-bow.svg')}
+:root[data-petal-cosmetic=stardust],[data-show-cosmetic=stardust]{--petal-asset:url('./assets/petal-stardust.svg')}
+:root[data-petal-cosmetic] main[data-page=Today] .bloom-stage::after{content:'';position:absolute;z-index:3;top:50%;left:50%;height:100%;width:auto;max-width:100%;aspect-ratio:1;transform:translate(-50%,-50%);background:var(--petal-asset) center/contain no-repeat;pointer-events:none}
+@media(max-width:899px){
+ #tabs[data-store-nav=true]{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #tabs[data-store-nav=true] .tab-track{width:calc((100% - 23px)/6)}
+ #tabs[data-store-nav=true] .tab{font-size:clamp(.63rem,2.8vw,.75rem)}
+ #tabs[data-store-nav=true][data-layout=center] .loom-center-hit{translate:calc(50% + 1.5px) 0}
+ [dir=rtl] #tabs[data-store-nav=true][data-layout=center] .loom-center-hit{translate:calc(-50% - 1.5px) 0}
+ :root[data-petal-cosmetic]:not([data-loom-partner]) #tabs .loom-center-hit::after{content:'';position:absolute;left:50%;inset-block-end:0;z-index:2;width:var(--loom-center-art);height:var(--loom-center-art);transform-origin:center bottom;transform:translateX(-50%) scaleX(var(--loom-center-scale));background:var(--petal-asset) center/contain no-repeat;pointer-events:none}
+}
+@media(min-width:650px){
+ .petal-store-shelf{gap:16px}.petal-store-streak,.petal-store-copy{padding:18px}
+ .petal-store-preview>img{height:100%;width:60%}
+}

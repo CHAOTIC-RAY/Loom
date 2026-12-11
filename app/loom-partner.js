@@ -1,5 +1,8 @@
+import {mountPartnerDates} from './loom-partner-dates.js';
+import {createPartnerDatesClient} from './loom-partner-dates-client.js';
+import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
-import {createPartnerPublisher,partnerSnapshot} from './partner-auto-sharing.js';
+import {createPartnerPublisher,partnerSnapshot,publisherKey} from './partner-auto-sharing.js';
 import {guides} from './guides.js';
 import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
 import {mountCompanionJournal} from './loom-companion-journal.js';
@@ -18,15 +21,18 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
+ const owner=action==='read'?'':(action==='dates-read'||action==='dates-write'?p.access:p.owner);
  if(window.LoomAndroid){
-  ({status,data}=await exchangeNativePartner(action,p.slot,action==='read'?'':p.owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
+  ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
   const response=await fetch(relay,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
    signal:AbortSignal.timeout(9000),headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({action,slot:p.slot,...(action==='read'?{}:{owner:p.owner}),...fields})});
+   body:JSON.stringify({action,slot:p.slot,...(owner?{owner}:{}),...fields})});
   status=response.status;
   if(response.ok&&response.headers.get('Content-Type')?.includes('application/json'))data=await response.json();
  }
+ if(status===412)throw Error('Ask your partner to open Partner dates in Tools to set it up.');
+ if(status===409)throw Error('Your partner just changed a date. Try again to save against the latest version.');
  if(status===404){const e=Error('This sharing code has expired or was turned off.');e.code='expired';throw e}
  if(status===429)throw Error('Too many requests. Please try again in a minute.');
  if(status<200||status>=300||!data)throw Error('Partner sharing is unavailable right now.');
@@ -43,6 +49,21 @@ const publisher=createPartnerPublisher({
  canWork:()=>!document.hidden&&!document.documentElement.hasAttribute('data-loom-partner')&&(!window.LoomAndroid||nativePartnerSupported()),
 });
 export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force);
+function calendarActions(getPair){
+ const client=createPartnerDatesClient({getPair,exchange});
+ return {read:client.read,
+  save:(value,id)=>client.change(rows=>updatePartnerDates(rows,value,id,()=>crypto.randomUUID())),
+  remove:id=>client.change(rows=>rows.filter(item=>item.id!==id))};
+}
+export function ownerPartnerDates(getSettings){
+ return calendarActions(()=>{
+  const state=publisher.status();
+  if(!partnerDatesVisible(getSettings())||!state.active||state.revoking||!state.code)return null;
+  const code=parseCode(state.code);let saved;
+  try{saved=JSON.parse(get(publisherKey))}catch{return null}
+  return code&&saved?.slot===code.slot?{...code,owner:saved.owner}:null;
+ });
+}
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),
   heading('YOUR CHOICE','Partner sharing','Share a limited cycle update only if you turn it on. Moods, journals, memory and pill records are never shared.'));
@@ -115,11 +136,12 @@ function previewToggle(active,run){
 }
 export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup}){
  const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
- document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
+ delete tabs.dataset.storeNav;document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
  const previousBack=window.loomBack;
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
- let canLeaveJournal=()=>true;
+ let canLeaveJournal=()=>true,stopCalendar=()=>{};
+ const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
  const switchPage=(name,guarded=false)=>{
   if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
   page=name;render();main.focus({preventScroll:true});window.scrollTo(0,0);
@@ -137,6 +159,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const shortcut=add(el('dialog',null,'partner-loom-shortcuts'),Object.assign(el('h2','With Loom'),{id:'partner-loom-shortcuts-title'}),
   el('p','Start with what was shared, or find a way to help.','muted'));
  shortcut.setAttribute('aria-labelledby','partner-loom-shortcuts-title');
+ let dateDraft=null;
+ if(!preview)shortcut.append(
+  btn('Plan a date night',()=>{shortcut.close();dateDraft={planning:true,day:stamp()};switchPage('PartnerDates')}),
+  btn('Log a date night',()=>{shortcut.close();dateDraft={planning:false,day:stamp()};switchPage('PartnerDates')}));
  for(const [name,title] of [['Insights','See shared insights'],['Guides','Find ways to help'],['Journal','Open my private journal']]){
   shortcut.append(btn(title,()=>{if(page==='Journal'&&name!==page&&!canLeaveJournal())return;shortcut.close();switchPage(name,true)}));
  }
@@ -172,13 +198,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar()):tabIcon(name),el('span',name));
    }));
   }
-  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(page)));
-  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===page?'page':'false');
+  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(page==='PartnerDates'?'Tools':page)));
+  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(page==='PartnerDates'?'Tools':page)?'page':'false');
   floating.hidden=center;scheduleScroll();
  }
  desktop.addEventListener('change',paintNav);reduce.addEventListener('change',scheduleScroll);
  window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
+  stopCalendar();stopCalendar=()=>{};
   paintNav();
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
@@ -224,6 +251,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    if(!preview)root.append(btn('Refresh update',()=>load()));
    return;
   }
+  if(page==='PartnerDates'){
+   const calendar=mountPartnerDates({node:el,add,button:btn,primary:(name,fn)=>btn(name,fn,'primary'),
+    back:()=>switchPage('Tools'),today:stamp,draft:dateDraft,...tracker});dateDraft=null;
+   stopCalendar=calendar.stop;root.append(calendar.root);return;
+  }
   if(page==='Tools'){
    const select=el('select');for(const mode of ['system','light','dark']){
     const o=el('option',mode[0].toUpperCase()+mode.slice(1));o.value=mode;select.append(o)}
@@ -232,6 +264,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     panel('Appearance',label('Theme',select)));
    if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
    else{
+    root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
+     btn('Open partner dates',()=>switchPage('PartnerDates'),'primary')));
     root.append(panel('Connection',btn('Disconnect and return to my Loom',()=>{
      if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
      remove(readerKey);location.reload();
@@ -268,14 +302,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   catch(err){if(current!==generation)return;snapshot=null;msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
- const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const onVisible=()=>{if(!document.hidden)load()};
  let timer;
  if(!preview){document.addEventListener('visibilitychange',onVisible);timer=setInterval(onVisible,60_000)}
  render();if(!preview)load();
  return ()=>{
-  generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
+  stopCalendar();generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
   device.removeEventListener('change',theme);desktop.removeEventListener('change',paintNav);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
   shortcut.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');

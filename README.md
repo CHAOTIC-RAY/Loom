@@ -26,7 +26,8 @@ _Screenshots show example records._
 - **Today and Insights.** Swipe the calendar, log periods, and review cycle history and patterns. When Loom has enough eligible history, Insights shows approximate next-period and ovulation dates. It is not a confirmed result or a way to prevent pregnancy.
 - **Journal and check-ins.** Record mood, energy, flow, symptoms, and notes. Loom can suggest a log from an everyday chat turn, but you review it before anything is saved. Check-ins count toward your Petals Streak. In Journal, tap the mascot for guided writing or use the top card to write on your own.
 - **Pill tracking.** Set up a pill pack from details you confirm, mark doses taken or skipped, and optionally set local reminders on Android. Loom does not recommend doses.
-- **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, or play six quiet games with endless levels.
+- **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, or play seven quiet games with endless levels, including Ball Sort.
+- **Petal Store.** Earn mascot cosmetics and coloring pages as your Petal Streak grows. No purchases. Earned rewards stay unlocked on this device after a streak ends.
 - **Make it yours.** Replay the walkthrough, try Black Cherry dark mode, reduce motion, or use Discreet Home to hide sensitive details on Today.
 
 ## Accounts, AI, and backups
@@ -34,7 +35,7 @@ _Screenshots show example records._
 - **No login or AI required.** Tracking, the journal, local check-ins, and bundled guides work without either. The web app can reopen offline after its first successful load; external links and cloud features need internet access.
 - **Optional AI.** Loom's core replies run on-device. Supported AI follow-ups use a preset fictional topic rather than raw chat, journal entries, or health records. Add or replace a personal Gemini key in Settings → AI & device. The key stays in memory for the session and supports non-medical follow-ups and generic greetings. Provider terms and charges may apply. Turn AI follow-ups off in Settings any time.
 - **Optional backup.** Google sign-in is available for cloud backup; Loom encrypts the backup on your device before upload. A manual JSON export is separate and **is not encrypted**. Keep it somewhere private. Browser and Android data are separate unless you explicitly transfer or restore it.
-- **Partner sharing.** An optional connection can share cycle and energy information. Mood logs and journal entries are not shared.
+- **Partner sharing.** An optional connection can share cycle and energy information. Under Tools, both linked partners can add and edit encrypted date plans and anniversaries while the code is active. Today and Insights mark saved dates; the glow for a matching sex log is computed on the local device. Mood, sex and journal logs are not shared.
 
 Loom is for tracking and general information, not diagnosis or medical advice.
 

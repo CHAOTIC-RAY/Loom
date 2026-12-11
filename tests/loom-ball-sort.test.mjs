@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ballSortSolved,makeBallSort,moveBall,tubeCapacity} from '../app/loom-ball-sort.js';
+
+test('Ball Sort moves only the top ball, never into a full or non-matching tube',()=>{
+ const board=[[0,1],[1,1,1],[],[2,2,2,2],[2]];
+ assert.equal(moveBall(board,0,0),null);
+ assert.equal(moveBall(board,2,0),null);
+ assert.equal(moveBall(board,0,4),null);
+ assert.equal(moveBall(board,4,3),null);
+ assert.equal(moveBall(board,0,50),null);
+ assert.deepEqual(moveBall(board,0,1),[[0],[1,1,1,1],[],[2,2,2,2],[2]]);
+ assert.deepEqual(moveBall(board,0,2),[[0],[1,1,1],[1],[2,2,2,2],[2]]);
+ assert.deepEqual(board,[[0,1],[1,1,1],[],[2,2,2,2],[2]]);
+ assert.equal(ballSortSolved([[0,0],[0,0],[]]),false);
+ assert.equal(ballSortSolved([[0,0,0,0],[],[1,1,1,1]]),true);
+});
+test('Every tested level is scrambled, deterministic, and comes with a legal solution',()=>{
+ for(const level of [...Array.from({length:200},(_,i)=>i),10000,206372,Number.MAX_SAFE_INTEGER-1]){
+  const {board,solution}=makeBallSort(level);let next=board;
+  assert.deepEqual(makeBallSort(level),{board,solution});
+  assert.equal(ballSortSolved(board),false,'Must start unsolved, level '+level);
+  assert.ok(board.every(t=>t.length<=tubeCapacity));
+  const count=board.length-2;
+  for(let c=0;c<count;c++)assert.equal(board.flat().filter(v=>v===c).length,tubeCapacity);
+  for(const [from,to] of solution){
+   next=moveBall(next,from,to);
+   assert.ok(next,'Invalid inverse move at level '+level);
+  }
+  assert.ok(ballSortSolved(next),'Solution did not finish level '+level);
+ }
+});
+test('Difficulty increases from three to six colors and later levels have varied layouts',()=>{
+ assert.deepEqual([0,3,7,14].map(level=>makeBallSort(level).board.length),[5,6,7,8]);
+ const layouts=new Set(Array.from({length:80},(_,i)=>JSON.stringify(makeBallSort(i+60).board)));
+ assert.ok(layouts.size>70);
+});
