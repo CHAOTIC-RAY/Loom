@@ -24,6 +24,12 @@ const questions=[
  ]}
 ];
 const cloudQuestion={key:'cloud',question:'Want AI follow-ups?',form:'peony'};
+// Illustration is tied to the question, never to the person's choices.
+const actionArt=Object.freeze({
+ goals:'goals-star',pillTracking:'pills-pack',context:'context-envelope',
+ checkinStyle:'check-in-bubble',memoryTopics:'memory-notebook',cloud:'follow-ups-bubbles'
+});
+const poseSrc=name=>'./assets/setup-actions/'+name+'.webp';
 
 /** This draft lives only in setup. Nothing saves until the final action. */
 export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,casualReflectionDisclosure=null}){
@@ -109,7 +115,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  function intro(){
   scene.dataset.step='intro';
   guide.dataset.form='peony';
-  guide.replaceChildren(Object.assign(node('img',null,'loom-profile-peony'),{src:'./assets/peony.webp',width:320,height:320,alt:''}));
+  guide.replaceChildren(Object.assign(node('img',null,'loom-profile-peony'),{src:poseSrc('today-wave'),width:320,height:320,alt:''}));
   const heading=Object.assign(node('h2',"Let's make Loom yours",'loom-profile-question'),{id:'loom-profile-question',tabIndex:-1});
   const start=primary('Get started',()=>{if(!pending){index=0;step();}});
   content.replaceChildren(add(node('div',null,'loom-profile-prompt'),heading,
@@ -124,7 +130,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   const item=steps[index],{key,question,hint:hintText,form,multi}=item;
   const last=index===steps.length-1;
   scene.dataset.step=key;
-  const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:'./assets/'+form+'.webp',width:320,height:320,alt:''});
+  const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:poseSrc(actionArt[key]),width:320,height:320,alt:''});
   guide.dataset.form=form;
   guide.replaceChildren(mascot);
   const rail=Object.assign(node('progress'),{max:steps.length,value:index+1});

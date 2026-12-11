@@ -131,3 +131,14 @@
  .loom-welcome-slide:has(.loom-welcome-detail[open]) :is(.loom-welcome-visual,.loom-welcome-body,.loom-welcome-examples){display:none}
  .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-copy h1{font-size:clamp(1.6rem,7vw,2rem)}
 }
+
+/* Keep the pose visible when opening a compact explainer, without adding a row. */
+@media(max-width:719px) and (max-height:700px){
+ .loom-welcome-slide:has(.loom-welcome-detail[open]){position:relative}
+ .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-visual{
+  display:grid;position:absolute;inset-block-start:0;inset-inline-end:0;
+  inline-size:58px;block-size:58px;background:none;pointer-events:none;
+ }
+ .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-visual img{inline-size:100%;max-inline-size:100%}
+ .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-copy h1{padding-inline-end:61px}
+}
