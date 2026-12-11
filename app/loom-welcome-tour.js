@@ -5,25 +5,25 @@ import { normalizeMemory } from './model.js';
 const stops = [
  {
   title:'Welcome to Loom', label:'TODAY', asset:'today-wave', color:'rose',
-  body:'Tap Loom to log your day. Check in to grow your Petal Streak.',
+  body:'Tap the flower to check in whenever you like.',
   examples:[['mood','Check-ins'],['dates','Period dates'],['pill','Pill tracking']],
  },
  {
-  title:'See what changes over time', label:'INSIGHTS', asset:'insights-calendar', color:'sage',
-  body:'See your cycle and check-ins in one calendar.',
+  title:'Get to know your cycle', label:'INSIGHTS', asset:'insights-calendar', color:'sage',
+  body:'See your period dates and past check-ins in one place.',
   examples:[['dates','Calendar'],['patterns','Patterns']],detail:'cycle',
  },
  {
-  title:'Find support at your pace', label:'GUIDES & JOURNAL', asset:'guides-book', color:'lav',
-  body:'Find a guide, ask Loom, or write in your private journal.',
-  examples:[['guides','Browse guides'],['journal','Private journal'],['today','Ask Loom']],
+  title:'Read, ask, or reflect', label:'GUIDES & JOURNAL', asset:'guides-book', color:'lav',
+  body:'Explore a question with Loom or make space for your thoughts.',
+  examples:[['guides','Health guides'],['journal','Private journal'],['today','Ask Loom']],
  },
  {
-  title:'Make space for yourself',label:'TOOLS & PRIVACY',asset:'check-in-bubble',color:'rose',
-  body:'Breathe, mix sleep sounds, or play a quiet game.',
-  examples:[['today','Meditation'],['night','Sleep timer'],['games','Quiet games']],detail:'privacy',
+  title:'Take a little break',label:'TOOLS',asset:'check-in-bubble',color:'rose',
+  body:'Try a breathing exercise, mix sounds for sleep, or unwind with a quiet game.',
+  examples:[['today','Meditation'],['night','Sleep sounds'],['games','Quiet games']],detail:'privacy',
  },
- { title:'One Loom, many blooms', label:'MEET YOUR COMPANION', color:'rose', blooms:true },
+ { title:'One Loom, many blooms', label:'MEET THE BLOOMS', color:'rose', blooms:true },
 ];
 
 // Example values only: the tour never reads or changes a person's records.
@@ -60,7 +60,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   nameDraft=input.value;
   const name=normalizeMemory({name:nameDraft}).name;
   if(!name){
-   warning.textContent='Enter your first name to continue.';
+   warning.textContent='Please enter your first name.';
    input.setAttribute('aria-invalid','true');input.focus();return;
   }
   warning.textContent='';setBusy(true);
@@ -69,7 +69,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }catch{/* Keep the entered name available for another try. */}
   if(shell.isConnected){
    setBusy(false);
-   warning.textContent='Could not save your name. Please try again.';
+   warning.textContent='Your name was not saved. Try again.';
    input.focus();
   }
  }
@@ -83,7 +83,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   step--;render();
  }
  function nameScene(title){
-  const hint=Object.assign(node('p','I’ll use your first name to greet you. You can change it anytime in Settings.','loom-welcome-body'),{id:'loom-welcome-name-hint'});
+  const hint=Object.assign(node('p','This is the name Loom will use to say hello. You can change it in Settings.','loom-welcome-body'),{id:'loom-welcome-name-hint'});
   const warning=Object.assign(node('p','','error'),{id:'loom-welcome-name-error'});warning.setAttribute('role','alert');
   const input=Object.assign(node('input'),{id:'loom-welcome-first-name',name:'first-name',type:'text',autocomplete:'given-name',
    placeholder:'First name',maxLength:28,required:true,dir:'auto',value:nameDraft});
@@ -109,8 +109,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
 
  function bloomScene(title,stop){
   const examples=[
-   ['Steady','A soft smile and an easy sway.'],['Happy','Bright eyes and a little bounce.'],
-   ['Tender','A gentler, quieter expression.'],['Low energy','Sleepy eyes and slower movement.'],
+   ['Steady','A small smile and a slow sway.'],['Happy','Bright eyes and a little bounce.'],
+   ['Tender','A quieter look.'],['Low energy','Sleepy eyes and a slower sway.'],
   ];
   let expressionIndex=0,timer=0,disposeMascot=()=>{};
   let look=bloomExamples[bloomIndex],position=bloomIndex,frame=0,drag=null,turn=0,spinning=false;
@@ -244,7 +244,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   refresh();
   const intro=add(node('div',null,'loom-welcome-copy loom-welcome-bloom-intro'),node('p',stop.label,'eyebrow'),title);
   const words=add(node('div',null,'loom-welcome-copy'),caption,selection,
-   node('p','Swipe to turn. Cycle looks follow your dates, not your mood.','muted loom-orbit-hint'));
+   node('p','Swipe to meet each bloom.','muted loom-orbit-hint'));
   const slide=add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),intro,
    add(node('div',null,'loom-orbit-panel'),orbit,count),words);
 
@@ -272,17 +272,17 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const details=node('details',null,'loom-welcome-detail');
   if(key==='cycle'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
-    add(node('p'),node('strong','Menstruation: '),node('span','Pink blocks mark logged period days. Your first period day is cycle day 1.')),
-    add(node('p'),node('strong','Estimated ovulation: '),node('span','Using your last 3 completed cycles, Loom estimates your next period and marks a circle about 14 days before it.')),
-    node('p','No circle without enough consistent history. This is an estimate, not birth control.','muted'));
+    add(node('p'),node('strong','Menstruation: '),node('span','Pink marks show your logged period days. The first day of your period is cycle day 1.')),
+    add(node('p'),node('strong','Estimated ovulation: '),node('span','Loom uses your last 3 completed cycles to estimate your next period. The circle shows estimated ovulation, about 14 days before that.')),
+    node('p','The circle only appears when there is enough cycle history. Do not use the estimate for birth control.','muted'));
    return add(details,node('summary','How Loom estimates ovulation'),body);
   }
   if(key==='privacy'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
-    add(node('p'),node('strong','Partner sharing: '),node('span','Share cycle details and energy if you choose. Mood and journal entries stay private.')),
-    add(node('p'),node('strong','Backups: '),node('span','Sign in with Google to make an encrypted backup.')),
-    add(node('p'),node('strong','Your controls: '),node('span','Manage themes, reminders, Discreet Home, and AI follow-ups.')));
-   return add(details,node('summary','Sharing, backups, and Settings'),body);
+    add(node('p'),node('strong','Partner sharing: '),node('span','You can share cycle details and energy with a partner. Partner sharing does not include your moods or journal.')),
+    add(node('p'),node('strong','Backups: '),node('span','Sign in with Google if you want to create an encrypted backup.')),
+    add(node('p'),node('strong','Settings: '),node('span','Change the look of Loom or use Discreet Home to hide personal details on Today.')));
+   return add(details,node('summary','Sharing, backups, and privacy'),body);
   }
   return null;
  }
