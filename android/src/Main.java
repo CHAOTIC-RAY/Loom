@@ -63,7 +63,18 @@ public final class Main extends Activity {
   root=new FrameLayout(this);
   if(Build.VERSION.SDK_INT>=30){
    getWindow().setDecorFitsSystemWindows(false);
-   root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets k=i.getInsets(WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,Math.max(b.bottom,k.bottom));return i;});
+   root.setOnApplyWindowInsetsListener((v,insets)->{
+    int bars=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
+    int keyboard=WindowInsets.Type.ime();
+    android.graphics.Insets safe=insets.getInsets(bars),ime=insets.getInsets(keyboard);
+    v.setPadding(safe.left,safe.top,safe.right,Math.max(safe.bottom,ime.bottom));
+    // The native bounds already account for these insets. Forward each update,
+    // but do not let WebView add a second safe area or keyboard gap.
+    return new WindowInsets.Builder(insets)
+      .setInsets(bars|keyboard,android.graphics.Insets.NONE)
+      .setInsetsIgnoringVisibility(bars,android.graphics.Insets.NONE)
+      .setDisplayCutout(null).build();
+   });
   }
   setContentView(root);
   openPackagedHome();
@@ -259,7 +270,7 @@ public final class Main extends Activity {
   if(loadFailure!=null)root.removeView(loadFailure);
   boolean dark=getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode());
   int foreground=dark?Color.rgb(245,232,245):Color.rgb(49,36,51);
-  root.setBackgroundColor(dark?Color.rgb(33,26,38):Color.rgb(249,244,234));
+  root.setBackgroundColor(LoomBootStitch.background(dark));
   LinearLayout message=new LinearLayout(this);
   message.setOrientation(LinearLayout.VERTICAL);message.setGravity(Gravity.CENTER_HORIZONTAL);
   int padding=Math.round(26*getResources().getDisplayMetrics().density);
@@ -306,7 +317,7 @@ public final class Main extends Activity {
    SharedPreferences p=getPreferences(MODE_PRIVATE);
    if(!p.contains("darkChrome")||p.getBoolean("darkChrome",!dark)!=dark)p.edit().putBoolean("darkChrome",dark).apply();
   }
-  int bg=dark?Color.rgb(33,26,38):Color.rgb(249,244,234);
+  int bg=LoomBootStitch.background(dark);
   root.setBackgroundColor(bg);
   if(web!=null)web.setBackgroundColor(bg);
   if(Build.VERSION.SDK_INT<35)getWindow().setStatusBarColor(bg);

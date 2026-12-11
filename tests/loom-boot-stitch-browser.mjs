@@ -51,15 +51,18 @@ try{
  };
  await cdp('Page.enable');
  await cdp('Fetch.enable',{patterns:[{urlPattern:base+'main.js*'}]});
- for(const [width,height,scheme,motion,background] of [[320,568,'light','no-preference','rgb(249, 244, 234)'],[393,852,'dark','reduce','rgb(33, 26, 38)']]){
+ for(const [width,height,scheme,motion,background] of [[320,568,'light','no-preference','rgb(249, 244, 234)'],[393,852,'dark','reduce','rgb(26, 16, 27)']]){
   paused=null;hold=true;await metrics(width,height,true);
   await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:scheme},{name:'prefers-reduced-motion',value:motion}]});
   await cdp('Page.navigate',{url:base+'?boot='+scheme});
   await wait(()=>paused);
   await wait(()=>js('!!document.querySelector(".loom-boot svg rect") && getComputedStyle(document.querySelector(".loom-boot")).position==="fixed"'));
-  const info=await js('(()=>{const b=document.querySelector(".loom-boot"),r=b.getBoundingClientRect(),stitches=[...b.querySelectorAll("rect")];return {bounds:[r.x,r.y,r.width,r.height],stitches:stitches.length,label:b.textContent.trim(),logo:!!b.querySelector("img"),background:getComputedStyle(b).backgroundColor,animation:getComputedStyle(stitches[0]).animationName,lag:getComputedStyle(stitches[5]).animationDelay};})()');
+  const info=await js('(()=>{const b=document.querySelector(".loom-boot"),r=b.getBoundingClientRect(),stitches=[...b.querySelectorAll("rect")];return {bounds:[r.x,r.y,r.width,r.height],stitches:stitches.length,label:b.textContent.trim(),logo:!!b.querySelector("img"),background:getComputedStyle(b).backgroundColor,paper:getComputedStyle(b).getPropertyValue("--paper").trim(),thread:getComputedStyle(b).getPropertyValue("--boot-thread").trim(),labelColor:getComputedStyle(b.querySelector("p")).color,animation:getComputedStyle(stitches[0]).animationName,lag:getComputedStyle(stitches[5]).animationDelay};})()');
   assert.deepEqual(info.bounds,[0,0,width,height]);
   assert.equal(info.stitches,6);assert.equal(info.label,'Loading…');assert.equal(info.logo,false);assert.equal(info.background,background);
+  assert.equal(info.paper,scheme==='dark'?'#1a101b':'#f9f4ea');
+  assert.equal(info.thread,scheme==='dark'?'#ffafd3':'#913e62');
+  assert.equal(info.labelColor,scheme==='dark'?'rgb(226, 188, 211)':'rgb(105, 88, 97)');
   assert.equal(info.animation,motion==='reduce'?'none':'loom-double-stitch');
   if(motion!=='reduce')assert.equal(info.lag,'0.73s');
   hold=false;await cdp('Fetch.continueRequest',{requestId:paused});

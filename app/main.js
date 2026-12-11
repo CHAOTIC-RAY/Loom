@@ -303,7 +303,12 @@ function showToday(){
  const summary=discreet?null:section(pill?'PILL STATUS':'CYCLE',status,detail&&node('p',detail,'muted bloom-summary-detail'),
   add(node('div',null,'bloom-summary-actions'),primary(pill?pillAction:!pastOrToday?'Log today':p?(p.kind==='bleeding'?'Edit bleeding dates':'Edit period dates'):hormone?'Log bleeding':'Log period',pill?openPill:openDates),
    pill?null:button('Cycle history',history,'quiet bloom-history')));
- if(summary){summary.classList.add('bloom-summary');if(pill)summary.classList.add('pill-checkin-tile');if(!detail)summary.classList.add('bloom-summary-empty');const mark=floralIcon(pill?'pill':'cycle','bloom-summary-glyph');summary.append(mark)}
+ if(summary){
+  summary.classList.add('bloom-summary');
+  if(!detail)summary.classList.add('bloom-summary-empty');
+  if(pill){summary.classList.add('pill-checkin-tile');summary.append(floralIcon('pill','bloom-summary-glyph'))}
+  else{summary.classList.remove('panel');summary.classList.add('bloom-cycle-inline')}
+ }
  const openCheckin=()=>checkin(pastOrToday?selected:now);
  const forYou={data,node,add,button,article};
  const insightsCard=renderDailyForYou(forYou,now,true),featuredCard=renderFeaturedForYou(forYou,now,true);
@@ -563,8 +568,9 @@ function confirmSheet(t,copy,action){openSheet('PLEASE CONFIRM',t,node('p',copy)
 const deviceTheme=matchMedia('(prefers-color-scheme: dark)');
 let nativeTheme=null,nowUpdate={state:'idle',version:''},registeredAuto=null;
 const automaticUpdates=()=>Boolean(data?.settings.autoCheck)&&!data?.settings.demo;
-function applyTheme(){if(document.documentElement.hasAttribute('data-loom-partner'))return;const choice=data?.settings.theme||'system', dark=choice==='dark'||(choice==='system'&&(window.LoomAndroid?.systemDark?.()??deviceTheme.matches));
- document.documentElement.dataset.theme=dark?'dark':'light';document.querySelector('meta[name=theme-color]').content=dark?'#211a26':'#f9f4ea';
+function applyTheme(){if(!data||document.documentElement.hasAttribute('data-loom-partner'))return;const choice=data.settings.theme||'system', dark=choice==='dark'||(choice==='system'&&(window.LoomAndroid?.systemDark?.()??deviceTheme.matches));
+ document.documentElement.dataset.theme=dark?'dark':'light';document.querySelector('meta[name=theme-color]').content=dark?'#1a101b':'#f9f4ea';
+ if(!data.settings.demo)try{if(localStorage.getItem('loom-appearance')!==choice)localStorage.setItem('loom-appearance',choice)}catch{}
  if(nativeTheme!==dark&&window.LoomAndroid?.setDarkTheme){nativeTheme=dark;window.LoomAndroid.setDarkTheme(dark)}
 }
 deviceTheme.addEventListener('change',applyTheme);applyTheme();

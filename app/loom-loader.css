@@ -30,16 +30,14 @@
 
 /* Startup only. The existing readiness sentinel hands off to the app. */
 .loom-boot{
- --boot-paper:#f9f4ea;--boot-thread:#a14d73;--boot-muted-thread:#ca9fb0;--boot-label:#655464;
+ --boot-paper:var(--paper);--boot-thread:var(--accent);--boot-label:var(--quiet);
+ --boot-muted-thread:color-mix(in srgb,var(--boot-thread) 32%,var(--boot-paper));
  position:fixed;z-index:6;inset:0;display:grid;place-items:center;
  background:var(--boot-paper);pointer-events:none;
 }
-:root[data-theme=dark] .loom-boot{
- --boot-paper:#211a26;--boot-thread:#f4b4cc;--boot-muted-thread:#94728a;--boot-label:#d5bfd0;
-}
 @media(prefers-color-scheme:dark){
  :root:not([data-theme]) .loom-boot{
-  --boot-paper:#211a26;--boot-thread:#f4b4cc;--boot-muted-thread:#94728a;--boot-label:#d5bfd0;
+  --boot-paper:#1a101b;--boot-thread:#ffafd3;--boot-label:#e2bcd3;
  }
 }
 .loom-boot-stitches{display:grid;place-items:center;gap:3px}

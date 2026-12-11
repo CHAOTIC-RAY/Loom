@@ -15,13 +15,15 @@ final class LoomBootStitch extends View {
  private final float density;
  private final long started=SystemClock.uptimeMillis();
 
+ // Mirrors Loom's Paper/Accent/Quiet tokens and muted thread blend on the web.
+ static int background(boolean dark){return dark?0xff1a101b:0xfff9f4ea;}
  LoomBootStitch(Context context,boolean dark){
   super(context);
   density=getResources().getDisplayMetrics().density;
-  setBackgroundColor(dark?0xff211a26:0xfff9f4ea);
-  dim=dark?0xff94728a:0xffca9fb0;
-  bright=dark?0xfff4b4cc:0xffa14d73;
-  label=dark?0xffd5bfd0:0xff655464;
+  setBackgroundColor(background(dark));
+  bright=dark?0xffffafd3:0xff913e62;
+  dim=color(background(dark),bright,.32f);
+  label=dark?0xffe2bcd3:0xff695861;
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
   setContentDescription("Loading Loom");
  }

@@ -45,7 +45,14 @@ try{
  const dark=await paint(day('.bloom-week',dates.now));
  assert.deepEqual([dark.period,dark.ovulation,dark.width,dark.fill,dark.stroke,dark.filter,dark.numberColor,dark.offset],['rgb(101, 57, 83)','rgb(222, 141, 178)',12,'rgb(222, 141, 178)','none','none','rgb(48, 23, 37)',0]);
  assert.match(dark.path,/^M20 33C/);
- await shot('calendar-today-mobile-preview');
+ const cleanToday=()=>evalJs('(()=>{const w=document.querySelector(".bloom-week-panel"),c=document.querySelector(".bloom-cycle-inline"),t=document.querySelector("#tabs"),r=t.getBoundingClientRect();return {calendarBorder:getComputedStyle(w).borderTopWidth,cycleBorder:getComputedStyle(c).borderTopWidth,cycleBg:getComputedStyle(c).backgroundImage,cyclePanel:c.classList.contains("panel"),actions:c.querySelectorAll("button").length,tabBorder:getComputedStyle(t).borderTopWidth,safeTabGap:innerHeight-r.bottom,overflows:document.documentElement.scrollWidth>innerWidth}})()');
+ for(const [width,height] of [[320,568],[390,844],[412,915]]){
+  await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
+  await pause(120);
+  assert.deepEqual(await cleanToday(),{calendarBorder:'0px',cycleBorder:'0px',cycleBg:'none',cyclePanel:false,actions:2,tabBorder:'0px',safeTabGap:4,overflows:false});
+ }
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await pause(220);await shot('calendar-today-mobile-preview');
  await tap('#today-week-previous');assert.equal(await selectToday(),dates.previousWeek);
  assert.equal(await evalJs('document.activeElement.id'),'today-week-previous');
  await tap('#today-week-next');assert.equal(await selectToday(),dates.now);

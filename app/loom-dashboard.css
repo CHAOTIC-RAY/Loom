@@ -235,6 +235,11 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 #main[data-page=Today] .bloom-summary {gap:4px}
 #main[data-page=Today] .bloom-summary-empty {padding-block:9px}
 #main[data-page=Today] .bloom-summary-empty .bloom-summary-actions {margin-block-start:2px}
+#main[data-page=Today] .bloom-summary.bloom-cycle-inline {
+ background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;
+ padding:4px 0 6px;margin-block:3px 10px;overflow:visible;
+}
+.bloom-cycle-inline .bloom-summary-detail {max-width:none}
 #main[data-page=Today] .bloom-reading {
  gap:5px;padding:12px 14px 7px;
  background:linear-gradient(135deg,color-mix(in srgb,var(--lav) 58%,var(--white)),var(--white));
@@ -283,23 +288,25 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
   #main[data-page=Today] .loom-today-more-actions {transform:none;transition:none}
  }
  :root[data-reduced=true] #main[data-page=Today] .loom-today-more-actions {transform:none;transition:none}
- #tabs[data-layout=center] {
-  --today-shelf:color-mix(in srgb,var(--paper) 92%,var(--loom-blossom));
+ :root #tabs[data-layout=center] {
+  /* A continuous surface, not a card or shadow around the dock. */
+  bottom:calc(4px + env(safe-area-inset-bottom));
+  background:transparent;border:0;box-shadow:none;
+  --today-shelf:var(--paper);
   --today-shelf-height:calc(101px + var(--loom-center-art) * .92 + env(safe-area-inset-bottom));
   --today-frost-depth:clamp(120px, 27vw + 36px, 164px);
   --today-shelf-drop:calc((var(--loom-center-art) * .62 + 20px) * var(--loom-center-progress));
  }
  #tabs[data-layout=center]::before {
   content:"";position:absolute;z-index:-1;pointer-events:auto;touch-action:pan-y;left:50%;width:100vw;
-  inset-block-end:calc(-10px - env(safe-area-inset-bottom));
-  block-size:var(--today-shelf-height);
-  transform:translate3d(-50%,var(--today-shelf-drop),0);
+  inset-block-end:calc(-4px - env(safe-area-inset-bottom) - var(--today-shelf-drop));
+  block-size:calc(var(--today-shelf-height) + var(--today-shelf-drop) * .35);
+  transform:translate3d(-50%,0,0);
+  /* Movement lowers only the soft edge, never the opaque dock base. */
   background:linear-gradient(to bottom,transparent 0%,
-   color-mix(in srgb,var(--today-shelf) 8%,transparent) 14%,
-   color-mix(in srgb,var(--today-shelf) 29%,transparent) 32%,
-   color-mix(in srgb,var(--today-shelf) 54%,transparent) 51%,
-   color-mix(in srgb,var(--today-shelf) 79%,transparent) 70%,
-   color-mix(in srgb,var(--today-shelf) 97%,transparent) 88%,var(--paper) 100%);
+   color-mix(in srgb,var(--today-shelf) 20%,transparent) 18%,
+   color-mix(in srgb,var(--today-shelf) 65%,transparent) calc(42% - 18% * var(--loom-center-progress)),
+   var(--today-shelf) calc(67% - 27% * var(--loom-center-progress)),var(--today-shelf) 100%);
  }
  /* Keep the frost on just the transition edge, below the tint and the tab
     labels. The blur radius is fixed; scroll moves the existing shelf as one. */
@@ -307,7 +314,7 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
   @media (prefers-reduced-motion:no-preference) {
    :root:not([data-reduced=true]) #tabs[data-layout=center]::after {
     content:"";position:absolute;z-index:-2;pointer-events:none;left:50%;width:100vw;
-    inset-block-end:calc(var(--today-shelf-height) - var(--today-frost-depth) - 10px - env(safe-area-inset-bottom));
+    inset-block-end:calc(var(--today-shelf-height) - var(--today-frost-depth) - 4px - env(safe-area-inset-bottom));
     block-size:var(--today-frost-depth);
     transform:translate3d(-50%,var(--today-shelf-drop),0);
     -webkit-backdrop-filter:blur(8px);
