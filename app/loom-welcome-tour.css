@@ -159,8 +159,6 @@
 .loom-welcome-orbit[data-turning=true] .loom-welcome-bloom-art{visibility:hidden}
 .loom-welcome-orbit .loom-welcome-bloom-art :is(canvas,img){grid-area:1/1;inline-size:100%;max-inline-size:100%;block-size:auto;aspect-ratio:1;filter:none}
 .loom-welcome-orbit .loom-welcome-bloom-art [hidden]{display:none}
-.loom-orbit-arrow{position:absolute;z-index:30;inset-block-end:0;min-inline-size:44px;min-block-size:44px;padding:0!important;border-radius:50%;font-size:1.35rem}
-.loom-orbit-prev{inset-inline-start:0}.loom-orbit-next{inset-inline-end:0}
 .loom-orbit-count{display:flex;align-items:center;gap:5px;min-block-size:9px;margin:0}
 .loom-orbit-count i{inline-size:6px;block-size:6px;border-radius:20px;background:var(--rule)}
 .loom-orbit-count i[data-active=true]{inline-size:17px;background:var(--accent)}
@@ -212,3 +210,7 @@
 }
 
 .loom-orbit-hint{margin:5px 0 0;font-size:.77rem;line-height:1.35}
+.loom-orbit-moods{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin-block-start:3px}
+.loom-orbit-moods .loom-orbit-mood{min-block-size:44px;padding:5px 11px;border:1px solid var(--rule);border-radius:99px;font-size:.78rem;background:var(--white);color:var(--ink)}
+.loom-orbit-moods .loom-orbit-mood[aria-pressed=true]{border-color:var(--plum);background:var(--lav);box-shadow:inset 0 0 0 1px var(--plum)}
+.loom-welcome-orbit:focus-visible{outline:2px solid var(--plum);outline-offset:-2px;border-radius:14px}

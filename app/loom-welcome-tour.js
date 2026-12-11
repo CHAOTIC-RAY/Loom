@@ -34,7 +34,8 @@ const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimate
 
 export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
  let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0;
- let disposeBloom=null;
+ let disposeBloom=null,nextBloom=null,prevBloom=null;
+ const seenBlooms=new Set();
  let nameDraft=normalizeMemory({name:firstName}).name;
  const shell=node('section',null,'loom-welcome-tour');
  shell.setAttribute('aria-labelledby','loom-welcome-title');
@@ -80,6 +81,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    step=nameBack??0;render();return;
   }
   if(step===0){if(onExit)exit();else toName();return;}
+  if(stops[step]?.blooms&&prevBloom?.())return;
   step--;render();
  }
  function nameScene(title){
@@ -112,8 +114,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    ['Steady','A small smile and a slow sway.'],['Happy','Bright eyes and a little bounce.'],
    ['Tender','A quieter look.'],['Low energy','Sleepy eyes and a slower sway.'],
   ];
-  let expressionIndex=0,timer=0,disposeMascot=()=>{};
-  let look=bloomExamples[bloomIndex],position=bloomIndex,frame=0,drag=null,turn=0,spinning=false;
+  let expressionIndex=0,disposeMascot=()=>{};
+  let look=bloomExamples[bloomIndex],position=bloomIndex,frame=0,drag=null,turn=bloomIndex,spinning=false;
   let captionOffset=0,captionAlpha=1;
   const wrap=n=>((n%bloomExamples.length)+bloomExamples.length)%bloomExamples.length;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -129,22 +131,34 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }));
   const view=add(node('div',null,'loom-welcome-orbit-view'),ring,...dolls,art);
   view.setAttribute('aria-hidden','true');
-  const prev=button('‹',()=>spin(-1),'quiet loom-orbit-arrow loom-orbit-prev');
-  const next=button('›',()=>spin(1),'quiet loom-orbit-arrow loom-orbit-next');
-  prev.setAttribute('aria-label','Previous flower');next.setAttribute('aria-label','Next flower');
-  const orbit=add(node('div',null,'loom-welcome-orbit'),view,prev,next);
-  orbit.setAttribute('role','group');orbit.setAttribute('aria-label','Flower carousel');
+  const orbit=add(node('div',null,'loom-welcome-orbit'),view);
+  orbit.tabIndex=0;
+  orbit.setAttribute('role','group');orbit.setAttribute('aria-label','Flower carousel. Swipe, use the arrow keys, or choose Next.');
   const dots=bloomExamples.map(()=>node('i'));
   const count=add(node('p',null,'loom-orbit-count'),...dots);count.setAttribute('aria-hidden','true');
   const label=node('strong'),description=node('span'),phaseCaption=node('p',null,'loom-orbit-phase');
   const caption=add(node('div',null,'loom-orbit-caption'),phaseCaption,add(node('p',null,'loom-welcome-bloom-description'),label,description));
   const selection=node('span',null,'loom-orbit-sr');selection.setAttribute('aria-live','polite');
-  function schedule(){
-   clearTimeout(timer);
-   if(!still()&&expressionIndex<examples.length-1&&!document.hidden&&art.isConnected&&!spinning&&!drag){
-    timer=setTimeout(()=>{advance();schedule()},1450);
+  const moodChoices=node('div',null,'loom-orbit-moods');
+  moodChoices.setAttribute('role','group');moodChoices.setAttribute('aria-label','Preview a mood');
+  const moodButtons=examples.slice(1).map(([mood],offset)=>button(mood,()=>{
+   if(drag||spinning)return;
+   const id=offset+1;expressionIndex=expressionIndex===id?0:id;refresh();
+  },'quiet loom-orbit-mood'));
+  moodChoices.append(...moodButtons);
+  seenBlooms.add(bloomIndex);
+  nextBloom=()=>{
+   if(drag||spinning)return true;
+   for(let distance=1;distance<bloomExamples.length;distance++){
+    if(!seenBlooms.has(wrap(turn+distance))){spin(distance);return true;}
    }
-  }
+   return false;
+  };
+  prevBloom=()=>{
+   if(drag||spinning)return true;
+   if(turn===0)return false;
+   spin(-1);return true;
+  };
   function updateCaption(offset=0,alpha=1){
    captionOffset=offset;captionAlpha=alpha;
    caption.style.transform='translateX('+offset+'px)';
@@ -163,7 +177,6 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    });
    orbit.dataset.turning=String(rotating);
   }
-  function advance(){expressionIndex=(expressionIndex+1)%examples.length;refresh();}
   function refresh(){
    look=bloomExamples[bloomIndex];
    const [mood,note]=examples[expressionIndex];
@@ -175,17 +188,18 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    const selectedLabel=look.form+' selected. '+phaseCaption.textContent;
    if(selection.textContent!==selectedLabel)selection.textContent=selectedLabel;
    dots.forEach((dot,i)=>{dot.dataset.active=String(i===bloomIndex)});
+   moodButtons.forEach((control,i)=>control.setAttribute('aria-pressed',String(i+1===expressionIndex)));
    art.dispatchEvent(new Event('loom:mascot-update'));
   }
   function settle(target,direction){
-   cancelAnimationFrame(frame);clearTimeout(timer);
+   cancelAnimationFrame(frame);
    const from=position,change=wrap(target)!==bloomIndex;
    const fromOffset=captionOffset,fromAlpha=captionAlpha;
    spinning=true;
    const finish=()=>{
-    turn=wrap(target);bloomIndex=turn;spinning=false;
+    turn=wrap(target);bloomIndex=turn;spinning=false;seenBlooms.add(turn);
     if(change)expressionIndex=0;
-    refresh();paint(turn);updateCaption();schedule();
+    refresh();paint(turn);updateCaption();
    };
    if(still()||Math.abs(from-target)<.002){finish();return;}
    paint(from,true);
@@ -217,7 +231,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   });
   view.addEventListener('pointerdown',event=>{
    if(spinning||drag||!event.isPrimary||event.button!==0)return;
-   drag={id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,active:false};clearTimeout(timer);
+   drag={id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,active:false};
   });
   window.addEventListener('pointermove',move,{passive:true});
   window.addEventListener('pointerup',end);
@@ -226,7 +240,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    if(!drag||event.pointerId!==drag.id)return;
    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
    if(!drag.active&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){
-    drag=null;schedule();return;
+    drag=null;return;
    }
    if(Math.abs(dx)>7)drag.active=true;
    if(!drag.active)return;
@@ -243,24 +257,24 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   refresh();
   const intro=add(node('div',null,'loom-welcome-copy loom-welcome-bloom-intro'),node('p',stop.label,'eyebrow'),title);
-  const words=add(node('div',null,'loom-welcome-copy'),caption,selection,
-   node('p','Swipe to meet each bloom.','muted loom-orbit-hint'));
+  const words=add(node('div',null,'loom-welcome-copy'),caption,selection,moodChoices,
+   node('p','Swipe or tap Next to meet the blooms.','muted loom-orbit-hint'));
   const slide=add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),intro,
    add(node('div',null,'loom-orbit-panel'),orbit,count),words);
 
-  const syncMotion=()=>{art.dispatchEvent(new Event('loom:mascot-update'));schedule()};
+  const syncMotion=()=>art.dispatchEvent(new Event('loom:mascot-update'));
   const detach=new MutationObserver(()=>{if(!shell.isConnected)disposeBloom?.()});
   const resize=new ResizeObserver(()=>paint(position,spinning||!!drag?.active));
   disposeBloom=()=>{
-   clearTimeout(timer);cancelAnimationFrame(frame);disposeMascot();detach.disconnect();resize.disconnect();
+   cancelAnimationFrame(frame);disposeMascot();detach.disconnect();resize.disconnect();
    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);
    reduced.removeEventListener('change',syncMotion);document.removeEventListener('visibilitychange',syncMotion);
-   disposeBloom=null;
+   disposeBloom=null;nextBloom=null;prevBloom=null;
   };
   queueMicrotask(()=>{
    if(!art.isConnected)return;
    paint(bloomIndex);turn=bloomIndex;
-   disposeMascot=mountMascot(art,()=>examples[expressionIndex][0],()=>still()||expressionIndex===examples.length-1,
+   disposeMascot=mountMascot(art,()=>examples[expressionIndex][0],still,
     {compact:true,stillExpression:true,getSkin:()=>look.skin});
    detach.observe(main,{childList:true});resize.observe(view);
    reduced.addEventListener('change',syncMotion);document.addEventListener('visibilitychange',syncMotion);
@@ -320,6 +334,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),skip,
    primary('Next',()=>{
+    if(stops[step]?.blooms&&nextBloom?.())return;
     if(step===stops.length-1){toName();return;}
     step++;render();
    }));

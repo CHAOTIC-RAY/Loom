@@ -19,7 +19,7 @@ try{
  let sequence=0;const pending=new Map(),errors=[],recorded=[];
  cdp.onmessage=e=>{const msg=JSON.parse(e.data);
   if(msg.id){const pair=pending.get(msg.id);pending.delete(msg.id);if(msg.error)pair.reject(Error(msg.error.message));else pair.resolve(msg.result);}
-  else if(msg.method==='Runtime.exceptionThrown')errors.push(msg.params.exceptionDetails.text);
+  else if(msg.method==='Runtime.exceptionThrown')errors.push(msg.params.exceptionDetails.exception?.description||msg.params.exceptionDetails.text);
   else if(msg.method==='Page.screencastFrame'){recorded.push(msg.params);void send('Page.screencastFrameAck',{sessionId:msg.params.sessionId});}
  };
  const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++sequence,{resolve,reject});cdp.send(JSON.stringify({id:sequence,method,params}));});
@@ -89,23 +89,28 @@ try{
   assert.ok(recorded.length>12,'must record animated frames');
   await writeFile('deliverables/loom-carousel-frames.json',JSON.stringify(recorded.map(({data,metadata})=>[metadata.timestamp,data])));
  }
- await click('.loom-orbit-prev');await checkBloom('Cosmos','Luteal phase');
- await click('.loom-orbit-next');await checkBloom('Peony','Estimated ovulation');
- await click('.loom-orbit-next');await checkBloom('Tulip','Follicular phase');
- await click('.loom-orbit-next');await checkBloom('Poppy','Menstruation');
+ assert.equal(await run("document.querySelectorAll('.loom-orbit-arrow').length"),0);
+ assert.deepEqual(await run("[...document.querySelectorAll('.loom-orbit-mood')].map(b=>b.textContent)"),['Happy','Tender','Low energy']);
+ await button('Next');await checkBloom('Poppy','Menstruation');
  await assertRow(['Back','Skip tour','Next']);
-
- await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Steady'"),'Initial live expression');
- await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Happy'"),'Automatic mood should animate without swapping the flower');
- await checkBloom('Poppy','Menstruation');
+ await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Steady'"),'Initial expression');
+ await new Promise(r=>setTimeout(r,1650));
+ assert.equal(await run("document.querySelector('.loom-welcome-bloom-art').dataset.expression"),'Steady','No automatic mood switches');
+ for(const mood of ['Happy','Tender','Low energy']){
+  await button(mood);
+  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==="+JSON.stringify(mood)),'Selected mood '+mood);
+  assert.equal(await run("document.querySelector('.loom-orbit-mood[aria-pressed=true]').textContent"),mood);
+  await checkBloom('Poppy','Menstruation');
+ }
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.motionState==='still'"),'Reduced motion stops art motion');
  await checkBloom('Poppy','Menstruation');
- await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
- assert.equal(await run("document.querySelectorAll('.loom-welcome-orbit .loom-orbit-portrait').length"),4);
  await assertRow(['Back','Skip tour','Next']);
- await shot('loom-tour-swipe-carousel-mobile');
- await button('Skip tour');await visible(name);
+ await shot('loom-tour-manual-moods');
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
+ await button('Next');await checkBloom('Cosmos','Luteal phase');
+ await button('Next');await visible(name);
+
  await assertRow(['Back','Continue to setup']);
  assert.ok(await run('document.querySelector(".loom-welcome-dock input").getBoundingClientRect().bottom<document.querySelector(".loom-welcome-actions").getBoundingClientRect().top'));
 
@@ -155,7 +160,12 @@ try{
  assert.equal(await run('document.activeElement.id'),'replay-app-walkthrough');
  assert.deepEqual(await snapshot(),before);
  await click('#replay-app-walkthrough');await page('Welcome');
- for(let i=0;i<6&&!await run('!!document.querySelector('+JSON.stringify(name)+')');i++)await button('Next');
+ for(let i=0;i<4;i++)await button('Next');
+ await checkBloom('Peony','Estimated ovulation');
+ for(const [form,phase] of [['Tulip','Follicular phase'],['Poppy','Menstruation'],['Cosmos','Luteal phase']]){
+  await button('Next');await checkBloom(form,phase);
+ }
+ await button('Next');
  await visible(name);
  assert.equal(await run('document.querySelector('+JSON.stringify(name)+').value'),'Sam');
  await input('Rae');await confirmName();await page('Settings');
