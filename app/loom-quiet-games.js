@@ -2,9 +2,11 @@ import {mountColorGestures} from './loom-color-gestures.js';
 import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
 import {detailedColoringPages} from './loom-coloring-pages.js';
-// Offline, untimed play. Only the coloring page persists between visits.
+import {safeRound,nextRound,gameRandom,gardenTrail,loopCover,pairsForRound,readPuzzleRound,rememberPuzzleWin} from './loom-puzzle-levels.js';
+// Offline, untimed play. Puzzle levels and coloring pages are stored on this device.
 const BLOOMS=[
- ['Peony','peony'],['Tulip','tulip'],['Poppy','poppy'],['Cosmos','cosmos'],['Fern','fern'],['Starflower','star']
+ ['Peony','peony'],['Tulip','tulip'],['Poppy','poppy'],['Cosmos','cosmos'],['Fern','fern'],['Starflower','star'],
+ ['Ribbon','loop'],['Mosaic','hue'],['Moon','dream'],['Daisy','daisy']
 ];
 const GAMES=[
  {id:'color',title:'Flower Coloring',copy:'Color a flower, mandala, or moon garden.',tag:'COLORING',art:'peony',tone:'rose'},
@@ -20,6 +22,7 @@ const ART={
  fern:'<path d="M8 27c2.8-7.4 9-15.7 17-21M12.4 19.5c-2 .2-5.9-1.8-6.4-6 3.3.3 5.8 1.7 6.4 6Zm3.1-4.5c-.7-1.2-1.9-4.2-.1-7.7 2.1 1.8 2.3 4.1 2 5.9m1.5-.5c2.1-1.2 4.7-1.4 7.3-.3-2.1 2.7-5.1 3.8-8.3 2.4m-5 4.6c2.1-1 4.7-.8 6.9.8-2.6 2.4-5.6 2.9-8.2 1.9"/>',
  star:'<path d="M16 3.5c2.8 0 3.7 5.7 3.6 8.8 3-1.3 8.8-3.1 9.5-.4.8 2.8-4.6 5.3-7.6 6.1 2 2.4 5.5 7.2 3.1 9-2.5 1.7-6.5-2.8-8.6-5.3-2 2.6-6.1 7-8.6 5.3C5 25.2 8.5 20.4 10.5 18c-3-.8-8.4-3.3-7.6-6.1.7-2.7 6.5-.9 9.5.4-.1-3.1.8-8.8 3.6-8.8Z"/><circle cx="16" cy="16" r="1.5"/>',
  loop:'<path d="M16 16c-4-8-10-9-12-4-2 4 1 9 5 8 2-.4 4.5-2 7-4Zm0 0c4 8 10 9 12 4 2-4-1-9-5-8-2 .4-4.5 2-7 4Z"/>',
+ daisy:'<circle cx="16" cy="16" r="4"/><path d="M16 12C10 7 12 3 16 3s6 4 0 9Zm4 4c5-6 9-4 9 0s-4 6-9 0Zm-4 4c6 5 4 9 0 9s-6-4 0-9Zm-4-4c-5 6-9 4-9 0s4-6 9 0Z"/>',
  hue:'<path d="M7 5h7v7H7zM18 5h7v7h-7zM7 16h7v7H7zM18 16h7v7h-7z"/>',
  dream:'<path d="M18.7 4.5a11.3 11.3 0 1 0 8.8 15.2A10.4 10.4 0 0 1 18.7 4.5Z"/><path d="M24 6v5m-2.5-2.5h5m1.5 4v4m-2-2h4"/>',
  seed:'<path d="M12 18c0-3.7 4.1-6.5 7.4-6.4.3 3.8-2 7.9-5.2 7.9-1.3 0-2.2-.7-2.2-1.5ZM12 21.2l5-6.9"/>'
@@ -47,13 +50,15 @@ export const pathRoutes=[
 ];
 const direction=(from,to)=>steps.find(([, ,x,y])=>to%4-from%4===x&&Math.floor(to/4)-Math.floor(from/4)===y)[0];
 export function makeGardenPath(round=0){
- const route=pathRoutes[round%pathRoutes.length],solution=new Array(16).fill(0).map((_,i)=>[N|S,N|E,S|W,E|W][(i+round)%4]);
+ round=safeRound(round);
+ const rng=gameRandom(round,0x24f1),route=pathRoutes[round]||gardenTrail(round);
+ const shapes=[N|S,N|E,S|W,E|W];
+ const solution=Array.from({length:16},(_,i)=>shapes[round<pathRoutes.length?(i+round)%4:Math.floor(rng()*4)]);
  for(let i=0;i<route.length;i++){
   const cell=route[i];
   solution[cell]=(i>0?direction(cell,route[i-1]):0)|(i+1<route.length?direction(cell,route[i+1]):0);
  }
- const start=solution.map((mask,i)=>i===0||i===15?mask:Array.from({length:(i+round)%3},()=>null).reduce(rotatePath,mask));
- // Keep the first turn honest even if a future decoy is linked by chance.
+ const start=solution.map((mask,i)=>i===0||i===15?mask:Array.from({length:round<pathRoutes.length?(i+round)%3:Math.floor(rng()*4)}).reduce(rotatePath,mask));
  if(reachablePath(start).has(15))start[route[1]]=rotatePath(start[route[1]]);
  return {start,solution};
 }
@@ -88,11 +93,13 @@ function loopFitsAt(board,index){
 }
 export const allLoopsClosed=board=>board.length===16&&Array.from({length:16},(_,i)=>loopFitsAt(board,i)).every(Boolean);
 export function makePetalLoops(round=0){
- const solution=new Array(16).fill(0);
- for(const cycle of loopRoutes[round%loopRoutes.length]){
+ round=safeRound(round);
+ const authored=loopRoutes[round],rng=gameRandom(round,0x8ac6);
+ const solution=authored?new Array(16).fill(0):loopCover(round);
+ for(const cycle of authored||[]){
   cycle.forEach((cell,i)=>{solution[cell]=direction(cell,cycle.at(i-1))|direction(cell,cycle[(i+1)%cycle.length])});
  }
- const start=solution.map((mask,i)=>Array.from({length:(i*7+round+1)%4}).reduce(rotatePath,mask));
+ const start=solution.map((mask,i)=>Array.from({length:authored?(i*7+round+1)%4:Math.floor(rng()*4)}).reduce(rotatePath,mask));
  if(allLoopsClosed(start))start[0]=rotatePath(start[0]);
  return {solution,start};
 }
@@ -102,11 +109,9 @@ function ribbonCoordinates(mask){
  return 'M'+from+'Q24 24 '+to;
 }
 function loopsView({node,add,button,onPlay}){
- let round=0,board=makePetalLoops().start,finished=false;
+ let round=readPuzzleRound('loops'),board=makePetalLoops(round).start,finished=false;
  const grid=uiBoard(node,'quiet-games-grid quiet-games-loops','Ribbon loop tiles');
- const detail=node('span','Clover ring','quiet-games-loop-name');
- const status=liveLine(node,'Turn the ribbons until there are no loose ends.');
- const titles=['Clover ring','Twin leaves','Wreath','Ribbon rows'];
+ const status=liveLine(node,'Turn tiles to close the ribbons.');
  const tiles=board.map((mask,i)=>{
   const tile=button('',()=>{
    if(finished)return;
@@ -116,10 +121,11 @@ function loopsView({node,add,button,onPlay}){
   const ribbon=svgNode('path',{class:'quiet-games-ribbon'});
   svg.append(ribbon);tile.append(svg);grid.append(tile);return {tile,svg,ribbon};
  });
- const next=button('Next board',()=>{
-  round=(round+1)%loopRoutes.length;board=makePetalLoops(round).start;finished=false;
-  status.textContent='A new set of ribbons to join.';refresh();tiles[0].tile.focus();
- },'quiet');
+ const controls=puzzleControls({node,add,button,status,grid,restart:()=>start(round),advance:()=>start(nextRound(round))});
+ function start(level){
+  round=level;board=makePetalLoops(round).start;finished=false;
+  status.textContent='Turn tiles to close the ribbons.';refresh();tiles[0].tile.focus();
+ }
  function refresh(turned=-1){
   tiles.forEach(({tile,svg,ribbon},i)=>{
    const fits=loopFitsAt(board,i),ports=steps.filter(([port])=>board[i]&port).map(([, , , ,name])=>name);
@@ -131,17 +137,29 @@ function loopsView({node,add,button,onPlay}){
     svg.animate([{transform:'rotate(-90deg)'},{transform:'rotate(0deg)'}],{duration:170,easing:'ease-out'});
    }
   });
-  detail.textContent=titles[round]+' · '+(round+1)+' of '+titles.length;
-  if(allLoopsClosed(board)){
-   finished=true;status.textContent='Every ribbon comes full circle.';
+  if(!finished&&allLoopsClosed(board)){
+   finished=true;rememberPuzzleWin('loops',round);status.textContent='Every ribbon comes full circle.';
   }
+  controls.update(round,finished);
   tiles.forEach(({tile})=>tile.setAttribute('aria-disabled',String(finished)));
   grid.dataset.solved=String(finished);
  }
  refresh();
- return add(node('div',null,'quiet-games-play'),detail,grid,add(node('div',null,'quiet-games-meta'),status,next));
+ return controls.root;
 }
 
+function puzzleControls({node,add,button,status,grid,restart,advance}){
+ const level=node('p',null,'quiet-games-level');
+ const again=button('Restart',restart,'quiet quiet-games-restart');
+ const next=button('Next level',()=>{if(!next.disabled)advance()},'quiet quiet-games-next');
+ const footer=add(node('div',null,'quiet-games-meta quiet-games-level-controls'),again,status,next);
+ const root=add(node('div',null,'quiet-games-play quiet-games-level-play'),level,grid,footer);
+ return {root,update(round,won){
+  root.dataset.level=String(round+1);root.dataset.completed=String(won);
+  level.textContent='Level '+(round+1);
+  next.disabled=!won;
+ }};
+}
 function uiBoard(node,cls,desc){
  const grid=node('div',null,cls);
  grid.setAttribute('role','group');grid.setAttribute('aria-label',desc);return grid;
@@ -608,9 +626,9 @@ function coloringLibrary(deps){
 }
 
 function pathsView({node,add,button,onPlay}){
- let round=0,board=makeGardenPath().start,won=false;
+ let round=readPuzzleRound('path'),board=makeGardenPath(round).start,won=false;
  const grid=uiBoard(node,'quiet-games-grid quiet-games-path','Path tiles');
- const status=liveLine(node,'Follow the green trail from the first sprout.');
+ const status=liveLine(node,'Follow the trail from the first sprout.');
  const cells=board.map((_,i)=>{
   const terminal=i===0||i===15;
   const cell=terminal?node('div',null,'quiet-games-cell'):button('',()=>{
@@ -621,11 +639,12 @@ function pathsView({node,add,button,onPlay}){
   svg.innerHTML='<path class="quiet-games-route"/>'+(terminal?'<path class="quiet-games-sprout" d="M24 32v-9m0 4c0-8 2-10 8-12 0 5-2 8-8 9m0 1c0-6-3-8-8-9 0 5 4 8 8 9"/>':'');
   cell.append(svg);grid.append(cell);return {cell,line:svg.firstChild,terminal};
  });
- const next=button('New path',()=>{
-  board=makeGardenPath(++round).start;won=false;
-  status.textContent='A new trail to find.';
+ const controls=puzzleControls({node,add,button,status,grid,restart:()=>start(round),advance:()=>start(nextRound(round))});
+ function start(level){
+  round=level;board=makeGardenPath(round).start;won=false;
+  status.textContent='Follow the trail from the first sprout.';
   render();cells.find(x=>!x.terminal)?.cell.focus();
- },'quiet');
+ }
  function render(){
   const attached=reachablePath(board);
   cells.forEach(({cell,line,terminal},i)=>{
@@ -640,23 +659,27 @@ function pathsView({node,add,button,onPlay}){
    line.setAttribute('d',arms);
   });
   if(attached.has(15)&&!won){
-   won=true;status.textContent='The sprouts are connected.';grid.dataset.solved='true';
+   won=true;rememberPuzzleWin('path',round);status.textContent='The sprouts are connected.';grid.dataset.solved='true';
   }else if(!won)delete grid.dataset.solved;
+  controls.update(round,won);
  }
  render();
- return add(node('div',null,'quiet-games-play'),grid,add(node('div',null,'quiet-games-meta'),status,next));
+ return controls.root;
 }
 function pairsView({node,add,button,onPlay}){
- let deck=shufflePairs(),up=[],matched=new Set();
+ let round=readPuzzleRound('pairs'),deck=pairsForRound(round),up=[],matched=new Set(),cells=[];
  const grid=uiBoard(node,'quiet-games-grid quiet-games-pairs','Flower memory cards');
  const status=liveLine(node,'Turn over any two cards.');
- const cells=deck.map((_,i)=>{
-  const cell=button('',()=>flip(i),'quiet-games-cell');
-  grid.append(cell);return cell;
- });
- const reset=button('New cards',()=>{
-  deck=shufflePairs();up=[];matched.clear();status.textContent='Fresh cards. Turn over any two.';render();cells[0].focus();
- },'quiet');
+ const controls=puzzleControls({node,add,button,status,grid,restart:()=>start(round),advance:()=>start(nextRound(round))});
+ function build(){
+  grid.style.setProperty('--loom-pair-rows',String(Math.ceil(deck.length/4)));
+  cells=deck.map((_,i)=>button('',()=>flip(i),'quiet-games-cell'));
+  grid.replaceChildren(...cells);
+ }
+ function start(level){
+  round=level;deck=pairsForRound(round);up=[];matched.clear();
+  status.textContent='Turn over any two cards.';build();render();cells[0].focus();
+ }
  function flip(i){
   if(matched.has(i)||up.includes(i))return;
   if(up.length===2)up=[];
@@ -666,22 +689,25 @@ function pairsView({node,add,button,onPlay}){
    const [a,b]=up;
    if(deck[a]===deck[b]){
     matched.add(a);matched.add(b);up=[];
-    status.textContent=matched.size===deck.length?'You found all six pairs.':BLOOMS[deck[i]][0]+' pair found. '+(matched.size/2)+' of 6.';
-   }else status.textContent=BLOOMS[deck[a]][0]+' and '+BLOOMS[deck[b]][0]+'. Pick another card when ready.';
+    const won=matched.size===deck.length,total=deck.length/2;
+    if(won)rememberPuzzleWin('pairs',round);
+    status.textContent=won?'Every pair found.':(matched.size/2)+' of '+total+' pairs found.';
+   }else status.textContent='Not a match. Try another card.';
   }
   render();
  }
  function render(){
   cells.forEach((cell,i)=>{
-   const match=matched.has(i), shown=match||up.includes(i), key=shown?String(deck[i]):'back';
+   const match=matched.has(i),shown=match||up.includes(i),key=shown?String(deck[i]):'back';
    cell.dataset.shown=String(shown);cell.dataset.matched=String(match);
    cell.setAttribute('aria-disabled',String(match||up.includes(i)));
-   cell.setAttribute('aria-label','Card '+(i+1)+' · '+(shown?BLOOMS[deck[i]][0]+(match?', matched':''):'Face down'));
+   cell.setAttribute('aria-label','Card '+(i+1)+': '+(shown?BLOOMS[deck[i]][0]+(match?', matched':''):'Face down'));
    if(cell.dataset.kind!==key){cell.dataset.kind=key;cell.replaceChildren(art(shown?BLOOMS[deck[i]][1]:'seed'))}
   });
+  controls.update(round,matched.size===deck.length);
  }
- render();
- return add(node('div',null,'quiet-games-play'),grid,add(node('div',null,'quiet-games-meta'),status,reset));
+ build();render();
+ return controls.root;
 }
 
 export function mountQuietGames(deps){
@@ -712,7 +738,7 @@ export function mountQuietGames(deps){
   if(!plays.has(game.id)){
    const backButton=backArrow(button,back,'Back to all games','quiet-games-back');
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
-   const tip={color:null,path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Flip cards to find six matching flower pairs.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
+   const tip={color:null,path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
    const headerActions=game.id==='color'?node('div',null,'quiet-games-color-header-actions'):null;
    const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){

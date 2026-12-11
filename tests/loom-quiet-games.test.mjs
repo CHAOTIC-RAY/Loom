@@ -1,3 +1,4 @@
+import {pairsForRound,readPuzzleRound,rememberPuzzleWin} from '../app/loom-puzzle-levels.js';
 import {boundColorViewport,zoomColorViewport} from '../app/loom-color-gestures.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -36,6 +37,36 @@ test('memory deck contains six fair pairs after shuffle',()=>{
  const deck=shufflePairs(()=>.184);
  assert.deepEqual([...deck].sort(),[0,0,1,1,2,2,3,3,4,4,5,5]);
  assert.notDeepEqual(deck,[0,1,2,3,4,5,0,1,2,3,4,5]);
+});
+test('endless puzzles stay deterministic, diverse, and solvable well beyond the opening levels',()=>{
+ const paths=new Set(),loops=new Set(),decks=new Set();
+ for(let round=4;round<800;round++){
+  const path=makeGardenPath(round),loop=makePetalLoops(round),deck=pairsForRound(round);
+  paths.add(path.solution.join(','));loops.add(loop.start.join(','));decks.add(deck.join(','));
+  assert.deepEqual(path,makeGardenPath(round));assert.deepEqual(loop,makePetalLoops(round));
+  assert.equal(reachablePath(path.start).has(15),false,'unsolved path '+round);
+  assert.equal(reachablePath(path.solution).has(15),true);
+  assert.equal(allLoopsClosed(loop.start),false);
+  assert.equal(allLoopsClosed(loop.solution),true);
+  for(const {start,solution} of [path,loop])for(let i=0;i<16;i++){
+   const a=start[i],b=rotatePath(a),c=rotatePath(b),d=rotatePath(c);assert.ok([a,b,c,d].includes(solution[i]));
+  }
+  assert.deepEqual(deck,pairsForRound(round));
+  for(const face of new Set(deck))assert.equal(deck.filter(x=>x===face).length,2);
+ }
+ assert.ok(paths.size>100&&loops.size>650&&decks.size>700);
+ assert.deepEqual([0,2,5,10].map(level=>pairsForRound(level).length),[8,12,16,20]);
+});
+test('puzzle progress is monotonic and remains separate across games',()=>{
+ const old=globalThis.localStorage,store=new Map();
+ globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+ try{
+  assert.equal(readPuzzleRound('path'),0);rememberPuzzleWin('path',3);
+  assert.equal(readPuzzleRound('path'),4);rememberPuzzleWin('path',1);
+  assert.equal(readPuzzleRound('path'),4);assert.equal(readPuzzleRound('loops'),0);
+  store.set('loom-puzzle-level-v1:path','NaN');
+  assert.equal(readPuzzleRound('path'),0);
+ }finally{globalThis.localStorage=old}
 });
 test('replay reconstructs recolors and erases in chronological order',()=>{
  const blank=applyColoringEdits([]);
@@ -163,7 +194,10 @@ test('loop tiles can be solved and reset, and optional games open inside the sam
   }
   assert.equal(board.dataset.solved,'true');
   assert.ok(byText(root,'Every ribbon comes full circle.'));
-  click(byText(root,'Next board'));
+  assert.equal(byText(root,'Next level').disabled,false);
+  click(byText(root,'Next level'));
+  assert.ok(byText(root,'Level 2'));
+  assert.equal(byText(root,'Next level').disabled,true);
   assert.equal(board.dataset.solved,'false');
   click(find(root,e=>e.getAttribute('aria-label')==='Back to all games')[0]);
   click(byLabel(root,'Shade Garden'));
