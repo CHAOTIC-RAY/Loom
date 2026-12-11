@@ -295,11 +295,11 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
   block-size:var(--today-shelf-height);
   transform:translate3d(-50%,var(--today-shelf-drop),0);
   background:linear-gradient(to bottom,transparent 0%,
-   color-mix(in srgb,var(--today-shelf) 3%,transparent) 14%,
-   color-mix(in srgb,var(--today-shelf) 15%,transparent) 32%,
-   color-mix(in srgb,var(--today-shelf) 34%,transparent) 51%,
-   color-mix(in srgb,var(--today-shelf) 62%,transparent) 70%,
-   color-mix(in srgb,var(--today-shelf) 90%,transparent) 88%,var(--paper) 100%);
+   color-mix(in srgb,var(--today-shelf) 8%,transparent) 14%,
+   color-mix(in srgb,var(--today-shelf) 29%,transparent) 32%,
+   color-mix(in srgb,var(--today-shelf) 54%,transparent) 51%,
+   color-mix(in srgb,var(--today-shelf) 79%,transparent) 70%,
+   color-mix(in srgb,var(--today-shelf) 97%,transparent) 88%,var(--paper) 100%);
  }
  /* Keep the frost on just the transition edge, below the tint and the tab
     labels. The blur radius is fixed; scroll moves the existing shelf as one. */
