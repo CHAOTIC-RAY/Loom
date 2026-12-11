@@ -36,6 +36,39 @@ _Screenshots show example records._
 
 Loom is for tracking and general information, not diagnosis or medical advice.
 
+## How predictions work
+
+The estimate is calculated on the device, not by an AI model. The calculator uses calendar dates from recorded periods; spotting, mood, symptoms, and chat do not enter the formula.
+
+1. Take the **four most recent distinct period start dates** on or before today, giving three completed start-to-start cycle lengths.
+2. Check that every interval is **21–35 days** and that the shortest and longest differ by at most **7 days**. These are conservative display rules chosen for Loom, not clinical definitions of regularity.
+3. Add the **median** of the three lengths to the most recent period start. This gives the next expected start used by the calculation. Subtract **14 days** for the estimated ovulation marker.
+4. Withhold the marker when data is insufficient or outside those rules, when the expected next start has already arrived, or when the estimate falls on a recorded period. Loom also skips the estimate in pill-tracking mode, for a recognized hormone pill or an overlapping tracked pack, when the profile notes hormonal birth control or PCOS, or when the user has already added their own ovulation marker for the current cycle.
+
+**Example:** If the three latest cycle lengths are 27, 28, and 30 days, Loom uses 28. A recorded start of January 15 gives February 12 as the internal next-start estimate and January 29 as the estimated ovulation marker, provided the display rules pass. This illustrates the math, not a prediction for any person.
+
+The 14-day approximation follows the calendar approach discussed by the [American Society for Reproductive Medicine](https://www.asrm.org/practice-guidance/practice-committee-documents/optimizing-natural-fertility-a-committee-opinion-2021/). Ovulation can vary even in apparently regular cycles. Loom does not measure hormones, detect ovulation, guarantee fertile or infertile days, or provide contraception guidance. See [the calculator](app/ovulation-estimate.js), [calendar behavior tests](tests/loom-calendar-logs.test.mjs), and [the source-backed pill catalog](app/loom-pill-catalog.js).
+
+## Where the knowledge comes from
+
+- **Bundled education.** The app includes plain-language material with source links. The [catalog](knowledge/catalog.json) uses stable IDs, original references, revision numbers, and dates when the sources were checked. Sources include public-health material such as the NHS and references such as the WHO and Johns Hopkins family-planning handbook.
+- **Public catalog updates.** The Cloudflare Worker can retrieve a validated, read-only catalog from Turso. The endpoint returns the same public material to everyone and receives no personal query or journal context. Loom selects relevant guides on the device. The bundled catalog remains available when the network or remote catalog is down.
+- **Editorial checks are not clinical approval.** An entry can have its source and wording checked and still be marked `educational-unreviewed`. The `reviewed` label requires documented sign-off from a qualified reviewer; withdrawn catalog entries are not served. A suggested source or book is not the same as a reviewed Loom summary.
+- **Pill lookup is reference data.** The bundled pill catalog links to official US or UK product labels. The app asks the user to confirm the product before using the match. It does not infer doses, diagnose side effects, or tell the user whether they are protected.
+
+See the [catalog and publishing rules](docs/KNOWLEDGE.md) and the [editorial check of the starter guides](docs/CLINICAL-EDITORIAL-CHECK.md).
+
+## Engineering overview
+
+| Layer | What it does |
+| --- | --- |
+| **Local app** | Plain JavaScript modules and CSS handle the calendar, questionnaire, journal, check-ins, and immersive tools. [IndexedDB](app/storage.js) stores the local journal. [Model functions](app/model.js) and the separate ovulation calculator keep date logic out of the UI. An optional [Rust/WebAssembly helper](rust/mascot-pixels.rs) handles mascot pixel effects; it does not process health data. |
+| **Web and offline** | The [build script](scripts/build.mjs) bundles the static assets and knowledge catalog, fingerprints application code, and creates the versioned service worker cache. After the first successful load, cached screens and bundled guides can reopen offline. |
+| **Android** | A native shell runs the bundled web app from a local HTTPS origin. Narrow native bridges handle Android-specific work such as notifications, audio, Google sign-in, and update checks. The installed journal stays in that app's own storage. Test APKs and stable releases have separate publication workflows; see the [release guide](docs/ANDROID-RELEASE.md). |
+| **Cloud services** | The [Cloudflare Worker](server/worker.mjs) separates static assets from opt-in API operations. The public knowledge catalog contains educational material, not user records. Local tracking and the base conversation do not depend on a cloud model. |
+| **Backup and sharing** | Optional [cloud backup](docs/LOOM-ENCRYPTED-CLOUD-BACKUP.md) uses Firebase and encrypts the backup on-device with AES-GCM; its key is derived from a passphrase with PBKDF2-SHA-256. Google sign-in identifies the backup owner; it does not replace the passphrase. [Partner sharing](docs/PARTNER-SHARING.md) is separate and encrypts a limited snapshot rather than sharing the full journal. |
+
+
 ## Run Loom locally
 
 Requires **Node.js 22+**. No npm dependencies are needed for the web build.
