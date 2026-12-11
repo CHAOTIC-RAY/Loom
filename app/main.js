@@ -20,7 +20,7 @@ import {attachGuideReading,clearGuideReading} from './loom-guide-progress.js';
 import {renderGuideReader} from './loom-guide-reader.js';
 import {guideDepth} from './loom-guide-depth.js';
 import {guideDiagram} from './loom-guide-diagrams.js';
-import {floralIcon,tabIcon} from './floral-icons.js';
+import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
 import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
@@ -105,8 +105,7 @@ window.addEventListener('popstate',()=>{
  if(route==='NightSounds'&&window.history.state?.loomNight!==activeNightRoute)returnFromNightSounds();
 });
 function showNightSounds(){
- const back=button('Back',backFromNightSounds,'quiet loom-night-page-back');
- back.setAttribute('aria-label','Back to '+nightReturn);back.prepend(floralIcon('next'));
+ const back=backArrow(button,backFromNightSounds,'Back to '+nightReturn,'loom-night-page-back');
  const label=node('p','LOOM TOOLS','eyebrow');
  const heading=node('h1','Night Sounds');heading.id='loom-night-page-title';
  const scene=mountNightScene({node});
@@ -471,7 +470,7 @@ function history(){const s=M.cycleStats(data),summary=add(node('dl',null,'metric
  const rows=node('div',null,'stack');for(const p of data.periods)rows.append(button(M.pretty(p.start)+' – '+M.pretty(p.end)+' · '+(p.kind==='period'?'Period':'Bleeding'),()=>periodEditor(p),'row-button'));
  openSheet('YOUR CALENDAR','Cycle history',node('p','Based on your saved dates. No medical labels or predictions.','muted'),summary,primary('Log earlier dates',()=>periodEditor(null,selected<=today()?selected:today())),button('Open month calendar',()=>{page('Insights');main.querySelector('.calendar-jump')?.click()}),rows)}
 function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=data.packs[0],p=pack?.p||newest;
- main.append(button('‹ Insights',()=>page('Insights')),title('PILLS','Your pill record','Track the schedule you’ve confirmed from your own pack.'));
+ main.append(backArrow(button,()=>page('Insights'),'Back to Insights'),title('PILLS','Your pill record','Track the schedule you’ve confirmed from your own pack.'));
  const fields=add(node('div',null,'toolbar'),primary(p?'Add a new pack':'Set up a pack',()=>packEditor()),p&&button('Edit '+p.name,()=>packEditor(p)),button('Reminder',reminder));
  main.append(fields);
  const product=!data.settings.demo&&pillLabel(data.settings.profile?.pillProduct);
@@ -761,7 +760,7 @@ function showSettings(){
  const prefs=node('div',null,'settings-grid');
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
  const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=clearGameHistory();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
- main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),button('Back to Tools',()=>page('Tools'),'quiet loom-tools-back'),prefs);
+ main.append(backArrow(button,()=>page('Tools'),'Back to Tools','loom-tools-back'),title('YOUR LOOM','Settings','Make Loom feel like yours.'),prefs);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
  const replay=!demo&&button('Replay app walkthrough',()=>enterWelcomeTour({replay:true}));

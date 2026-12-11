@@ -1,3 +1,4 @@
+import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
 import {detailedColoringPages} from './loom-coloring-pages.js';
 // Offline, untimed play. Only the coloring page persists between visits.
@@ -706,14 +707,15 @@ export function mountQuietGames(deps){
 
  function open(game){
   if(!plays.has(game.id)){
-   const backButton=button('‹ All games',back,'quiet quiet-games-back');
+   const backButton=backArrow(button,back,'Back to all games','quiet-games-back');
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
    const tip={color:null,path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Flip cards to find six matching flower pairs.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
    const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library'){
     view.dataset.colorStage=page?'page':from;
     head.textContent=page?page.title:from==='gallery'?'Finished gallery':'Coloring library';
-    backButton.textContent=page&&from==='gallery'?'‹ Finished gallery':page||from==='gallery'?'‹ Coloring library':'‹ All games';
+    const target=page&&from==='gallery'?'Back to finished gallery':page||from==='gallery'?'Back to coloring library':'Back to all games';
+    backButton.setAttribute('aria-label',target);backButton.title=target;
     const dlg=sheetParent();if(dlg)dlg.scrollTop=0;
     if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
    }});

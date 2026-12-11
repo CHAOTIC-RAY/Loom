@@ -1,3 +1,4 @@
+import {backArrow} from './floral-icons.js';
 import {animate} from './motion.js';
 import {createLoomLoader} from './loom-loader.js';
 import {chatMascot} from './loom-chat-mascot.js';
@@ -230,9 +231,7 @@ function usePrompt(session,focus,tone){
 export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,casualSupported=false}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
- const exit=button('',back,'loom-chat-back quiet');exit.id='loom-chat-back';
- exit.setAttribute('aria-label',state.from==='Ask'?'Back to Ask Loom':'Back to '+state.from);
- add(exit,node('span','‹'),node('span','Back'));
+ const exit=backArrow(button,back,state.from==='Ask'?'Back to Ask Loom':'Back to '+state.from,'loom-chat-back');exit.id='loom-chat-back';
  const title=node('h1',isReflection?'Take a moment':'Ask Loom');title.id='loom-chat-title';title.tabIndex=-1;
  shell.setAttribute('aria-labelledby',title.id);
  const originLabel=node('p','Loom · On this device','muted');

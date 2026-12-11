@@ -1,7 +1,7 @@
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
 import {createPartnerPublisher,partnerSnapshot} from './partner-auto-sharing.js';
 import {guides} from './guides.js';
-import {floralIcon,tabIcon} from './floral-icons.js';
+import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
 import {mountCompanionJournal} from './loom-companion-journal.js';
 import {nativePartnerSupported,exchangeNativePartner} from './loom-partner-native.js';
 const readerKey='loom-partner-reader-v1';
@@ -44,7 +44,7 @@ const publisher=createPartnerPublisher({
 });
 export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force);
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
- const root=add(el('div',null,'loom-partner-view'),btn('Back to Settings',goBack),
+ const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),
   heading('YOUR CHOICE','Partner sharing','Share a limited cycle update only if you turn it on. Moods, journals, memory and pill records are never shared.'));
  main.append(root);
  if(onPreview)root.append(panel('Try partner view',el('p',"See a sample update and try the partner's private notebook. No code or real records are used.",'muted'),previewToggle(false,onPreview)));

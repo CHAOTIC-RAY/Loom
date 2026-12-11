@@ -1,6 +1,6 @@
 import {dateKey,pretty,shift} from './model.js';
 import {dayNutrition,entryTotals,foodKey,meals,nutrients,parseNutritionLabel,recentFoods,weekNutrition} from './loom-nutrition-model.js';
-import {floralIcon} from './floral-icons.js';
+import {floralIcon,backArrow} from './floral-icons.js';
 
 const fmt=(x,d=0)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:d}).format(x);
 const countText=count=>count===1?'1 item':fmt(count)+' items';
@@ -24,7 +24,7 @@ export function mountNutritionShortcut({node,add,button,read,open,insights=false
 }
 export function mountNutrition({node,add,button,primary,read,enable,save,remove,favorite,openSheet,closeSheet,isSheetOpen,back,openInsights=false,available=true}){
  const root=node('section',null,'loom-food-page');
- const heading=add(node('header',null,'loom-food-header'),button('Back',back),
+ const heading=add(node('header',null,'loom-food-header'),backArrow(button,back),
   node('p','LOOM TOOLS','eyebrow'),node('h1','Calorie tracker'),
   node('p','A private food log, at your own pace.','muted'));
  const body=node('div',null,'loom-food-body'),notice=node('p','','loom-food-notice');
@@ -141,7 +141,7 @@ export function mountNutrition({node,add,button,primary,read,enable,save,remove,
    });
    actions.append(fav);
    if(id)actions.append(button('Remove entry',()=>step(node('p','Remove this food entry?'),primary('Remove',async()=>{if(await update(()=>remove(id),'Food entry removed.'))closeSheet();}),button('Keep it',()=>review(value,help,requiredBasis))),'quiet danger'));
-   add(form,button('Back to add options',chooser),
+   add(form,backArrow(button,chooser,'Back to add options'),
     help&&node('p',help,'muted'),value.source&&value.source!=='Manual'&&node('p',value.source,'eyebrow'),
     row('Food name',input('name',value.name,{required:true,maxLength:90})),
     row('Brand (optional)',input('brand',value.brand,{maxLength:70})),
@@ -187,7 +187,7 @@ export function mountNutrition({node,add,button,primary,read,enable,save,remove,
      results.replaceChildren(...matches.map(x=>add(node('li'),button(x.name+(x.brand?' · '+x.brand:''),()=>match(x)))));
     }catch{if(alive(mark)&&!signal.aborted)status.textContent='Search is unavailable. Manual entry still works.';}
    });
-   step(button('Back to add options',chooser),node('p','Product searches send only the search words to the public food database. Don’t include personal information.','muted'),form,results,button('Enter manually',()=>review()));
+   step(backArrow(button,chooser,'Back to add options'),node('p','Product searches send only the search words to the public food database. Don’t include personal information.','muted'),form,results,button('Enter manually',()=>review()));
   }
   async function imageResult(file,kind){
    if(!file)return;
@@ -245,7 +245,7 @@ export function mountNutrition({node,add,button,primary,read,enable,save,remove,
    const manual=add(node('form',null,'loom-food-search'),code,Object.assign(primary('Look up',()=>{}),{type:'submit'}));
    manual.addEventListener('submit',event=>{event.preventDefault();void findBarcode(code.value.trim());});
    const live=bar&&!globalThis.LoomAndroid&&navigator.mediaDevices?.getUserMedia&&button('Use live camera',event=>{const control=event.currentTarget;control.disabled=true;void liveScan().finally(()=>{control.disabled=false;});});
-   step(button('Back to add options',chooser),node('h3',bar?'Scan a package barcode':'Scan a nutrition label'),
+   step(backArrow(button,chooser,'Back to add options'),node('h3',bar?'Scan a package barcode':'Scan a nutrition label'),
     node('p',bar?'Keep the full barcode visible. If it is not in the database, you can still log the food.':'Use a sharp photo of the nutrition table. Review the results and choose the serving basis before logging.','muted'),
     add(node('div',null,'loom-food-actions'),live,primary('Take a photo',()=>pick(kind,'camera')),button('Choose photo',()=>pick(kind,'photo'))),
     bar&&manual,button('Enter manually',()=>review()));

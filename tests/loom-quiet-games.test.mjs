@@ -138,7 +138,7 @@ test('coloring is keyboard playable, can erase, replay, stop, and reset with no 
   assert.ok(byText(root,'Replay coloring').disabled);
   click(byText(root,'‹ Coloring library'));
   assert.equal(document.activeElement,choose(root,'quick-flower'));
-  click(byText(root,'‹ All games'));
+  click(find(root,e=>e.getAttribute('aria-label')==='Back to all games')[0]);
   assert.equal(document.activeElement,tile);
  }finally{Object.assign(globalThis,last)}
 });
@@ -164,10 +164,10 @@ test('loop tiles can be solved and reset, and optional games open inside the sam
   assert.ok(byText(root,'Every ribbon comes full circle.'));
   click(byText(root,'Next board'));
   assert.equal(board.dataset.solved,'false');
-  click(byText(root,'‹ All games'));
+  click(find(root,e=>e.getAttribute('aria-label')==='Back to all games')[0]);
   click(byLabel(root,'Shade Garden'));
   assert.ok(byText(root,'Gradient preview'));
-  click(byText(root,'‹ All games'));
+  click(find(root,e=>e.getAttribute('aria-label')==='Back to all games')[0]);
   assert.equal(closed,1);
   click(byLabel(root,'Dream Grove'));
   assert.ok(byText(root,'Dream preview'));

@@ -68,6 +68,7 @@ const iconPaths = Object.freeze({
   ],
   nutrition: ['M4 12h16a7.2 7.2 0 0 1-7.2 7.2h-1.6A7.2 7.2 0 0 1 4 12Zm5.5 9h5','M12 10.5c-2-.5-3.5-2-3.5-4.5 2.2.1 3.8 1.1 4.1 3.4m-.5 1c.5-3.2 2-4.9 5-5.4-.1 2.7-1.8 4.4-5 5.4Z'],
   close: ['m6.7 6.7 10.6 10.6m0-10.6L6.7 17.3'],
+  'back-arrow': ['M19 12H5m7-7-7 7 7 7'],
   previous: ['m14.3 5.8-6.2 6.2 6.2 6.2'],
   next: ['m9.7 5.8 6.2 6.2-6.2 6.2'],
   tools:['M12 3.5c0 4.7-2.6 7.4-7.5 8.5 4.9 1.2 7.5 3.9 7.5 8.5 0-4.6 2.6-7.3 7.5-8.5-4.9-1.1-7.5-3.8-7.5-8.5Z','M4 5.5h4m-2-2v4m11 11h3m-1.5-1.5v3'],
@@ -115,4 +116,12 @@ export function tabIcon(name) {
   mark.setAttribute('height', '24');
   svg.append(mark);
   return svg;
+}
+
+export function backArrow(button,onBack,label='Back',className=''){
+  const control=button('',onBack,'quiet loom-back-arrow'+(className?' '+className:''));
+  control.setAttribute('aria-label',label);
+  control.title=label;
+  control.append(floralIcon('back-arrow'));
+  return control;
 }

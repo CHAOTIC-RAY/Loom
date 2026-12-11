@@ -1,4 +1,4 @@
-import {floralIcon} from './floral-icons.js';
+import {floralIcon,backArrow} from './floral-icons.js';
 
 // These headings organize the original bundled paragraphs without changing any clinical wording.
 const chapters={
@@ -22,8 +22,7 @@ const chapters={
 /** Render the guide as a reading page, never as a dialog. */
 export function renderGuideReader({main,node,add,button,sourceLink,guide:g,back,bookmark,finish,reason,diagram,depth}){
  const heading=Object.assign(node('h1',g.title,'loom-guide-reader-title'),{id:'loom-guide-title',tabIndex:-1});
- const backButton=add(button('',back,'quiet loom-guide-reader-back'),floralIcon('next'),node('span','Back'));
- backButton.setAttribute('aria-label','Back from guide');
+ const backButton=backArrow(button,back,'Back from guide','loom-guide-reader-back');
  const header=add(node('header',null,'loom-guide-reader-bar'),
   add(node('div',null,'loom-guide-reader-bar-inner'),backButton,node('span','Loom Guides','eyebrow loom-guide-reader-brand'),bookmark));
  const article=node('article',null,'loom-guide-reader');article.setAttribute('aria-labelledby',heading.id);

@@ -1,6 +1,7 @@
+import {backArrow} from './floral-icons.js';
 import * as M from './model.js';
 export function secondary(route,H){const {main,data,node,add,button,primary,title,section,page,checkin,periodEditor,article,history,openSheet,save,toast,exportData,goals}=H;const now=M.dateKey();
- const back=(name='Today')=>button('‹ '+name,()=>page(name));
+ const back=(name='Today')=>backArrow(button,()=>page(name),'Back to '+name);
  if(route==='Messages'){
   main.append(back(),title('PRIVATE GUIDED SUPPORT','Messages','Read at your own pace. These are built-in prompts, not a live chat.'));main.append(button('Find symptom support',()=>page('Support')));
   for(const m of M.messageCards(data,now)){const read=data.readMessages.includes(m.id);main.append(add(node('div',null,'message-row'),node('span',m.id==='intimacy-check'?'♡':m.id==='pill-check'?'⊞':'✿','message-icon'),add(node('div'),node('h2',m.title),node('p',m.text,'muted')),button(read?'Open':'Read',async()=>{await save(x=>{if(!x.readMessages.includes(m.id))x.readMessages.push(m.id)},null,{render:true});openSheet('A NOTE FROM LOOM',m.title,node('p','I can help you find a guide or open your record. Pick what’s useful, or skip for now.'),add(node('div',null,'stack'),...m.guides.map(id=>button('Open guide: '+guideTitle[id],()=>article(id))),button('Not now',()=>document.querySelector('#sheet').close())))})))}
