@@ -526,17 +526,17 @@ export function launchCheckin(date,H,startTopic){
   if(key==='dates'){
    const latest=M.dateKey(), dateInput=field('date',part?'end':'start',part?dateEnd:dateStart,{max:latest,min:part?dateStart:'',required:true});
    form.append(label(part?'Last day':'Start date',dateInput));
-   if(!initial&&isOtherBleeding())form.append(node('p','Loom suggests Other bleeding for dates that overlap recorded hormone use. Choose Natural period only if that is what you meant to record.','talk-hint'));
+   if(!initial&&isOtherBleeding())form.append(node('p','Pill-break bleeding and spotting can be recorded separately from natural periods.','talk-hint'));
    if(initial)form.prepend(node('p','Editing the saved dates from '+M.pretty(initial.start)+' to '+M.pretty(initial.end)+'.','talk-hint'));
    if(!part){
-    const type=node('select');type.name='kind';
-    for(const [value,text] of [['period','Natural period'],['bleeding','Other bleeding (pill-break, spotting, or unsure)']]){
+    const type=node('select');type.name='kind';type.required=true;
+    for(const [value,text] of [['','Choose the type of bleeding'],['period','Natural period'],['bleeding','Other bleeding (pill-break, spotting, or unsure)']]){
      const option=node('option',text);option.value=value;type.append(option);
     }
     const defaultKind=()=>cycleDateKind(getData(),dateInput.value||date,dateInput.value||date);
-    type.value=initial?.kind??dateKindChoice??defaultKind();
+    type.value=dateKindChoice??initial?.kind??defaultKind()??'';
     type.onchange=()=>{dateKindChoice=type.value};
-    dateInput.onchange=()=>{if(!initial&&!dateKindChoice)type.value=defaultKind()};
+    dateInput.onchange=()=>{if(!initial&&!dateKindChoice)type.value=defaultKind()??''};
     form.append(label('Record as',type));
     if(initial){
      const newLabel=isOtherBleeding()?'Log separate bleeding':'Log a separate period';

@@ -1,4 +1,4 @@
-import {cycleMedicationForDates} from './ovulation-estimate.js';
+import {cycleDateKind} from './ovulation-estimate.js';
 import {dateKey,validDate,shift,week,periodOn,packDay,delta,normalizeMemory,normalizeProfile,symptoms,moods,desireLevels,dose,periodRecord} from './model.js';
 
 const categories=Object.freeze({
@@ -197,7 +197,7 @@ export function previewLocalLog(command,data,{now=dateKey(),revealed=false}={}){
  if(!date)return guide(when.problem||'Tell me the day first, such as today, yesterday or YYYY-MM-DD. Or open the guided logger.');
  if(key==='period'){
   const end=when.end||date;
-  if(savedValue||cycleMedicationForDates(data,date,end)||data.periods.some(p=>p.start<=end&&p.end>=date))
+  if(savedValue||cycleDateKind(data,date,end,now)!=='period'||data.periods.some(p=>p.start<=end&&p.end>=date))
    return guide('Use the guided logger to review overlapping dates or distinguish a period from other bleeding.');
   return {kind:'preview',key,date,end,label:'Period dates',value:date===end?date:date+' through '+end};
  }
@@ -214,7 +214,7 @@ export function previewLocalLog(command,data,{now=dateKey(),revealed=false}={}){
 export function applyLocalLog(data,log,{now=dateKey(),id=()=>crypto.randomUUID()}={}){
  if(log?.kind!=='preview'||!validDate(log.date)||log.date>now)throw Error('Please review a valid date before saving.');
  if(log.key==='period'){
-  if(cycleMedicationForDates(data,log.date,log.end))throw Error('Open the guided logger to choose the recorded bleeding type.');
+  if(cycleDateKind(data,log.date,log.end,now)!=='period')throw Error('Open the guided logger to choose the recorded bleeding type.');
   return periodRecord(data,{id:id(),start:log.date,end:log.end,kind:'period'},now);
  }
  if(!Object.hasOwn(commandTopic,log.key))throw Error('This record type is not supported.');

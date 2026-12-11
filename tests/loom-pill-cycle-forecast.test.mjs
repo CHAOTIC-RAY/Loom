@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {blank,normalizeProfile,shift} from '../app/model.js';
 import {parseBackup} from '../app/backup.js';
 import {cycleMedicationInfo,pillCatalog} from '../app/loom-pill-catalog.js';
-import {cycleDateKind,ovulationForecast,estimatedOvulation} from '../app/ovulation-estimate.js';
+import {cycleDateKind,cycleMedicationForDates,updateCycleProfile,ovulationForecast,estimatedOvulation} from '../app/ovulation-estimate.js';
 
 const today='2026-12-11';
 const record=(start,kind='period')=>({id:kind+start,kind,start,end:shift(start,3)});
@@ -18,7 +18,7 @@ test('each verified formulation has a documented and distinct cycle impact',()=>
   assert.equal(result.estimate,null,p.name);
   assert.equal(result.info.kind,p.cycleEffect,p.name);
   assert.ok(result.info.source?.startsWith('https://'),p.name);
-  assert.equal(cycleDateKind(d,today),'bleeding',p.name);
+  assert.equal(cycleDateKind(d,today,today,today),'bleeding',p.name);
  }
  assert.deepEqual(counts,expected);
  assert.match(cycleMedicationInfo({pillProduct:'camila-us'}).message,/can still occur/);
@@ -31,13 +31,28 @@ test('unrelated and unverified medication does not stop estimates without explic
  d.packs=[{id:'a',name:'Unspecified tablet',start:'2026-12-01',count:28,breakDays:0}];
  d.pills[today]='taken';
  assert.ok(estimatedOvulation(d,today));
- assert.equal(cycleDateKind(d,today),'period');
+ assert.equal(cycleDateKind(d,today,today,today),'period');
  for(const ordinary of [['hormonal-bc'],['hormone-meds']]){
   d.settings.profile=normalizeProfile({pillTracking:true,context:ordinary,pillProduct:'unverified'});
   assert.equal(ovulationForecast(d,today).info.kind,'reported-hormones');
-  assert.equal(cycleDateKind(d,today),'bleeding');
+  assert.equal(cycleDateKind(d,today,today,today),'bleeding');
   assert.equal(parseBackup(JSON.stringify(d)).settings.profile.context[0],ordinary[0]);
  }
+});
+test('undated current use does not classify historical entries; clearing it requires new history',()=>{
+ const d=history();
+ const historical='2026-10-02';
+ updateCycleProfile(d,normalizeProfile({pillProduct:'yaz-us'}),today);
+ assert.equal(cycleMedicationForDates(d,historical,historical,today),null);
+ assert.equal(cycleDateKind(d,historical,historical,today),null);
+ assert.equal(d.periods[1].kind,'period');
+ updateCycleProfile(d,normalizeProfile({}),today);
+ assert.equal(d.settings.cycleRestartAfter,today);
+ assert.equal(parseBackup(JSON.stringify(d)).settings.cycleRestartAfter,today);
+ assert.equal(ovulationForecast(d,today).reason,'profile-restart');
+ assert.equal(cycleDateKind(d,historical,historical,today),'period');
+ d.periods.push(...['2026-12-20','2027-01-17','2027-02-14','2027-03-14'].map(day=>record(day)));
+ assert.equal(estimatedOvulation(d,'2027-03-25').cycleLength,28);
 });
 test('the estimate adapts as period records change; symptoms and other bleeding are observations only',()=>{
  const d=history(),before=estimatedOvulation(d,today);

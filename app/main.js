@@ -24,7 +24,7 @@ import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
 import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
-import {cycleDateKind,cycleMedicationForDates} from './ovulation-estimate.js';
+import {cycleDateKind,cycleMedicationForDates,updateCycleProfile} from './ovulation-estimate.js';
 import {pillLabel,cycleEffectInfo} from './loom-pill-catalog.js';
 import {read,transact,erase,startSample,exitSample,restore,recoverRaw,saveCalendarMarks,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour,readNutrition,setNutritionEnabled,saveNutritionEntry,removeNutritionEntry,toggleNutritionFavorite} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
@@ -363,12 +363,12 @@ function showToday(){
 }
 function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'Edit recorded dates':'Log dates',(f,err)=>{
   f.append(node('p','Use the same start and end for a single day.','muted'));
-  if(cycleMedicationForDates(data,date))f.append(node('p','Pill-break bleeding and unexpected bleeding can be logged separately from natural periods.','muted'));
+  f.append(node('p','Choose how to record these dates. Pill-break bleeding and spotting are not used as natural period starts.','muted'));
   const start=field('date','start',p?.start||date,{max:now,required:true}),end=field('date','end',p?.end||date,{max:now,required:true});
   start.onchange=()=>{if(end.value<start.value)end.value=start.value;updateKind()};
-  const type=node('select');type.name='kind';for(const [v,t] of [['period','Natural period'],['bleeding','Other bleeding (pill-break, spotting, or unsure)']]){const o=node('option',t);o.value=v;type.append(o)}let kindChosen=Boolean(p);type.onchange=()=>{kindChosen=true;};
-  const updateKind=()=>{if(!kindChosen)type.value=cycleDateKind(data,start.value||date,end.value||date);};
-  end.onchange=updateKind;type.value=p?.kind||cycleDateKind(data,date);
+  const type=node('select');type.name='kind';type.required=true;for(const [v,t] of [['','Choose the type of bleeding'],['period','Natural period'],['bleeding','Other bleeding (pill-break, spotting, or unsure)']]){const o=node('option',t);o.value=v;type.append(o)}let kindChosen=Boolean(p);type.onchange=()=>{kindChosen=true;};
+  const updateKind=()=>{if(!kindChosen)type.value=cycleDateKind(data,start.value||date,end.value||date)??'';};
+  end.onchange=updateKind;type.value=p?.kind??cycleDateKind(data,date)??'';
   f.append(label('Start date',start),label('Last recorded day',end),label('Record as',type));
   submit(f,'Save dates',v=>save(x=>M.periodRecord(x,{id:p?.id||crypto.randomUUID(),start:v.get('start'),end:v.get('end'),kind:v.get('kind')},now),'Dates saved',{close:true,journalLog:true}),err);
   if(p)f.append(button(cycleMedicationForDates(data,date)?'Log separate bleeding':'Log a separate period',()=>periodEditor(null,''),'quiet'),button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
@@ -750,7 +750,7 @@ function showSetup(){
  launchOnboarding({main,node,add,button,primary,sourceLink,profile:data.settings.profile,memory:data.settings.memory,editing,onExit:exit,showCloudQuestion:editing||!welcomeSession.aiChosen,casualReflectionSupported:topicFollowupsSupported()&&!data.settings.demo,casualReflectionConsent:topicFollowupsEnabled(),casualReflectionDisclosure:followupDisclosure,
   onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
-    x.settings.profile=profile;
+    updateCycleProfile(x,profile);
     if(profile.pillTracking===true)x.settings.mode='pill';
     if(topics.length||note){
      const memory=M.normalizeMemory(x.settings.memory);
@@ -778,7 +778,7 @@ function showSettings(){
  const styleText={brief:'Today check-ins: Keep it short.',reflective:'Today check-ins: Make space to reflect.'}[checkinStyle];
  appendGroup(prefs,'Personalization',completed?'Review your answers without clearing your journal or Loom memory.':'Answer at your own pace. Every question is optional.',redo,replay,
   styleText&&node('p',styleText,'muted'),
-  data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
+  data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>updateCycleProfile(x,M.emptyProfile()),'Preferences cleared',{close:true}))));
  const settingsCompanion=mountReadingDock({mount:main,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'settings-ask-loom'});
  settingsCompanion.classList.add('loom-settings-dock');
  appendGroup(prefs,'Appearance','Choose your theme and how much Loom moves.',label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),toggle('Right-to-left layout preview','rtl','Layout saved'));

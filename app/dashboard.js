@@ -173,6 +173,7 @@ export function renderDashboard(H){
   ' in the last 14 days. These are observations, not predicted periods.','muted'));
  const note=forecast.info?.message??({
   pcos:'Loom pauses calendar estimates when PCOS is selected because timing may vary.',
+  'profile-restart':'Your medication settings changed. Loom needs four natural period starts recorded after that change before estimating again.',
   history:'Loom needs four recorded natural period start dates to estimate three complete cycles.',
   'variable-history':'Your recent cycle lengths vary too much for this calendar estimate.',
   outdated:'The previous estimate has passed. A new recorded natural period can update it.',
