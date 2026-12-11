@@ -5,6 +5,7 @@ export const meals=['Breakfast','Lunch','Dinner','Snack'];
 export const nutrients=[
  ['kcal','Calories','kcal',10000],['protein','Protein','g',1000],['carbs','Carbohydrates','g',1000],
  ['fat','Fat','g',1000],['fibre','Fibre','g',1000],['sugar','Sugars','g',1000],['salt','Salt','g',100],
+ ['satFat','Saturated fat','g',1000],['sodium','Sodium','mg',100000],['cholesterol','Cholesterol','mg',100000],
 ];
 const text=(value,max)=>String(value??'').trim().replace(/\s+/gu,' ').slice(0,max);
 export const nutritionVisible=settings=>Boolean(settings&&!settings.demo&&!settings.discreet);
@@ -60,7 +61,7 @@ export function recentFoods(entries){
 
 const labelFields={
  protein:/^\s*proteins?\b/i,carbs:/^\s*(?:total\s+)?carbohydrates?\b/i,fat:/^\s*(?:total\s+)?fat\b/i,
- fibre:/^\s*(?:(?:dietary|total)\s+)?fi(?:bre|ber)\b/i,sugar:/^\s*(?:total\s+)?sugars?\b/i,salt:/^\s*salt\b/i,
+ satFat:/^\s*saturated\s+fat\b/i,fibre:/^\s*(?:(?:dietary|total)\s+)?fi(?:bre|ber)\b/i,sugar:/^\s*(?:total\s+)?sugars?\b/i,salt:/^\s*salt\b/i,
 };
 // Do not guess which column a value belongs to. Numbers are editable suggestions.
 export function parseNutritionLabel(raw){
@@ -68,9 +69,11 @@ export function parseNutritionLabel(raw){
  const units=new Set([...source.matchAll(/(?:\bper\s+|(?:^|\n)\s*)100\s*(ml|g)\b/giu)].map(m=>m[1].toLowerCase()));
  const serving=/\bper\s+(?:serving|portion)\b/iu.test(source);
  const multipleRows=lines.some(line=>Object.values(labelFields).some(re=>re.test(line))&&[...line.matchAll(/\d+(?:[.,]\d+)?\s*g\b/giu)].length>1);
+ const size=/^\s*serving\s+size[^\n]*?\(\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(g|ml)\s*\)/imu.exec(source);
+ const servingSize=size?{qty:nutritionNumber(size[1],1000),unit:size[2].toLowerCase()}:null;
  const ambiguous=multipleRows||units.size>1||(units.size===1&&serving)||/\bper\s+(?:serving|portion)\b[^\n]{0,30}\bper\s+(?:serving|portion)\b/iu.test(source);
  const basis=units.size===1&&!ambiguous?(units.has('ml')?'100ml':'100g'):serving&&!ambiguous?'serving':null;
- if(ambiguous)return {values:{},basis:null,needsReview:true,ambiguous:true};
+ if(ambiguous)return {values:{},basis:null,servingSize,needsReview:true,ambiguous:true};
  const values={};
  const numbers=(line,re)=>[...line.matchAll(re)].map(x=>x[1].replace(',','.'));
  const assign=(key,nums)=>{
@@ -78,10 +81,12 @@ export function parseNutritionLabel(raw){
   if(match.length!==1||Object.hasOwn(values,key))return;
   const n=nutritionNumber(match[0],nutrients.find(x=>x[0]===key)[3]);if(n!==null)values[key]=n;
  };
- for(const line of lines){
+ for(const rawLine of lines){
+  // A boxed calorie figure can acquire brackets during OCR. Do not infer unlabeled values or strip arbitrary words.
+  const line=rawLine.replace(/^[\s|\[\](){}:;._/§]+/u,'');
   if(/^\s*(?:energy|calories?)\b/iu.test(line)){
    const kcal=numbers(line,/(\d{1,5}(?:[.,]\d{1,3})?)\s*kcal\b/giu);
-   const only=/^\s*calories?\s*[: -]+\s*(\d{1,5}(?:[.,]\d{1,3})?)\s*$/iu.exec(line);
+   const only=/^\s*calories?\s*[: -]+\s*(\d{1,5}(?:[.,]\d{1,3})?)[\s|\[\](){}.,§]*$/iu.exec(line);
    if(kcal.length)assign('kcal',kcal);else if(only)assign('kcal',[only[1]]);
    else {
     const kj=numbers(line,/(\d{1,5}(?:[.,]\d{1,3})?)\s*kj\b/giu);
@@ -92,11 +97,12 @@ export function parseNutritionLabel(raw){
    // Less-than values are not exact numbers.
    assign(key,numbers(line.replace(/<\s*\d+(?:[.,]\d+)?\s*g\b/giu,''),/(\d{1,5}(?:[.,]\d{1,3})?)\s*g\b/giu));
   }
-  if(/^\s*sodium\b/iu.test(line)&&!Object.hasOwn(values,'salt')){
+  if(/^\s*(?:sodium|cholesterol)\b/iu.test(line)){
    const mg=numbers(line,/(\d{1,5}(?:[.,]\d{1,3})?)\s*mg\b/giu);
-   if(mg.length===1&&!line.includes('<'))assign('salt',[(Number(mg[0])*0.0025).toFixed(3)]);
+   if(mg.length===1&&!line.includes('<'))assign(/^\s*sodium\b/iu.test(line)?'sodium':'cholesterol',mg);
   }
  }
- return {values,basis,needsReview:true,ambiguous:false};
+ if(values.sodium!=null&&!Object.hasOwn(values,'salt'))assign('salt',[(values.sodium*0.0025).toFixed(3)]);
+ return {values,basis,servingSize,needsReview:true,ambiguous:false};
 }
 

@@ -49,9 +49,9 @@ export function mountNutrition({node,add,button,primary,read,enable,save,remove,
   return add(node('div',null,'loom-food-date'),p,add(node('div'),node('strong',day===dateKey()?'Today':pretty(day,{weekday:'short',month:'short',day:'numeric'})),picker),n);
  };
  const summary=current=>{
-  const hasPartial=['protein','carbs','fat','fibre','sugar','salt'].some(k=>current.values[k].known>0&&current.values[k].known<current.count);
-  const metric=(name,key)=>add(node('div'),node('span',name),node('strong',readout(current.values[key],'g',current.count)));
-  const extra=add(node('details',null,'loom-food-details'),node('summary','More nutrients'),add(node('div',null,'loom-food-macros'),metric('Fibre','fibre'),metric('Sugars','sugar'),metric('Salt','salt')));
+  const hasPartial=nutrients.slice(1).some(([k])=>current.values[k].known>0&&current.values[k].known<current.count);
+  const metric=(name,key,unit='g')=>add(node('div'),node('span',name),node('strong',readout(current.values[key],unit,current.count)));
+  const extra=add(node('details',null,'loom-food-details'),node('summary','More nutrients'),add(node('div',null,'loom-food-macros'),metric('Fibre','fibre'),metric('Sugars','sugar'),metric('Salt','salt'),metric('Saturated fat','satFat'),metric('Sodium','sodium','mg'),metric('Cholesterol','cholesterol','mg')));
   return card('loom-food-summary',dateRow(),node('p','ENERGY LOGGED','eyebrow'),
    add(node('div',null,'loom-food-energy'),node('strong',current.count?fmt(current.values.kcal.sum):'—'),node('span','kcal')),
    node('p',current.count?countText(current.count)+' logged':'Nothing logged for this day yet.','muted'),
@@ -130,7 +130,7 @@ export function mountNutrition({node,add,button,primary,read,enable,save,remove,
    const info=node('p','','loom-food-entry-math');info.setAttribute('aria-live','polite');
    const kcal=input('kcal',value.kcal,{inputMode:'decimal',required:true,maxLength:10});
    const numbers=add(node('div',null,'loom-food-form-grid'),row('Calories (kcal)',kcal),
-    ...nutrients.slice(1).map(([k,title])=>row(title+' (g)',input(k,value[k],{inputMode:'decimal',maxLength:10}))));
+    ...nutrients.slice(1).map(([k,title,unit])=>row(title+' ('+unit+')',input(k,value[k],{inputMode:'decimal',maxLength:10}))));
    const preview=()=>{const n=Number(kcal.value.replace(',','.')),q=Number(qty.value.replace(',','.'));info.textContent=kcal.value&&basis.value&&q>0&&n>=0&&Number.isFinite(n+q)?fmt(n*q/(basis.value==='serving'?1:100),1)+' kcal for this amount':'';};
    basis.addEventListener('change',()=>{basisLabel.textContent=qtyLabel[basis.value]||'Amount';qty.value=defaultQty();preview();});
    form.addEventListener('input',preview);preview();
@@ -204,7 +204,7 @@ export function mountNutrition({node,add,button,primary,read,enable,save,remove,
      const result=parseNutritionLabel(typeof text==='string'?text:text?.text);
      review({...result.values,basis:result.basis,source:'Nutrition label'},
       result.ambiguous?'The photo has multiple columns or units. I left the numbers blank so you can enter the correct column.':
-      Object.keys(result.values).length?'These are extracted suggestions. Compare every number and the basis with the package.':'No numbers were readable. Enter them from the package.',
+      Object.keys(result.values).length?'Check these suggestions against the package.'+(result.servingSize?' The label lists '+fmt(result.servingSize.qty,2)+' '+result.servingSize.unit+' per serving.':''):'No numbers were readable. Enter them from the package.',
       !result.basis);
     }
    }catch{if(alive(mark))status.textContent='This photo could not be read. Try a clearer, close-up photo or enter the numbers manually.';}
