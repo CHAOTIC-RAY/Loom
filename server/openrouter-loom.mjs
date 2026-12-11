@@ -143,7 +143,11 @@ async function reserve(env,signal=AbortSignal.timeout(2400)) {
     return r.status===204 ? 204 : r.status===429 ? 429 : 503;
   } catch { return 503; }
 }
-function cleanQuestion(s) {
+export function personalPromptFor(topic){
+ if(topic==='general'||!Object.hasOwn(REFLECTION,topic))return null;
+ return REFLECTION_PROMPT+' Fictional scenario: '+REFLECTION[topic]+'.';
+}
+export function cleanQuestion(s) {
   if(typeof s!=='string'||s.length>220||/[\p{C}]/u.test(s))return null;
   const question=s.normalize('NFKC').replace(/\u2019/gu,"'").trim().replace(/ +/gu,' ');
   if(!/^(?:What|How|Which|Would|Is there|Could)[a-zA-Z ,'-]+\?$/u.test(question)||UNSAFE.test(question)||!isStandaloneQuestion(question))return null;

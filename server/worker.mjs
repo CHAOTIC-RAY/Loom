@@ -1,3 +1,4 @@
+import { handleConfiguredAi } from './loom-ai-access.mjs';
 import { handleOpenRouterLoom } from './openrouter-loom.mjs';
 import { handlePartnerShare, PartnerShare } from './partner-share.mjs';
 export { PartnerShare };
@@ -111,7 +112,10 @@ export default {
     if (pathname === '/api/knowledge') return handleKnowledge(request, env);
     if (pathname === '/api/ask/pilot') return handleAskLoomPilot(request, env);
     if (['/api/casual-reflection', '/api/casual-greetings'].includes(pathname)) return handleCasualReflection(request, env);
-    if (pathname === '/api/openrouter-loom' || pathname === '/api/loom-followups') return handleOpenRouterLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
+    if (['/api/loom-followups','/api/loom-ai-access','/api/loom-personal-followup'].includes(pathname)){
+      return handleConfiguredAi(request,env,{shared:forward=>handleOpenRouterLoom(forward,env,{loadKnowledge:()=>loadKnowledge(env)})});
+    }
+    if (pathname === '/api/openrouter-loom') return handleOpenRouterLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
     if (pathname === '/api/loom-companion') return json({ available: false }, request.method === 'GET' ? 200 : 503);
     if (pathname === '/api/partner-share') return handlePartnerShare(request, env);
     if (pathname === '/api/reflect') return handleLoomReflection(request, env);

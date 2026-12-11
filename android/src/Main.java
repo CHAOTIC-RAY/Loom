@@ -356,13 +356,20 @@ public final class Main extends Activity {
    if(!LoomAiPreviewTransport.allowedGuideDraft(topic))return false;
    return startAiRequest(id,null,"guide-draft",topic);
   }
+  @JavascriptInterface public boolean requestConfiguredAi(String id,String credential,String kind,String mode,String topic){
+   if(!LoomAiPreviewTransport.configuredAllowed(credential,kind,mode,topic))return false;
+   return startAiRequest(id,credential,mode,topic,kind);
+  }
   private boolean startAiRequest(String id,String ownerCode,String mode,String topic){
+   return startAiRequest(id,ownerCode,mode,topic,null);
+  }
+  private boolean startAiRequest(String id,String ownerCode,String mode,String topic,String kind){
    if(!LoomAiPreviewTransport.requestId(id)||!previewPending.compareAndSet(false,true))return false;
    try{
     new Thread(()->{
      LoomAiPreviewTransport.Result r;
      try{
-      r=ownerCode==null?("guide-draft".equals(mode)?LoomAiPreviewTransport.guideDraft(topic):LoomAiPreviewTransport.followup(topic)):LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
+      r=kind!=null?LoomAiPreviewTransport.configured(ownerCode,kind,mode,topic):ownerCode==null?("guide-draft".equals(mode)?LoomAiPreviewTransport.guideDraft(topic):LoomAiPreviewTransport.followup(topic)):LoomAiPreviewTransport.exchange(ownerCode,mode,topic);
       if(r.status!=0){
        JSONTokener parsed=new JSONTokener(r.json);
        if(!(parsed.nextValue() instanceof JSONObject)||parsed.nextClean()!=0)r=LoomAiPreviewTransport.failed();

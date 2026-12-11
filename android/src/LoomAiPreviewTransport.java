@@ -15,6 +15,8 @@ import javax.net.ssl.HttpsURLConnection;
 final class LoomAiPreviewTransport {
  static final String ENDPOINT="https://loom.chaoticstudio.workers.dev/api/openrouter-loom";
  static final String FOLLOWUP_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/loom-followups";
+ static final String ACCESS_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/loom-ai-access";
+ static final String PERSONAL_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/loom-personal-followup";
  static final int MAX_RESPONSE_BYTES=4096;
  private static final int CONNECT_MS=4000, READ_MS=12000;
  private LoomAiPreviewTransport(){}
@@ -72,7 +74,25 @@ final class LoomAiPreviewTransport {
   if(!allowed(code,mode,topic))return failed();
   return exchangeFixed(code,mode,topic,ENDPOINT,connections);
  }
+ static boolean configuredAllowed(String credential,String kind,String mode,String topic){
+  if(credential==null||kind==null||mode==null||topic==null||credential.length()>8192)return false;
+  if("shared".equals(kind))return credential.matches("[-A-Za-z0-9_]+\\.[-A-Za-z0-9_]+\\.[-A-Za-z0-9_]+")&&
+    (("access".equals(mode)&&topic.isEmpty())||("reflection".equals(mode)&&allowedFollowup(topic))||("guide-draft".equals(mode)&&allowedGuideDraft(topic)));
+  if(!"reflection".equals(mode)||!allowedFollowup(topic))return false;
+  return "gemini".equals(kind)?credential.matches("[A-Za-z0-9_-]{30,128}"):
+    "openrouter".equals(kind)&&credential.matches("sk-or-v1-[A-Za-z0-9_-]{40,150}");
+ }
+ static Result configured(String credential,String kind,String mode,String topic){return configured(credential,kind,mode,topic,url->(HttpsURLConnection)url.openConnection());}
+ static Result configured(String credential,String kind,String mode,String topic,ConnectionFactory connections){
+  if(!configuredAllowed(credential,kind,mode,topic))return failed();
+  final boolean shared="shared".equals(kind);
+  final String endpoint=shared?("access".equals(mode)?ACCESS_ENDPOINT:FOLLOWUP_ENDPOINT):PERSONAL_ENDPOINT;
+  return exchangeFixed(credential,mode,topic,endpoint,shared?null:kind,connections);
+ }
  private static Result exchangeFixed(String code,String mode,String topic,String endpoint,ConnectionFactory connections){
+  return exchangeFixed(code,mode,topic,endpoint,null,connections);
+ }
+ private static Result exchangeFixed(String code,String mode,String topic,String endpoint,String provider,ConnectionFactory connections){
   HttpsURLConnection conn=null;
   final long cutoff=System.nanoTime()+17000000000L;
   try{
@@ -93,7 +113,9 @@ final class LoomAiPreviewTransport {
    conn.setRequestMethod(get?"GET":"POST");
    if(!get){
     // Both interpolated strings are exact enum members. No other input is serialized.
-    byte[] bytes=("{\"mode\":\""+mode+"\",\"topic\":\""+topic+"\",\"consent\":true}").getBytes(StandardCharsets.UTF_8);
+    String body=provider==null?("access".equals(mode)?"{}":"{\"mode\":\""+mode+"\",\"topic\":\""+topic+"\",\"consent\":true}"):
+     "{\"provider\":\""+provider+"\",\"topic\":\""+topic+"\",\"consent\":true}";
+    byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
     conn.setDoOutput(true);conn.setFixedLengthStreamingMode(bytes.length);
     conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
     try(OutputStream out=conn.getOutputStream()){out.write(bytes);}

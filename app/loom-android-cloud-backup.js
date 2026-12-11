@@ -7,6 +7,7 @@ export function createAndroidCloudBackupClient(bridge = globalThis.LoomBackupNat
     project: null, currentUser: null,
     async load() { applyAccount(await invoke('status')); },
     async signIn() { applyAccount(await invoke('signIn')); },
+    async idToken() { return (await invoke('aiToken'))?.token??null; },
     async signOut() { await invoke('signOut'); client.currentUser = null; },
     read(role) { return invoke('read', {role, uid: client.currentUser?.uid}); },
     write(role, uid, expectedSalt, envelope) { return invoke(envelope ? 'write' : 'delete', {role, uid, expectedSalt, envelope}); },

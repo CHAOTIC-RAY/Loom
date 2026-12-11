@@ -44,7 +44,11 @@ try{
   window.LoomAndroid={
    permission:()=>granted?'allowed':'request',
    requestReminderPermission:()=>{ops.push({op:'notificationPrompt'});granted=true;dispatchEvent(new CustomEvent('loom:reminder-permission',{detail:'result'}));},
-   requestAiFollowup:()=>{ops.push({op:'unexpectedAi'});return false;},
+   requestConfiguredAi:(id,_credential,kind,mode,topic)=>{
+    ops.push({op:mode==='access'?'sharedAccessCheck':'unexpectedAi',kind,topic});
+    queueMicrotask(()=>window.loomAiPreviewResult(id,200,JSON.stringify({available:mode==='access'})));
+    return true;
+   },
    schedule:()=>{ops.push({op:'unexpectedSchedule'});return 'ok';}
   };
   const bridge=new EventTarget();
@@ -55,6 +59,7 @@ try{
    if(req.op==='status')value=account;
    if(req.op==='signIn'){current={uid:'synthetic-uid',email:'sample@example.test'};value={...account,...current};}
    if(req.op==='read')value=envelope;
+   if(req.op==='aiToken')value={token:'synthetic.firebase.token'};
    if(req.op==='write'){envelope={...req.envelope,updatedAt:Date.now()};value=true;}
    queueMicrotask(()=>bridge.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({id:req.id,ok:true,value})})));
   };
@@ -62,7 +67,7 @@ try{
  })();`});
  await send('Emulation.setDeviceMetricsOverride',{width:360,height:710,deviceScaleFactor:2,mobile:true});
  await send('Page.navigate',{url:app});await page('Welcome');
- assert.equal(await run('import("/loom-casual-client.js").then(x=>x.topicFollowupsEnabled())'),false);
+ assert.equal(await run('import(new URL(document.querySelector("script[src*=main]").src.replace("main.js","loom-casual-client.js")).href).then(x=>x.topicFollowupsEnabled())'),false);
  for(let i=0;i<3;i++)await button('Next');
  assert.ok(await run('!document.querySelector(".loom-welcome-optional")'));
  await button('Next');await visible('.loom-welcome-optional[data-optional=backup]');
@@ -86,14 +91,22 @@ try{
  await click('#sheet .close');assert.ok(await run('!document.querySelector("#sheet").open'));
  assert.ok(await run('document.querySelector("#main").dataset.page==="Welcome"'));
  await button('Next');await visible('.loom-welcome-optional[data-optional=ai]');
- assert.equal(await run('import("/loom-casual-client.js").then(x=>x.topicFollowupsEnabled())'),false);
+ assert.equal(await run('import(new URL(document.querySelector("script[src*=main]").src.replace("main.js","loom-casual-client.js")).href).then(x=>x.topicFollowupsEnabled())'),false);
  const colors=await run('(()=>{const s=getComputedStyle(document.querySelector("[data-optional-skip]"));return [s.color,s.backgroundColor]})()');
  const lum=color=>color.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>n/255).reduce((v,n,i)=>v+[.2126,.7152,.0722][i]*(n<=.04045?n/12.92:((n+.055)/1.055)**2.4),0);
  const [low,high]=colors.map(lum).sort((a,b)=>a-b);
  assert.ok((high+.05)/(low+.05)>=4.5,JSON.stringify(colors));
  await shot('loom-walkthrough-guided-ai');
- await button('Allow AI follow-ups');
- assert.equal(await run('import("/loom-casual-client.js").then(x=>x.topicFollowupsEnabled())'),true);
+ await button('Set up AI follow-ups');
+ assert.ok(await run('document.querySelector("#sheet").textContent.includes("Loom works without AI")'));
+ await shot('loom-walkthrough-ai-connection');
+ await button('Use an approved Google account');
+ await until(()=>run('[...document.querySelectorAll("#sheet button")].some(b=>b.textContent==="Continue with Google")'),'Explicit Google option opens');
+ await button('Continue with Google');
+ try{await until(()=>run('!document.querySelector("#sheet").open'),'Approved connection completes');}
+ catch(error){console.error(await run('({status:document.querySelector("#sheet [role=status]")?.textContent,ops:window.testActions.map(x=>x.op)})'));throw error;}
+ assert.equal(await run('window.testActions.filter(x=>x.op==="sharedAccessCheck").length'),1);
+ assert.equal(await run('import(new URL(document.querySelector("script[src*=main]").src.replace("main.js","loom-casual-client.js")).href).then(x=>x.topicFollowupsEnabled())'),true);
  assert.ok(await run('!window.testActions.some(x=>x.op==="unexpectedAi")'));
  await button('Next');await visible('.loom-welcome-optional[data-optional=notifications]');
  await button('Set up notifications');

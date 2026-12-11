@@ -9,7 +9,7 @@ export const casualSupported=()=>!globalThis.LoomAndroid||typeof nativeBridge()=
 let provider='';
 let reqSequence=0;
 const waitingForNative=new Map();
-function nativeRequest(code,mode,topic='',publicTopic=false){
+function nativeRequest(code,mode,topic='',publicTopic=false,configuredKind=''){
  return new Promise((resolve,reject)=>{
   const id='ai-'+(++reqSequence);
   const finish=()=>{clearTimeout(timeout);waitingForNative.delete(id);};
@@ -20,7 +20,7 @@ function nativeRequest(code,mode,topic='',publicTopic=false){
    catch(e){reject(e)}
   });
   try{
-   const started=publicTopic?(mode==='guide-draft'?globalThis.LoomAndroid.requestAiGuideDraft(id,topic):globalThis.LoomAndroid.requestAiFollowup(id,topic)):globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic);
+   const started=configuredKind?globalThis.LoomAndroid.requestConfiguredAi(id,code,configuredKind,mode,topic):publicTopic?(mode==='guide-draft'?globalThis.LoomAndroid.requestAiGuideDraft(id,topic):globalThis.LoomAndroid.requestAiFollowup(id,topic)):globalThis.LoomAndroid.requestAiPreview(id,code,mode,topic);
    if(started)return;
   }catch{}
   finish();reject(new Error('AI request unavailable'));
@@ -84,6 +84,39 @@ export async function casualReflection(topic){
 }
 
 const followupKey='loom-ai-followups-consent-v1', cooldownKey='loom-ai-followups-cooldown-v1';
+let aiConnection=null;
+export const aiConnectionType=()=>aiConnection?.kind??'';
+export function clearAiConnection(){aiConnection=null;}
+const personalKeyOk=(kind,key)=>kind==='gemini'?/^[A-Za-z0-9_-]{30,128}$/u.test(key):
+ kind==='openrouter'&&/^sk-or-v1-[A-Za-z0-9_-]{40,150}$/u.test(key);
+export function configurePersonalAi(kind,input){
+ const key=String(input??'').trim();
+ if(!topicFollowupsSupported()||!personalKeyOk(kind,key))return false;
+ aiConnection={kind,key};clearFollowupCooldown();return true;
+}
+async function configuredAiRequest(mode,topic,signal,connection=aiConnection){
+ if(!connection||signal?.aborted)return null;
+ const kind=connection.kind,shared=kind==='shared';
+ if(!shared&&mode!=='reflection')return null;
+ const credential=shared?await connection.token():connection.key;
+ if(!credential||signal?.aborted||(mode!=='access'&&connection!==aiConnection))return null;
+ if(globalThis.LoomAndroid)return nativeRequest(credential,mode,topic,false,kind);
+ const path=mode==='access'?'/api/loom-ai-access':shared?'/api/loom-followups':'/api/loom-personal-followup';
+ const payload=mode==='access'?{}:shared?{mode,topic,consent:true}:{provider:kind,topic,consent:true};
+ const timeout=AbortSignal.timeout(16000);
+ return fetch(path,{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',
+  signal:signal?AbortSignal.any([signal,timeout]):timeout,
+  headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+}
+export async function configureApprovedAi(auth,active=()=>true){
+ if(typeof auth?.token!=='function'||!topicFollowupsSupported())return false;
+ try{
+  const connection={kind:'shared',token:auth.token};
+  const res=await configuredAiRequest('access','',null,connection);
+  if(!res?.ok||(await res.json()).available!==true||!active())return false;
+  aiConnection=connection;clearFollowupCooldown();return true;
+ }catch{return false;}
+}
 const followupStatusText=Object.freeze({
  quota_exhausted:'The free shared daily limit has been reached. Loom will try again after it resets.',
  provider_rate_limited:'The AI service is busy. Loom will try again on a later message.',
@@ -110,17 +143,17 @@ function delayFollowup(code,header){
  try{sessionStorage.setItem(cooldownKey,JSON.stringify(cooldown));}catch{}
 }
 export const webFollowupsSupported=()=>!globalThis.LoomAndroid;
-export const topicFollowupsSupported=()=>webFollowupsSupported()||typeof globalThis.LoomAndroid?.requestAiFollowup==='function';
+export const topicFollowupsSupported=()=>webFollowupsSupported()||typeof globalThis.LoomAndroid?.requestConfiguredAi==='function';
 export const topicFollowupsEnabled=()=>{
  try{
   if(!topicFollowupsSupported())return false;
   const preference=localStorage.getItem(followupKey);
-  return preference==='1';
+  return preference==='1'&&Boolean(aiConnection);
  }catch{return false}
 };
 export const followupsEnabled=()=>webFollowupsSupported()&&topicFollowupsEnabled();
 export function setFollowupsEnabled(value){
- try{localStorage.setItem(followupKey,value?'1':'0');if(!value)clearFollowupCooldown();return true}catch{return false}
+ try{localStorage.setItem(followupKey,value?'1':'0');if(!value){clearAiConnection();clearFollowupCooldown();}return true}catch{return false}
 }
 export const followupDisclosure='Loom sends the AI provider only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
 export async function webFollowup(topic,signal){
@@ -138,15 +171,13 @@ export async function topicFollowup(topic,signal){
     try{await nativeFollowupInFlight;}catch{}
     if(signal?.aborted||!topicFollowupsEnabled()||followupsCoolingDown())return null;
    }
-   const pending=nativeRequest('','reflection',topic,true);
+   const pending=configuredAiRequest('reflection',topic,signal);
    nativeFollowupInFlight=pending;
    try{r=await pending;}finally{if(nativeFollowupInFlight===pending)nativeFollowupInFlight=null;}
   }else{
-   const timeout=AbortSignal.timeout(16000);
-   r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout,
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'reflection',topic,consent:true})});
+   r=await configuredAiRequest('reflection',topic,signal);
   }
-  if(signal?.aborted||!topicFollowupsEnabled())return null;
+  if(!r||signal?.aborted||!topicFollowupsEnabled())return null;
   const body=await r.json().catch(()=>null);
   if(r.status===429){delayFollowup(Object.hasOwn(followupStatusText,body?.error)?body.error:'unavailable',r.headers.get('Retry-After'));return null;}
   if(!r.ok){delayFollowup('unavailable');return null;}
@@ -210,7 +241,7 @@ export async function openRouterGuide(topic){
 
 const GUIDE_DRAFT_CONSENT='loom-ai-guide-drafts-v1';
 export const guideDraftDisclosure='When a general guide search has no match, Loom can send an approved topic and public educational material to its AI service. Your typed question, records and journal are never sent. You can turn this off in Settings.';
-export const guideDraftsSupported=()=>!globalThis.LoomAndroid||typeof globalThis.LoomAndroid?.requestAiGuideDraft==='function';
+export const guideDraftsSupported=()=>topicFollowupsSupported();
 export const guideDraftsEnabled=()=>{
  try{return guideDraftsSupported()&&localStorage.getItem(GUIDE_DRAFT_CONSENT)==='1'}catch{return false}
 };
@@ -230,20 +261,17 @@ function usableGuideDraft(value,topic){
  return value.sections.every(({heading,text,reference}={})=>plain(heading,140)&&plain(text,500)&&Number.isInteger(reference)&&reference>0&&reference<=value.references.length);
 }
 export async function requestGuideDraft(topic,signal){
- if(!guideDraftsEnabled()||!draftTopics.includes(topic)||signal?.aborted)return null;
+ if(!guideDraftsEnabled()||aiConnectionType()!=='shared'||!draftTopics.includes(topic)||signal?.aborted)return null;
  try{
   let r;
   if(globalThis.LoomAndroid){
    if(nativeFollowupInFlight)return null;
-   const pending=nativeRequest('','guide-draft',topic,true);nativeFollowupInFlight=pending;
+   const pending=configuredAiRequest('guide-draft',topic,signal);nativeFollowupInFlight=pending;
    try{r=await pending;}finally{if(nativeFollowupInFlight===pending)nativeFollowupInFlight=null;}
   }else{
-   const timeout=AbortSignal.timeout(11200);
-   r=await fetch('/api/loom-followups',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',
-    signal:signal?AbortSignal.any([signal,timeout]):timeout,headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({mode:'guide-draft',topic,consent:true})});
+   r=await configuredAiRequest('guide-draft',topic,signal);
   }
-  if(!r.ok||signal?.aborted||!guideDraftsEnabled())return null;
+  if(!r?.ok||signal?.aborted||!guideDraftsEnabled())return null;
   const raw=await r.text();if(raw.length>4096)return null;
   const value=JSON.parse(raw);
   return usableGuideDraft(value,topic)?value:null;

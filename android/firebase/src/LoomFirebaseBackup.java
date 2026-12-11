@@ -95,6 +95,7 @@ public final class LoomFirebaseBackup {
    switch(op) {
     case "status": answer(reply,id,account(),null); return;
     case "signIn": openGoogle(id,reply); return;
+    case "aiToken": aiToken(id,reply); return;
     case "signOut":
      auth.signOut();
      credentials.clearCredentialStateAsync(new ClearCredentialStateRequest(),null,ui,
@@ -130,6 +131,17 @@ public final class LoomFirebaseBackup {
   return out;
  }
 
+ private void aiToken(String id, JavaScriptReplyProxy reply) {
+  FirebaseUser user=auth.getCurrentUser();
+  if(user==null){answer(reply,id,null,"native/failed");return;}
+  final String uid=user.getUid();
+  user.getIdToken(false).addOnCompleteListener(ui,task->{
+   if(!sameUser(uid)||!task.isSuccessful()||task.getResult()==null){answer(reply,id,null,"native/failed");return;}
+   String token=task.getResult().getToken();
+   if(token==null||token.length()>8192||!token.matches("[-A-Za-z0-9_]+\\.[-A-Za-z0-9_]+\\.[-A-Za-z0-9_]+")){answer(reply,id,null,"native/failed");return;}
+   try{answer(reply,id,new JSONObject().put("token",token),null);}catch(Exception ignored){answer(reply,id,null,"native/failed");}
+  });
+ }
  private void openGoogle(String id, JavaScriptReplyProxy reply) {
   if (!activity.hasWindowFocus()) { answer(reply,id,null,"native/cancelled"); return; }
   GetCredentialRequest request=new GetCredentialRequest.Builder()

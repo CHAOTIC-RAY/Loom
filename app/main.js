@@ -6,11 +6,11 @@ import {mountNightScene} from './loom-night-scene.js';
 import {mountNightNowPlaying} from './loom-night-player-ui.js';
 import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
-import {createCloudBackupSettings} from './loom-cloud-backup.js';
+import {createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-backup.js';
 import {createPartnerBackupSettings} from './partner-backup-settings.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
-import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
+import {configureApprovedAi,configurePersonalAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -615,7 +615,7 @@ function showWelcomeTour(){
  welcomeBack=launchWelcomeTour({main,node,add,button,primary,firstName,startAtName:session.startAtName,finishLabel:session.replay?'Done':'Continue to setup',
   onExit:session.replay||session.editing?goBack:undefined,
   onBackupSetup:data.settings.demo?undefined:done=>openWelcomeBackup(session,done),
-  onAiSetup:!data.settings.demo&&topicFollowupsSupported()?done=>enableWelcomeAi(session,done):undefined,
+  onAiSetup:!data.settings.demo&&topicFollowupsSupported()?done=>openAiConnection(()=>{session.aiChosen=true;done('AI follow-ups are on.');}):undefined,
   onOptionalSkip:id=>{if(id==='ai')session.aiChosen=true; },
   onNotificationsSetup:!data.settings.demo&&onNative()&&typeof window.LoomAndroid?.permission==='function'?done=>openWelcomeNotifications(session,done):undefined,
   onFinish:async({firstName:entry})=>{
@@ -632,10 +632,49 @@ function showWelcomeTour(){
    return true;
   }});
 }
-function enableWelcomeAi(session,done){
- if(route!=='Welcome'||welcomeSession!==session)return;
- if(!setFollowupsEnabled(true)){toast('This device could not save your preference.');return;}
- session.aiChosen=true;done('AI follow-ups are on.');
+function openAiConnection(onConnected=()=>{}){
+ const status=node('p','','muted');status.setAttribute('role','status');
+ const content=node('div',null,'stack');
+ let account, busy=false;
+ const activate=()=>{
+  if(!setFollowupsEnabled(true)){status.textContent='Loom could not save your choice.';return;}
+  sheet.close();onConnected();toast('AI follow-ups are on.');
+ };
+ const google=button('Use an approved Google account',async()=>{
+  if(busy)return;
+  busy=true;google.disabled=true;
+  try{
+   if(!account){
+    status.textContent='Opening secure Google sign-in.';
+    account=await prepareGoogleAiAccount();
+    if(!content.isConnected||!sheet.open)return;
+    google.textContent='Continue with Google';
+    status.textContent='Continue to check whether your Google account is on Loom’s private access list.';
+    return;
+   }
+   await account.signIn();
+   if(!content.isConnected||!sheet.open)return;
+   if(await configureApprovedAi(account,()=>content.isConnected&&sheet.open))activate();
+   else status.textContent='Loom could not verify shared AI access for this Google account. You can use your own key or skip.';
+  }catch{status.textContent='Google sign-in did not complete. Try again, use your own key, or skip.';}
+  finally{busy=false;google.disabled=false;}
+ });
+
+ const personal=node('details');personal.append(node('summary','Use my own API key'));
+ const provider=node('select');
+ for(const [value,name] of [['gemini','Google Gemini'],['openrouter','OpenRouter']])provider.append(Object.assign(node('option',name),{value}));
+ const key=Object.assign(node('input'),{type:'password',autocomplete:'off',spellcheck:false,maxLength:160,required:true});
+ const use=primary('Use key for this session',()=>{});
+ use.type='submit';use.onclick=null;
+ const form=add(node('form',null,'stack'),label('AI provider',provider),label('Personal API key',key),use);
+ form.addEventListener('submit',event=>{
+  event.preventDefault();const value=key.value;key.value='';
+  if(!configurePersonalAi(provider.value,value)){status.textContent='That key does not match the selected provider.';return;}
+  activate();
+ });
+ personal.append(node('p','Loom keeps the key in memory until you close the app. Loom relays the key to your chosen provider for follow-ups only. Your provider may charge your account.','muted'),form);
+ add(content,node('p','Loom works without AI. If you turn it on, only a broad topic goes to the provider, not your name, email, chat text, journal, or health records.'),google,personal,status);
+ openSheet('OPTIONAL AI','Connect AI follow-ups',content);
 }
 
 function openWelcomeNotifications(session,done){
@@ -743,10 +782,11 @@ function showSettings(){
   const apply=value=>{if(!setFollowupsEnabled(value)){toast('This device could not save your preference.');return;}if(value)sheet.close();render();focus();};
   const toggle=button(topicFollowupsEnabled()?'Turn off AI follow-ups':'Turn on AI follow-ups',()=>{
    if(topicFollowupsEnabled())apply(false);
-   else openSheet('YOUR CHOICE','AI follow-ups',node('p',followupDisclosure),primary('Allow AI follow-ups',()=>apply(true)));
+   else openAiConnection(()=>render());
   });
   toggle.id='loom-ai-followup-setting';toggle.setAttribute('aria-pressed',String(topicFollowupsEnabled()));
   appendGroup(prefs,'AI follow-ups','Loom replies on this device. For everyday topics, AI can add a follow-up question.',toggle,
+   aiConnectionType()&&button('Change AI connection',()=>openAiConnection(()=>render())),
    topicFollowupsEnabled()&&webFollowupStatus()&&node('p',webFollowupStatus(),'muted'));
  }
  if(guideDraftsSupported()&&!demo){

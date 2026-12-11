@@ -111,6 +111,7 @@ function loadClient() {
     client = {
       project: loomFirebaseConfig.projectId,
       get currentUser() { return auth.currentUser; },
+      async idToken() { return auth.currentUser?.getIdToken()??null; },
       async signIn() {
         const provider = new accounts.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
@@ -141,6 +142,10 @@ function loadClient() {
     throw error;
   });
   return loading;
+}
+export async function prepareGoogleAiAccount(){
+ const session=await loadClient();
+ return {current:()=>Boolean(session.currentUser),signIn:()=>session.signIn(),token:()=>session.idToken()};
 }
 function cloudError(error) {
   if (error instanceof CloudBackupError || error?.message?.startsWith('Invalid Loom backup:')) {

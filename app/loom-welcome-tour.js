@@ -36,8 +36,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
  const setupStops=[
   {id:'backup',title:'Keep an encrypted backup',asset:'memory-notebook',color:'rose',action:'Set up Google backup',run:onBackupSetup,
    body:'Use Google to sign in, then create an encrypted backup or restore one you already made.',note:'Signing in does not upload anything. Loom encrypts your backup on this device before upload.'},
-  {id:'ai',title:'Try AI follow-ups',asset:'follow-ups-bubbles',color:'lav',action:'Allow AI follow-ups',run:onAiSetup,
-   body:'Loom can suggest a follow-up question from a broad topic, like everyday stress.',note:'Your name, email, messages, journal and health logs are not sent for this feature. The provider may retain the generic prompt.'},
+  {id:'ai',title:'Try AI follow-ups',asset:'follow-ups-bubbles',color:'lav',action:'Set up AI follow-ups',run:onAiSetup,
+   body:'Loom works without AI. To add AI follow-ups, use an approved Google account or connect your own Gemini or OpenRouter key.',note:'Only a broad topic is sent for follow-ups. Your name, email, journal, messages and health logs are not sent.'},
   {id:'notifications',title:'Allow reminders',asset:'check-in-bubble',color:'sage',action:'Set up notifications',run:onNotificationsSetup,
    body:'Allow notifications now if you want to set discreet reminders later.',note:'This does not create a reminder or show journal details on your lock screen.'}
  ].filter(item=>typeof item.run==='function');
