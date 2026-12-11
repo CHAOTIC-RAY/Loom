@@ -31,7 +31,7 @@
 }
 .loom-welcome-copy{display:grid;gap:8px;align-content:center;min-inline-size:0}
 .loom-welcome-copy h1{font-size:clamp(1.8rem,8.4vw,3.35rem)}
-.loom-welcome-copy h1:focus:not(:focus-visible){outline:none}
+.loom-welcome-copy h1:focus{outline:none}
 .loom-welcome-body{font-size:clamp(.92rem,3.9vw,1.13rem);line-height:1.42;max-inline-size:34ch}
 .loom-welcome-examples{display:flex;gap:5px;flex-wrap:wrap;list-style:none;padding:0;margin:2px 0 0}
 .loom-welcome-examples li{
@@ -143,42 +143,29 @@
  .loom-welcome-slide:has(.loom-welcome-detail[open]) .loom-welcome-copy h1{padding-inline-end:61px}
 }
 
-/* Four reachable flowers share a ring around one live preview. */
-.loom-welcome-orbit {
- position:relative;isolation:isolate;display:grid;place-items:center;
- inline-size:min(100%,390px);block-size:clamp(174px,31dvh,278px);margin-inline:auto;
-}
-.loom-welcome-orbit-ring {
- position:absolute;inset:12% 11%;border:1px dashed var(--tour-bloom-border);
- border-radius:50%;transform:rotate(-8deg);pointer-events:none;
- background:radial-gradient(ellipse at center,color-mix(in srgb,var(--tour-glow) 20%,transparent),transparent 69%);
-}
-.loom-welcome-orbit-ring::before,.loom-welcome-orbit-ring::after {
- content:"";position:absolute;inline-size:5px;block-size:5px;border-radius:100%;
- background:var(--accent);opacity:.54;
-}
-.loom-welcome-orbit-ring::before{inset:1% auto auto 35%}
-.loom-welcome-orbit-ring::after{inset:auto 33% 1% auto}
-.loom-welcome-orbit .loom-welcome-bloom-art {
- inline-size:min(53%,180px);aspect-ratio:1;border-radius:50%;filter:none;
-}
-.loom-welcome-orbit .loom-welcome-bloom-art :is(canvas,img) {
- grid-area:1/1;inline-size:100%;max-inline-size:100%;block-size:auto;aspect-ratio:1;
- filter:none;
-}
+
+/* Drag-to-turn gallery. Portraits follow a shallow ellipse and trade depth. */
+.loom-orbit-panel{min-width:0;display:grid;gap:1px;justify-items:center}
+.loom-welcome-orbit{position:relative;inline-size:min(100%,410px);block-size:clamp(157px,29dvh,278px);isolation:isolate}
+.loom-welcome-orbit-view{position:absolute;inset:0;isolation:isolate;touch-action:pan-y;user-select:none;cursor:grab}
+.loom-welcome-orbit[data-turning=true] .loom-welcome-orbit-view{cursor:grabbing}
+.loom-welcome-orbit-ring{position:absolute;inset:23% 4% 11%;border-radius:50%;pointer-events:none;
+ border-bottom:1px dashed var(--tour-bloom-border);
+ background:radial-gradient(ellipse at center,color-mix(in srgb,var(--tour-glow) 31%,transparent),transparent 72%)}
+.loom-orbit-portrait,.loom-welcome-orbit .loom-welcome-bloom-art{position:absolute;left:50%;top:54%;
+ inline-size:min(57%,204px);aspect-ratio:1;pointer-events:none}
+.loom-orbit-portrait{block-size:auto;will-change:transform,opacity}
+.loom-welcome-orbit .loom-welcome-bloom-art{margin:0;transform:translate(-50%,-50%);z-index:20;background:none;border-radius:50%;filter:none}
+.loom-welcome-orbit[data-turning=true] .loom-welcome-bloom-art{visibility:hidden}
+.loom-welcome-orbit .loom-welcome-bloom-art :is(canvas,img){grid-area:1/1;inline-size:100%;max-inline-size:100%;block-size:auto;aspect-ratio:1;filter:none}
 .loom-welcome-orbit .loom-welcome-bloom-art [hidden]{display:none}
-.loom-welcome-orbit .loom-welcome-bloom-picker {position:absolute;inset:0;display:block;pointer-events:none}
-.loom-welcome-orbit .loom-welcome-bloom-choice {
- position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
- inline-size:clamp(60px,19vw,82px);min-block-size:52px;gap:0;border-radius:999px;
- background:var(--white);padding:4px 2px;
-}
-.loom-welcome-orbit .loom-welcome-bloom-choice img{inline-size:30px;block-size:30px}
-.loom-welcome-orbit .loom-welcome-bloom-choice[aria-pressed=true]{background:var(--lav)}
-.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(1){left:22%;top:21%}
-.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(2){left:78%;top:21%}
-.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(3){left:22%;top:79%}
-.loom-welcome-orbit .loom-welcome-bloom-choice:nth-child(4){left:78%;top:79%}
+.loom-orbit-arrow{position:absolute;z-index:30;inset-block-end:0;min-inline-size:44px;min-block-size:44px;padding:0!important;border-radius:50%;font-size:1.35rem}
+.loom-orbit-prev{inset-inline-start:0}.loom-orbit-next{inset-inline-end:0}
+.loom-orbit-count{display:flex;align-items:center;gap:5px;min-block-size:9px;margin:0}
+.loom-orbit-count i{inline-size:6px;block-size:6px;border-radius:20px;background:var(--rule)}
+.loom-orbit-count i[data-active=true]{inline-size:17px;background:var(--accent)}
+.loom-orbit-caption{min-block-size:2.65em;min-inline-size:0;will-change:transform,opacity}
+.loom-orbit-sr{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
 .loom-welcome-mood-actions{display:flex;justify-content:space-between;align-items:center;gap:5px}
 .loom-welcome-mood-actions button{font-size:.77rem;min-block-size:44px;padding-block:4px}
 .loom-welcome-mood-actions button[hidden]{display:none}

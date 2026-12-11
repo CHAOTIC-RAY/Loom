@@ -16,10 +16,11 @@ try{
  const tab=await until(async()=>(await (await fetch(debug+'/json/list')).json()).find(t=>t.type==='page'),'Chrome did not start');
  cdp=new WebSocket(tab.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{cdp.onopen=resolve;cdp.onerror=reject;});
- let sequence=0;const pending=new Map(),errors=[];
+ let sequence=0;const pending=new Map(),errors=[],recorded=[];
  cdp.onmessage=e=>{const msg=JSON.parse(e.data);
   if(msg.id){const pair=pending.get(msg.id);pending.delete(msg.id);if(msg.error)pair.reject(Error(msg.error.message));else pair.resolve(msg.result);}
   else if(msg.method==='Runtime.exceptionThrown')errors.push(msg.params.exceptionDetails.text);
+  else if(msg.method==='Page.screencastFrame'){recorded.push(msg.params);void send('Page.screencastFrameAck',{sessionId:msg.params.sessionId});}
  };
  const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++sequence,{resolve,reject});cdp.send(JSON.stringify({id:sequence,method,params}));});
  const run=async expression=>{const x=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
@@ -62,11 +63,36 @@ try{
  await assertRow(['Back','Skip tour','Next']);
  await shot('loom-tour-tools-privacy');
  await button('Next');await visible('.loom-welcome-phase-picker');
- const checkBloom=async(form,phase)=>await until(()=>run(`(()=>{const a=document.querySelector('.loom-welcome-bloom-art'),i=a?.querySelector('img');return i?.complete&&i.naturalWidth>0&&a.dataset.form===${JSON.stringify(form)}&&(a.dataset.phase||'')===${JSON.stringify(phase)}&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')});})()`),'Missing bloom '+form);
+ const checkBloom=async(form,phase)=>await until(()=>run(`(()=>{const a=document.querySelector('.loom-welcome-bloom-art'),i=a?.querySelector('img');return i?.complete&&i.naturalWidth>0&&a.dataset.form===${JSON.stringify(form)}&&a.closest('.loom-welcome-orbit').dataset.turning==='false'&&(a.dataset.phase||'')===${JSON.stringify(phase)}&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')});})()`),'Missing bloom '+form);
+
+ const swipe=async direction=>{
+  const rect=await run("(()=>{const r=document.querySelector('.loom-welcome-orbit-view').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height*.54}})()");
+  const position=x=>({x,y:rect.y,id:1});
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[position(rect.x)]});
+  await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[position(rect.x+direction*35)]});
+  await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[position(rect.x+direction*82)]});
+  await until(()=>run("document.querySelector('.loom-orbit-caption').style.transform!=='translateX(0px)'&&document.querySelector('.loom-welcome-orbit').dataset.turning==='true'"),'Caption should follow the live gesture');
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ };
+ if(process.env.LOOM_ORBIT_CAPTURE==='1'){
+  await send('Page.startScreencast',{format:'jpeg',quality:86,maxWidth:305,maxHeight:545,everyNthFrame:1});
+  await new Promise(r=>setTimeout(r,450));
+ }
+ await swipe(-1);await checkBloom('Tulip','');
+ if(process.env.LOOM_ORBIT_CAPTURE==='1')await new Promise(r=>setTimeout(r,1100));
+ await swipe(1);await checkBloom('Peony','');
+ if(process.env.LOOM_ORBIT_CAPTURE==='1'){
+  await new Promise(r=>setTimeout(r,1100));
+  await send('Page.stopScreencast');
+  assert.ok(recorded.length>12,'must record animated frames');
+  await writeFile('deliverables/loom-carousel-frames.json',JSON.stringify(recorded.map(({data,metadata})=>[metadata.timestamp,data])));
+ }
+ await click('.loom-orbit-prev');await checkBloom('Cosmos','');
+ await click('.loom-orbit-next');await checkBloom('Peony','');
  for(const [label,phase,form] of [['Period','period','Poppy'],['Before ovulation','follicular','Tulip'],['Around ovulation','ovulation','Peony'],['After ovulation','luteal','Cosmos']]){
   await button(label);await checkBloom(form,phase);
  }
- await click('.loom-welcome-bloom-choice:nth-child(2)');await checkBloom('Tulip','');
+ await click('.loom-orbit-prev');await checkBloom('Poppy','');
  await button('Period');await checkBloom('Poppy','period');
  await assertRow(['Back','Skip tour','Next']);
 
@@ -78,9 +104,9 @@ try{
  await button('Next mood');
  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Tender'"),'Manual mood should update the paused flower expression');
  assert.match(await run("document.querySelector('.loom-welcome-bloom-description').textContent"),/Poppy · Tender/);
- assert.equal(await run("document.querySelectorAll('.loom-welcome-orbit button').length"),4);
+ assert.equal(await run("document.querySelectorAll('.loom-welcome-orbit .loom-orbit-portrait').length"),4);
  await assertRow(['Back','Skip tour','Next']);
- await shot('loom-tour-orbit-mobile');
+ await shot('loom-tour-swipe-carousel-mobile');
  await button('Skip tour');await visible(name);
  await assertRow(['Back','Continue to setup']);
  assert.ok(await run('document.querySelector(".loom-welcome-dock input").getBoundingClientRect().bottom<document.querySelector(".loom-welcome-actions").getBoundingClientRect().top'));
