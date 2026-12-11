@@ -1,3 +1,4 @@
+import {parseNutritionLabel} from '../app/loom-nutrition-model.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -70,7 +71,7 @@ try{
  }+')('+JSON.stringify(testPhoto?.toString('base64')??null)+')'});
  if(evaluate.exceptionDetails)throw Error(evaluate.exceptionDetails.exception?.description||evaluate.exceptionDetails.text);
  const {code,text,rejected,raw}=evaluate.result.value;
- if(raw!==null)console.log('Supplied label OCR:\n'+raw);
+ if(raw!==null)console.log('Parsed from supplied label: '+JSON.stringify(parseNutritionLabel(raw)));
  assert.equal(code,'5901234123457');
  assert.equal(rejected,true);
  for(const segment of ['Serving size 50 g','Calories 185','Carbohydrate 21 g','Protein 6 g','Fat 8 g'])assert.ok(text.includes(segment),text);

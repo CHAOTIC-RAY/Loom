@@ -69,7 +69,7 @@ export function parseNutritionLabel(raw){
  const units=new Set([...source.matchAll(/(?:\bper\s+|(?:^|\n)\s*)100\s*(ml|g)\b/giu)].map(m=>m[1].toLowerCase()));
  const serving=/\bper\s+(?:serving|portion)\b/iu.test(source);
  const multipleRows=lines.some(line=>Object.values(labelFields).some(re=>re.test(line))&&[...line.matchAll(/\d+(?:[.,]\d+)?\s*g\b/giu)].length>1);
- const size=/^\s*serving\s+size[^\n]*?\(\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(g|ml)\s*\)/imu.exec(source);
+ const size=/^[\t |:=\[\](){}._/§-]{0,16}serving\s+size[^\n]*?\(\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(g|ml)\s*\)/imu.exec(source);
  const servingSize=size?{qty:nutritionNumber(size[1],1000),unit:size[2].toLowerCase()}:null;
  const ambiguous=multipleRows||units.size>1||(units.size===1&&serving)||/\bper\s+(?:serving|portion)\b[^\n]{0,30}\bper\s+(?:serving|portion)\b/iu.test(source);
  const basis=units.size===1&&!ambiguous?(units.has('ml')?'100ml':'100g'):serving&&!ambiguous?'serving':null;

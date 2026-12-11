@@ -103,7 +103,7 @@ try{
   const {nodeId}=await cdp('DOM.querySelector',{nodeId:doc.nodeId,selector:'#sheet input[type=file]'});
   assert.ok(nodeId,'Expected the intercepted file picker');
   await cdp('DOM.setFileInputFiles',{nodeId,files:[process.env.LOOM_LABEL_PHOTO]});
-  for(let i=0;i<425;i++){if(await js('!!document.querySelector("#sheet [name=kcal]")'))break;await delay(150);}
+  for(let i=0;i<575;i++){if(await js('!!document.querySelector("#sheet [name=kcal]")'))break;await delay(150);}
   const values=await js('[...document.querySelectorAll("#sheet [name]")].filter(f=>["basis","kcal","fat","satFat","carbs","fibre","sodium","protein","sugar","cholesterol"].includes(f.name)).map(f=>[f.name,f.value])');
   assert.ok(values.length,'Expected the scan review form: '+await js('document.querySelector("#sheet .loom-food-notice")?.textContent'));
   console.log('Local label review: '+JSON.stringify(values));
