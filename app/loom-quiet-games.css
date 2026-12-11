@@ -190,7 +190,7 @@
  .loom-quiet-games .loom-shade-game .loom-shade-board{width:min(100%,348px,max(165px,calc(100dvh - 296px - var(--game-vertical-insets))))}
  .loom-quiet-games .loom-dream-grove .grove-board{width:min(100%,318px,max(175px,calc(100dvh - 274px - var(--game-vertical-insets))))}
 }
-@media(orientation:landscape) and (max-height:520px) and (min-width:590px){
+@media(orientation:landscape) and (max-height:520px) and (min-width:520px){
  #sheet .loom-quiet-games[data-screen=play]{max-width:min(100%,850px)}
  .quiet-games-view:not([data-game=color]) .quiet-games-play{
   grid-template-columns:minmax(175px,1.1fr) minmax(145px,1fr);grid-auto-rows:min-content;align-items:center;
@@ -366,3 +366,9 @@
 .quiet-color-gallery-nav .quiet{min-height:44px}
 .quiet-games-color-controls .quiet-games-color-next:not(:disabled){color:var(--white);background:var(--plum);border-color:var(--plum)}
 :root[data-theme=dark] .quiet-games-color-controls .quiet-games-color-next:not(:disabled){color:var(--night-on-accent)}
+@media(orientation:landscape) and (max-height:350px) and (min-width:520px){
+ .loom-quiet-games .loom-dream-grove{padding-block:6px;row-gap:4px}
+ .loom-quiet-games .loom-dream-grove .grove-board{
+  width:min(100%,300px,max(136px,calc(100dvh - 119px - var(--game-vertical-insets))));
+ }
+}

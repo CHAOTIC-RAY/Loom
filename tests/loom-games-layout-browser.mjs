@@ -58,16 +58,23 @@ try{
   ['Shade Garden','shade','.loom-shade-board'],
   ['Dream Grove','dream','.grove-board']
  ];
- const sizes=[[320,568],[360,640],[393,852],[667,375],[1024,768]];
- await js('localStorage.setItem("loom-puzzle-level-v1:pairs","12")');
+ const sizes=[[280,520],[320,568],[360,640],[393,852],[568,320],[667,375],[1024,768]];
+ await js('localStorage.setItem("loom-puzzle-level-v1:pairs","12");localStorage.setItem("loom-shade-garden-v1",JSON.stringify({active:"peony",palettes:{peony:{level:30}}}));localStorage.setItem("loom-dream-grove-v1",JSON.stringify({chapter:48,moves:[]}));true');
  await click('[data-tab=Tools]');await click('[data-tool=play]');
  await wait(()=>shown('#sheet .quiet-games-choice'));
  const results=[];
  for(const [name,id,selector] of games){
   await js('Array.from(document.querySelectorAll("#sheet .quiet-games-choice")).find(x=>x.getAttribute("aria-label").startsWith('+JSON.stringify(name)+')).click()');
-  if(id==='color')await click('[data-color-page=quick-flower]');
+  if(id==='color'){
+   await click('[data-endless-color-page=endless-v1-1]');
+   await js('document.querySelector(".quiet-games-coloring-art [data-region]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');
+   await button('Finish coloring');
+   await wait(()=>shown('.quiet-games-color-next:not([hidden])'));
+  }
   await wait(()=>shown('#sheet '+selector));
   if(id==='pairs')assert.equal(await js('document.querySelectorAll(".quiet-games-pairs button").length'),20);
+  if(id==='shade')assert.equal(await js('document.querySelectorAll(".loom-shade-tile").length'),25);
+  if(id==='dream')assert.match(await js('document.querySelector(".grove-chapter").textContent'),/49/);
   for(const [width,height] of sizes){
    await metrics(width,height,width<700);
    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
@@ -84,5 +91,5 @@ try{
   assert.ok(r.overflow<=2&&r.over.length===0,JSON.stringify(r));
   if(r.width<r.height)assert.ok(r.balance<5,JSON.stringify(r));
  }
- console.log('All six Loom games fit on five viewport sizes, including the 20-card memory level.');
+ console.log('All six Loom games fit on seven viewport sizes, including the 20-card memory level.');
 }finally{ws?.close();chrome.kill();server.kill()}
