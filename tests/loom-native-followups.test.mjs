@@ -35,10 +35,59 @@ test('approved shared access is distinct from opting in, and denied accounts nev
   assert.equal(kind,'shared');assert.equal(mode,'access');assert.equal(topic,'');
   queueMicrotask(()=>globalThis.loomAiPreviewResult(id,key==='valid'?200:403,JSON.stringify({available:key==='valid'})));return true;
  }};
- assert.equal(await client.configureApprovedAi({token:async()=>'blocked'}),false);
+ const makeAuth=token=>({uid:()=>token,token:async()=>token,remember:async()=>{},forget:async()=>{}});
+ assert.equal(await client.configureApprovedAi(makeAuth('blocked')),false);
  assert.equal(client.aiConnectionType(),'');
- assert.ok(await client.configureApprovedAi({token:async()=>'valid'}));
  assert.equal(client.topicFollowupsEnabled(),false);
- client.setFollowupsEnabled(true);assert.equal(client.topicFollowupsEnabled(),true);
+ assert.ok(await client.configureApprovedAi(makeAuth('valid')));
+ assert.equal(client.topicFollowupsEnabled(),true);
  client.setFollowupsEnabled(false);delete globalThis.LoomAndroid;
+});
+
+test('restores only the approved Firebase UID after reload without a second verification', async()=>{
+ const original=globalThis.fetch, calls=[];
+ let current='approved-uid', forgets=0,lastToken=0,watcher,signouts=0;
+ const auth={uid:()=>current,remember:async uid=>assert.equal(uid,current),forget:async()=>{forgets++;},
+  signOut:async()=>{signouts++;current=null;},watch:cb=>{watcher=cb;return ()=>{watcher=undefined;}},
+  token:async uid=>uid===current?'firebase.synthetic.'+(++lastToken):null};
+ globalThis.fetch=async (url,options)=>{
+  calls.push([url,options.headers.Authorization]);
+  return new Response(JSON.stringify(url==='/api/loom-ai-access'?{available:true}:{kind:'reply',reply}));
+ };
+ try{
+  assert.equal(await client.configureApprovedAi(auth),true);
+  assert.equal((await client.topicFollowup('support')).reply,reply);
+  client.clearAiConnection(); // Equivalent to a new frontend instance; browser storage survives.
+  assert.equal(await client.restoreApprovedAi(async()=>auth),true);
+  assert.equal((await client.topicFollowup('support')).reply,reply);
+  assert.deepEqual(calls,[['/api/loom-ai-access','Bearer firebase.synthetic.1'],
+    ['/api/loom-followups','Bearer firebase.synthetic.2'],['/api/loom-followups','Bearer firebase.synthetic.3']]);
+  assert.equal(await client.signOutSharedAi(),true);
+  assert.equal(forgets,1); // On web, forget is Firebase sign-out.
+  assert.equal(signouts,0);
+  assert.equal(await client.restoreApprovedAi(async()=>assert.fail('signed-out session cannot load Firebase')),false);
+  assert.equal(client.topicFollowupsEnabled(),false);
+  for(const swapped of ['different-uid',null]){
+   current='approved-uid';
+   assert.ok(await client.configureApprovedAi(auth));
+   client.clearAiConnection();
+   current=swapped;
+   assert.equal(await client.restoreApprovedAi(async()=>auth),false);
+   assert.equal(client.topicFollowupsEnabled(),false);
+   assert.equal(await client.topicFollowup('support'),null);
+  }
+  current='approved-uid';
+  assert.ok(await client.configureApprovedAi(auth));
+  watcher(null);
+  assert.equal(client.topicFollowupsEnabled(),false);
+  current='approved-uid';
+  assert.ok(await client.configureApprovedAi(auth));
+  client.clearAiConnection();
+  let release;
+  const restoring=client.restoreApprovedAi(()=>new Promise(r=>{release=r;}));
+  client.setFollowupsEnabled(false);
+  release(auth);
+  assert.equal(await restoring,false);
+  assert.equal(await client.restoreApprovedAi(async()=>assert.fail('opt-out cannot load Firebase')),false);
+ }finally{globalThis.fetch=original;}
 });

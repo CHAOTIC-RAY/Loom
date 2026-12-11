@@ -143,9 +143,54 @@ function loadClient() {
   });
   return loading;
 }
+let googleAiLoading;
 export async function prepareGoogleAiAccount(){
- const session=await loadClient();
- return {current:()=>Boolean(session.currentUser),signIn:()=>session.signIn(),token:()=>session.idToken()};
+ if(globalThis.LoomAndroid){
+  const session=await loadClient();
+  await session.load();
+  return {
+   uid:()=>session.currentUser?.uid??null,signIn:()=>session.signIn(),
+   token:uid=>session.idToken(uid),remember:uid=>session.rememberAi(uid),
+   forget:()=>session.forgetAi(),signOut:()=>session.signOut(),
+   watch:callback=>session.watchAccount(callback),
+  };
+ }
+ // A separate Firebase app keeps backup-only sign-ins entirely in memory.
+ if(!googleAiLoading)googleAiLoading=Promise.all([
+  import(sdkUrl+'firebase-app.js'),import(sdkUrl+'firebase-auth.js'),
+ ]).then(async ([apps,accounts])=>{
+  const name='loom-shared-ai';
+  const app=apps.getApps().find(candidate=>candidate.name===name)??apps.initializeApp(loomFirebaseConfig,name);
+  const auth=accounts.initializeAuth(app,{
+   persistence:[accounts.browserLocalPersistence,accounts.inMemoryPersistence],
+   popupRedirectResolver:accounts.browserPopupRedirectResolver,
+  });
+  await auth.authStateReady();
+  const uid=()=>auth.currentUser?.uid??null;
+  const signOut=()=>accounts.signOut(auth);
+  return {
+   uid,signOut,forget:signOut,
+   watch:callback=>accounts.onAuthStateChanged(auth,user=>callback(user?.uid??null)),
+   async signIn(){
+    await accounts.setPersistence(auth,accounts.inMemoryPersistence);
+    const provider=new accounts.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:'select_account'});
+    await accounts.signInWithPopup(auth,provider);
+   },
+   async remember(expected){
+    if(uid()!==expected)throw new Error('Google account changed');
+    await accounts.setPersistence(auth,accounts.browserLocalPersistence);
+    if(uid()!==expected)throw new Error('Google account changed');
+   },
+   async token(expected){
+    const user=auth.currentUser;
+    if(!user||user.uid!==expected)return null;
+    const token=await user.getIdToken();
+    return auth.currentUser===user?token:null;
+   },
+  };
+ }).catch(error=>{googleAiLoading=undefined;throw error;});
+ return googleAiLoading;
 }
 function cloudError(error) {
   if (error instanceof CloudBackupError || error?.message?.startsWith('Invalid Loom backup:')) {

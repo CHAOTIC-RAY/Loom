@@ -12,7 +12,7 @@ import {createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-bac
 import {createPartnerBackupSettings} from './partner-backup-settings.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
-import {configureApprovedAi,configurePersonalAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
+import {configureApprovedAi,configurePersonalAi,restoreApprovedAi,signOutSharedAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
 import {mountReadingDock} from './loom-reading-dock.js';
 import {mountInsightReader,readingPanel} from './loom-insight-reader.js';
@@ -698,7 +698,7 @@ function openAiConnection(onConnected=()=>{}){
   activate();
  });
  personal.append(node('p','Loom keeps the key in memory until you close the app. Loom relays the key to your chosen provider for follow-ups only. Your provider may charge your account.','muted'),form);
- add(content,node('p','Loom works without AI. If you turn it on, only a broad topic goes to the provider, not your name, email, chat text, journal, or health records.'),google,personal,status);
+ add(content,node('p','Loom works without AI. If you turn it on, only a broad topic goes to the provider, not your name, email, chat text, journal, or health records. Loom remembers an approved Google AI connection on this device until you turn it off or sign out.'),google,personal,status);
  openSheet('OPTIONAL AI','Connect AI follow-ups',content);
 }
 
@@ -811,7 +811,12 @@ function showSettings(){
   });
   toggle.id='loom-ai-followup-setting';toggle.setAttribute('aria-pressed',String(topicFollowupsEnabled()));
   appendGroup(prefs,'AI follow-ups','Loom replies on this device. For everyday topics, AI can add a follow-up question.',toggle,
-   aiConnectionType()&&button('Change AI connection',()=>openAiConnection(()=>render())),
+   aiConnectionType()==='shared'&&button(onNative()?'Sign out of Google (AI and backup)':'Sign out of Google AI',async()=>{
+    if(await signOutSharedAi())toast('Signed out of Google.');
+    else toast('AI is off, but Google sign-out did not complete.');
+    render();focus();
+   }),
+   aiConnectionType()&&aiConnectionType()!=='shared'&&button('Change AI connection',()=>openAiConnection(()=>render())),
    topicFollowupsEnabled()&&webFollowupStatus()&&node('p',webFollowupStatus(),'muted'));
  }
  if(guideDraftsSupported()&&!demo){
@@ -1190,7 +1195,8 @@ function render(){if(!data||stopPartnerPreview)return;syncPartnerSharing(data);a
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
-function boot(){read().then(async x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;const pending=await hasPendingWelcomeTour().catch(()=>false);const named=Boolean(M.normalizeMemory(data.settings.memory).name);welcomeSession={editing:false,replay:false,startAtName:!pending};route=pending||!named?'Welcome':'Setup';}reconcileReminder();render();if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
+window.addEventListener('loom:ai-connection',()=>{if(data&&route==='Settings'&&!sheet.open)render();});
+function boot(){read().then(async x=>{data=x;if(!x.settings.demo)void restoreApprovedAi(prepareGoogleAiAccount);const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;const pending=await hasPendingWelcomeTour().catch(()=>false);const named=Boolean(M.normalizeMemory(data.settings.memory).name);welcomeSession={editing:false,replay:false,startAtName:!pending};route=pending||!named?'Welcome':'Setup';}reconcileReminder();render();if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
 window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Welcome'){welcomeBack();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route==='NightSounds'){backFromNightSounds();return true}if(route==='Nutrition'){page(nutritionReturn);return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 function openPartnerPreview(){
  if(stopPartnerPreview)return;

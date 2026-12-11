@@ -44,6 +44,14 @@ import org.json.JSONObject;
 /** Optional SDK module. It never accepts plaintext, a passphrase, a provider token, or a caller-supplied endpoint. */
 public final class LoomFirebaseBackup {
  private static FirebaseFirestore processStore;
+ private static final String AI_UID = "approved_ai_uid";
+ private android.content.SharedPreferences aiPreferences() {
+  return activity.getSharedPreferences("loom_approved_ai",android.content.Context.MODE_PRIVATE);
+ }
+ private boolean rememberAi(String uid) {
+  return aiPreferences().edit().putString(AI_UID,uid).commit();
+ }
+ private boolean forgetAi() {return aiPreferences().edit().remove(AI_UID).commit();}
  private static final int MAX_REQUEST = 1_050_000;
  private static final int MAX_CIPHER = 983064;
  private final Activity activity;
@@ -95,9 +103,18 @@ public final class LoomFirebaseBackup {
    switch(op) {
     case "status": answer(reply,id,account(),null); return;
     case "signIn": openGoogle(id,reply); return;
-    case "aiToken": aiToken(id,reply); return;
+    case "aiToken": aiToken(id,value.optString("uid"),reply); return;
+    case "aiRemember":
+     if (!sameUser(value.optString("uid")) || !rememberAi(value.optString("uid"))) {
+      answer(reply,id,null,"native/failed"); return;
+     }
+     answer(reply,id,account(),null); return;
+    case "aiForget":
+     if (!forgetAi()) {answer(reply,id,null,"native/failed");return;}
+     answer(reply,id,account(),null); return;
     case "signOut":
      auth.signOut();
+     forgetAi();
      credentials.clearCredentialStateAsync(new ClearCredentialStateRequest(),null,ui,
       new CredentialManagerCallback<Void,androidx.credentials.exceptions.ClearCredentialException>() {
        @Override public void onResult(Void result) {}
@@ -119,8 +136,11 @@ public final class LoomFirebaseBackup {
    processStore=database;
   }
   FirebaseAuth session=FirebaseAuth.getInstance(app);
-  // Encrypted backup is explicit on each fresh local app session; no silent sign-in.
-  session.signOut();
+  // Only a previously approved, opted-in AI account may survive an Android restart.
+  FirebaseUser remembered=session.getCurrentUser();
+  if(remembered==null||!remembered.getUid().equals(aiPreferences().getString(AI_UID,null))){
+   session.signOut();forgetAi();
+  }
   store=processStore; auth=session;
  }
 
@@ -131,9 +151,9 @@ public final class LoomFirebaseBackup {
   return out;
  }
 
- private void aiToken(String id, JavaScriptReplyProxy reply) {
+ private void aiToken(String id, String expectedUid, JavaScriptReplyProxy reply) {
   FirebaseUser user=auth.getCurrentUser();
-  if(user==null){answer(reply,id,null,"native/failed");return;}
+  if(user==null||!user.getUid().equals(expectedUid)){answer(reply,id,null,"native/account-changed");return;}
   final String uid=user.getUid();
   user.getIdToken(false).addOnCompleteListener(ui,task->{
    if(!sameUser(uid)||!task.isSuccessful()||task.getResult()==null){answer(reply,id,null,"native/failed");return;}
@@ -259,7 +279,12 @@ public final class LoomFirebaseBackup {
  private void close() {
   closed=true;
   if (signIn!=null) signIn.cancel();
-  if (auth!=null) auth.signOut();
+  if(auth!=null){
+   FirebaseUser current=auth.getCurrentUser();
+   if(current==null||!current.getUid().equals(aiPreferences().getString(AI_UID,null))){
+    auth.signOut();forgetAi();
+   }
+  }
  }
 
  private void answer(JavaScriptReplyProxy reply,String id,JSONObject value,String error) {

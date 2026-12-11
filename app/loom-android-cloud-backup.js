@@ -2,13 +2,23 @@
 export function createAndroidCloudBackupClient(bridge = globalThis.LoomBackupNative) {
   if (typeof bridge?.postMessage !== 'function' || typeof bridge?.addEventListener !== 'function') return null;
   let seq = 0;
-  const pending = new Map();
+  const pending = new Map(), accountListeners = new Set();
   const client = {
     project: null, currentUser: null,
     async load() { applyAccount(await invoke('status')); },
     async signIn() { applyAccount(await invoke('signIn')); },
-    async idToken() { return (await invoke('aiToken'))?.token??null; },
-    async signOut() { await invoke('signOut'); client.currentUser = null; },
+    async idToken(uid) {
+      try { return (await invoke('aiToken', {uid}))?.token??null; }
+      catch(error) {
+        if(error.code!=='native/account-changed')throw error;
+        await client.load();
+        return null;
+      }
+    },
+    async signOut() { applyAccount(await invoke('signOut')); },
+    rememberAi(uid) { return invoke('aiRemember', {uid}); },
+    forgetAi() { return invoke('aiForget'); },
+    watchAccount(callback) { accountListeners.add(callback); return ()=>accountListeners.delete(callback); },
     read(role) { return invoke('read', {role, uid: client.currentUser?.uid}); },
     write(role, uid, expectedSalt, envelope) { return invoke(envelope ? 'write' : 'delete', {role, uid, expectedSalt, envelope}); },
   };
@@ -21,6 +31,7 @@ export function createAndroidCloudBackupClient(bridge = globalThis.LoomBackupNat
     client.currentUser = typeof state.uid === 'string' && state.uid.length <= 128 && state.uid
       ? {uid:state.uid, email:typeof state.email === 'string' ? state.email : null}
       : null;
+    for(const callback of accountListeners) callback(client.currentUser?.uid??null);
   }
   bridge.addEventListener('message', event => {
     let data;

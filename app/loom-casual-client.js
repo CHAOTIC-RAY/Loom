@@ -84,14 +84,66 @@ export async function casualReflection(topic){
 }
 
 const followupKey='loom-ai-followups-consent-v1', cooldownKey='loom-ai-followups-cooldown-v1';
-let aiConnection=null;
+const approvedUidKey='loom-approved-google-ai-uid-v1';
+let aiConnection=null, sharedRevision=0, stopWatching;
+const savedValue=key=>{try{return localStorage.getItem(key)}catch{return null}};
+const validUid=uid=>typeof uid==='string'&&uid.trim()===uid&&uid.length>0&&uid.length<=128;
 export const aiConnectionType=()=>aiConnection?.kind??'';
-export function clearAiConnection(){aiConnection=null;}
+function notifyAiChange(){if(typeof globalThis.dispatchEvent==='function')globalThis.dispatchEvent(new Event('loom:ai-connection'))}
+export function clearAiConnection(){sharedRevision++;stopWatching?.();stopWatching=undefined;aiConnection=null;}
+function dropShared(auth=aiConnection?.auth){
+ clearAiConnection();
+ try{localStorage.removeItem(approvedUidKey);}catch{}
+ return auth?Promise.resolve().then(()=>auth.forget()):Promise.resolve();
+}
+async function resetShared(auth){
+ try{localStorage.setItem(followupKey,'0');}catch{}
+ const clearing=dropShared(auth);
+ clearFollowupCooldown();
+ notifyAiChange();
+ await clearing;
+}
+export async function signOutSharedAi(){
+ if(aiConnection?.kind!=='shared')return false;
+ const {auth}=aiConnection;
+ try{await resetShared(auth);if(globalThis.LoomAndroid)await auth.signOut();return true;}
+ catch{return false;}
+}
+function enableShared(auth,uid){
+ clearAiConnection();
+ aiConnection={kind:'shared',auth,uid,token:()=>auth.token(uid)};
+ const connection=aiConnection;
+ stopWatching=auth.watch?.(current=>{
+  if(aiConnection===connection&&current!==uid)void resetShared().catch(()=>{});
+ });
+}
+export async function restoreApprovedAi(prepare){
+ const uid=savedValue(approvedUidKey);
+ if(!validUid(uid)||savedValue(followupKey)!=='1'||!topicFollowupsSupported()||aiConnection)return false;
+ const revision=sharedRevision;
+ try{
+  const auth=await prepare();
+  if(revision!==sharedRevision||aiConnection||savedValue(approvedUidKey)!==uid||savedValue(followupKey)!=='1')return false;
+  if(auth.uid()!==uid){await resetShared();return false;}
+  enableShared(auth,uid);
+  notifyAiChange();
+  return true;
+ }catch{return false;} // A loading error is not evidence the account signed out.
+}
+globalThis.addEventListener?.('storage',event=>{
+ if(aiConnection?.kind==='shared'&&[null,followupKey,approvedUidKey].includes(event.key)&&
+   (savedValue(approvedUidKey)!==aiConnection.uid||savedValue(followupKey)!=='1')){
+  clearAiConnection();
+  clearFollowupCooldown();
+  notifyAiChange();
+ }
+});
 const personalKeyOk=(kind,key)=>kind==='gemini'?/^[A-Za-z0-9_-]{30,128}$/u.test(key):
  kind==='openrouter'&&/^sk-or-v1-[A-Za-z0-9_-]{40,150}$/u.test(key);
 export function configurePersonalAi(kind,input){
  const key=String(input??'').trim();
  if(!topicFollowupsSupported()||!personalKeyOk(kind,key))return false;
+ void dropShared().catch(()=>{});
  aiConnection={kind,key};clearFollowupCooldown();return true;
 }
 async function configuredAiRequest(mode,topic,signal,connection=aiConnection){
@@ -110,11 +162,22 @@ async function configuredAiRequest(mode,topic,signal,connection=aiConnection){
 }
 export async function configureApprovedAi(auth,active=()=>true){
  if(typeof auth?.token!=='function'||!topicFollowupsSupported())return false;
+ const uid=auth.uid(), revision=++sharedRevision;
+ if(!validUid(uid))return false;
+ const canEnable=()=>revision===sharedRevision&&active()&&auth.uid()===uid;
  try{
-  const connection={kind:'shared',token:auth.token};
+  const connection={kind:'shared',token:()=>auth.token(uid)};
   const res=await configuredAiRequest('access','',null,connection);
-  if(!res?.ok||(await res.json()).available!==true||!active())return false;
-  aiConnection=connection;clearFollowupCooldown();return true;
+  if(!res?.ok||(await res.json()).available!==true||!canEnable())return false;
+  await auth.remember(uid);
+  if(!canEnable()){await auth.forget();return false;}
+  try{
+   localStorage.setItem(followupKey,'1');
+   localStorage.setItem(approvedUidKey,uid);
+  }catch{await resetShared(auth);return false;}
+  enableShared(auth,uid);
+  clearFollowupCooldown();
+  return true;
  }catch{return false;}
 }
 const followupStatusText=Object.freeze({
@@ -153,7 +216,10 @@ export const topicFollowupsEnabled=()=>{
 };
 export const followupsEnabled=()=>webFollowupsSupported()&&topicFollowupsEnabled();
 export function setFollowupsEnabled(value){
- try{localStorage.setItem(followupKey,value?'1':'0');if(!value){clearAiConnection();clearFollowupCooldown();}return true}catch{return false}
+ let saved=true;
+ try{localStorage.setItem(followupKey,value?'1':'0');}catch{saved=false;}
+ if(!value){void dropShared().catch(()=>{});clearFollowupCooldown();}
+ return saved;
 }
 export const followupDisclosure='Loom sends the AI provider only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
 export async function webFollowup(topic,signal){
