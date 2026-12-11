@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GROVES,createGrove,selectGroveTile,lightGrovePath,undoGrovePath,hintGrovePath,isGroveComplete} from '../app/loom-dream-grove.js';
+import {GROVES,createGrove,selectGroveTile,lightGrovePath,undoGrovePath,hintGrovePath,isGroveComplete,restoreGrove} from '../app/loom-dream-grove.js';
 const play=(state,path)=>lightGrovePath(path.reduce(selectGroveTile,state));
 test('only adjacent matching tiles form a path; retracing is allowed',()=>{
  const stage=createGrove(),a=selectGroveTile(stage,0);
@@ -32,5 +32,35 @@ test('every grove can be completed through optional hints without a timer',()=>{
   }
   assert.ok(isGroveComplete(state),state.stage.name);
  }
- assert.equal(createGrove(GROVES.length).chapter,0);
+ assert.equal(createGrove(GROVES.length).chapter,GROVES.length);
+});
+
+test('generated groves are reproducible, diverse and solvable well past the curated levels',()=>{
+ const boards=new Set();
+ const sizes=new Set();
+ for(const i of [...Array.from({length:320},(_,n)=>n+GROVES.length),8129,1000000]){
+  let state=createGrove(i);
+  assert.equal(state.chapter,i);
+  assert.deepEqual(state,createGrove(i));
+  assert.ok(state.stage.rows.every(row=>row.length===5));
+  boards.add(state.tiles.join(''));
+  sizes.add(Object.keys(state.stage.goals).length);
+  for(let j=0;j<8&&!isGroveComplete(state);j++){
+   const hint=hintGrovePath(state);
+   assert.ok(hint.length>=3,'missing path for grove '+i);
+   state=play(state,hint);
+  }
+  assert.ok(isGroveComplete(state),'unsolved grove '+i);
+ }
+ assert.ok(boards.size>=320);
+ assert.deepEqual([...sizes].sort(),[3,4]);
+});
+test('validating a saved move log restores a partly lit grove and its undo',()=>{
+ const initial=createGrove(20);
+ const path=hintGrovePath(initial);
+ const lit=play(initial,path);
+ const saved={chapter:20,moves:[path,[0,0,0],path]};
+ assert.deepEqual(restoreGrove(JSON.parse(JSON.stringify(saved))),lit);
+ assert.deepEqual(undoGrovePath(restoreGrove(saved)),initial);
+ assert.deepEqual(restoreGrove({chapter:-1,moves:null}),createGrove());
 });

@@ -1,15 +1,24 @@
 .loom-shade-game {
   --shade-panel: color-mix(in srgb, var(--white, #fff9f6) 90%, var(--lav, #eadcf4));
   --shade-well: color-mix(in srgb, var(--shade-panel), var(--ink, #282039) 7%);
+  box-sizing: border-box;
   display: grid;
-  gap: 13px;
+  gap: clamp(7px,1.6dvh,13px);
   min-width: 0;
   max-width: 520px;
   width: 100%;
   margin: auto;
 }
 .loom-shade-heading { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; }
-.loom-shade-heading > div { flex: 1 1 180px; }
+.loom-shade-heading > div { flex: 1 1 150px; min-width: 0; }
+.loom-shade-level {
+  margin: 0 0 3px;
+  font-size: .68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+}
 .loom-shade-palette-title { font: 400 clamp(1.5rem, 6vw, 2.1rem)/1.08 Georgia, serif; margin: 0 0 4px; }
 .loom-shade-description, .loom-shade-instructions, .loom-shade-status { margin: 0; line-height: 1.44; font-size: .86rem; }
 .loom-shade-picker { min-height: 44px; width: auto; max-width: 100%; font-size: max(.85rem, 16px); }
@@ -31,7 +40,7 @@
   place-items: center;
   box-sizing: border-box;
   min-width: 0;
-  min-height: 44px;
+  min-height: 0;
   aspect-ratio: 1;
   border: 1px solid #31243c26;
   border-radius: clamp(7px, 2.2vw, 14px);
@@ -54,9 +63,22 @@
 .loom-shade-game button.loom-shade-tile:focus-visible { outline: 3px solid var(--shade-tile-ink); outline-offset: -5px; }
 .loom-shade-mark { min-height: 1em; line-height: 1; font-size: .86rem; font-weight: 700; }
 .loom-shade-tile.is-anchor .loom-shade-mark { opacity: .94; }
-.loom-shade-status { min-height: 2.85em; text-align: center; }
-.loom-shade-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.loom-shade-actions button { min-height: 44px; }
+.loom-shade-status { min-height: 2.5em; text-align: center; text-wrap: balance; }
+.loom-shade-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-self: center;
+  width: min(100%, 390px);
+  gap: clamp(4px, 1.5vw, 8px);
+}
+.loom-shade-actions button { min-height: 44px; min-width: 0; justify-content: center; text-align: center; }
+.loom-shade-actions button[hidden] { display: none; }
+@media (max-width: 375px) {
+  .loom-shade-actions button { font-size: .68rem; padding-inline: 4px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .loom-shade-game .loom-shade-instructions { display: none; }
+}
 .loom-shade-actions [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; }
 .loom-shade-game[data-complete="true"] .loom-shade-board { box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 27%, transparent); }
 @media (prefers-reduced-motion: reduce) { .loom-shade-game .loom-shade-tile { transition: none; translate: none !important; } }

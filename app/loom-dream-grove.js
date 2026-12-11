@@ -12,8 +12,82 @@ export const GROVES=[
  {name:'Quiet Canopy',rows:['LLGGR','LSGRR','SSGLR','RSLGG','RRLLG'],goals:{L:3,G:6,R:6}}
 ];
 const neighbors=i=>[i>=side?i-side:null,i%side<side-1?i+1:null,i<side*(side-1)?i+side:null,i%side?i-1:null].filter(n=>n!==null);
+const GROVE_SAVE='loom-dream-grove-v1';
+const groveTones=Object.keys(variants);
+const groveNames=['Moonlit','Fern','Dusk','Lavender','Firefly','Starry','Peony','Velvet','Mossy','Wisteria'];
+const grovePlaces=['Garden','Glade','Hollow','Path','Grove','Terrace','Meadow','Canopy','Dell','Clearing'];
+const groveIndex=value=>Number.isSafeInteger(value)&&value>=0?value:0;
+
+function groveRandom(index){
+ let seed=2166136261;
+ for(const char of 'grove:'+index)seed=Math.imul(seed^char.charCodeAt(0),16777619);
+ return ()=>{
+  seed=(seed+0x6d2b79f5)|0;
+  let t=Math.imul(seed^(seed>>>15),1|seed);
+  t=(t+Math.imul(t^(t>>>7),61|t))^t;
+  return ((t^(t>>>14))>>>0)/4294967296;
+ };
+}
+function shuffled(items,random){
+ const copy=items.slice();
+ for(let i=copy.length-1;i>0;i--){
+  const j=Math.floor(random()*(i+1));
+  [copy[i],copy[j]]=[copy[j],copy[i]];
+ }
+ return copy;
+}
+function growGrove(index){
+ const random=groveRandom(index), slots=Array.from({length:side*side},(_,i)=>i);
+ // Plant the goals as disjoint adjacent routes; fillers never need to be found or matched to finish.
+ const tones=shuffled(groveTones,random).slice(0,index>=10&&random()<.65?4:3);
+ const goals=Object.fromEntries(tones.map(tone=>[tone,3+Math.floor(random()*(index<10?4:5))]));
+ // The minimum per route is three, and keeping some space unassigned makes the routes less obvious.
+ let need=Object.values(goals).reduce((total,n)=>total+n,0);
+ while(need>22)for(const tone of tones)if(need>22&&goals[tone]>3){goals[tone]--;need--;}
+ let tiles;
+ for(let attempt=0;attempt<32&&!tiles;attempt++){
+  const planted=Array(slots.length).fill('');
+  const extend=(path,length)=>{
+   if(path.length===length)return path;
+   for(const next of shuffled(neighbors(path.at(-1)),random)){
+    if(!planted[next]&&!path.includes(next)){
+     const route=extend([...path,next],length);if(route)return route;
+    }
+   }
+   return null;
+  };
+  const longestFirst=[...tones].sort((a,b)=>goals[b]-goals[a]);
+  for(const tone of longestFirst){
+   let route;
+   for(const start of shuffled(slots,random)){
+    if(!planted[start])route=extend([start],goals[tone]);
+    if(route)break;
+   }
+   if(!route)break;
+   for(const i of route)planted[i]=tone;
+  }
+  if(planted.filter(Boolean).length===need)tiles=planted;
+ }
+ if(!tiles){
+  // Finite fallback: a transformed serpentine path always fits every route.
+  const reverse=random()<.5,transpose=random()<.5,flip=random()<.5;
+  const snake=slots.map(i=>{
+   let row=Math.floor(i/side),col=(row%2?side-1-i%side:i%side);
+   if(reverse)row=side-1-row;
+   if(flip)col=side-1-col;
+   return transpose?col*side+row:row*side+col;
+  });
+  tiles=Array(slots.length).fill('');
+  let offset=0;
+  for(const tone of tones)for(let n=0;n<goals[tone];n++)tiles[snake[offset++]]=tone;
+ }
+ tiles=tiles.map(tone=>tone||groveTones[Math.floor(random()*4)]);
+ const rows=Array.from({length:side},(_,i)=>tiles.slice(i*side,(i+1)*side).join(''));
+ const name=groveNames[Math.floor(random()*groveNames.length)]+' '+grovePlaces[Math.floor(random()*grovePlaces.length)];
+ return {name,rows,goals};
+}
 export function createGrove(index=0){
- const chapter=(index%GROVES.length+GROVES.length)%GROVES.length,stage=GROVES[chapter];
+ const chapter=groveIndex(index),stage=GROVES[chapter]??growGrove(chapter);
  return {chapter,stage,tiles:stage.rows.join('').split(''),counts:{},path:[],history:[]};
 }
 export const isGroveComplete=state=>Object.entries(state.stage.goals).every(([tone,goal])=>(state.counts[tone]??0)>=goal);
@@ -32,15 +106,16 @@ export function lightGrovePath(state){
  const tone=state.tiles[state.path[0]], tiles=state.tiles.slice();
  for(const i of state.path)tiles[i]=null;
  return {...state,tiles,path:[],counts:{...state.counts,[tone]:(state.counts[tone]??0)+state.path.length},
-  history:[...state.history,{tiles:state.tiles,counts:state.counts}]};
+  history:[...state.history,{tiles:state.tiles,counts:state.counts,move:state.path}]};
 }
 export function undoGrovePath(state){
  const previous=state.history.at(-1);
- return previous?{...state,...previous,path:[],history:state.history.slice(0,-1)}:state;
+ return previous?{...state,tiles:previous.tiles,counts:previous.counts,path:[],history:state.history.slice(0,-1)}:state;
 }
 export function hintGrovePath(state){
  function solve(tone,needed,used=0){
   if(needed<=0)return [];
+  if(state.tiles.filter((value,i)=>value===tone&&!(used&(1<<i))).length<Math.max(3,needed))return null;
   function extend(path,mask,limit){
    if(path.length===limit){
     const rest=solve(tone,needed-limit,mask);
@@ -53,7 +128,7 @@ export function hintGrovePath(state){
    }
    return null;
   }
-  for(let n=Math.min(6,Math.max(3,needed));n>=3;n--){
+  for(let n=Math.max(3,needed);n>=3;n--){
    for(let i=0;i<state.tiles.length;i++){
     if(!(used&(1<<i))&&state.tiles[i]===tone){
      const path=extend([i],used|(1<<i),n);if(path)return path;
@@ -69,6 +144,18 @@ export function hintGrovePath(state){
   if(path?.length)return path;
  }
  return [];
+}
+// Save moves rather than trusting arbitrary board/color data from local storage.
+export function restoreGrove(saved){
+ let state=createGrove(saved?.chapter);
+ if(!Array.isArray(saved?.moves))return state;
+ for(const move of saved.moves.slice(0,Math.floor(side*side/3))){
+  if(!Array.isArray(move)||move.length<3||move.length>state.tiles.length||new Set(move).size!==move.length)break;
+  const selected=move.reduce(selectGroveTile,state);
+  if(selected.path.length!==move.length)break;
+  state=lightGrovePath(selected);
+ }
+ return state;
 }
 function svgElement(tag,attrs={}){
  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -99,12 +186,21 @@ function lanternArt(){
  return svg;
 }
 
-export function mountDreamGrove({node,add,button,primary,onPlay}){
- let state=createGrove(),focusTile=0,activePointer=null,ignoreClick=false;
+export function mountDreamGrove({node,add,button,primary,onPlay,storage}){
+ let saved;
+ try{
+  storage??=globalThis.localStorage;
+  saved=JSON.parse(storage?.getItem(GROVE_SAVE)||'null');
+ }catch{}
+ let state=restoreGrove(saved),focusTile=state.tiles.findIndex(Boolean),activePointer=null,ignoreClick=false;
+ const save=()=>{
+  try{storage?.setItem(GROVE_SAVE,JSON.stringify({chapter:state.chapter,moves:state.history.map(item=>item.move)}));}catch{}
+ };
  const root=node('section',null,'loom-dream-grove');
  const chapter=node('p',null,'grove-chapter'),stage=node('h3',null,'grove-title');
  const goals=node('div',null,'grove-goals');goals.setAttribute('aria-label','Lantern goals');
- const message=node('p','Tap or trace three matching flowers that touch.','grove-note');
+ const intro='Link three or more matching flowers that touch.';
+ const message=node('p',isGroveComplete(state)?'All lanterns lit. Your next grove is ready.':intro,'grove-note');
  message.setAttribute('role','status');message.setAttribute('aria-live','polite');
  const board=node('div',null,'grove-board');
  board.setAttribute('role','group');board.setAttribute('aria-label','Flower puzzle board');
@@ -117,16 +213,18 @@ export function mountDreamGrove({node,add,button,primary,onPlay}){
  });
  add(board,...cells,link);
  const glow=primary('Light path',commit);
- const undo=button('Undo',()=>{if(state.path.length){state={...state,path:[]};note('Path cleared.');}else{state=undoGrovePath(state);note('Last path restored.');}render();},'grove-action');
+ const undo=button('Undo',()=>{if(state.path.length){state={...state,path:[]};note('Path cleared.');}else{state=undoGrovePath(state);save();note('Last path restored.');}render();},'grove-action');
  const hint=button('Hint',()=>{const path=hintGrovePath(state);state={...state,path};note(path.length?'Try this path, or trace your own.':'No matching path remains for the unlit lanterns. Undo a move or try another grove.');render();},'grove-action');
- const skip=button('Next grove',next,'grove-action');
+ const skip=button('Skip grove',next,'grove-action');
  const moves=add(node('div',null,'grove-actions'),undo,hint,skip);
  add(root,add(node('div',null,'grove-heading'),chapter,stage),lanternArt(),goals,board,message,
   add(node('div',null,'grove-footer'),glow,moves));
  function note(value){if(message.textContent!==value)message.textContent=value;}
  function next(){
+  if(activePointer&&board.hasPointerCapture?.(activePointer.id))board.releasePointerCapture(activePointer.id);
+  activePointer=null;ignoreClick=false;
   state=createGrove(state.chapter+1);focusTile=0;
-  note('Tap or trace three matching flowers that touch.');render();
+  save();note('Grove '+(state.chapter+1)+'. '+intro);render();
   // Let the next puzzle be immediately playable again with a keyboard.
   cells[0].focus({preventScroll:true});
  }
@@ -134,8 +232,8 @@ export function mountDreamGrove({node,add,button,primary,onPlay}){
   if(isGroveComplete(state)){next();return;}
   const current=state.path.length, tone=state.tiles[state.path[0]];
   if(current<3)return;
-  state=lightGrovePath(state);onPlay?.();
-  note(isGroveComplete(state)?'Every lantern is lit. Your grove is complete.':
+  state=lightGrovePath(state);onPlay?.();save();
+  note(isGroveComplete(state)?'All lanterns lit. Your next grove is ready.':
    current+' '+variants[tone].name.toLowerCase()+' flowers gathered.');
   render();
  }
@@ -153,7 +251,7 @@ export function mountDreamGrove({node,add,button,primary,onPlay}){
  let shownChapter=-1,goalMarks={};
  function render(){
   if(shownChapter!==state.chapter){
-   chapter.textContent='GROVE '+(state.chapter+1)+' OF '+GROVES.length;
+   chapter.textContent='GROVE '+(state.chapter+1);
    stage.textContent=state.stage.name;
    goals.replaceChildren();
    goalMarks={};
@@ -201,7 +299,12 @@ export function mountDreamGrove({node,add,button,primary,onPlay}){
  board.addEventListener('keydown',event=>{
   const cell=event.target.closest('[data-grove-tile]');
   const key={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3}[event.key];
-  if(!cell||key===undefined)return;
+  if(!cell)return;
+  if(event.key==='Escape'&&state.path.length){
+   event.preventDefault();event.stopPropagation();
+   state={...state,path:[]};note('Path cleared.');render();return;
+  }
+  if(key===undefined)return;
   event.preventDefault();
   let i=Number(cell.dataset.groveTile);
   const step=[-side,1,side,-1][key];
@@ -215,7 +318,7 @@ export function mountDreamGrove({node,add,button,primary,onPlay}){
  board.addEventListener('pointerdown',event=>{
   ignoreClick=false;
   const target=event.target.closest('[data-grove-tile]');
-  if(!target||target.disabled||!event.isPrimary||event.button!==0)return;
+  if(!target||target.disabled||!event.isPrimary||event.button!==0||isGroveComplete(state))return;
   activePointer={id:event.pointerId,i:Number(target.dataset.groveTile),x:event.clientX,y:event.clientY,previous:state,dragging:false};
  });
  board.addEventListener('pointermove',event=>{
