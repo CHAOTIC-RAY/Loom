@@ -32,6 +32,7 @@ for(const required of ['index.html','main.js','loom.css','knowledge-catalog.json
  const file=path.join('dist',required);
  if(!fs.existsSync(file)||!fs.statSync(file).size)throw Error('APK is missing its offline app asset: '+required);
 }
+fs.cpSync('android/res',path.join(w,'res'),{recursive:true});
 fs.copyFileSync('app/assets/loom-192.png',path.join(res,'loom.png'));
 fs.cpSync('dist',assets,{recursive:true});
 const nightAssetDir=make('assets','night-sounds');

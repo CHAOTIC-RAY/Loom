@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.chaosstudio.loom" android:versionCode="60" android:versionName="0.1.59">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.chaosstudio.loom" android:versionCode="61" android:versionName="0.1.60">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -9,7 +9,7 @@
 <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="content" android:mimeType="application/vnd.android.package-archive"/></intent></queries>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-<application android:label="Loom" android:icon="@drawable/loom" android:allowBackup="false" android:usesCleartextTraffic="false" android:debuggable="true" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+<application android:label="Loom" android:icon="@drawable/loom" android:allowBackup="false" android:usesCleartextTraffic="false" android:debuggable="true" android:supportsRtl="true" android:theme="@style/LoomTheme">
  <activity android:name=".Main" android:enableOnBackInvokedCallback="true" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  <service android:name=".LoomNightSoundsService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>
  <provider android:name=".LoomUpdateFile" android:authorities="com.chaosstudio.loom.updates" android:exported="false" android:grantUriPermissions="true"/>

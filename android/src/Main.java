@@ -159,12 +159,7 @@ public final class Main extends Activity {
    configureWebView();
    final WebView opening=web;
    boolean dark=getPreferences(MODE_PRIVATE).getBoolean("darkChrome",systemDarkMode());
-   TextView loading=new TextView(this);
-   loading.setText("Opening Loom…");
-   loading.setTextColor(dark?Color.rgb(245,232,245):Color.rgb(49,36,51));
-   loading.setBackgroundColor(dark?Color.rgb(33,26,38):Color.rgb(249,244,234));
-   loading.setGravity(Gravity.CENTER);
-   loading.setTextSize(18);
+   View loading=new LoomBootStitch(this,dark);
    bootCover=loading;
    root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
    if(useInline){

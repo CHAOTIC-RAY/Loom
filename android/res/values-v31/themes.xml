@@ -1,0 +1,7 @@
+<resources>
+ <style name="LoomTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">@color/loom_boot_paper</item>
+  <item name="android:windowSplashScreenBackground">@color/loom_boot_paper</item>
+  <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+ </style>
+</resources>

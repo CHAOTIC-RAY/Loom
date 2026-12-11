@@ -27,3 +27,38 @@
  .loom-loader .loom-loader-art{transform:none!important;opacity:1!important;will-change:auto}
 }
 :root[data-reduced=true] .loom-loader .loom-loader-art{transform:none!important;opacity:1!important;will-change:auto}
+
+/* Startup only. The existing readiness sentinel hands off to the app. */
+.loom-boot{
+ --boot-paper:#f9f4ea;--boot-thread:#a14d73;--boot-muted-thread:#ca9fb0;--boot-label:#655464;
+ position:fixed;z-index:6;inset:0;display:grid;place-items:center;
+ background:var(--boot-paper);pointer-events:none;
+}
+:root[data-theme=dark] .loom-boot{
+ --boot-paper:#211a26;--boot-thread:#f4b4cc;--boot-muted-thread:#94728a;--boot-label:#d5bfd0;
+}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme]) .loom-boot{
+  --boot-paper:#211a26;--boot-thread:#f4b4cc;--boot-muted-thread:#94728a;--boot-label:#d5bfd0;
+ }
+}
+.loom-boot-stitches{display:grid;place-items:center;gap:3px}
+.loom-boot-stitches p{margin:0;font-size:.78rem;line-height:1.3;color:var(--boot-label)}
+.loom-boot-stitches svg{display:block}
+.loom-boot-stitches rect{
+ fill:color-mix(in srgb,var(--boot-muted-thread) 90%,var(--boot-thread));
+ animation:loom-double-stitch 1430ms linear infinite both;
+ animation-delay:var(--stitch-start,140ms);
+}
+.loom-boot-stitches rect:nth-child(2){--stitch-start:310ms}
+.loom-boot-stitches rect:nth-child(3){--stitch-start:480ms}
+.loom-boot-stitches rect:nth-child(4){--stitch-start:390ms}
+.loom-boot-stitches rect:nth-child(5){--stitch-start:560ms}
+.loom-boot-stitches rect:nth-child(6){--stitch-start:730ms}
+@keyframes loom-double-stitch{
+ 0%{animation-timing-function:cubic-bezier(.4,0,.6,1)}
+ 14%{fill:var(--boot-thread);animation-timing-function:cubic-bezier(.4,0,.6,1)}
+ 37%,100%{fill:color-mix(in srgb,var(--boot-muted-thread) 90%,var(--boot-thread))}
+}
+@media(prefers-reduced-motion:reduce){.loom-boot-stitches rect{animation:none}}
+:root[data-reduced=true] .loom-boot-stitches rect{animation:none}

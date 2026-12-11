@@ -1,0 +1,6 @@
+<resources>
+ <color name="loom_boot_paper">#F9F4EA</color>
+ <style name="LoomTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">@color/loom_boot_paper</item>
+ </style>
+</resources>
