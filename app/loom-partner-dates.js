@@ -1,3 +1,4 @@
+import {mountDateInvite} from './loom-date-invite.js';
 import {backArrow,floralIcon} from './floral-icons.js';
 import {formatPartnerDate,groupPartnerDates,partnerDateKinds} from './loom-partner-dates-model.js';
 
@@ -14,7 +15,14 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
  const toolsBack=backArrow(button,back,'Back to Tools');
  root.append(add(node('div',null,'partner-date-top'),toolsBack,add(node('div',null,'partner-date-actions'),plan,addDate)),headline,
   node('p','Dates and notes are visible to anyone linked by this partner code. They’re available while the code is active.','muted partner-date-privacy'),live,area);
- let entries=[],active=true,busy=false;
+ let entries=[],active=true,busy=false,invite=null,inviteId=null;
+ const closeInvite=()=>{if(!invite)return false;const id=inviteId;render();const target=[...area.querySelectorAll('[data-invite-date]')].find(b=>b.dataset.inviteDate===id);target?.focus({preventScroll:true});return true;};
+ function openInvite(item){
+  if(busy)return;
+  plan.hidden=addDate.hidden=true;area.replaceChildren();inviteId=item.id;
+  invite=mountDateInvite(area,{title:item.title,date:item.occurrence,onClose:closeInvite,codec:()=>import('./loom-invite-gif.js').then(()=>globalThis.LoomGif)});
+  invite.root.querySelector('h2').tabIndex=-1;invite.root.querySelector('h2').focus();
+ }
  const focus=x=>x?.focus({preventScroll:true});
  function edit(item,idea=null){
   if(busy)return;
@@ -86,9 +94,11 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
   const card=add(node('li',null,'partner-date-card'),badge,node('h3',item.title),
    add(node('div',null,'partner-date-time'),time,...(item.yearly?[node('span','Repeats yearly','muted')]:[])));
   if(item.note)card.append(node('p',item.note,'partner-date-note'));
-  card.append(add(node('div',null,'partner-date-actions'),editButton,removeButton));return card;
+  const inviteButton=button('Make invitation',()=>openInvite(item));inviteButton.dataset.inviteDate=item.id;
+  card.append(add(node('div',null,'partner-date-actions'),inviteButton,editButton,removeButton));return card;
  }
  function render(){
+  invite?.stop();invite=null;inviteId=null;
   plan.hidden=addDate.hidden=false;area.replaceChildren();
   const {upcoming,past}=groupPartnerDates(entries,today());
   const group=(caption,items)=>add(node('section',null,'partner-date-group'),node('h2',caption),add(node('ul'),...items.map(card)));
@@ -109,5 +119,5 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
  }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
  }
  load();
- return {root,stop(){active=false}};
+ return {root,handleBack:closeInvite,stop(){active=false;invite?.stop();invite=null;}};
 }

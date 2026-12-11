@@ -58,6 +58,39 @@ try{
   assert.equal(await evalJs('document.querySelector("[name=title]").value'),'Dinner together');
   await evalJs('document.querySelector(".partner-date-editor").requestSubmit()');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Date did not save');
+
+  const inviteRevision=relayData.get('share').calendar.revision;
+  await tap('[data-invite-date]');
+  assert.match(await evalJs('document.querySelector(".loom-invite-card h3").textContent'),/Dinner together/);
+  assert.equal(await evalJs('document.querySelectorAll(".loom-invite-thumb").length'),9);
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
+  assert.equal(await evalJs('document.documentElement.scrollWidth'),320);
+  await tap('[data-art=lagoon-swim]');
+  await until(()=>evalJs('document.querySelector(".loom-invite-hero")?.naturalWidth>0&&document.querySelector(".loom-invite-hero").src.includes("lagoon-swim")'),'Animated swim art did not load');
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await until(()=>evalJs('document.querySelector(".loom-invite-hero")?.src.endsWith("-still.webp")'),'Reduced motion did not stop the art');
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await evalJs(`(()=>{const values=[...document.querySelectorAll(".loom-invite-values input,.loom-invite-values textarea")];
+   for(const [i,v] of [[0,"Dinner with Sam"],[2,"19:45"],[3,"Min"],[4,"Harbor Café"],[5,"See you by the window."]]){
+    values[i].value=v;values[i].dispatchEvent(new Event("input",{bubbles:true}));
+   }
+   const old=URL.createObjectURL;URL.createObjectURL=b=>{window.testInviteBlob=b;return old.call(URL,b)};
+   const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download?.startsWith("loom-invite-"))return;return click.call(this)}
+  })()`);
+  assert.match(await evalJs('document.querySelector(".loom-invite-card").textContent'),/Dinner with Sam.*Harbor Café/s);
+  await labelled('Download invite GIF');
+  await until(()=>evalJs('window.testInviteBlob?.type==="image/gif"'),'Personalized GIF export did not finish');
+  assert.deepEqual(await evalJs(`(async()=>{const g=LoomGif.decodeGif(await window.testInviteBlob.arrayBuffer());return [g.width,g.height,g.frames.length,g.frames.reduce((s,f)=>s+f.delayMs,0),g.loop]})()`),[360,470,24,3000,0]);
+  await evalJs(`(()=>{window.LoomAndroid={saveInvitationFile:(data,name,mime)=>{window.nativeInvite={magic:atob(data.slice(0,8)),name,mime};return "ok"}}})()`);
+  await labelled('Download invite GIF');
+  await until(()=>evalJs('Boolean(window.nativeInvite)'),'Android invite save bridge was not called');
+  assert.match(await evalJs('window.nativeInvite.magic'),/^GIF89a/);
+  assert.equal(await evalJs('window.nativeInvite.mime'),'image/gif');
+  await evalJs('delete window.LoomAndroid');
+  assert.equal(relayData.get('share').calendar.revision,inviteRevision,'Invite editing and export must not sync to the relay');
+  assert.equal(await evalJs('window.loomBack()'),true);await loaded('PartnerDates');
+  assert.equal(await evalJs('document.querySelector(".loom-invite-studio")'),null);
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   const marker='.bloom-week [data-date="'+day+'"] .calendar-date-glow';
   await tap('[data-tab=Today]');await loaded('Today');
   await until(()=>evalJs('!!document.querySelector('+JSON.stringify(marker)+')'),'Today did not show the local glow');
@@ -73,6 +106,9 @@ try{
   await tap('[data-tab=Tools]');await loaded('PartnerTools');
   await labelled('Open partner dates','.loom-partner-view');await loaded('PartnerPartnerDates');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Linked partner did not receive the saved date');
+  await tap('[data-invite-date]');
+  assert.equal(await evalJs('document.querySelector(".loom-invite-card h3").textContent'),'Dinner together');
+  assert.equal(await evalJs('window.loomBack()'),true);await loaded('PartnerPartnerDates');
   await tap('[data-edit-date]');await evalJs('document.querySelector("[name=title]").value="Dinner and a walk";document.querySelector(".partner-date-editor").requestSubmit()');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner and a walk"'),'Partner edit did not save');
   assert.equal(await evalJs('!!document.querySelector(".calendar-date-glow")'),false);
@@ -132,5 +168,5 @@ try{
   await labelled('Link and share calendar','#main');
   await until(()=>relayData.get('share')?.markers,'A new link must enable calendar sharing without a separate toggle');
   assert.deepEqual(errors,[]);
-  console.log('Partner Dates Chrome passed: planning, two-way date edits, opt-in shared markers and glow, revoke, and Android back handler.');
+  console.log('Partner Dates Chrome passed: animated invitation picker, local personalized GIF, Android bridge handoff, 320px layout, partner entry, two-way dates, consent and revoke.');
  } finally{cdp?.close();chrome.kill();server.kill();}

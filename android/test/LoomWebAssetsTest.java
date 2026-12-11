@@ -9,6 +9,10 @@ public final class LoomWebAssetsTest {
   equal(path("https://loom.local/index.html#main",true),"web/index.html");
   equal(path("https://loom.local/main.js",false),"web/main.js");
   equal(path("https://loom.local/assets/peony.webp",false),"web/assets/peony.webp");
+  equal(path("https://loom.local/assets/date-invites/lagoon-swim.gif",false),"web/assets/date-invites/lagoon-swim.gif");
+  equal(LoomWebAssets.mediaType("web/assets/date-invites/lagoon-swim.gif"),"image/gif");
+  equal(path("https://loom.local/assets/other.gif",false),null);
+  equal(path("https://loom.local/assets/date-invites/lagoon-swim.gif",true),null);
   equal(path("https://loom.local/knowledge-catalog.json",false),"web/knowledge-catalog.json");
   equal(LoomWebAssets.mediaType("knowledge-catalog.json"),"application/json");
   equal(LoomWebAssets.mediaType("main.js"),"text/javascript");

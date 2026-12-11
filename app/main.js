@@ -210,11 +210,12 @@ function queuePartnerDateMarkers(){
   {value:partnerDateDays,enumerable:false,configurable:true});
  partnerDatePoll=setTimeout(syncPartnerDateMarkers,400);
 }
+let partnerDateBack=()=>false;
 function showPartnerDates(){
  const tracker=ownerPartnerDates(()=>data?.settings);
  const draft=partnerDateDraft;partnerDateDraft=null;
  const view=mountPartnerDates({node,add,button,primary,today,draft,back:()=>page('Tools'),...tracker});
- disposeTools=view.stop;main.append(view.root);
+ partnerDateBack=view.handleBack;disposeTools=()=>{view.stop();partnerDateBack=()=>false;};main.append(view.root);
 }
 function showTools(){
  const {root:view,stop}=mountTools({node,add,button,openMeditation,
@@ -1296,7 +1297,7 @@ if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||loc
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
 window.addEventListener('loom:ai-connection',()=>{if(data&&route==='Settings'&&!sheet.open)render();});
 function boot(){read().then(async x=>{data=x;if(!x.settings.demo)void restoreApprovedAi(prepareGoogleAiAccount);const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;const pending=await hasPendingWelcomeTour().catch(()=>false);const named=Boolean(M.normalizeMemory(data.settings.memory).name);welcomeSession={editing:false,replay:false,startAtName:!pending};route=pending?'Welcome':askLanding?'Guides':!named?'Welcome':'Setup';}reconcileReminder();queuePartnerDateMarkers();render();if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
-window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Welcome'){welcomeBack();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route==='NightSounds'){backFromNightSounds();return true}if(route==='PartnerDates'){page('Tools');return true}if(route==='Nutrition'){page(nutritionReturn);return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
+window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Welcome'){welcomeBack();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route==='NightSounds'){backFromNightSounds();return true}if(route==='PartnerDates'){if(!partnerDateBack())page('Tools');return true}if(route==='Nutrition'){page(nutritionReturn);return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 function openPartnerPreview(){
  if(stopPartnerPreview)return;
  stopPartnerSettings?.();stopPartnerSettings=null;

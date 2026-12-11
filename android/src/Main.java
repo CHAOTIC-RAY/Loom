@@ -46,6 +46,8 @@ public final class Main extends Activity {
  private Object nativeBackCallback;
  private boolean backInFlight;
  private final AtomicReference<byte[]> pendingReplay=new AtomicReference<>();
+ private static final int INVITE_SAVE_REQUEST=12;
+ private final AtomicReference<byte[]> pendingInvite=new AtomicReference<>();
  private volatile boolean nightUiResumed;
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  @Override public void onCreate(Bundle state){
@@ -555,6 +557,23 @@ public final class Main extends Activity {
    });
    return "ok";
   }
+  @JavascriptInterface public String saveInvitationFile(String encoded,String name,String mime){
+   final boolean gif="image/gif".equals(mime), png="image/png".equals(mime);
+   if((!gif&&!png)||encoded==null||encoded.length()>4*1024*1024||name==null||
+      !name.matches(gif?"loom-invite-[0-9]{1,16}\\.gif":"loom-invite-[0-9]{1,16}\\.png"))return "error";
+   final byte[] bytes;
+   try{bytes=android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP);}catch(IllegalArgumentException e){return "error";}
+   if(bytes.length<25||bytes.length>3*1024*1024)return "error";
+   if(gif&&(bytes[0]!=71||bytes[1]!=73||bytes[2]!=70||bytes[3]!=56||(bytes[4]!=55&&bytes[4]!=57)||bytes[5]!=97))return "error";
+   if(png&&((bytes[0]&255)!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71||bytes[4]!=13||bytes[5]!=10||bytes[6]!=26||bytes[7]!=10))return "error";
+   if(!pendingInvite.compareAndSet(null,bytes))return "error";
+   runOnUiThread(()->{
+    if(isDestroyed()||previewView!=web||!LoomWebAssets.isHome(previewView.getUrl())){pendingInvite.set(null);return;}
+    Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name);
+    try{startActivityForResult(picker,INVITE_SAVE_REQUEST);}catch(ActivityNotFoundException|SecurityException e){pendingInvite.set(null);notice("No invite save picker available.");}
+   });
+   return "ok";
+  }
   @JavascriptInterface public String saveExport(String raw,String name,String mime){
    if(raw==null||raw.length()>16*1024*1024||name==null||!name.matches("loom-[a-z]+\\.(json|txt)"))return "error";
    runOnUiThread(()->{pendingExport=raw;Intent p=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(name.endsWith(".json")?"application/json":"text/plain").putExtra(Intent.EXTRA_TITLE,name);try{startActivityForResult(p,9);}catch(ActivityNotFoundException e){pendingExport=null;notice("No save picker available.");}});return "ok";
@@ -584,6 +603,18 @@ public final class Main extends Activity {
      importResult(text,null);
     }catch(IOException|SecurityException e){importResult(null,"Could not read this JSON file.");}
    }).start();return;
+  }
+  if(request==INVITE_SAVE_REQUEST){
+   final byte[] bytes=pendingInvite.getAndSet(null);
+   if(bytes!=null&&result==RESULT_OK&&intent!=null&&intent.getData()!=null){
+    final Uri uri=intent.getData();new Thread(()->{
+     try(OutputStream out=getContentResolver().openOutputStream(uri)){
+      if(out==null)throw new IOException();out.write(bytes);
+     }catch(IOException|SecurityException e){notice("Invitation could not be saved.");return;}
+     notice("Invitation saved. You can share it from Files.");
+    },"loom-invite-export").start();
+   }
+   return;
   }
   if(request==11){
    final byte[] replay=pendingReplay.getAndSet(null);
@@ -674,6 +705,6 @@ public final class Main extends Activity {
  @Override protected void onPause(){nightUiResumed=false;super.onPause();}
  @Override protected void onDestroy(){
   if(Build.VERSION.SDK_INT>=33)BackApi33.unregister(this);
-  disposeWebView();super.onDestroy();
+  pendingInvite.set(null);disposeWebView();super.onDestroy();
  }
 }

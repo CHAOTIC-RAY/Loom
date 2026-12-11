@@ -49,6 +49,7 @@ final class LoomWebAssets {
    case "wasm": return "application/wasm";
    case "traineddata": return path.endsWith("/assets/food-scanners-v1/eng.traineddata")?"application/octet-stream":null;
    case "webp": return "image/webp";
+   case "gif": return path.matches("(?:web)?/assets/date-invites/[a-z-]+[.]gif")?"image/gif":null;
    case "jpg": case "jpeg": return "image/jpeg";
    case "woff2": return "font/woff2";
    default: return null;

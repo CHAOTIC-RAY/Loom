@@ -228,7 +228,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const previousBack=window.loomBack;
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
- let canLeaveJournal=()=>true,stopCalendar=()=>{},stopNavBud=()=>{},stopHeroBud=()=>{};
+ let canLeaveJournal=()=>true,stopCalendar=()=>{},backCalendar=()=>false,stopNavBud=()=>{},stopHeroBud=()=>{};
  const savedBudMode=preview?null:get('loom-partner-bud-expression');
  let budMode=velvetBudMoods.includes(savedBudMode)?savedBudMode:'Tender';
  const reducedMotion=()=>document.documentElement.dataset.reduced==='true';
@@ -307,7 +307,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
  window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
-  stopCalendar();stopCalendar=()=>{};stopHeroBud();stopHeroBud=()=>{};
+  stopCalendar();stopCalendar=()=>{};backCalendar=()=>false;stopHeroBud();stopHeroBud=()=>{};
   paintNav();
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
@@ -357,7 +357,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(page==='PartnerDates'){
    const calendar=mountPartnerDates({node:el,add,button:btn,primary:(name,fn)=>btn(name,fn,'primary'),
     back:()=>switchPage('Tools'),today:stamp,draft:dateDraft,...tracker});dateDraft=null;
-   stopCalendar=calendar.stop;root.append(calendar.root);return;
+   stopCalendar=calendar.stop;backCalendar=calendar.handleBack;root.append(calendar.root);return;
   }
   if(page==='Tools'){
    const select=el('select');for(const mode of ['system','light','dark']){
@@ -421,7 +421,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=[];msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
- const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const onVisible=()=>{if(!document.hidden)load()};
  let timer;
