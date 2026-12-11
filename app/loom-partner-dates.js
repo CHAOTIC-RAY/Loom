@@ -1,6 +1,6 @@
 import {mountDateInvite} from './loom-date-invite.js';
 import {backArrow,floralIcon} from './floral-icons.js';
-import {formatPartnerDate,groupPartnerDates,partnerDateKinds} from './loom-partner-dates-model.js';
+import {formatPartnerDate,groupPartnerDates,partnerDateKinds,partnerDateRepeat,partnerDateRepeatLabels} from './loom-partner-dates-model.js';
 
 export function mountPartnerDates({node,add,button,primary,back,today,read,save,remove,draft=null}){
  const root=node('section',null,'loom-partner-dates'), area=node('div',null,'partner-date-content');
@@ -33,14 +33,20 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
   const kind=Object.assign(node('select'),{name:'kind'});
   for(const [key,label] of Object.entries(partnerDateKinds))kind.append(Object.assign(node('option',label),{value:key}));
   kind.value=item?.kind||'date';
-  const yearly=Object.assign(node('input'),{name:'yearly',type:'checkbox',checked:item?.yearly??false});
+  const repeat=Object.assign(node('select'),{name:'repeat'});
+  for(const [key,label] of Object.entries(partnerDateRepeatLabels))repeat.append(Object.assign(node('option',label),{value:key}));
+  repeat.value=partnerDateRepeat(item||idea);
+  const repeatHint=node('span','Repeats until you change or remove this date.','muted');
+  repeatHint.id='partner-date-repeat-hint';repeatHint.hidden=repeat.value==='none';
+  repeat.setAttribute('aria-describedby',repeatHint.id);
+  repeat.addEventListener('change',()=>{repeatHint.hidden=repeat.value==='none';});
   const note=Object.assign(node('textarea'),{name:'note',maxLength:240,rows:3,value:item?.note||'',placeholder:'A place, an idea, or something to remember'});
   const labeled=(text,input)=>add(node('label'),node('span',text),input);
   const done=Object.assign(node('button',item?'Save changes':'Save date','primary'),{type:'submit'});
   const cancel=button('Cancel',()=>{render();focus(item?findEdit(item.id):addDate)});
   form.append(node('h2',item?'Edit date':'Add a date'),labeled('Title',titleInput),
    add(node('div',null,'partner-date-fields'),labeled('Date',day),labeled('Type',kind)),
-   add(node('label',null,'partner-date-repeat'),yearly,node('span','Repeat every year')),labeled('Note (optional)',note),
+   labeled('Repeat',repeat),repeatHint,labeled('Note (optional)',note),
    add(node('div',null,'partner-date-actions'),cancel,done));
   if(idea?.planning){
    const suggestions=add(node('div',null,'partner-date-actions partner-date-ideas'),...[
@@ -57,7 +63,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
    busy=true;done.disabled=cancel.disabled=true;live.textContent='';
    const id=item?.id;
    try{
-    const saved=await save({title:titleInput.value,day:day.value,kind:kind.value,note:note.value,yearly:yearly.checked},id);
+    const saved=await save({title:titleInput.value,day:day.value,kind:kind.value,note:note.value,repeat:repeat.value},id);
     if(!active)return;
     entries=saved;render();live.textContent=id?'Changes saved.':'Date saved.';
     focus(id?findEdit(id):addDate);
@@ -79,8 +85,9 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
    }catch(error){if(active)live.textContent=error.message||'Could not remove the date.'}
    finally{busy=false;drop.disabled=cancel.disabled=false}
   },'danger');
-  area.replaceChildren(add(node('div',null,'partner-date-editor'),node('h2','Remove this date?'),
-   node('p',item.title,'muted'),add(node('div',null,'partner-date-actions'),cancel,drop)));
+  const repeating=partnerDateRepeat(item)!=='none';
+  area.replaceChildren(add(node('div',null,'partner-date-editor'),node('h2',repeating?'Remove this repeating date?':'Remove this date?'),
+   node('p',item.title,'muted'),repeating&&node('p','Removes the whole series from both calendars.','muted'),add(node('div',null,'partner-date-actions'),cancel,drop)));
   focus(cancel);
  }
  function card(item){
@@ -88,11 +95,12 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,save,
   const editButton=button('Edit',()=>edit(item));editButton.dataset.editDate=item.id;
   editButton.setAttribute('aria-label','Edit '+item.title);
   const removeButton=button('Remove',()=>confirmRemoval(item));removeButton.setAttribute('aria-label','Remove '+item.title);
+  const repeat=partnerDateRepeat(item);
   const badge=add(node('div',null,'partner-date-meta'),node('span',partnerDateKinds[item.kind],'eyebrow'));
   if(countdown)badge.append(node('span',countdown,'partner-date-countdown'));
   const time=Object.assign(node('time',formatPartnerDate(item.occurrence)),{dateTime:item.occurrence});
   const card=add(node('li',null,'partner-date-card'),badge,node('h3',item.title),
-   add(node('div',null,'partner-date-time'),time,...(item.yearly?[node('span','Repeats yearly','muted')]:[])));
+   add(node('div',null,'partner-date-time'),time,...(repeat!=='none'?[node('span',partnerDateRepeatLabels[repeat],'muted')]:[])));
   if(item.note)card.append(node('p',item.note,'partner-date-note'));
   const inviteButton=button('Make invitation',()=>openInvite(item));inviteButton.dataset.inviteDate=item.id;
   card.append(add(node('div',null,'partner-date-actions'),inviteButton,editButton,removeButton));return card;

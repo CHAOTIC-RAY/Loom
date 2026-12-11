@@ -24,11 +24,18 @@ try{
 
   const pair=newShare(), relayData=new Map();
   const worker=new PartnerShare({blockConcurrencyWhile:fn=>fn(),storage:{get:k=>relayData.get(k),put:(k,v)=>relayData.set(k,v),setAlarm:()=>{},deleteAll:()=>relayData.clear()}});
-  let failClear=false;
+  let failClear=false,mapRequests=0;
   cdp.addEventListener('message',async event=>{
    const d=JSON.parse(event.data);if(d.method!=='Fetch.requestPaused')return;
    const {requestId,request}=d.params;
    try{
+    if(new URL(request.url).pathname==='/api/invite-map'){
+     mapRequests++;
+     assert.equal(new URL(request.url).search,'?lat=4.17550&lon=73.50930');
+     const fixture={lines:[{kind:'road',points:[[0,.16],[.4,.3],[.6,.8],[1,.9]]},{kind:'water',points:[[.78,0],[.8,.2],[.93,.5],[1,.65]]}],attribution:'\u00a9 OpenStreetMap contributors'};
+     await send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify(fixture)).toString('base64')});
+     return;
+    }
     if(failClear&&JSON.parse(request.postData).action==='revoke'){
      await send('Fetch.failRequest',{requestId,errorReason:'InternetDisconnected'});
      return;
@@ -39,7 +46,7 @@ try{
     await send('Fetch.fulfillRequest',{requestId,responseCode:answer.status,responseHeaders:[...answer.headers].map(([name,value])=>({name,value})),body:Buffer.from(await answer.text()).toString('base64')});
    }catch{await send('Fetch.failRequest',{requestId,errorReason:'Failed'})}
   });
-  await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'*/api/partner-share'}]});
+  await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'*/api/partner-share'},{urlPattern:'*/api/invite-map*'}]});
   await until(async()=> (await fetch(url+'manifest.webmanifest')).ok,'Server not ready');
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await send('Page.navigate',{url:url+'manifest.webmanifest'});
@@ -56,7 +63,7 @@ try{
   await until(()=>evalJs('!!document.querySelector(".partner-date-empty")'),'Shared date tracker did not load');
   await labelled('Plan with Loom');await labelled('Dinner together');
   assert.equal(await evalJs('document.querySelector("[name=title]").value'),'Dinner together');
-  await evalJs('document.querySelector(".partner-date-editor").requestSubmit()');
+  await evalJs('document.querySelector("[name=repeat]").value="weekly";document.querySelector(".partner-date-editor").requestSubmit()');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Date did not save');
 
   const inviteRevision=relayData.get('share').calendar.revision;
@@ -81,6 +88,27 @@ try{
   await labelled('Download invite GIF');
   await until(()=>evalJs('window.testInviteBlob?.type==="image/gif"'),'Personalized GIF export did not finish');
   assert.deepEqual(await evalJs(`(async()=>{const g=LoomGif.decodeGif(await window.testInviteBlob.arrayBuffer());return [g.width,g.height,g.frames.length,g.frames.reduce((s,f)=>s+f.delayMs,0),g.loop]})()`),[360,470,24,3000,0]);
+
+
+  await evalJs(`(()=>{const options=document.querySelectorAll(".loom-invite-location");
+   const extra=options[0];extra.open=true;
+   for(const [i,v] of [[0,"Wear blue"],[1,"A towel and sunscreen"]]){
+    const input=extra.querySelectorAll("input")[i];input.value=v;input.dispatchEvent(new Event("input",{bubbles:true}));
+   }
+   options[1].open=true;const loc=options[1].querySelector("input");loc.value="4.17550, 73.50930";loc.dispatchEvent(new Event("input",{bubbles:true}));
+  })()`);
+  assert.equal(mapRequests,0,'Map data must not be requested while typing the location');
+  await labelled('Generate map');
+  await until(()=>evalJs('Boolean(document.querySelector(".loom-invite-map canvas"))'),'Real map geometry was not rendered');
+  assert.equal(mapRequests,1);
+  assert.match(await evalJs('document.querySelector(".loom-invite-card").textContent'),/Dress code: Wear blue.*What to bring: A towel and sunscreen/s);
+  await evalJs('window.testInviteBlob=null');
+  await labelled('Download invite GIF');
+  await until(()=>evalJs('window.testInviteBlob?.type==="image/gif"'),'GIF with OpenStreetMap did not export');
+  const mapGif=await evalJs(`(async()=>{const g=LoomGif.decodeGif(await window.testInviteBlob.arrayBuffer());const rgba=g.frames[0].rgba;return [g.width,g.height,g.frames.length,...rgba.slice((630*g.width+180)*4,(630*g.width+180)*4+3)]})()`);
+  assert.deepEqual(mapGif.slice(0,3),[360,767,24]);
+  assert.ok(mapGif[3]>120,'The map panel should occupy its export region.');
+
   await evalJs(`(()=>{window.LoomAndroid={saveInvitationFile:(data,name,mime)=>{window.nativeInvite={magic:atob(data.slice(0,8)),name,mime};return "ok"}}})()`);
   await labelled('Download invite GIF');
   await until(()=>evalJs('Boolean(window.nativeInvite)'),'Android invite save bridge was not called');
@@ -106,6 +134,7 @@ try{
   await tap('[data-tab=Tools]');await loaded('PartnerTools');
   await labelled('Open partner dates','.loom-partner-view');await loaded('PartnerPartnerDates');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Linked partner did not receive the saved date');
+  assert.match(await evalJs('document.querySelector(".partner-date-card").textContent'),/Every week/);
   await tap('[data-invite-date]');
   assert.equal(await evalJs('document.querySelector(".loom-invite-card h3").textContent'),'Dinner together');
   assert.equal(await evalJs('window.loomBack()'),true);await loaded('PartnerPartnerDates');

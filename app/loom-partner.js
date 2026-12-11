@@ -1,6 +1,6 @@
 import {createSharedMarkerPublisher,readSharedMarkers} from './loom-shared-calendar.js';
 import {sharedCalendarView} from './loom-shared-calendar-ui.js';
-import {groupPartnerDates} from './loom-partner-dates-model.js';
+import {partnerDateCalendar} from './loom-partner-dates-model.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {createPartnerDatesClient} from './loom-partner-dates-client.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
@@ -233,7 +233,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  let budMode=velvetBudMoods.includes(savedBudMode)?savedBudMode:'Tender';
  const reducedMotion=()=>document.documentElement.dataset.reduced==='true';
  const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>budMode,reducedMotion,{compact});
- let sharedRows=null,sharedPlans=[],calendarDay=null;
+ let sharedRows=null,sharedPlans=partnerDateCalendar([]),calendarDay=null;
  function selectSharedDay(day){
   const focus=document.activeElement,arrow=focus?.dataset?.monthArrow;
   calendarDay=day;render();
@@ -414,11 +414,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    const markers=await readSharedMarkers(p,exchange).catch(()=>null);
    const entries=await tracker.read().catch(()=>[]);
    if(current!==generation)return;
-   const groups=groupPartnerDates(entries,stamp());
-   sharedPlans=[...groups.upcoming,...groups.past].map(row=>row.occurrence);
+   sharedPlans=partnerDateCalendar(entries);
    sharedRows=markers;
    snapshot=next;msg=next?.day===stamp()?'':'No current cycle or energy update has been shared.'}
-  catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=[];msg=err.message}
+  catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=partnerDateCalendar([]);msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
  const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};

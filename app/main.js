@@ -3,7 +3,7 @@ import {mountPetals,mountPetalsShortcut,petalsAllowed} from './loom-petals.js';
 import {clearGameHistory,recordGamePlayed} from './loom-play-history.js';
 import {mountTools} from './loom-tools.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
-import {groupPartnerDates,partnerDatesVisible} from './loom-partner-dates-model.js';
+import {partnerDateCalendar,partnerDatesVisible} from './loom-partner-dates-model.js';
 import {mountNutrition,mountNutritionShortcut} from './loom-nutrition.js';
 import {nutritionVisible} from './loom-nutrition-model.js';
 import {mountNightSounds} from './loom-night-sounds.js';
@@ -175,7 +175,7 @@ function showNutrition(){
  disposeTools=()=>{view.stop();sheet.removeEventListener('close',cancel);sheet.removeEventListener('loom:switch-sheet',cancel);};
  main.append(view.root);
 }
-let partnerDateDraft=null, partnerDateDays=new Set(), partnerDatePoll=0, partnerDateBusy=false;
+let partnerDateDraft=null, partnerDateDays=partnerDateCalendar([]), partnerDatePoll=0, partnerDateBusy=false;
 function openPartnerDateDraft(draft){
  if(!partnerDatesVisible(data?.settings))return;
  if(route==='Ask'&&chatState){keepLoomChatDraft(chatState);}
@@ -187,9 +187,8 @@ async function syncPartnerDateMarkers(){
  partnerDateBusy=true;
  try{
   const rows=await ownerPartnerDates(()=>data?.settings).read();
-  const {upcoming,past}=groupPartnerDates(rows,today());
-  partnerDateDays=new Set([...upcoming,...past].map(row=>row.occurrence));
- }catch{partnerDateDays=new Set()}
+  if(partnerDatesVisible(data?.settings))partnerDateDays=partnerDateCalendar(rows);
+ }catch{partnerDateDays=partnerDateCalendar([])}
  finally{
   partnerDateBusy=false;
   if(['Today','Insights'].includes(route)&&!sheet.open)updatePartnerDateMarkers();
@@ -197,9 +196,9 @@ async function syncPartnerDateMarkers(){
 }
 function updatePartnerDateMarkers(){
  if(!data)return;
- const next=partnerDatesVisible(data.settings)?partnerDateDays:new Set();
+ const next=partnerDatesVisible(data.settings)?partnerDateDays:partnerDateCalendar([]);
  const old=data.partnerDateDays;
- const changed=old?.size!==next.size||[...next].some(d=>!old?.has(d));
+ const changed=old?.signature!==next.signature;
  Object.defineProperty(data,'partnerDateDays',{value:next,enumerable:false,configurable:true});
  if(changed&&next.size+(old?.size||0)>0)render();
 }

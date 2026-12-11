@@ -57,6 +57,7 @@
     }
   ],
   "ratelimits": [
+    {"name": "LOOM_INVITE_MAP_RATE", "namespace_id": "924119", "simple": {"limit": 5, "period": 60}},
     {
       "name": "LOOM_FOOD_RATE",
       "namespace_id": "924118",

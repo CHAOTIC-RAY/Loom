@@ -248,6 +248,13 @@ public final class Main extends Activity {
   return false;
  }
  private WebResourceResponse offlineResponse(WebResourceRequest request){
+  java.net.URL map=LoomInviteMapTransport.remoteUrl(request.getUrl().toString(),request.getMethod(),request.isForMainFrame());
+  if(map!=null){
+   LoomInviteMapTransport.Result reply=LoomInviteMapTransport.fetch(map);
+   String reason=reply.status==200?"OK":reply.status==400?"Bad Request":reply.status==429?"Too Many Requests":"Service Unavailable";
+   Map<String,String> headers=new HashMap<>();headers.put("X-Content-Type-Options","nosniff");headers.put("Cache-Control","no-store");
+   return new WebResourceResponse("application/json","UTF-8",reply.status,reason,headers,new ByteArrayInputStream(reply.body));
+  }
   java.net.URL food=LoomFoodSearchTransport.remoteUrl(request.getUrl().toString(),request.getMethod(),request.isForMainFrame());
   if(food!=null){
    LoomFoodSearchTransport.Result reply=LoomFoodSearchTransport.fetch(food);

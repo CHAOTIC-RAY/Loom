@@ -6,7 +6,7 @@ export function sharedCalendarView({node,add,button,rows,dates,selection,onSelec
  const date=selection||today, first=date.slice(0,7)+'-01', start=week(first)[0];
  const next=new Date(first+'T12:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
  const count=Math.ceil((Date.parse(next.toISOString().slice(0,10))-Date.parse(start))/604800000)*7;
- const health=new Map(rows||[]),plans=new Set(dates||[]);
+ const health=new Map(rows||[]),plans=typeof dates?.has==="function"?dates:new Set(dates||[]);
  const all=day=>[...(health.get(day)||[]),...(plans.has(day)?['partnerDate']:[])];
  const panel=node('section',null,'panel insight-calendar partner-shared-calendar');
  const monthText=pretty(first,{month:'long',year:'numeric'});

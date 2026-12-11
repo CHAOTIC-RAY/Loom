@@ -1,3 +1,4 @@
+import {inviteMapPoint,openInviteMapUrl,renderInviteMap} from './loom-invite-map.js';
 export function inviteGoogleLink(input){
  const raw=String(input||'').trim();
  if(raw.length>1800)return null;
@@ -6,15 +7,6 @@ export function inviteGoogleLink(input){
  const google=['google.com','www.google.com','maps.google.com'].includes(u.hostname);
  if(u.hostname==='maps.app.goo.gl'&&/^\/[\w-]{4,80}\/?$/.test(u.pathname))return u.href;
  if(google&&(/^\/maps(?:\/|$)/.test(u.pathname)||u.hostname==='maps.google.com'&&u.pathname==='/'))return u.href;
- return null;
-}
-export function inviteMapMedia(input){
- let raw=String(input||'').trim();
- if(raw.length>9000)return null;
- if(raw.startsWith('<iframe'))raw=raw.match(/(?:\s)src=(?:"([^"]+)"|'([^']+)')/i)?.slice(1).find(Boolean)||'';
- let u;try{u=new URL(raw.replace(/&amp;/g,'&'))}catch{return null}
- if(u.protocol!=='https:'||u.username||u.password||u.port)return null;
- if(u.hostname==='www.google.com'&&u.pathname==='/maps/embed'&&u.searchParams.has('pb'))return {kind:'embed',url:u.href};
  return null;
 }
 export const inviteArtList=[
@@ -72,7 +64,7 @@ function lines(ctx,txt,width,count){
  if(out.length<count&&line)out.push(line);
  return out;
 }
-export function inviteCanvas(context,art,data,palette,pixel){
+export function inviteCanvas(context,art,data,palette,pixel,mapPhoto=null){
  const c=context,W=c.canvas.width,H=c.canvas.height,artH=210,p=palette;
  c.fillStyle=p.bg;c.fillRect(0,0,W,H);
  const aw=art.width||art.naturalWidth,ah=art.height||art.naturalHeight,ratio=Math.max(W/aw,artH/ah),dw=Math.round(aw*ratio),dh=Math.round(ah*ratio);
@@ -93,13 +85,27 @@ export function inviteCanvas(context,art,data,palette,pixel){
   c.fillStyle=p.accent;c.font='bold 10px system-ui';c.fillText('WHERE',20,430);
   c.fillStyle=p.text;c.font='14px system-ui';c.fillText(lines(c,data.venue,320,1)[0]||'',20,451);
  }
+ let detailsY=470;
+ for(const [label,value] of [['DRESS CODE',data.dress],['WHAT TO BRING',data.bring]]){
+  if(!value)continue;
+  c.fillStyle=p.accent;c.font='bold 10px system-ui';c.fillText(label,20,detailsY);
+  c.fillStyle=p.text;c.font='14px system-ui';
+  for(const [i,l] of lines(c,value,320,2).entries())c.fillText(l,20,detailsY+18+i*15);
+  detailsY+=48;
+ }
+ if(mapPhoto){
+  const iw=mapPhoto.naturalWidth||mapPhoto.width,ih=mapPhoto.naturalHeight||mapPhoto.height,factor=Math.min(320/iw,184/ih),w=Math.round(iw*factor),h=Math.round(ih*factor);
+  c.fillStyle=p.line;c.fillRect(20,detailsY,320,188);c.imageSmoothingEnabled=true;
+  c.drawImage(mapPhoto,Math.round((360-w)/2),detailsY+2+Math.round((184-h)/2),w,h);
+ }
 }
-export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
+export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite-map?lat='+pin.lat+'&lon='+pin.lon,{signal,cache:'no-store'}),title='',date='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
  const wrap=n('section',null,'loom-invite-studio'),mediaQuery=matchMedia('(prefers-reduced-motion: reduce)');
  const heading=n('h2','Make an invitation');
  const titleIn=input(title),day=input(date,10,'date'),time=input(sample?'19:30':'',5,'time'),from=input(sample?'Pia':'',36),venue=input(sample?'Marigold Café':'',110);
+ const dress=input('',64),bring=input('',80);dress.placeholder='e.g. Smart casual';bring.placeholder='e.g. A towel and sunscreen';
  const note=Object.assign(n('textarea'),{maxLength:132,rows:2,value:sample?'Save me the seat next to you.':''});
- const placeLink=input('',1800,'url');placeLink.placeholder='https://maps.app.goo.gl/…';
+ const placeLink=input('',1800,'text');placeLink.placeholder='Map link or 4.17550, 73.50930';placeLink.autocapitalize='none';placeLink.spellcheck=false;
  const palette=n('select'),kind=n('select');
  for(const [key,v] of Object.entries(themes))palette.append(Object.assign(n('option',v.name),{value:key}));
  for(const [key,t] of [['pixel','Pixel scenes'],['fluffy','Loom characters'],['photo','My photo']])kind.append(Object.assign(n('option',t),{value:key}));
@@ -107,33 +113,48 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
  const hero=n('img',null,'loom-invite-hero');hero.alt='';
  const live=n('p','','loom-invite-status');live.setAttribute('role','status');
  const mapMessage=n('p','','muted loom-invite-map-status');mapMessage.setAttribute('role','status');
- const mapSlot=n('div',null,'loom-invite-map');mapSlot.hidden=true;
- const mapLink=Object.assign(n('a','Open in Google Maps ↗','quiet'),{target:'_blank',rel:'noopener noreferrer'});mapLink.hidden=true;
- const imageSource=input('',9000);imageSource.autocomplete='off';
+ const mapPhotoCard=n('div',null,'loom-invite-map loom-invite-map-photo');mapPhotoCard.hidden=true;
+ const mapLink=Object.assign(n('a','Open location','quiet'),{target:'_blank',rel:'noopener noreferrer'});mapLink.hidden=true;
  const isNative=Boolean(window.LoomAndroid);
- if(isNative){mapLink.addEventListener('click',event=>{const url=inviteGoogleLink(placeLink.value);if(url&&typeof window.LoomAndroid.openSource==='function'){event.preventDefault();window.LoomAndroid.openSource(url)}})}
- const chosenMedia=btn('Show Google map',()=>showMap());
+ const linkToVenue=()=>inviteGoogleLink(placeLink.value)||openInviteMapUrl(inviteMapPoint(placeLink.value));
+ if(isNative)mapLink.addEventListener('click',event=>{const url=linkToVenue();if(url&&typeof window.LoomAndroid.openSource==='function'){event.preventDefault();window.LoomAndroid.openSource(url)}});
+ const chosenMedia=btn('Generate map',()=>void showMap());
+ const removeMap=btn('Remove map',()=>clearMap());removeMap.hidden=true;
  const file=Object.assign(n('input'),{type:'file',accept:'image/png,image/jpeg,image/webp'});
  const save=btn('Download invite GIF',()=>void exportInvite(),'primary');
- const copy=btn('Copy venue link',async()=>{const url=inviteGoogleLink(placeLink.value);if(!url)return;try{
+ const copy=btn('Copy venue link',async()=>{const url=linkToVenue();if(!url)return;try{
   if(window.LoomAndroid?.copyPartnerCode?.(url)!==true)await navigator.clipboard.writeText(url);
   live.textContent='Venue link copied. Paste it alongside the invite.';
- }catch{live.textContent='Couldn’t copy the link. You can select it in the Google Maps field.'}});
+ }catch{live.textContent='Could not copy the link. You can select it in the location field.'}});
  const pictureOptions=add(n('div',null,'loom-invite-options'),field('Artwork',kind),field('Card colour',palette),set,field('Upload your artwork',file));
- const locOptions=add(n('details',null,'loom-invite-location'),n('summary','Google Maps (optional)'),
-  field('Google Maps link',placeLink),!isNative&&field('Google Maps embed HTML',imageSource),
-  n('p',isNative?'The link opens outside Loom in Google Maps. It is not attached to your GIF.':'A share link opens in Google Maps. To see the map here, paste the HTML from Google Maps → Share → Embed a map. No key is required. Only load a map when you’re ready to share the location with Google.','muted'),
-  add(n('div',null,'partner-date-actions'),!isNative&&chosenMedia,mapLink,copy),mapMessage);
+ const mapCredits=Object.assign(n('a','OpenStreetMap contributors','muted'),{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener noreferrer'});
+ const locOptions=add(n('details',null,'loom-invite-location'),n('summary','Map (optional)'),
+  field('Google Maps or OpenStreetMap link, or latitude and longitude',placeLink),
+  n('p','Use coordinates or a full map link with a pin. For a shortened link, open it first and copy the full address or the pin coordinates.','muted'),
+  add(n('div',null,'partner-date-actions'),chosenMedia,removeMap,mapLink,copy),mapMessage,mapCredits);
  const values=add(n('div',null,'loom-invite-values'),
   field('Invite title',titleIn),field('Date',day),field('Time (optional)',time),field('From (optional)',from),field('Venue (optional)',venue),field('Message (optional)',note));
- let artId=inviteArtList[0][0],photo=null,fluffy='peony',working=false,stopped=false;
+ let artId=inviteArtList[0][0],photo=null,mapPhoto=null,mapData=null,mapPoint=null,mapRequest=null,fluffy='peony',working=false,stopped=false;
+ function clearMap(){
+  mapRequest?.abort();mapRequest=null;mapData=mapPoint=mapPhoto=null;
+  mapPhotoCard.replaceChildren();mapPhotoCard.hidden=true;removeMap.hidden=true;chosenMedia.disabled=false;mapMessage.textContent='';
+ }
+ function paintMap(){
+  if(!mapData)return;
+  const drawn=renderInviteMap(mapData,themes[palette.value],{exact:mapPoint.exact});
+  if(!drawn){clearMap();mapMessage.textContent='No map details came back for this point. The venue link still works.';return;}
+  mapPhoto=drawn;drawn.setAttribute('role','img');drawn.setAttribute('aria-label',mapPoint.exact?'Street map with location pin':'Street map showing the approximate map center');
+  mapPhotoCard.replaceChildren(drawn);mapPhotoCard.hidden=false;removeMap.hidden=false;
+ }
+ const detailFields=add(n('details',null,'loom-invite-location'),n('summary','Dress code & what to bring (optional)'),field('Dress code',dress),field('What to bring',bring));
+ const dressOut=n('p',null,'loom-invite-dress'),bringOut=n('p',null,'loom-invite-bring');
  const titleOut=n('h3'),msgOut=n('p',null,'loom-invite-message'),whenOut=n('p',null,'loom-invite-when'),venueOut=n('p',null,'loom-invite-venue');
- card.append(hero,add(n('div',null,'loom-invite-paper'),n('p','AN INVITATION FOR TWO','eyebrow'),titleOut,msgOut,whenOut,venueOut,mapSlot));
- wrap.append(add(n('header',null,'loom-invite-header'),heading,onClose&&btn('Back to dates',onClose)),add(n('div',null,'loom-invite-layout'),card,add(n('div',null,'loom-invite-controls'),values,pictureOptions,locOptions)),add(n('div',null,'partner-date-actions loom-invite-export'),save),
-  n('p','Your map is shown in the preview only. The exported card includes the venue name you enter. Nothing is sent to your partner automatically.','muted'),live);
+ card.append(hero,add(n('div',null,'loom-invite-paper'),n('p','AN INVITATION FOR TWO','eyebrow'),titleOut,msgOut,whenOut,venueOut,dressOut,bringOut,mapPhotoCard));
+ wrap.append(add(n('header',null,'loom-invite-header'),heading,onClose&&btn('Back to dates',onClose)),add(n('div',null,'loom-invite-layout'),card,add(n('div',null,'loom-invite-controls'),values,pictureOptions,detailFields,locOptions)),add(n('div',null,'partner-date-actions loom-invite-export'),save),
+  n('p','Generate a key-free map for the invite. Only its coordinates go to the map service. Nothing is sent to your partner automatically.','muted'),live);
  host.append(wrap);
  function snapshot(){
-  return {title:titleIn.value.trim(),date:day.value,time:time.value,from:from.value.trim(),venue:venue.value.trim(),message:note.value.trim()};
+  return {title:titleIn.value.trim(),date:day.value,time:time.value,from:from.value.trim(),venue:venue.value.trim(),message:note.value.trim(),dress:dress.value.trim(),bring:bring.value.trim()};
  }
  function currentArt(){
   if(kind.value==='pixel')return pickArt(artId);
@@ -141,7 +162,7 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
   return {preview:photo};
  }
  function refreshLinks(){
-  const u=inviteGoogleLink(placeLink.value);
+  const u=linkToVenue();
   mapLink.hidden=!u;copy.hidden=!u;if(u)mapLink.href=u;else mapLink.removeAttribute('href');
  }
  function render(){
@@ -153,6 +174,8 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
   titleOut.textContent=d.title||'Date night';msgOut.textContent=d.message;msgOut.hidden=!d.message;
   whenOut.textContent=[pretty(d.date),niceTime(d.time),d.from?'From '+d.from:''].filter(Boolean).join('  •  ');
   venueOut.textContent=d.venue;venueOut.hidden=!d.venue;
+  dressOut.textContent=d.dress?'Dress code: '+d.dress:'';dressOut.hidden=!d.dress;
+  bringOut.textContent=d.bring?'What to bring: '+d.bring:'';bringOut.hidden=!d.bring;
   file.parentElement.hidden=kind.value!=='photo';
   save.textContent=isPixel?'Download invite GIF':'Download invite PNG';save.disabled=working||!src;
   refreshLinks();
@@ -177,28 +200,26 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
   }
   render();
  }
- function showMap(){
-  if(isNative)return; // Never expose the Android JavaScript bridge to a third-party frame.
-  const explicit=imageSource.value.trim(),link=inviteGoogleLink(placeLink.value);
-  const found=explicit?inviteMapMedia(explicit):null;
-  mapSlot.replaceChildren();mapSlot.hidden=true;
-  if(!found){
-   mapMessage.textContent=explicit?'That isn’t a supported Google Maps embed.':link?'Your link is ready to open. Paste Google Maps embed HTML to preview it here.':'Add Google Maps embed HTML first.';
-   return;
-  }
-  mapMessage.textContent='Loading from Google Maps…';mapSlot.hidden=false;
-  const f=Object.assign(n('iframe'),{title:'Google Maps venue preview',referrerPolicy:'no-referrer',loading:'lazy'});
-  f.addEventListener('load',()=>{if(f.isConnected)mapMessage.textContent='Interactive map from Google Maps.'},{once:true});
-  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
-  f.src=found.url;mapSlot.append(f);
-  mapSlot.scrollIntoView({block:'nearest'});
+ async function showMap(){
+  const pin=inviteMapPoint(placeLink.value);
+  clearMap();
+  if(!pin){mapMessage.textContent='Paste the latitude and longitude or a full link with a map pin. A shortened link can still be opened.';return}
+  const request=new AbortController();mapRequest=request;chosenMedia.disabled=true;mapMessage.textContent='Loading public map data...';
+  try{
+   const res=await fetchMap(pin,request.signal);if(!res.ok)throw Error('The map service could not load this location. Try again or share the venue link.');
+   const data=await res.json();if(stopped||mapRequest!==request)return;
+   mapData=data;mapPoint=pin;paintMap();
+   if(mapPhoto){mapMessage.textContent=pin.exact?'Map ready. It will appear on your invite.':'Map ready. This link gives an approximate center, not an exact venue pin.';mapPhotoCard.scrollIntoView({block:'nearest'});}
+  }catch(err){if(!stopped&&mapRequest===request)mapMessage.textContent=err.message||'The map could not load.'}
+  finally{if(mapRequest===request){mapRequest=null;chosenMedia.disabled=false;}}
  }
  async function exportInvite(){
   if(working||stopped)return;const d=snapshot();if(!d.title||!d.date){live.textContent='Add a title and date before exporting.';(!d.title?titleIn:day).focus();return}
   const pix=kind.value==='pixel',a=currentArt(),pal=themes[palette.value];if(!a.preview)return;
   working=true;render();live.textContent='Rendering your invite…';
   try{
-   const canvas=Object.assign(n('canvas'),{width:360,height:470}),c=canvas.getContext('2d',{willReadFrequently:pix});
+   const mapImage=mapPhoto;
+   const canvas=Object.assign(n('canvas'),{width:360,height:(mapImage?671:470)+48*(Number(Boolean(d.dress))+Number(Boolean(d.bring)))}),c=canvas.getContext('2d',{willReadFrequently:pix});
    let blob;
    if(pix){
     const runtime=await codec();if(!runtime?.decodeGif||!runtime?.encodeGif)throw Error('Could not load the animation exporter.');
@@ -207,13 +228,13 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
     const layer=Object.assign(n('canvas'),{width:gif.width,height:gif.height}),g=layer.getContext('2d');
     const frames=[];
     for(const f of gif.frames){
-     g.putImageData(new ImageData(f.rgba,gif.width,gif.height),0,0);inviteCanvas(c,layer,d,pal,true);
+     g.putImageData(new ImageData(f.rgba,gif.width,gif.height),0,0);inviteCanvas(c,layer,d,pal,true,mapImage);
      frames.push({rgba:c.getImageData(0,0,canvas.width,canvas.height).data,delayMs:f.delayMs});
     }
     live.textContent='Packing the animation…';await new Promise(r=>setTimeout(r,0));
     blob=new Blob([runtime.encodeGif(frames,{width:canvas.width,height:canvas.height,loop:0})],{type:'image/gif'});
    }else{
-    inviteCanvas(c,await loadImage(a.preview),d,pal,false);
+    inviteCanvas(c,await loadImage(a.preview),d,pal,false,mapImage);
     blob=await new Promise((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error('Could not export image.')),'image/png'));
    }
    if(!stopped)live.textContent=await localDownload(blob,filename(pix?'gif':'png'));
@@ -230,9 +251,9 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
    if(photo)URL.revokeObjectURL(photo);photo=url;render();
   }catch{URL.revokeObjectURL(url);if(!stopped)live.textContent='Could not open the photo.'}
  };
- for(const e of [titleIn,day,time,from,venue,note,placeLink,palette])e.addEventListener('input',()=>{if(e===venue||e===placeLink){mapSlot.replaceChildren();mapSlot.hidden=true;mapMessage.textContent=''}render()});
+ for(const e of [titleIn,day,time,from,venue,note,dress,bring,placeLink,palette])e.addEventListener('input',()=>{if(e===placeLink)clearMap();if(e===palette)paintMap();render()});
  kind.onchange=options;mediaQuery.addEventListener('change',render);
  options();
- return {root:wrap,stop(){stopped=true;mediaQuery.removeEventListener('change',render);if(photo)URL.revokeObjectURL(photo);hero.removeAttribute('src');mapSlot.replaceChildren()}};
+ return {root:wrap,stop(){stopped=true;mediaQuery.removeEventListener('change',render);if(photo)URL.revokeObjectURL(photo);clearMap();hero.removeAttribute('src')}};
 }
 

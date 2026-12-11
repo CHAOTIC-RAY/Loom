@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
 import {datesAccess,encryptPartnerDates,decryptPartnerDates,createPartnerDatesClient} from '../app/loom-partner-dates-client.js';
-import {groupPartnerDates,makePartnerDate,parsePartnerDateRequest,updatePartnerDates} from '../app/loom-partner-dates-model.js';
+import {groupPartnerDates,makePartnerDate,partnerDateCalendar,parsePartnerDateRequest,updatePartnerDates} from '../app/loom-partner-dates-model.js';
 import {calendarDateMarkers,calendarLogs} from '../app/calendar-log-icons.js';
 import {blank} from '../app/model.js';
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
@@ -36,8 +36,10 @@ test('both partners can edit encrypted dates, an unlinked device cannot, and sta
  await assert.rejects(reader.read,/412/);
  const saved=await owner.change(rows=>updatePartnerDates(rows,date,undefined,()=>crypto.randomUUID()));
  assert.deepEqual(await reader.read(),saved);
- const latest=await reader.change(rows=>updatePartnerDates(rows,{...date,title:'Dinner'},saved[0].id));
+ const latest=await reader.change(rows=>updatePartnerDates(rows,{...date,title:'Dinner',repeat:'monthly'},saved[0].id));
  assert.deepEqual(await owner.read(),latest);
+ assert.equal(latest[0].repeat,'monthly');
+ assert.equal(latest[0].yearly,false);
  assert.equal((await call(publish)).status,200);
  assert.deepEqual(await reader.read(),latest);
  assert.equal(JSON.stringify([...state.values()]).includes('Dinner'),false);
@@ -56,4 +58,48 @@ test('a linked date marker coexists with a local-only sex marker, and both hide 
  assert.deepEqual(calendarDateMarkers(d,date.day),['sex','partnerDate']);
  assert.deepEqual(calendarLogs(d,date.day).map(row=>row.label),['Sex logged','Partner date']);
  assert.deepEqual(calendarDateMarkers(d,date.day,{privateHome:true}),[]);
+});
+
+
+test('weekly, monthly and annual schedules skip directly to the next real date',()=>{
+ const entries=[
+  {...date,title:'Friday dinner',day:'2025-03-07',repeat:'weekly'},
+  {...date,title:'Month-end breakfast',day:'2025-01-31',repeat:'monthly'},
+  {...date,title:'Leap day',day:'2024-02-29',yearly:true},
+  {...date,title:'Future start',day:'2025-05-19',repeat:'weekly'},
+ ];
+ const result=groupPartnerDates(entries,'2025-03-14').upcoming;
+ assert.deepEqual(result.map(x=>[x.title,x.occurrence]),[
+  ['Friday dinner','2025-03-14'],['Month-end breakfast','2025-03-31'],
+  ['Future start','2025-05-19'],['Leap day','2026-02-28']]);
+ assert.equal(groupPartnerDates([entries[1]],'2025-02-27').upcoming[0].occurrence,'2025-02-28');
+ assert.equal(groupPartnerDates([entries[1]],'2025-02-28').upcoming[0].days,0);
+ assert.equal(groupPartnerDates([entries[1]],'2025-03-01').upcoming[0].occurrence,'2025-03-31');
+ assert.equal(groupPartnerDates([entries[2]],'2028-02-28').upcoming[0].occurrence,'2028-02-29');
+ assert.equal(groupPartnerDates([{...date,day:'9999-12-30',repeat:'weekly'}],'9999-12-31').past[0].occurrence,'9999-12-30');
+ assert.equal(makePartnerDate({...date,yearly:true}).repeat,'yearly');
+ assert.equal(makePartnerDate({...date,yearly:true,repeat:'none'}).yearly,false);
+ assert.equal(makePartnerDate({...date,repeat:'yearly'}).yearly,true);
+ assert.throws(()=>makePartnerDate({...date,repeat:'daily'}),/repeat/i);
+});
+test('calendar resolves private date-only rules far away and expands only a bounded window',()=>{
+ const entries=[
+  {...date,day:'2024-02-29',repeat:'yearly'},
+  {...date,day:'2025-01-31',repeat:'monthly'},
+  {...date,day:'2025-03-07',repeat:'weekly'},
+  {...date,day:'2025-03-07',repeat:'weekly',title:'Same rule'}
+ ];
+ const calendar=partnerDateCalendar(entries);
+ assert.equal(calendar.size,3);
+ assert.equal(calendar.signature,partnerDateCalendar(entries.toReversed().map(d=>({...d,title:'Changed',note:'Private'}))).signature);
+ assert.equal(calendar.signature.includes('Meet by the sea'),false);
+ assert.equal(calendar.has('2025-01-30'),false);
+ assert.equal(calendar.has('2025-02-28'),true);
+ assert.equal(calendar.has('2025-03-29'),false);
+ assert.equal(calendar.has('2030-04-30'),true);
+ assert.equal(calendar.has('2025-03-14'),true);
+ assert.equal(calendar.has('2025-03-15'),false);
+ assert.equal(calendar.has('2025-02-30'),false);
+ assert.deepEqual([...calendar.between('2025-03-10','2025-04-01')],['2025-03-14','2025-03-21','2025-03-28','2025-03-31']);
+ assert.throws(()=>calendar.between('2025-01-01','2027-01-01'),/range/i);
 });

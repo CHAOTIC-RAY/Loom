@@ -9,7 +9,7 @@ Loom is a local-first cycle, pill, and wellness journal for adults. Track what m
 
 [Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.64 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.64) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
 
-From Tools -> Partner dates, open a saved date and select **Make invitation**. Pick a looping pixel scene or your own art, personalize the details, and save locally as a GIF or PNG. On the web, Google Maps Share -> Embed a map works without an API key; exported images include the venue name instead.
+From Tools -> Partner dates, open a saved date and select **Make invitation**. Pick a looping pixel scene or your own art, personalize the details, and save locally as a GIF or PNG. Paste a coordinate or full pin link to draw a key-free OpenStreetMap map, with attribution, directly into the invite. Optional notes cover dress code and what to bring. Dates can repeat weekly, monthly, or yearly with no end date.
 
 The optional Calorie tracker adds local meal logging, product lookup, and on-device barcode and nutrition-label scans. Loom chat can prepare an editable food log. You can also connect your own Gemini key for optional follow-up questions and generic greetings. Loom still works without AI.
 

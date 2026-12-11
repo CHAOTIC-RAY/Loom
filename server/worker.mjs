@@ -1,3 +1,4 @@
+import { INVITE_MAP_ROUTE, handleInviteMap } from './invite-map.mjs';
 import { handleFoodProducts } from './food-products.mjs';
 import { handleConfiguredAi } from './loom-ai-access.mjs';
 import { handleOpenRouterLoom } from './openrouter-loom.mjs';
@@ -110,6 +111,7 @@ export async function handleKnowledge(request, env, fetcher = fetch) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === INVITE_MAP_ROUTE) return handleInviteMap(request, env);
     if (pathname === '/api/food-products') return handleFoodProducts(request, env);
     if (pathname === '/api/knowledge') return handleKnowledge(request, env);
     if (pathname === '/api/ask/pilot') return handleAskLoomPilot(request, env);
