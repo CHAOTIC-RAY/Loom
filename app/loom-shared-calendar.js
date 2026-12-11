@@ -67,11 +67,11 @@ export function createSharedMarkerPublisher({getPair,exchange,storage,withLock=f
   }).finally(()=>{running=null;if(again){again=false;queue()}});
   return running;
  }
- function set(enabled,value){
+ function set(enabled,value,{defer=false}={}){
   const pair=getPair();
   if(!pair||!canWork())throw Error('Connect with your partner first.');
   storage.setItem(sharedMarkersKey,JSON.stringify({slot:pair.slot,mode:enabled?'on':'clear',nonce:crypto.randomUUID()}));
-  return queue(value,{force:true});
+  return defer?Promise.resolve():queue(value,{force:true});
  }
  return {queue,set,status};
 }

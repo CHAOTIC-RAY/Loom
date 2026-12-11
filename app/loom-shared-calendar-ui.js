@@ -37,5 +37,5 @@ export function sharedCalendarView({node,add,button,rows,dates,selection,onSelec
  const detail=add(node('section',null,'calendar-detail'),node('h3',pretty(date)),node('p',all(date).map(k=>labels[k]).join(' · ')||'Nothing shared for this date.','muted'));
  const legend=node('ul',null,'cal-legend');legend.setAttribute('aria-label','Shared calendar key');
  for(const key of (rows?Object.keys(labels):['partnerDate']))legend.append(add(node('li'),calendarDateBadge(node,null,[key]),node('span',labels[key])));
- return add(panel,heading,node('p',rows?'Shows the last 90 days of shared cycle and sex logs, plus estimated ovulation and your date plans.':'Only date plans are shown until your partner chooses to share their cycle and sex logs.','muted'),month,grid,legend,detail);
+ return add(panel,heading,node('p',rows?'Shows the last 90 days of shared cycle and sex logs, plus estimated ovulation and your date plans.':'Only date plans are shown until your partner confirms calendar sharing on their existing link.','muted'),month,grid,legend,detail);
 }

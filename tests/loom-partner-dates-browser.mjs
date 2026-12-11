@@ -29,7 +29,7 @@ try{
    const d=JSON.parse(event.data);if(d.method!=='Fetch.requestPaused')return;
    const {requestId,request}=d.params;
    try{
-    if(failClear&&JSON.parse(request.postData).action==='dates-markers-clear'){
+    if(failClear&&JSON.parse(request.postData).action==='revoke'){
      await send('Fetch.failRequest',{requestId,errorReason:'InternetDisconnected'});
      return;
     }
@@ -97,7 +97,7 @@ try{
    if(message.method==='Page.javascriptDialogOpening')send('Page.handleJavaScriptDialog',{accept:true});
   });
   await calendarSettings();
-  await labelled('Share cycle and sex logs','#main');
+  await labelled('Update partner link','#main');
   await until(()=>relayData.get('share')?.markers,'Calendar opt-in did not sync');
   await evalJs('localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(getCode(pair))+')');
   await send('Page.navigate',{url});await loaded('PartnerToday');
@@ -109,20 +109,28 @@ try{
   await send('Page.navigate',{url});await loaded('Today');
   await calendarSettings();
   failClear=true;
-  await labelled('Stop sharing calendar','#main');
-  await until(()=>evalJs('document.querySelector("#main").textContent.includes("Turning off calendar sharing when Loom reconnects.")'),'Offline turn-off did not show pending');
+  await labelled('Disconnect partner link','#main');
+  await until(()=>evalJs('document.querySelector("#main").textContent.includes("The code will be turned off when Loom reconnects.")'),'Offline turn-off did not show pending');
   assert.ok(relayData.get('share')?.markers,'Offline turn-off cannot pretend to remove data from the relay');
   failClear=false;
   await evalJs('window.dispatchEvent(new Event("online"))');
   await until(()=>!relayData.get('share')?.markers,'Calendar turned off locally but remained on the relay');
-  assert.ok(relayData.get('share')?.calendar,'Turning off health calendar must not remove shared dates');
+  assert.equal(relayData.get('share')?.revoked,true,'Disconnecting must revoke the partner code');
   await evalJs('localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(getCode(pair))+')');
   await send('Page.navigate',{url});await loaded('PartnerToday');
   await tap('[data-tab=Insights]');await loaded('PartnerInsights');
   const shared='.partner-shared-calendar [data-date="'+day+'"]';
-  await until(()=>evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-partnerDate-shape')+')'),'Shared dates disappeared after calendar revocation');
+  await until(()=>evalJs('!!document.querySelector(".partner-shared-calendar")'),'Partner calendar did not reopen');
+  assert.equal(await evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-partnerDate-shape')+')'),false,'Disconnected code retained date plans');
   assert.equal(await evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-sex-shape')+')'),false,'Partner retained a sex marker after revocation');
   assert.equal(await evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-date-glow')+')'),false,'Partner retained a revealing glow after revocation');
+  await evalJs('localStorage.removeItem("loom-partner-reader-v1")');
+  await until(()=>evalJs('!localStorage.getItem("loom-partner-publisher-v1")'),'Disconnected publisher credentials not cleared');
+  relayData.clear(); // A separate new pairing in this one-object relay fixture.
+  await send('Page.navigate',{url});await loaded('Today');
+  await calendarSettings();
+  await labelled('Link and share calendar','#main');
+  await until(()=>relayData.get('share')?.markers,'A new link must enable calendar sharing without a separate toggle');
   assert.deepEqual(errors,[]);
   console.log('Partner Dates Chrome passed: planning, two-way date edits, opt-in shared markers and glow, revoke, and Android back handler.');
  } finally{cdp?.close();chrome.kill();server.kill();}

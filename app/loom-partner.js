@@ -52,7 +52,7 @@ const publisher=createPartnerPublisher({
  canWork:()=>!document.hidden&&!document.documentElement.hasAttribute('data-loom-partner')&&(!window.LoomAndroid||nativePartnerSupported()),
 });
 const markerPublisher=createSharedMarkerPublisher({
- getPair:activePublisherPair,exchange,storage:localStorage,
+ getPair:()=>activePublisherPair(true),exchange,storage:localStorage,
  canWork:()=>!document.hidden&&!document.documentElement.hasAttribute('data-loom-partner')&&(!window.LoomAndroid||nativePartnerSupported()),
  withLock:fn=>navigator.locks?.request?navigator.locks.request('loom-partner-shared-markers-v1',fn):fn()
 });
@@ -63,11 +63,12 @@ function calendarActions(getPair){
   save:(value,id)=>client.change(rows=>updatePartnerDates(rows,value,id,()=>crypto.randomUUID())),
   remove:id=>client.change(rows=>rows.filter(item=>item.id!==id))};
 }
-function activePublisherPair(){
+function activePublisherPair(allowPending=false){
  const state=publisher.status();
- if(!state.active||state.revoking||!state.code)return null;
- const code=parseCode(state.code);let saved;
+ if(!state.active||state.revoking||!allowPending&&!state.code)return null;
+ let saved;
  try{saved=JSON.parse(get(publisherKey))}catch{return null}
+ const code=saved&&parseCode(state.code||getCode(saved));
  return code&&saved?.slot===code.slot?{...code,owner:saved.owner}:null;
 }
 export function ownerPartnerDates(getSettings){
@@ -75,7 +76,7 @@ export function ownerPartnerDates(getSettings){
 }
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),
-  heading('YOUR CHOICE','Partner sharing','Share a limited cycle update only if you turn it on. Moods, journals, memory and pill records are never shared.'));
+  heading('YOUR CHOICE','Partner sharing','Link with a partner to share your calendar. Mood, journals, memory and pill records are never shared.'));
  main.append(root);
  if(onPreview)root.append(panel('Try partner view',el('p',"See a sample update and try the partner's private notebook. No code or real records are used.",'muted'),previewToggle(false,onPreview)));
  if(window.LoomAndroid&&!nativePartnerSupported()){
@@ -83,25 +84,27 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
    btn('Open Loom web',()=>window.LoomAndroid.openSource(production),'primary')));return;
  }
  const calendarBox=el('div',null,'stack'),calendarStatus=status();
+ const calendarDisclosure='Linking shares period dates and sex logs from the last 90 days, estimated ovulation, and shared date plans with anyone linked by this code. New logs update while linked. Mood and journals stay private.';
  let calendarBusy=false;
- async function toggleCalendar(on){
-  if(calendarBusy)return;
-  if(on&&!confirm('Share up to 90 days of your period and sex logs, plus estimated ovulation, with anyone linked by this partner code? Future logs will update while sharing is on. Mood and journal stay private.'))return;
+ async function confirmCalendarUpgrade(){
+  if(calendarBusy||!confirm(calendarDisclosure+' Continue with this partner link?'))return;
   calendarBusy=true;drawCalendarConsent(publisher.status(),getData?.());
-  try{await markerPublisher.set(on,getData?.());drawCalendarConsent(publisher.status(),getData?.());}
+  try{await markerPublisher.set(true,getData?.());}
   catch(error){calendarStatus.textContent=error.message}
   finally{calendarBusy=false;drawCalendarConsent(publisher.status(),getData?.())}
  }
  function drawCalendarConsent(state,data){
   const {enabled,clearing,error}=markerPublisher.status();
   calendarBox.replaceChildren(el('p','Share period dates, estimated ovulation and sex logs with your linked partner. Mood, journals and other private logs stay on this side.','muted'));
-  calendarStatus.textContent=clearing?'Turning off calendar sharing when Loom reconnects.':error||(enabled?'Calendar sharing is on.':'Calendar sharing is off.');
   if(!state.active||!state.code||state.revoking||data?.settings?.demo){
-   calendarBox.append(el('p','Connect with your partner first.','muted'));return;
+   calendarBox.append(el('p','The calendar is included when you link with a partner.','muted'));return;
   }
-  const toggle=btn(clearing?'Retry turning off':enabled?'Stop sharing calendar':'Share cycle and sex logs',()=>toggleCalendar(!enabled&&!clearing),enabled?'quiet':'primary');
-  toggle.disabled=calendarBusy;
-  calendarBox.append(toggle,calendarStatus);
+  calendarStatus.textContent=error||(enabled?'Included in your partner link. Disconnect to stop sharing.':'Confirm the expanded calendar to update this existing link.');
+  if(!enabled&&!clearing){
+   const confirmUpdate=btn('Update partner link',confirmCalendarUpgrade,'primary');
+   confirmUpdate.disabled=calendarBusy;calendarBox.append(confirmUpdate);
+  }
+  calendarBox.append(calendarStatus);
  }
  const info=status(), shareBox=el('div'), consentBox=el('div',null,'stack');
  const act=fn=>{
@@ -118,14 +121,20 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
    consentBox.replaceChildren(el('p','Exit sample mode to manage real sharing. Nothing from this sample is shared.','muted'));shareBox.replaceChildren();return;
   }
   const title=state.active?'Cycle sharing is on':'Cycle sharing is off';
-  const turningOff=btn(state.revoking?'Retry turning off code':'Turn off sharing',()=>{
-   if(!state.revoking&&!confirm('Turn off cycle and energy sharing? Your partner will lose access through this code.'))return;
+  const turningOff=btn(state.revoking?'Retry disconnecting':'Disconnect partner link',()=>{
+   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access to the shared calendar and date plans through this code.'))return;
    act(()=>publisher.disable(getData?.()));
   });
   const previouslyAllowed=state.hasOwner&&!state.active&&!state.revoking;
-  const primary=btn(previouslyAllowed?'Turn on sharing for this code':'Turn on cycle sharing',()=>{
-   if(!confirm('Share your recorded cycle day and whether you recorded a period for today with anyone who has your code? You can turn this off later.'))return;
-   act(()=>publisher.enable(getData?.()));
+  const primary=btn(previouslyAllowed?'Restore partner link':'Link and share calendar',()=>{
+   if(!confirm(calendarDisclosure+' You can disconnect at any time.'))return;
+   act(()=>{
+    const current=getData?.();
+    const published=publisher.enable(current);
+    void markerPublisher.set(true,current,{defer:true}).then(()=>published).then(
+     ()=>markerPublisher.queue(current,{force:true}),
+     error=>{calendarStatus.textContent=error.message});
+   });
   },'primary');
   const next=state.active||state.revoking?turningOff:primary;
   display.append(el('h3',title),intro,next);
