@@ -15,16 +15,16 @@ await cp(src,out,{recursive:true});await writeFile(new URL('knowledge-catalog.js
 // an already-controlling older worker can't return stale code for a new shell.
 const versioned=name=>/\.(?:js|css)$/.test(name)?name+'?v='+version:name;
 for(const name of names){
- if(name!=='index.html'&&!name.endsWith('.js'))continue;
+ if(name.startsWith('assets/food-scanners-v1/')||(name!=='index.html'&&!name.endsWith('.js')))continue;
  const file=new URL(name,out),raw=await readFile(file,'utf8');
  const content=name==='index.html'
   ?raw.replace(/(\b(?:src|href)\s*=\s*)(['"])(\.\/[\w./-]+\.(?:js|css))\2/g,(_,attr,q,asset)=>attr+q+versioned(asset)+q)
   :raw.replace(/(\b(?:from|import)\s*(?:\(\s*)?)(['"])(\.\/[\w./-]+\.js)\2/g,(_,prefix,q,asset)=>prefix+q+versioned(asset)+q);
  await writeFile(file,content);
 }
-const keys=['./','./knowledge-catalog.json',...names.map(n=>versioned('./'+n))];
+const keys=['./','./knowledge-catalog.json',...names.filter(n=>!n.startsWith('assets/food-scanners-v1/')).map(n=>versioned('./'+n))];
 const sw=`const version=${JSON.stringify(version)},keys=${JSON.stringify(keys)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(keys.map(key=>new Request(new URL(key,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('loom-')&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;const scope=self.registration.scope;if(!e.request.url.startsWith(scope)||new URL(e.request.url).pathname.startsWith(new URL('api/',scope).pathname))return;e.respondWith(caches.open(version).then(async c=>{if(e.request.mode==='navigate'){try{const live=await fetch(e.request,{cache:'no-cache',signal:AbortSignal.timeout(2200)});if(live.ok)return live}catch{}return (await c.match(scope))||Response.error()}return (await c.match(e.request))||fetch(e.request)}))});
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;const scope=self.registration.scope;if(!e.request.url.startsWith(scope)||new URL(e.request.url).pathname.startsWith(new URL('api/',scope).pathname))return;e.respondWith(caches.open(version).then(async c=>{if(e.request.mode==='navigate'){try{const live=await fetch(e.request,{cache:'no-cache',signal:AbortSignal.timeout(2200)});if(live.ok)return live}catch{}return (await c.match(scope))||Response.error()}const cached=await c.match(e.request);if(cached)return cached;const response=await fetch(e.request);if(response.ok&&new URL(e.request.url).pathname.startsWith(new URL('assets/food-scanners-v1/',scope).pathname))await c.put(e.request,response.clone()).catch(()=>{});return response}))});
 `;await writeFile(new URL('sw.js',out),sw);console.log('Web production build:',version,names.length,'local files');

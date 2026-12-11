@@ -41,6 +41,8 @@ public final class Main extends Activity {
  private LoomUpdates updates;
  private final AtomicBoolean previewPending=new AtomicBoolean(),partnerPending=new AtomicBoolean();
  private String pendingExport;
+ private LoomFoodScan pendingFoodScan;
+ private WebView pendingFoodScanOwner;
  private Object nativeBackCallback;
  private boolean backInFlight;
  private final AtomicReference<byte[]> pendingReplay=new AtomicReference<>();
@@ -48,6 +50,7 @@ public final class Main extends Activity {
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  LoomFoodScan.prune(this);
   rememberNightSoundsIntent(getIntent());
   setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
   setScreenshotProtection(!allowScreenshots());
@@ -294,6 +297,7 @@ public final class Main extends Activity {
   catch(ActivityNotFoundException e){notice("No browser available.");}
  }
  private void disposeWebView(){
+  if(pendingFoodScan!=null){pendingFoodScan.close(this);pendingFoodScan=null;pendingFoodScanOwner=null;}
   if(closeFirebaseBackup!=null){closeFirebaseBackup.run();closeFirebaseBackup=null;}
   inlineOwner=null;inlinePayload=null;
   if(web==null)return;
@@ -352,6 +356,21 @@ public final class Main extends Activity {
  public final class Bridge {
   private final WebView previewView;
   Bridge(WebView previewView){this.previewView=previewView;}
+  @JavascriptInterface public boolean pickFoodScanImage(String id,String source){
+   if(id==null||!id.matches("food-[0-9]{1,10}")||(!"photo".equals(source)&&!"camera".equals(source)))return false;
+   runOnUiThread(()->{
+    if(isDestroyed()||web!=previewView||!LoomWebAssets.isHome(previewView.getUrl()))return;
+    if(pendingFoodScan!=null){foodScanReply(previewView,id,null,"A photo picker is already open.");return;}
+    LoomFoodScan job=new LoomFoodScan(id);
+    pendingFoodScan=job;pendingFoodScanOwner=previewView;
+    try{startActivityForResult(job.open(Main.this,"camera".equals(source)),LoomFoodScan.REQUEST);}
+    catch(IOException|RuntimeException e){
+     pendingFoodScan=null;pendingFoodScanOwner=null;job.close(Main.this);
+     foodScanReply(previewView,id,null,"Could not open that camera or photo picker.");
+    }
+   });
+   return true;
+  }
   @JavascriptInterface public boolean requestAiPreview(String id,String ownerCode,String mode,String topic){
    if(!LoomAiPreviewTransport.allowed(ownerCode,mode,topic))return false;
    return startAiRequest(id,ownerCode,mode,topic);
@@ -537,6 +556,17 @@ public final class Main extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent intent){
   super.onActivityResult(request,result,intent);
+  if(request==LoomFoodScan.REQUEST){
+   final LoomFoodScan job=pendingFoodScan;final WebView owner=pendingFoodScanOwner;
+   pendingFoodScan=null;pendingFoodScanOwner=null;if(job==null||owner==null)return;
+   if(result!=RESULT_OK){job.close(this);foodScanReply(owner,job.id,null,null);return;}
+   new Thread(()->{
+    try{foodScanReply(owner,job.id,job.image(this,intent),null);}
+    catch(IOException|RuntimeException e){foodScanReply(owner,job.id,null,"Could not read this image. Try a smaller JPG or PNG.");}
+    finally{job.close(this);}
+   },"loom-food-scan").start();
+   return;
+  }
   if(request==10){
    if(result!=RESULT_OK||intent==null||intent.getData()==null){importResult(null,null);return;}
    final Uri uri=intent.getData();new Thread(()->{
@@ -566,6 +596,19 @@ public final class Main extends Activity {
   if(result==RESULT_OK&&intent!=null&&intent.getData()!=null&&value!=null){
    final Uri uri=intent.getData();new Thread(()->{try(OutputStream s=getContentResolver().openOutputStream(uri)){if(s==null)throw new IOException();s.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));notice("Export saved.");}catch(IOException e){notice("Export could not be saved.");}}).start();
   }
+ }
+ private void foodScanReply(WebView expected,String id,byte[] data,String error){
+  final String encoded=data==null?null:android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP);
+  runOnUiThread(()->{
+   if(isDestroyed()||expected!=web||!LoomWebAssets.isHome(expected.getUrl()))return;
+   String key=quote(id);
+   if(encoded!=null){
+    expected.evaluateJavascript("window.loomFoodScanStart?.("+key+")",null);
+    for(int i=0;i<encoded.length();i+=32768)
+     expected.evaluateJavascript("window.loomFoodScanChunk?.("+key+","+quote(encoded.substring(i,Math.min(i+32768,encoded.length())))+")",null);
+   }
+   expected.evaluateJavascript("window.loomFoodScanEnd?.("+key+","+(error==null?"null":quote(error))+")",null);
+  });
  }
  private static String quote(String text){return JSONObject.quote(text).replace("\u2028","\\u2028").replace("\u2029","\\u2029");}
  private void importResult(String json,String error){

@@ -47,6 +47,7 @@ final class LoomWebAssets {
    case "svg": return "image/svg+xml";
    case "png": return "image/png";
    case "wasm": return "application/wasm";
+   case "traineddata": return path.endsWith("/assets/food-scanners-v1/eng.traineddata")?"application/octet-stream":null;
    case "webp": return "image/webp";
    case "jpg": case "jpeg": return "image/jpeg";
    case "woff2": return "font/woff2";

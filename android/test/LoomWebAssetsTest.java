@@ -12,6 +12,9 @@ public final class LoomWebAssetsTest {
   equal(path("https://loom.local/knowledge-catalog.json",false),"web/knowledge-catalog.json");
   equal(LoomWebAssets.mediaType("knowledge-catalog.json"),"application/json");
   equal(LoomWebAssets.mediaType("main.js"),"text/javascript");
+  equal(path("https://loom.local/assets/food-scanners-v1/eng.traineddata",false),"web/assets/food-scanners-v1/eng.traineddata");
+  equal(LoomWebAssets.mediaType("web/assets/food-scanners-v1/eng.traineddata"),"application/octet-stream");
+  equal(path("https://loom.local/assets/private.gz",false),null);
   equal(LoomWebAssets.charset("image/webp"),null);
   for(String blocked:new String[]{"http://loom.local/index.html","https://loom.local:443/index.html","https://loom.local@other.test/index.html","https://other.test@loom.local/index.html","https://loom.local.other.test/index.html","https://loom.chaoticstudio.workers.dev/api/loom","https://loom.local/api/loom","https://loom.local/assets/%2e%2e/index.html","https://loom.local/assets/%5Csecret.png","https://loom.local/assets/.%2e/secret.png","https://loom.local/.env","file:///android_asset/web/index.html"})
    equal(path(blocked,false),null);

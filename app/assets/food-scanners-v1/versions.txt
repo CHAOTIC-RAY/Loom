@@ -1,0 +1,14 @@
+Pinned scanner artifacts
+
+tesseract.js 6.0.1 — tesseract.min.js and worker.min.js, Apache-2.0, plus bundled notices.
+https://www.npmjs.com/package/tesseract.js/v/6.0.1
+tesseract.js-core 6.0.0 — non-SIMD LSTM WebAssembly glue with embedded binary, Apache-2.0.
+https://www.npmjs.com/package/tesseract.js-core/v/6.0.0
+@tesseract.js-data/eng 1.0.0 — 4.0.0_best_int/eng.traineddata.gz, Tesseract English recognition data (renamed eng.traineddata to preserve the compressed bytes in Android packaging).
+https://www.npmjs.com/package/@tesseract.js-data/eng/v/1.0.0
+https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE
+@zxing/library 0.21.3 — umd/index.min.js, Apache-2.0 and included notices.
+https://www.npmjs.com/package/@zxing/library/v/0.21.3
+
+These are static, lazy-loaded assets. Updates should bump this directory's version and retain notices.
+No scan image, OCR result, or library request is sent to a third-party service.

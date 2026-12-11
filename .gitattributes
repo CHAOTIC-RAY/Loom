@@ -1,0 +1,3 @@
+app/assets/food-scanners-v1/*.js -text -diff
+app/assets/food-scanners-v1/*.traineddata -text -diff
+app/assets/food-scanners-v1/*.txt -text -whitespace

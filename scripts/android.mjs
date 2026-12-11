@@ -57,6 +57,7 @@ if(preview||releaseStore){
  manifest=path.join(w,'AndroidManifest.xml');
  const value=preview?sourceManifest.replace('package="com.chaosstudio.loom"','package="com.chaosstudio.loom.preview"')
    .replace('android:authorities="com.chaosstudio.loom.updates"','android:authorities="com.chaosstudio.loom.preview.updates"')
+   .replace('android:authorities="com.chaosstudio.loom.foodscan"','android:authorities="com.chaosstudio.loom.preview.foodscan"')
    .replace('android:label="Loom"','android:label="Loom Preview"')
    .replaceAll('android:name=".','android:name="com.chaosstudio.loom.'):
    sourceManifest.replace('android:debuggable="true"','android:debuggable="false"');
