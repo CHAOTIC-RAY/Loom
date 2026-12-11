@@ -1,3 +1,4 @@
+import {seedCompletedTour} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
@@ -43,9 +44,10 @@ try{
  const requests=[];
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(r.method==='Network.requestWillBeSent')requests.push(r.params.request);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await cdp('Network.enable');await metrics(390,740,true);
+ await seedCompletedTour(cdp,js,base);
  await cdp('Page.navigate',{url:base+'?ask=1'});
- await wait(()=>js('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Ask Loom")'));
- await button('Ask Loom');
+ await wait(()=>js('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Ask Pia")'));
+ await button('Ask Pia');
  const input='.loom-guide-search input';
  const find=async text=>{
   await js('(()=>{const input=document.querySelector('+JSON.stringify(input)+');input.value='+JSON.stringify(text)+';input.dispatchEvent(new InputEvent("input"));return true})()');

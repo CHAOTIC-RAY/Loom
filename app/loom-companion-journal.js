@@ -50,10 +50,10 @@ export function mountCompanionJournal({mount,preview,el,add,btn,heading,status})
   toolbar.hidden=true;card.append(confirmation);cancel.focus();
  }
  function render(){
-  const start=btn('Write with Loom',()=>showEditor(null,true,'companion-journal-start'),'primary');start.id='companion-journal-start';
+  const start=btn('Write with Ember',()=>showEditor(null,true,'companion-journal-start'),'primary');start.id='companion-journal-start';
   const blank=btn('Write on my own',()=>showEditor(null,false,'companion-journal-blank'));blank.id='companion-journal-blank';
   const welcome=add(el('section',null,'companion-journal-front'),art(),add(el('div',null,'companion-journal-front-copy'),
-   el('h2','A page for yourself'),el('p','Start with a prompt from Loom or write freely.','muted'),add(el('div',null,'toolbar'),start,blank)));
+   el('h2','A page for yourself'),el('p','Start with a prompt from Ember or write freely.','muted'),add(el('div',null,'toolbar'),start,blank)));
   sections.replaceChildren(composer||welcome);
   if(!loaded){start.disabled=blank.disabled=true;return}
   if(!composer&&!entries.length){sections.append(add(el('section',null,'journal-empty'),el('h2','A fresh page'),el('p','Your private entries will appear here.','muted')));return}

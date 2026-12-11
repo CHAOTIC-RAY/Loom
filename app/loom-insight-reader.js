@@ -74,5 +74,5 @@ export function readingPanel(H){
 
 export function mountInsightReader(H){
  const {main,node,button,getAvatar,openChat}=H;
- mountReadingDock({mount:main,node,button,openAsk:anchor=>openChat({anchor}),getAvatar,askId:'insights-ask-loom',askLabel:'Ask Loom about guides'});
+ mountReadingDock({mount:main,node,button,openAsk:anchor=>openChat({anchor}),getAvatar,askId:'insights-ask-loom',askLabel:'Ask Pia about guides'});
 }

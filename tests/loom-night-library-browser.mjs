@@ -55,7 +55,7 @@ try{
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await metrics(393,791,true);
  await cdp('Page.navigate',{url:base});
- await wait(()=>exists('#main[data-page=Welcome]'));await button('Skip tour');await completeWelcomeName(js);
+ await wait(()=>exists('#main[data-page=Welcome]'));await completeWelcomeName(js);
  await wait(()=>exists('#main[data-page=Setup]'));await button('Skip setup');await wait(()=>exists('#main[data-page=Today]'));
  assert.equal(await js('document.querySelector(".loom-night-now").hidden'),true);
  await click('[data-tab=Tools]');await click('[data-tool=night]');await wait(()=>exists('#main[data-page=NightSounds] .loom-night-sounds'));

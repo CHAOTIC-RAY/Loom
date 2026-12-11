@@ -1,3 +1,4 @@
+import {seedCompletedTour} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
@@ -43,9 +44,10 @@ try{
  const requests=[];
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(r.method==='Network.requestWillBeSent')requests.push(r.params.request);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await cdp('Network.enable');await metrics(390,740,true);
+ await seedCompletedTour(cdp,js,base);
  await cdp('Page.navigate',{url:base+'?ask=1'});
  await wait(()=>js('Boolean(document.querySelector(".guides-library"))'));
- await button('Ask Loom');await button('Ask or log from my records');
+ await button('Ask Pia');await button('Ask or log from my records');
  await wait(()=>js('Boolean(document.querySelector(".loom-local-ask textarea"))'));
  await js('(()=>{const input=document.querySelector(".loom-local-ask textarea");input.value="Log mood today: Steady";input.dispatchEvent(new InputEvent("input"));return true})()');
  await button('Check on this device');await button('Save to my journal');
@@ -58,7 +60,7 @@ try{
  assert.equal(await js('document.querySelector("#insights-ask-loom img").getAttribute("src")'),homeAvatar);
  assert.equal(await js('(()=>{const d=document.querySelector("#insights-ask-loom").getBoundingClientRect(),n=document.querySelector("#tabs").getBoundingClientRect();return d.bottom<n.top&&d.right<=innerWidth&&d.width>=44})()'),true);
  const askStart=requests.length;
- await button('Ask Loom about guides');
+ await button('Ask Pia about guides');
  assert.equal(await js('document.querySelector(".loom-insight-reading .loom-presence").dataset.tone'),'steady');
  assert.equal(await js('document.querySelector(".loom-insight-reading .loom-presence img").getAttribute("src")'),homeAvatar);
  assert.match(await js('document.querySelector(".insight-reader-history").innerText'),/Your reading shelf/);
@@ -78,12 +80,12 @@ try{
  await cdp('Page.navigate',{url:base+'?ask=1'});await wait(()=>js('Boolean(document.querySelector(".guides-library"))'));
  await metrics(1366,790,false);await button('Insights');await delay(260);
  assert.equal(await js('(()=>{const d=document.querySelector("#insights-ask-loom").getBoundingClientRect(),n=document.querySelector("#tabs").getBoundingClientRect();return d.left>n.right&&d.right<=innerWidth&&d.bottom<innerHeight&&d.width>=44})()'),true);
- await button('Ask Loom about guides');
+ await button('Ask Pia about guides');
  await js('document.querySelector(".insight-reader-recent:not(.insight-reader-saved) summary").click()');
  assert.match(await js('document.querySelector(".insight-reader-history").innerText'),/Counting cycle days.*Finished/s);
  await button('Back to Insights');await wait(()=>js('document.querySelector("#main").dataset.page==="Insights"'));await button('Tools');await button('Settings');await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
- await button('Insights');await button('Ask Loom about guides');
+ await click('#tabs [data-tab=Insights]');await wait(()=>js('Boolean(document.querySelector("#insights-ask-loom"))'));await button('Ask Pia about guides');
  assert.match(await js('document.querySelector(".loom-insight-reading img").getAttribute("src")'),/peony\.webp$/);
  assert.equal(await js('document.querySelector(".loom-insight-reading .loom-presence").dataset.tone')==='steady',false);
  assert.doesNotMatch(await js('document.querySelector(".insight-reader-history").innerText'),/Counting cycle days/);

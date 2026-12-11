@@ -16,14 +16,14 @@ export function readingSearchIcon(){
 
 // The pill and companion live in one dock so their spacing, safe areas, and
 // keyboard behavior stay in sync. Search text is never passed to the assistant.
-export function mountReadingDock({mount,observeRoot=mount,left,node,button,openAsk,getAvatar,askId,askLabel='Ask Loom',searchInput}){
+export function mountReadingDock({mount,observeRoot=mount,left,node,button,openAsk,getAvatar,askId,askLabel='Ask Pia',searchInput}){
  const dock=node('div',null,'loom-reading-dock');
  const mascot=button('',event=>openAsk(event.currentTarget),'loom-reading-dock-mascot');
  if(askId)mascot.id=askId;
  mascot.setAttribute('aria-label',askLabel);
 
  mascot.append(Object.assign(node('img'),{src:getAvatar(),alt:'',width:46,height:46}),
-  node('span','Ask Loom','guide-library-sr'));
+  node('span',askLabel,'guide-library-sr'));
  if(left)dock.append(left);else dock.dataset.single='';
  dock.append(mascot);
  mount.append(dock);

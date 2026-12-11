@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {reachWelcomeName} from './setup-browser-fixture.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -53,7 +54,7 @@ try{
  await send('Page.enable');await send('Network.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
- await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await page('Welcome');
+ await send('Page.navigate',{url:base});await page('Welcome');await reachWelcomeName(js);await page('Welcome');
  await value('#loom-welcome-first-name','Adia');await button('Continue to setup');await page('Setup');await step('intro');
  assert.match(await js('document.querySelector(".loom-profile-intro-copy").textContent'),/tailor your check-ins and guides/);
  assert.equal(await js('document.querySelectorAll("#main input,#main fieldset").length'),0);

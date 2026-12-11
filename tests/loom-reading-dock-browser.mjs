@@ -1,3 +1,4 @@
+import {seedCompletedTour} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -35,8 +36,8 @@ async function js(expression){
 const metrics=(width,height,mobile=false)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
 const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click()');
 const button=text=>js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+'||b.getAttribute("aria-label")==='+JSON.stringify(text)+').click()');
-const openReflection=async()=>{await button('Ask Loom');await wait(()=>js('!!document.querySelector(".loom-guide-chat-fold summary")'));await js('[...document.querySelectorAll("#main summary")].find(e=>e.textContent.trim()==="More from Loom").parentElement.open=true');await button('Take a private moment')};
-const leaveReflection=async()=>{await button('Back to Ask Loom');await button('Back to Guides')};
+const openReflection=async()=>{await button('Ask Pia');await wait(()=>js('!!document.querySelector(".loom-guide-chat-fold summary")'));await js('[...document.querySelectorAll("#main summary")].find(e=>e.textContent.trim()==="More from Pia").parentElement.open=true');await button('Take a private moment')};
+const leaveReflection=async()=>{await button('Back to Ask Pia');await button('Back to Guides')};
 try{
  await wait(async()=> (await fetch(base)).ok);
  const tab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
@@ -45,6 +46,7 @@ try{
  const requests=[];
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(r.method==='Network.requestWillBeSent')requests.push(r.params.request);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await cdp('Network.enable');await metrics(320,640,true);
+ await seedCompletedTour(cdp,js,base);
  await cdp('Page.navigate',{url:base+'?ask=1'});
  await wait(()=>js('Boolean(document.querySelector(".guides-library .loom-reading-dock"))'));
  if(process.argv.includes('--capture')){
@@ -149,7 +151,7 @@ try{
  await leaveReflection();
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
  assert.equal(await js('document.activeElement.id'),'guides-ask-loom');
- await button('Ask Loom');
+ await button('Ask Pia');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
  await js('document.querySelector(".loom-guide-search input").value="id:cycle-days";true');
  await button('Search guides');
@@ -162,7 +164,7 @@ try{
  assert.match(await js('document.querySelector(".loom-guide-search-results").innerText'),/Counting cycle days/);
  await button('Back to Guides');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
- await button('Ask Loom');
+ await button('Ask Pia');
  await wait(()=>js('Boolean(document.querySelector("#main[data-page=Ask] .loom-guide-search input"))'));
  assert.ok(await js('Boolean(document.querySelector("#main[data-page=Ask] button.primary"))'));
  await button('Back to Guides');
@@ -173,7 +175,7 @@ try{
  await wait(()=>js('Boolean(document.querySelector("#insights-ask-loom"))'));
  assert.equal(await js('Boolean(document.querySelector("#insights-search-guides,#main[data-page=Insights] .loom-reading-search-pill"))'),false);
  assert.ok(await js('(()=>{const d=document.querySelector("#insights-ask-loom").getBoundingClientRect(),n=document.querySelector("#tabs").getBoundingClientRect();return d.left>n.right&&d.right<=innerWidth&&Math.round(d.width)===Math.round(d.height)})()'));
- await button('Ask Loom about guides');
+ await button('Ask Pia about guides');
  assert.ok(await js('Boolean(document.querySelector("#main[data-page=Ask] .insight-reader-history"))'));
  assert.notEqual(await js('document.activeElement.name'),'loom-guide-search');
  assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('cramps')||r.url.includes('privateCanaryFicus')));

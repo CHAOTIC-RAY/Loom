@@ -87,14 +87,14 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   return result;
  }
  container.addEventListener('loom:readings',()=>{syncGuideSearchCache();refreshOpenSearch?.()});
- const launch=button('Ask Loom',open,'guide-library-path');
+ const launch=button('Ask Pia',open,'guide-library-path');
  launch.setAttribute('aria-haspopup','dialog');
  if(showLauncher)container.append(launch);
 
  function open({focusSearch=false}={}){
   refreshOpenSearch=null;
   const p=getPresence();
-  const display=(eyebrow,content)=>present?present(content):openSheet(eyebrow,'Ask Loom',content);
+  const display=(eyebrow,content)=>present?present(content):openSheet(eyebrow,'Ask Pia',content);
   syncGuideSearchCache();
   const insight=mode==='insight-reading';
   if(chatState&&present){
@@ -215,7 +215,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   }
   if(openReflection)extras.append(button('Take a private moment',openReflection,'quiet row-button'));
   for(const guide of (suggested?.(p.guide)||[]))extras.append(button(guide.title,()=>article(guide.id),'quiet row-button'));
-  if(extras.childElementCount)info.append(add(node('details',null,'loom-guide-chat-fold'),node('summary','More from Loom'),extras));
+  if(extras.childElementCount)info.append(add(node('details',null,'loom-guide-chat-fold'),node('summary','More from Pia'),extras));
   const turns=chatState.guideTurns??=[];
   if(!turns.length&&chatState.submitted&&chatState.query&&!isPrivateGuideQuery(chatState.query)){
    turns.push({id:1,query:chatState.query});chatState.guideTurnSequence=1;
@@ -257,7 +257,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
      wrapper.append(add(node('div',null,'loom-guide-chat-materials'),...cards));
     }
    }else if(turn.blocked){
-    message='Guide search is for general topics, not your records. Try a topic like period pain, or use Ask or log from my records under More from Loom.';
+    message='Guide search is for general topics, not your records. Try a topic like period pain, or use Ask or log from my records under More from Pia.';
     wrapper.append(loomMessage(message,quick('Try a general topic',[chip('Period pain',()=>sendGuide('Period pain'))])));
    }else{
     const matches=searchLoomGuides(turn.query);
@@ -339,7 +339,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    setMode(false);
    const turn={id:nextID(),mode:'personal',label:suggestedLabel||'Look up my records'};
    const answer=/^(?:please\s+)?(?:log|record|save|add)\s/iu.test(text)?
-    {message:'I did not change your journal. Use Ask or log from my records under More from Loom to save an entry.'}:
+    {message:'I did not change your journal. Use Ask or log from my records under More from Pia to save an entry.'}:
     readPersonal(text);
 
    // Only the neutral turn label can survive this mounted view, not the typed
@@ -507,7 +507,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    });
    local.replaceChildren(form);question.focus();
   }
-  if(getData().settings.discreet)local.append(node('p','Discreet Home is on. Reveal private records just for this Ask Loom session.','muted'),
+  if(getData().settings.discreet)local.append(node('p','Discreet Home is on. Reveal private records just for this Ask Pia session.','muted'),
    button('Show records for this session',()=>{revealed=true;show()},'primary'));
   else queueMicrotask(show);
   return local;
@@ -537,7 +537,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
     });
     response.replaceChildren(node('p',result.answer),...links);
     if(typeof result.disclaimer==='string')response.append(node('p',result.disclaimer,'muted'));
-   }catch{response.replaceChildren(node('p','Ask Loom didn’t return an answer. You can still browse Guides.','muted'))}
+   }catch{response.replaceChildren(node('p','Ask Pia didn’t return an answer. You can still browse Guides.','muted'))}
    finally{send.disabled=false}
   });
   return form;

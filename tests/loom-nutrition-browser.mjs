@@ -66,7 +66,7 @@ try{
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'no-preference'}]});
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
- if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await button('Skip tour');await completeWelcomeName(js);}
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await completeWelcomeName(js);}
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  assert.equal(await js('!!document.querySelector(".loom-profile-reply,.loom-profile-sender")'),false);
  await button('Skip setup');
@@ -119,7 +119,7 @@ try{
  await close();await button('Turn off tracker');await click('#sheet button.primary');await seen('.loom-food-intro');
  await button('Back');await page('Ask');
  await button('Back to Guides');await page('Guides');
- await button('Ask Loom');await page('Ask');await js('[...document.querySelectorAll("#main summary")].find(e=>e.textContent.trim()==="More from Loom").parentElement.open=true');await button('Take a private moment');
+ await button('Ask Pia');await page('Ask');await js('[...document.querySelectorAll("#main summary")].find(e=>e.textContent.trim()==="More from Pia").parentElement.open=true');await button('Take a private moment');
  await js('(()=>{const i=document.querySelector("[name=reflection-intent]");i.value="add 200 calories for lunch";i.form.requestSubmit()})()');
  await visibleText('.loom-chat-reflection-thread','review this in your food log');await button('Review food log');await page('Nutrition');
  await button('Enable calorie tracker');await seen('#sheet .loom-food-form');
@@ -129,7 +129,7 @@ try{
  assert.equal((await readFood()).entries[0].kcal,200);
  await click('.loom-food-entry');await button('Remove entry');await click('#sheet button.primary');await visibleText('.loom-food-summary','Nothing logged');
  await button('Turn off tracker');await click('#sheet button.primary');await seen('.loom-food-intro');
- await button('Back');await page('Ask');await button('Back to Ask Loom');await button('Back to Guides');await page('Guides');
+ await button('Back');await page('Ask');await button('Back to Ask Pia');await button('Back to Guides');await page('Guides');
  await click('#tabs [data-tab=Tools]');await page('Tools');await visibleText('[data-tool=nutrition]','Calorie tracker');
  await click('[data-tool=nutrition]');await page('Nutrition');
  assert.equal(await js('document.querySelector(".loom-food-header .loom-back-arrow").textContent'), '');

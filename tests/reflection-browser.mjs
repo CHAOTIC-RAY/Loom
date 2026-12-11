@@ -31,10 +31,10 @@ for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibil
 try{
 await connect();await css(390,844);
 await send('Page.addScriptToEvaluateOnNewDocument',{source:`window.loomSyntheticRequests=[];const prior=window.fetch;window.fetch=(url,init)=>{if(String(url)==='/api/loom-followups'){if(init?.method==='POST'){window.loomSyntheticRequests.push(JSON.parse(init.body));if(window.loomFakeRateLimit)return Promise.resolve(Response.json({error:window.loomFakeRateLimit},{status:429,headers:{'Retry-After':'120'}}));if(window.loomHoldRequest)return new Promise(resolve=>{window.loomReleaseRequest=()=>resolve(Response.json({kind:'reply',reply:'What would make today feel a little easier?'}));});}return Promise.resolve(Response.json(init?.method==='POST'?{kind:'reply',reply:'What would make today feel a little easier?'}:{available:true}));}return prior(url,init);}`});
-await go(base);await waitText('Welcome to Loom');await click('Skip tour','#main');await completeWelcomeName(ev);await waitText("Let's make Loom yours");await click('Skip setup','#main');
-await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
-await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
-await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
+await go(base);await waitText('Welcome to Loom');await completeWelcomeName(ev);await waitText("Let's make Loom yours");await click('Skip setup','#main');
+await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Pia');
+await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Pia")'));
+await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Pia").parentElement.open=true');
 await click('Take a private moment','#main');await waitText('Take a moment');
 assert.equal(await ev('document.querySelector(".loom-casual-preview summary").textContent'),'AI follow-ups');
 assert.equal(await has('Private access code'),false);
@@ -87,9 +87,9 @@ await wait(()=>ev('["Setup","Today","Guides"].includes(document.querySelector("#
 if(await ev('document.querySelector("#main").dataset.page==="Setup"')){
  await waitText("Let's make Loom yours");await click('Skip setup','#main');
 }
-await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Loom');
-await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
-await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
+await wait(()=>ev('!!document.querySelector("#tabs [aria-label=Guides]")'));await click('Guides','#tabs');await click('Ask Pia');
+await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Pia")'));
+await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Pia").parentElement.open=true');
 await click('Take a private moment','#main');await waitText('Loom · Private chat with AI replies');
 await ev('window.loomFakeRateLimit="provider_rate_limited"');
 await speak('i need some help');
@@ -113,9 +113,9 @@ await waitText('The AI service is busy.');
 await click('Turn off AI follow-ups','#main');
 assert.equal(await ev('sessionStorage.getItem("loom-ai-followups-cooldown-v1")'),null);
 assert.equal(await ev('localStorage.getItem("loom-ai-followups-consent-v1")'),'0');
-await click('Guides','#tabs');await click('Ask Loom');
-await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Loom")'));
-await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Loom").parentElement.open=true');
+await click('Guides','#tabs');await click('Ask Pia');
+await wait(()=>ev('!![...document.querySelectorAll("#main summary")].find(x=>x.textContent.trim()==="More from Pia")'));
+await ev('Array.from(document.querySelectorAll("#main summary")).find(x=>x.textContent.trim()==="More from Pia").parentElement.open=true');
 await click('Take a private moment','#main');await waitText('Loom · On this device');
 const offCount=await ev('window.loomSyntheticRequests.length');
 await speak('I am stressed');assert.equal(await ev('window.loomSyntheticRequests.length'),offCount);

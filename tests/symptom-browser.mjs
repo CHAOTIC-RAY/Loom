@@ -30,7 +30,7 @@ for(const method of ['Page.enable','Runtime.enable','Network.enable','Accessibil
 }
 try{
 await connect();await css(390,844);await go(base);
-await waitText('Welcome to Loom');await click('Skip tour','#main');await completeWelcomeName(ev);await waitText("Let's make Loom yours");await click('Skip setup','#main');
+await waitText('Welcome to Loom');await completeWelcomeName(ev);await waitText("Let's make Loom yours");await click('Skip setup','#main');
 await waitText('Have you noticed any symptoms today?');await click('Have you noticed any symptoms today?','#main');
 await wait(()=>ev('!!document.querySelector(".loom-symptom-choices")'));
 await check('symptom','Tender breasts');await check('symptom','Fatigue');await click('Save symptoms','#main');await waitText('Tender breasts, Fatigue');

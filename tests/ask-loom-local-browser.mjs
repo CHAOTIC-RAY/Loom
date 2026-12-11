@@ -46,10 +46,10 @@ try{
  await cdp('Page.enable');await cdp('Network.enable');await metrics(390,740,true);
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
- if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await button('Skip tour');await completeWelcomeName(js);}
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await completeWelcomeName(js);}
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  await button('Skip setup');await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
- await button('Guides');await button('Ask Loom');await button('Find a guide');
+ await button('Guides');await button('Ask Pia');await button('Find a guide');
  await js('document.querySelector("[name=loom-guide-search]").value="NCAH"');await button('Search guides');
  assert.match(await js('document.querySelector(".loom-guide-search-results").innerText'),/Book reference/iu);
  assert.match(await js('document.querySelector(".loom-guide-search-results a").href'),/ncbi\.nlm\.nih\.gov\/books/);
@@ -70,7 +70,7 @@ try{
  await ask('What did I write in my journal today?');assert.match(await result(),/Exact private note/);
  await button('Close');await button('Tools');await button('Settings');await button('Discreet Home');
  await wait(()=>js('document.querySelector("[data-setting=discreet]").getAttribute("aria-pressed")==="true"'));
- await button('Guides');await button('Ask Loom');await button('Ask or log from my records');
+ await button('Guides');await button('Ask Pia');await button('Ask or log from my records');
  assert.equal(await js('!!document.querySelector(".loom-local-ask textarea")'),false);
  await button('Show records for this session');await ask('What was my mood today?');assert.match(await result(),/Happy/);
  assert.deepEqual(posts,[]);console.log('Private Ask browser: preview, saved lookup, journal note, Discreet reveal and zero POST requests passed.');

@@ -43,8 +43,6 @@ try{
  await cdp('Page.enable');await media(393,852);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
  await cdp('Page.navigate',{url:base});try{await page('Welcome')}catch(e){console.log(await js('({url:location.href,state:document.querySelector("#main")?.dataset.page,text:document.body.innerText.slice(0,240)})'));console.log(await js('import("/main.js").then(()=>"loaded").catch(e=>String(e.stack))'));throw e}
- const skipTour=await js('[...document.querySelectorAll("#main button")].find(b=>b.textContent.trim()==="Skip tour"||b.getAttribute("aria-label")==="Close walkthrough")?.click(),Boolean(document.querySelector("#loom-welcome-first-name"))');
- if(!skipTour)await wait(()=>js('!!document.querySelector("#loom-welcome-first-name")'),'Expected the name page');
  await completeWelcomeName(js);await page('Setup');await button('Skip setup');await page('Today');await settings();
  await js('document.fonts.ready.then(()=>true)');
  assert.deepEqual(await js('[...document.querySelectorAll(".settings-group-heading h2")].map(x=>x.textContent)'),['Preferences','Privacy & data','AI & device']);

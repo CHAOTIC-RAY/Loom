@@ -233,8 +233,8 @@ function usePrompt(session,focus,tone){
 export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,openNutritionDraft,openPartnerDateDraft,casualSupported=false}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
- const exit=backArrow(button,back,state.from==='Ask'?'Back to Ask Loom':'Back to '+state.from,'loom-chat-back');exit.id='loom-chat-back';
- const title=node('h1',isReflection?'Take a moment':'Ask Loom');title.id='loom-chat-title';title.tabIndex=-1;
+ const exit=backArrow(button,back,state.from==='Ask'?'Back to Ask Pia':'Back to '+state.from,'loom-chat-back');exit.id='loom-chat-back';
+ const title=node('h1',isReflection?'Take a moment':'Ask Pia');title.id='loom-chat-title';title.tabIndex=-1;
  shell.setAttribute('aria-labelledby',title.id);
  const originLabel=node('p','Loom · On this device','muted');
  const avatar=()=>Object.assign(node('img'),{src:getAvatar(),alt:'',width:42,height:42});

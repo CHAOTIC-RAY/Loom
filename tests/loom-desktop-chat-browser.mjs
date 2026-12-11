@@ -1,3 +1,4 @@
+import {seedCompletedTour} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -49,6 +50,7 @@ try{
  const raw=()=>js('localStorage.getItem("loom-conversation-index-v1")');
  const parsed=async()=>JSON.parse(await raw())?.items??[];
  await cdp('Page.enable');await cdp('Network.enable');await metrics(1440,900,false);
+ await seedCompletedTour(cdp,js,base);
  await cdp('Page.navigate',{url:base+'?ask=1'});
  await wait(()=>pageIs('Guides'));
  await button('Insights');await wait(()=>pageIs('Insights'));

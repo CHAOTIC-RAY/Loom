@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {reachWelcomeName} from './setup-browser-fixture.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -55,7 +56,7 @@ try{
    });
   };
  })()`);
- await js('mount({failOnce:true})');await choose('Skip tour');
+ await js('mount({failOnce:true})');await js('back()');assert.equal(await js('document.querySelector("h1").textContent'),'Welcome to Loom');await reachWelcomeName(js);
  assert.equal(await js('document.querySelector(".loom-welcome-tour").dataset.welcomeStep'),'name');
  await wait(()=>js('document.fonts.ready.then(()=>true)'));
  await mkdir('deliverables',{recursive:true});
@@ -64,12 +65,12 @@ try{
  assert.equal(await js('document.querySelector("#loom-welcome-first-name").autocomplete'),'given-name');
  await choose('Continue to setup');
  assert.equal(await js('document.activeElement.id'),'loom-welcome-first-name');
- assert.match(await js('document.querySelector("#loom-welcome-name-error").textContent'),/Enter your first name/);
+ assert.match(await js('document.querySelector("#loom-welcome-name-error").textContent'),/enter your first name/i);
  assert.deepEqual(await js('calls'),[]);
  await name('  Asha    Noor  ');await enter();assert.equal(await pendingName(),true);
  await enter();await wait(()=>js('!document.querySelector("#loom-welcome-first-name").disabled'));
  assert.deepEqual(await js('calls'),[{firstName:'Asha Noor'}]);
- assert.match(await js('document.querySelector("#loom-welcome-name-error").textContent'),/try again/);
+ assert.match(await js('document.querySelector("#loom-welcome-name-error").textContent'),/try again/i);
  await enter();assert.equal(await pendingName(),true);
  assert.deepEqual(await js('calls'),[{firstName:'Asha Noor'},{firstName:'Asha Noor'}]);
  await send('Emulation.setDeviceMetricsOverride',{width:1366,height:500,deviceScaleFactor:1,mobile:false});

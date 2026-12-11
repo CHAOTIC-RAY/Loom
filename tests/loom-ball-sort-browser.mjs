@@ -47,7 +47,7 @@ try{
  await cdp('Page.enable');await metrics(393,791,true);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await cdp('Page.navigate',{url:base});
- await wait(()=>shown('#main[data-page=Welcome]'));await button('Skip tour');await completeWelcomeName(js);
+ await wait(()=>shown('#main[data-page=Welcome]'));await completeWelcomeName(js);
  await wait(()=>shown('#main[data-page=Setup]'));await button('Skip setup');
  await wait(()=>shown('#main[data-page=Today'));
 

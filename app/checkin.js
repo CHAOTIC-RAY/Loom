@@ -116,7 +116,7 @@ export function launchCheckin(date,H,startTopic){
  }
  const closeButton=add(button('',()=>close(),'quiet checkin-close'),floralIcon('next'),node('span','Back'));
  closeButton.setAttribute('aria-label','Close check-in');
- const heading=node('h1',manualJournal?'Write in Journal':journalMode?'Write with Loom':'With Loom');heading.id='loom-checkin-title';
+ const heading=node('h1',manualJournal?'Write in Journal':journalMode?'Write with Pia':'With Pia');heading.id='loom-checkin-title';
  const meta=node('p',M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device','talk-date');
  const header=add(node('header',null,'checkin-header'),
   add(node('div',null,'checkin-header-inner'),closeButton,add(node('div',null,'checkin-header-copy'),heading,meta),controls));
@@ -192,7 +192,7 @@ export function launchCheckin(date,H,startTopic){
   if(hasHiddenNote)answers.append(node('p','A private note is already saved for this day.','talk-hint'),button('Edit note',()=>journalComposer(undefined,true)));
   else add(answers,promptRow,form);
   const moodButton=button(current.mood?'Edit mood':'Add a mood',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo(current.mood?'Edit mood':'Add a mood');ask('mood')});
-  footer.append(button('Write with Loom',e=>openGuidedJournal(e.currentTarget,()=>journalComposer(),()=>journalComposer(undefined,true)),'journal-guided-link'),moodButton);
+  footer.append(button('Write with Pia',e=>openGuidedJournal(e.currentTarget,()=>journalComposer(),()=>journalComposer(undefined,true)),'journal-guided-link'),moodButton);
   if(canLogDesire())footer.append(button(current.desire?'Edit sex drive':'Log sex drive',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo('Sex drive');ask('desire')}));
   if(Object.keys(current).length)footer.append(button('Remove entry',()=>{
    if(pending)return;
@@ -252,7 +252,7 @@ export function launchCheckin(date,H,startTopic){
    guidedJournal.mount(mount);
    requestAnimationFrame(()=>{if(mount.isConnected)mount.scrollIntoView({block:'nearest'})});
   }catch{
-   if(scene.isConnected&&revision===screenRevision){goBack();error.textContent='Write with Loom could not open. You can still write a private note.'}
+   if(scene.isConnected&&revision===screenRevision){goBack();error.textContent='Write with Pia could not open. You can still write a private note.'}
   }finally{if(trigger?.isConnected)trigger.disabled=false}
  }
  function journalSaved(){
@@ -557,7 +557,7 @@ export function launchCheckin(date,H,startTopic){
   }else if(key==='notes'){
    const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});
    notes.setAttribute('autocorrect','off');form.append(label('Private note',notes));
-   footer.append(button('Write with Loom',e=>{const draft=notes.value;openGuidedJournal(e.currentTarget,()=>ask('notes',0,null,draft),()=>ask('notes'))},'journal-guided-link'));
+   footer.append(button('Write with Pia',e=>{const draft=notes.value;openGuidedJournal(e.currentTarget,()=>ask('notes',0,null,draft),()=>ask('notes'))},'journal-guided-link'));
    form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note',Boolean(value))};
   }else{
    const multiple=key==='symptoms', vals=multiple?M.symptoms:choices[key];
@@ -599,7 +599,7 @@ export function launchCheckin(date,H,startTopic){
  }
  const events=new AbortController();
  const startGuided=startTopic==='journal-guided';
- if(startGuided)display('Opening Write with Loom…','notes');
+ if(startGuided)display('Opening Write with Pia…','notes');
  else if(journalMode)journalComposer(undefined,manualJournal);else if(startTopic)ask(startTopic);else choose();
  main.append(scene);
  if(startGuided)void openGuidedJournal(null,()=>journalComposer(undefined,true),()=>journalComposer(undefined,true),'Write on my own');

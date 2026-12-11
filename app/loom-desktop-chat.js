@@ -1,6 +1,6 @@
 const historyKey='loom-conversation-index-v1';
 const capacity=20;
-const kinds={guide:'Ask Loom',reflection:'Take a moment'};
+const kinds={guide:'Ask Pia',reflection:'Take a moment'};
 const storage=()=>{try{return globalThis.localStorage}catch{return null}};
 const idPattern=/^[a-z0-9-]{8,64}$/iu;
 const safeRow=row=>row&&typeof row.id==='string'&&idPattern.test(row.id)&&Object.hasOwn(kinds,row.kind)&&

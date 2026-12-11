@@ -116,7 +116,7 @@ read('bleeding',[
 ],[ref('NHS: Taking the combined pill',combinedLeaflet),ref('NHS: A missed progestogen-only pill',miniLeaflet)]);
 read('journal',[
  chapter('Start with what happened','An easy first line is one thing you noticed and one detail about your day. For example: “I felt drained after a late night. A quiet lunch helped.” You do not have to explain why.'),
- chapter('Write on your own or with Loom','Use the top card in Journal to write on your own, or tap the Loom character for guided questions. The guided flow saves a short summary on this device when you finish; you can open the dated entry to edit it.'),
+ chapter('Write on your own or with Pia','Use the top card in Journal to write on your own, or tap Pia for guided questions. The guided flow saves a short summary on this device when you finish; you can open the dated entry to edit it.'),
  chapter('Compare without making a diagnosis','If you see a repeat, write it as an observation: “This happened before two periods.” A journal cannot tell whether a mood or symptom was due to hormones. Leave the words or dates you do not want to track blank.')
 ]);
 read('questions',[

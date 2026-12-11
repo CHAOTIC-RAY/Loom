@@ -286,7 +286,7 @@ export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdi
     section.dataset.phase = view.phase;
     section.setAttribute('aria-busy', String(saving));
     if (saved) {
-      const heading = shell('Saved to Journal', 'WRITE WITH LOOM');
+      const heading = shell('Saved to Journal', 'WRITE WITH PIA');
       const hint = make('p', 'guided-journal-hint', 'Here’s the summary saved on this device. You can edit it anytime.');
       const summary = make('p', 'guided-journal-summary', saved);
       section.append(hint, summary);
@@ -295,7 +295,7 @@ export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdi
       return;
     }
     if (view.phase === 'intro') {
-      const heading = shell('Write with Loom', 'PRIVATE GUIDED WRITING');
+      const heading = shell('Write with Pia', 'PRIVATE GUIDED WRITING');
       const description = 'Go as deep as you like. Your replies guide the next question. Loom saves a short summary automatically when you finish, not a full transcript.';
       const privacy = draftStore?'Your draft saves on this device as you write. Finish adds a summary to your journal. You can discard the draft at any time.':'Your replies stay on this device and aren’t added to chat history. You can stop or discard what you write.';
       section.append(make('p', 'guided-journal-hint', description), make('p', 'guided-journal-hint', privacy));
@@ -315,7 +315,7 @@ export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdi
       return;
     }
     if (view.phase === 'ready') {
-      const heading = shell(saving ? 'Saving to Journal…' : 'Couldn’t save this summary', 'WRITE WITH LOOM');
+      const heading = shell(saving ? 'Saving to Journal…' : 'Couldn’t save this summary', 'WRITE WITH PIA');
       if (!saving) {
         const hint = make('p', 'guided-journal-hint', saveIssue === 'note-full'
           ? 'Today’s note is too long to add this summary without cutting text. Your existing note was not changed.'
@@ -334,7 +334,7 @@ export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdi
 
   function showWriter(view) {
     if(!writer){
-      const heading=shell('Write with Loom','PRIVATE GUIDED WRITING');
+      const heading=shell('Write with Pia','PRIVATE GUIDED WRITING');
       const transcript=make('div','guided-journal-thread');
       transcript.setAttribute('aria-label','Previous journal replies on this device');
       const reflection=make('p','guided-journal-reflection');
@@ -437,7 +437,7 @@ export function createGuidedJournal({ existingNote = '', onSave, onCancel, onEdi
       container.append(section);
       if(!draftStore)draw();
       else{
-        shell('Opening your private draft…','WRITE WITH LOOM');
+        shell('Opening your private draft…','WRITE WITH PIA');
         void draftStore.read().then(found=>{
           if(disposed)return;
           rememberDraftOpen(found);

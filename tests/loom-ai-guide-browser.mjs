@@ -1,3 +1,4 @@
+import {seedCompletedTour} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
@@ -51,6 +52,7 @@ try{
   'window.guideRequests.push({body:JSON.parse(opts.body),credentials:opts.credentials,headers:opts.headers});'+
   'return Promise.resolve(window.failDraft?Response.json({error:"quota_exhausted"},{status:429}):Response.json('+JSON.stringify(guide)+'));'+
   '}return original(input,opts)};' });
+ await seedCompletedTour(cdp,js,base);
  await cdp('Page.navigate',{url:base+'?ask=1'});
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
  const open=async()=>{await click('#guides-ask-loom');await wait(()=>js('!!document.querySelector("#loom-guide-chat-input")'))};

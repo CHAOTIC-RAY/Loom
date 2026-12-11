@@ -63,8 +63,9 @@ function startPartnerLink(data){
  const published=publisher.enable(data);
  return markerPublisher.set(true,data,{defer:true}).then(()=>published).then(()=>markerPublisher.queue(data,{force:true}));
 }
-export function createPartnerJoinForm(){
+export function createPartnerJoinForm({onVerified}={}){
  const form=el('form',null,'loom-partner-code-form'),input=el('input',null,'partner-code'),feedback=status(),submit=el('button','Open partner view','primary');
+ if(onVerified)submit.textContent='Verify partner code';
  input.autocomplete='off';input.spellcheck=false;input.autocapitalize='none';input.maxLength=80;input.required=true;input.placeholder='Paste your partner’s code';
  feedback.setAttribute('aria-live','polite');submit.type='submit';
  form.append(label('Partner code',input),submit,feedback);
@@ -78,7 +79,8 @@ export function createPartnerJoinForm(){
    const response=await exchange('read',p);if(!form.isConnected)return;
    if(response.snapshot)await decryptUpdate(p,response.snapshot);
    if(!form.isConnected)return;
-   localStorage.setItem(readerKey,getCode(p));location.reload();
+   const connect=()=>localStorage.setItem(readerKey,getCode(p));
+   if(onVerified)onVerified(connect);else{connect();location.reload();}
   }catch(error){if(form.isConnected)feedback.textContent=error.message}
   finally{submit.disabled=false}
  });
@@ -252,7 +254,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const root=el('div',null,'loom-partner-view');
  const desktop=matchMedia('(min-width:900px)'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
  const mascot=velvetBudSource;
- const shortcut=add(el('dialog',null,'partner-loom-shortcuts'),Object.assign(el('h2','With Loom'),{id:'partner-loom-shortcuts-title'}),
+ const shortcut=add(el('dialog',null,'partner-loom-shortcuts'),Object.assign(el('h2','Ask Ember'),{id:'partner-loom-shortcuts-title'}),
   el('p','Start with what was shared, or find a way to help.','muted'));
  shortcut.setAttribute('aria-labelledby','partner-loom-shortcuts-title');
  let dateDraft=null;
@@ -266,7 +268,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  document.body.append(shortcut);
  const openShortcuts=()=>{if(!shortcut.open)shortcut.showModal()};
  const floating=btn('',openShortcuts,'partner-loom-float');
- floating.setAttribute('aria-label','Open Loom shortcuts');floating.setAttribute('aria-haspopup','dialog');
+ floating.setAttribute('aria-label','Ask Ember');floating.setAttribute('aria-haspopup','dialog');
  const avatar=()=>Object.assign(el('img',null,'loom-center-art'),{src:mascot,alt:'',width:144,height:144,draggable:false});
  floating.append(avatar());
  const budCanvas=(className='')=>Object.assign(el('canvas',null,className),{width:256,height:256,hidden:true});
@@ -291,7 +293,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    tabs.replaceChildren(track,...order().map(name=>{
     const isMascot=name==='Today'&&center;
     const b=btn('',()=>name===page&&isMascot?openShortcuts():switchPage(name),'tab');
-    b.dataset.tab=name;b.setAttribute('aria-label',isMascot?'Today, open Loom shortcuts':name);
+    b.dataset.tab=name;b.setAttribute('aria-label',isMascot?'Today, ask Ember':name);
     if(isMascot){b.classList.add('loom-center-tab');b.setAttribute('aria-haspopup','dialog')}
     return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar(),budCanvas('loom-center-art')):tabIcon(name),el('span',name));
    }));
@@ -367,8 +369,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    for(const mood of velvetBudMoods){const o=el('option',mood);o.value=mood;expression.append(o)}
    expression.value=budMode;
    expression.onchange=()=>{budMode=expression.value;if(!preview)try{localStorage.setItem('loom-partner-bud-expression',budMode)}catch{}};
-   root.append(panel('Velvet Bud',label('Character expression',expression),
-    el('p','Changes Velvet Bud on this device only. It does not reflect either partner’s mood.','muted')));
+   root.append(panel('Ember',label('Character expression',expression),
+    el('p','Changes Ember on this device only. It does not reflect either partner’s mood.','muted')));
    if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
    else{
     root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
@@ -386,8 +388,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   heroBud?.setAttribute('aria-hidden','true');
   const fresh=snapshot?.day===stamp(),cycleDay=fresh?snapshot.cycleDay:null,energy=fresh?snapshot.energy:null;
   const recorded=fresh&&snapshot.stage==='period-recorded';
-  root.append(heading('WITH LOOM','Partner Today','See what was shared today, then pick one small way to help.'),
-   add(el('section',null,'partner-hero'),heroBud,el('p','A NOTE FROM VELVET BUD','eyebrow'),
+  root.append(heading('WITH EMBER','Partner Today','See what was shared today, then pick one small way to help.'),
+   add(el('section',null,'partner-hero'),heroBud,el('p','A NOTE FROM EMBER','eyebrow'),
     el('h2',cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
     el('p',recorded?'A period was recorded for today.':'Shared records don’t predict how someone feels.','muted')));
   if(heroBud)stopHeroBud=attachBud(heroBud);

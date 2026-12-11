@@ -57,7 +57,7 @@ try{
  await metrics(393,791,true);await media('dark');
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
- if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await button('Skip tour');await completeWelcomeName(js);}
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await completeWelcomeName(js);}
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  await button('Skip setup');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));

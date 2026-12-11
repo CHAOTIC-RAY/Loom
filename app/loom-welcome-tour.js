@@ -5,7 +5,7 @@ import { normalizeMemory } from './model.js';
 const coreStops = [
  {
   title:'Welcome to Loom', label:'TODAY', asset:'today-wave', color:'rose',
-  body:'Tap the flower to check in whenever you like.',
+  body:'Let’s take a quick tour of Loom before you get started. You can skip any optional setup along the way.',
   examples:[['mood','Check-ins'],['dates','Period dates'],['pill','Pill tracking']],
  },
  {
@@ -15,8 +15,8 @@ const coreStops = [
  },
  {
   title:'Read, ask, or reflect', label:'GUIDES & JOURNAL', asset:'guides-book', color:'lav',
-  body:'Explore a question with Loom or make space for your thoughts.',
-  examples:[['guides','Health guides'],['journal','Private journal'],['today','Ask Loom']],
+  body:'Explore a question with Pia or make space for your thoughts.',
+  examples:[['guides','Health guides'],['journal','Private journal'],['today','Ask Pia']],
  },
  {
   title:'Take a little break',label:'TOOLS',asset:'check-in-bubble',color:'rose',
@@ -92,7 +92,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    if(nameBack===null&&onExit){exit();return;}
    step=nameBack??0;render();return;
   }
-  if(step===0){if(onExit)exit();else toName();return;}
+  if(step===0){if(onExit)exit();return;}
   if(stops[step]?.partnerChoice&&partnerPane){partnerPane=null;render();return;}
   if(stops[step]?.blooms&&prevBloom?.())return;
   step--;render();
@@ -116,7 +116,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const slide=add(node('div',null,'loom-welcome-slide loom-welcome-name-slide'),art,words);
   const field=add(node('div',null,'loom-welcome-name-field'),input,warning);
   const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),nameBack!==null&&button('Back',back,'quiet loom-setup-back'),
-   primary(finishLabel,()=>void finish(input,warning)));
+   primary(onPartnerSetup?.joining?.()?'Open Partner mode':finishLabel,()=>void finish(input,warning)));
   const controls=add(node('footer',null,'loom-setup-dock loom-welcome-dock'),field,actions);
   return {slide,controls};
  }
@@ -323,14 +323,14 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   if(partnerPane==='join'){
    title.textContent='Continue as a partner';
-   lead.append(node('p','Enter the code your partner shared with you. You’ll go straight to Amber Loom, without setting up cycle tracking.','loom-welcome-body'));
-   return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,onPartnerSetup.join());
+   lead.append(node('p','Enter your partner’s code. After the tour you’ll meet Ember in Partner mode, without setting up cycle tracking.','loom-welcome-body'));
+   return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,onPartnerSetup.join(()=>{partnerPane=null;step++;render()}));
   }
   lead.append(node('p','Share a calendar and date plans, without sharing your moods or journal.','loom-welcome-body'));
   const choices=node('div',null,'loom-welcome-partner-choices');
   for(const [id,brand,action,body,src] of [
-   ['share','Peony Loom','Share my code','Track your cycle and invite your partner.', './assets/peony.webp'],
-   ['join','Amber Loom','Continue as a partner','Enter their code to see the shared calendar.',velvetBudSource]
+   ['share','Pia','Share my code','Track your cycle and invite your partner.', './assets/peony.webp'],
+   ['join','Ember','Continue as a partner','Enter their code to see the shared calendar.',velvetBudSource]
   ]){
    const choose=button('',()=>{partnerPane=id;render()},'loom-welcome-partner-option');
    choose.dataset.partnerPath=id;
@@ -352,8 +352,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   rail.setAttribute('aria-label','Walkthrough progress');
   const label=add(node('div',null,'loom-profile-progress'),
    add(node('p',null,'loom-profile-progress-label'),node('span',isName?'Final step':'Step '+(step+1)+' of '+(stops.length+1)),stop.id&&node('span','Optional')),rail);
-  const closeLabel=onExit?'Exit walkthrough':'Skip tour';
-  const close=(onExit||!isName)&&button('',onExit?exit:toName,'quiet loom-setup-close');
+  const closeLabel='Exit walkthrough';
+  const close=onExit&&button('',exit,'quiet loom-setup-close');
   if(close){close.setAttribute('aria-label',closeLabel);add(close,floralIcon('close'),node('span',closeLabel,'loom-setup-sr'));}
   const head=add(node('header',null,'loom-welcome-top loom-setup-header'),add(node('div',null,'loom-setup-header-content'),node('p','Quick tour','loom-setup-header-title'),label),close);
   const title=node('h1',stop.title);
@@ -366,7 +366,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   if(stop.partnerChoice){
    const slide=partnerScene(title);
-   const next=partnerPane==='join'?null:primary('Continue for myself',()=>{partnerPane=null;step++;render()});
+   const next=partnerPane==='join'?null:primary('Continue for myself',()=>{onPartnerSetup.clear?.();partnerPane=null;step++;render()});
    const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),button('Back',back,'quiet loom-setup-back'),next);
    shell.replaceChildren(head,slide,add(node('footer',null,'loom-setup-dock loom-welcome-dock'),actions));
    window.scrollTo(0,0);title.focus({preventScroll:true});return;

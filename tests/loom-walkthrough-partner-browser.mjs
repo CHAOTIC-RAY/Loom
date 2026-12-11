@@ -2,6 +2,7 @@ import {newShare,getCode,encryptUpdate} from '../app/partner-crypto.js';
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 
 import assert from 'node:assert/strict';
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
@@ -49,10 +50,12 @@ try{
  const click=sel=>evalJs('document.querySelector('+JSON.stringify(sel)+').click()');
  const label=text=>evalJs('Array.from(document.querySelectorAll("#main button")).find(x=>x.textContent.trim()==='+JSON.stringify(text)+').click()');
  await phone(390,844);
- await send('Page.navigate',{url});await pageReady('Welcome');await titleIs('Welcome to Loom');
+ await send('Page.navigate',{url:url+'?ask=1'});await pageReady('Welcome');await titleIs('Welcome to Loom');
+ assert.equal(await evalJs('!!document.querySelector(".loom-setup-close")'),false);
+ assert.equal(await evalJs('window.loomBack()'),true);await titleIs('Welcome to Loom');
  assert.equal(await evalJs('document.querySelectorAll("[data-partner-path]").length'),0);
  await label('Next');await titleIs('Use Loom together');
- assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-partner-path] .eyebrow")].map(n=>n.textContent)'),['Peony Loom','Amber Loom']);
+ assert.deepEqual(await evalJs('[...document.querySelectorAll("[data-partner-path] .eyebrow")].map(n=>n.textContent)'),['Pia','Ember']);
  await phone(320,568);await pause(120);
  assert.equal(await evalJs('document.documentElement.scrollWidth'),320);
  assert.equal(await evalJs('[...document.querySelectorAll("[data-partner-path]")].every(n=>n.getBoundingClientRect().height>=44)'),true);
@@ -79,8 +82,9 @@ try{
   body:JSON.stringify({action:'publish',slot:other.slot,owner:other.owner,protocol:2,...blob})}),env);
  assert.equal(setup.status,200);
  await evalJs('(()=>{const input=document.querySelector(".loom-partner-code-form input");input.value='+JSON.stringify(getCode(other))+';input.form.requestSubmit()})()');
+ await titleIs('Get to know your cycle');await completeWelcomeName(evalJs);
  await pageReady('PartnerToday');
  assert.equal(await evalJs('!!document.querySelector(".loom-profile-setup")'),false);
  assert.deepEqual(errors,[]);
- console.log('Chrome passed: welcome first, Peony/Amber choice, no-share path, opt-in code creation, invalid-code handling, and direct partner entry.');
+ console.log('Chrome passed: welcome first, Pia/Ember choice, no-share path, opt-in code creation, invalid-code handling, and partner entry after the required tour.');
 }finally{cdp?.close();chrome.kill();server.kill();}

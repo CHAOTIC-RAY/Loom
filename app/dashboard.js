@@ -165,7 +165,7 @@ export function renderDashboard(H){
   const totals=M.desireLevels.map(k=>[k,days.filter(d=>data.entries[d]?.desire===k).length]).filter(([,n])=>n);
   patternsPanel.append(node('h3','Sex drive you logged'),node('p',totals.length?totals.map(([k,n])=>k+': '+n).join(' · '):'No entries in the last 14 days.','muted'));
  }
- const foot=section('WHEN YOU FEEL LIKE IT','A moment with Loom',node('p','Log one thing or a few. Loom will ask one question at a time.','muted'),primary('Check in with Loom',()=>checkin(now)));
+ const foot=section('WHEN YOU FEEL LIKE IT','A moment with Pia',node('p','Log one thing or a few. Pia will ask one question at a time.','muted'),primary('Check in with Pia',()=>checkin(now)));
  foot.classList.add('bento-foot');
  const forecast=ovulationForecast(data,now);
  const recentBleeding=data.periods.filter(p=>p.kind==='bleeding'&&p.start<=now&&p.end>=days[0]).length;
@@ -189,13 +189,13 @@ export function renderDashboard(H){
   note&&node('p',note,'muted'),
   forecast.info?.source&&H.sourceLink?.('Read the source',forecast.info.source),
   node('p',forecastCopy+' Estimates do not confirm ovulation and are not for birth control.','muted'));
- forecastPanel?.classList.add('loom-cycle-estimate');
+ if(forecastPanel)forecastPanel.classList.add('loom-cycle-estimate');
  const calendar=mountInsightCalendar(H);
  const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
  const daily=renderDailyForYou(H,now),featured=renderFeaturedForYou(H,now);
  const isEmpty=!stats.length&&!records.length&&!Object.keys(data.entries).length;
  const emptyHero=isEmpty?add(node('section',null,'panel loom-insights-empty'),
   Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:76,height:76}),
-  add(node('div'),node('p','GETTING STARTED','eyebrow'),node('h2','Your patterns will bloom here'),node('p','Log a first period date, pill dose, or quick check-in with Loom to start building your timeline.','muted'),primary('Check in with Loom',()=>checkin(now)))):null;
+  add(node('div'),node('p','GETTING STARTED','eyebrow'),node('h2','Your patterns will bloom here'),node('p','Log a first period date, pill dose, or quick check-in with Pia to start building your timeline.','muted'),primary('Check in with Pia',()=>checkin(now)))):null;
  add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,forecastPanel,patternsPanel,calendar,renderGameHistory(H,now),daily,featured,foot);
 }

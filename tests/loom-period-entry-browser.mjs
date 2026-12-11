@@ -46,7 +46,7 @@ try{
  };
  await send('Page.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:740,deviceScaleFactor:1,mobile:true});
- await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await completeWelcomeName(js);await page('Setup');
+ await send('Page.navigate',{url:base});await page('Welcome');await completeWelcomeName(js);await page('Setup');
  await button('Skip setup');await page('Today');
 
  const date= new Date(), first=Date.UTC(date.getFullYear(),date.getMonth()-1,1,12);

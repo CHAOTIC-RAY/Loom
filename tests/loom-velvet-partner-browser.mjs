@@ -41,6 +41,11 @@ try{
  await textButton('Partner sharing');await ready('Partner');await textButton('Preview partner mode');await ready('PartnerToday');
  const visibleVelvet=async(sel)=>until(()=>evalJs('document.querySelector('+JSON.stringify(sel)+')?.dataset.rendered==="velvet" && !document.querySelector('+JSON.stringify(sel+' canvas')+').hidden'),'Velvet Bud did not render: '+sel);
  await visibleVelvet(dock);
+ assert.equal(await evalJs('document.querySelector("#tabs [data-tab=Today]").getAttribute("aria-label")'),'Today, ask Ember');
+ await click('#tabs [data-tab=Today]');
+ assert.equal(await evalJs('document.querySelector(".partner-loom-shortcuts[open] h2").textContent'),'Ask Ember');
+ await evalJs('window.loomBack()');
+ assert.equal(await evalJs('document.querySelector(".partner-loom-shortcuts").open'),false);
  assert.equal(await rootCss('--accent'),'#922936');
  assert.match(await evalJs('document.querySelector("#tabs img.loom-center-art").src'),/velvet-bud\.png/);
  assert.equal(await evalJs('document.querySelector("#tabs .loom-center-hit").dataset.expression'),'Tender');
