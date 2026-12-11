@@ -1,3 +1,4 @@
+import { handleFoodProducts } from './food-products.mjs';
 import { handleConfiguredAi } from './loom-ai-access.mjs';
 import { handleOpenRouterLoom } from './openrouter-loom.mjs';
 import { handlePartnerShare, PartnerShare } from './partner-share.mjs';
@@ -109,6 +110,7 @@ export async function handleKnowledge(request, env, fetcher = fetch) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/api/food-products') return handleFoodProducts(request, env);
     if (pathname === '/api/knowledge') return handleKnowledge(request, env);
     if (pathname === '/api/ask/pilot') return handleAskLoomPilot(request, env);
     if (['/api/casual-reflection', '/api/casual-greetings'].includes(pathname)) return handleCasualReflection(request, env);

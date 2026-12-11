@@ -57,6 +57,11 @@
   ],
   "ratelimits": [
     {
+      "name": "LOOM_FOOD_RATE",
+      "namespace_id": "924118",
+      "simple": {"limit": 8, "period": 60}
+    },
+    {
       "name": "LOOM_PARTNER_RATE",
       "namespace_id": "924117",
       "simple": {
