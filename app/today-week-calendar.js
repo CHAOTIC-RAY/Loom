@@ -1,6 +1,7 @@
 import * as M from './model.js';
+import {estimatedOvulation} from './ovulation-estimate.js';
 import {floralIcon} from './floral-icons.js';
-import {calendarLogs,calendarLogMarks} from './calendar-log-icons.js';
+import {calendarLogs,calendarDateBadge,calendarDateMarkers} from './calendar-log-icons.js';
 
 const fullDate={weekday:'long',month:'long',day:'numeric',year:'numeric'};
 
@@ -28,10 +29,11 @@ export function mountWeekCalendar({data,selected,now,node,add,button,visit,slide
  const rangeLabel=node('span',range,'bloom-week-state');
  rangeLabel.id='today-week-range';rangeLabel.setAttribute('role','status');rangeLabel.setAttribute('aria-atomic','true');
  const head=add(node('div',null,'bloom-week-head'),arrow(-1,'Previous week',rtl?'next':'previous'),rangeLabel,arrow(1,'Next week',rtl?'previous':'next'));
+ const privateHome=data.settings.discreet;
+ const display={privateHome,prediction:privateHome?null:estimatedOvulation(data,now)};
  for(const date of week){
-  const logs=calendarLogs(data,date,{privateHome:data.settings.discreet});
-  const hasCycle=logs.some(({key})=>key==='cycle');
-  const b=button('',()=>{if(strip.isConnected)visit(date)},'day'+(hasCycle?' recorded':'')+(date===now?' current':''));
+  const logs=calendarLogs(data,date,display),markers=calendarDateMarkers(data,date,display);
+  const b=button('',()=>{if(strip.isConnected)visit(date)},'day'+(date===now?' current':''));
   b.dataset.date=date;
   b.setAttribute('aria-pressed',String(date===selected));if(date===now)b.setAttribute('aria-current','date');
   b.setAttribute('aria-label',[M.pretty(date,fullDate),...(date===now?['Today']:[]),...logs.map(({label})=>label)].join(', '));
@@ -40,7 +42,7 @@ export function mountWeekCalendar({data,selected,now,node,add,button,visit,slide
    e.preventDefault();
    const d=M.shift(date,(e.key==='ArrowLeft'?-1:1)*(rtl?-1:1));visit(d);
   });
-  add(b,node('span',M.pretty(date,{weekday:'short'}),'bloom-weekday'),node('b',String(Number(date.slice(-2))),'bloom-day-number'),calendarLogMarks(node,logs));
+  add(b,node('span',M.pretty(date,{weekday:'short'}),'bloom-weekday'),calendarDateBadge(node,String(Number(date.slice(-2))),markers));
   strip.append(b);
  }
  let touch=null;

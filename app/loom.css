@@ -134,7 +134,6 @@ dialog .talk-topics .pill .talk-glyph{background:#e3ead4}
 .cal-weekday{text-align:center;font:.65rem Plex,monospace;color:var(--quiet);padding:4px 0}
 button.insight-day{display:grid;grid-template-rows:auto 1em;justify-items:center;align-content:center;gap:3px;min-width:0;min-height:43px;padding:3px 0;border:1px solid transparent;border-radius:10px;color:var(--ink);background:#f5ece2;font-weight:600;font-size:.88rem}
 button.insight-day.other-month{background:transparent;color:var(--quiet)}
-button.insight-day.has-bleed{background:#efdce4}
 button.insight-day.current{border-color:#976887}
 button.insight-day[aria-pressed=true]{background:#513650;color:#fffaf3;border-color:#513650}
 button.insight-day:focus-visible{outline-offset:1px}
@@ -202,16 +201,3 @@ dialog.talk-sheet{background-color:var(--paper);bottom:var(--talk-viewport-botto
 .sample-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:13px 16px;margin-block-end:18px;border:1px solid currentColor;border-radius:16px}
 .sample-notice p{margin:3px 0 0}
 #sheet input[type="file"]{max-width:100%;font:inherit}
-
-/* Shared compact markers: shape does the work, not color. */
-.calendar-log-marks,.cal-legend li{display:flex;align-items:center;justify-content:center;gap:2px}
-.calendar-log-marks{min-height:12px;white-space:nowrap}
-.calendar-log-icon{width:11px;height:11px;flex:none;stroke-width:2.35}
-.cal-legend .calendar-log-icon{width:13px;height:13px;stroke-width:2}
-.calendar-log-overflow{font-size:.58rem;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
-:where(.cal-legend,.calendar-log-marks) .log-cycle{color:#973964}
-:where(.cal-legend,.calendar-log-marks) .log-mood{color:#613889}
-:where(.cal-legend,.calendar-log-marks) .log-taken{color:#285f49}
-:where(.cal-legend,.calendar-log-marks) .log-skipped{color:#9d412d}
-
-button.insight-day[aria-pressed=true] .calendar-log-icon{color:inherit}

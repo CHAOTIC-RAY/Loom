@@ -22,7 +22,7 @@ import {floralIcon} from './floral-icons.js';
 import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
-import {read,transact,erase,startSample,exitSample,restore,recoverRaw,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour} from './storage.js';
+import {read,transact,erase,startSample,exitSample,restore,recoverRaw,saveCalendarMarks,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
@@ -424,7 +424,7 @@ function showCheckin(){
  const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
  const controls=add(node('div',null,'loom-checkin-controls'),expand);
  layoutCheckin();
- disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,saveDateMarkers:async (date,marks)=>{data=await saveCalendarMarks(date,marks)},
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
  layoutCheckin();
  panel.addEventListener('keydown',e=>{
@@ -1067,7 +1067,7 @@ if(!inPartnerView)boot();
 // Only poll in a visible native Loom window. The bridge enforces the six-hour network interval.
 if(!inPartnerView&&onNative())setInterval(()=>{if(!document.hidden)checkUpdates()},15*60*1000);
 window.addEventListener('pageshow',e=>{if(e.persisted&&!inPartnerView)read().then(x=>{data=x;render()}).catch(()=>{})});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!inPartnerView&&!stopPartnerPreview){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&JSON.stringify(x)!==JSON.stringify(data)){data=x;render();checkUpdates()}}).catch(()=>{})}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!inPartnerView&&!stopPartnerPreview){checkUpdates();if(!sheet.open)read().then(x=>{if(data&&(JSON.stringify(x)!==JSON.stringify(data)||JSON.stringify(x.calendarMarks)!==JSON.stringify(data.calendarMarks))){data=x;render();checkUpdates()}}).catch(()=>{})}});
 
 if(!inPartnerView){
  const syncOpen=force=>{if(data&&!stopPartnerPreview&&!document.hidden)read().then(current=>syncPartnerSharing(current,force)).catch(()=>{})};

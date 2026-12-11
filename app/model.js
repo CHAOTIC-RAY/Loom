@@ -45,6 +45,16 @@ export function profilePreferences(data){
 
 export const blank=()=>({version:1,periods:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false,discreet:false,theme:'system',autoCheck:true,profile:null,memory:emptyMemory()}});
 export function migrate(v){if(!v)return blank();if(v.version!==1)throw Error('This data version is not supported.');const d=blank();return {...d,...v,settings:{...d.settings,...v.settings,profile:v.settings?.profile==null?null:normalizeProfile(v.settings.profile),memory:normalizeMemory(v.settings?.memory)}}}
+// Sensitive calendar observations are device-only and held outside the journal/backup object.
+export function updateCalendarMarks(table,date,value,today){
+ if(!validDate(date)||date<'1900-01-01'||date>today)throw Error('Choose today or an earlier date.');
+ if(typeof value?.sex!=='boolean'||typeof value?.ovulationEstimate!=='boolean')throw Error('Invalid calendar marks.');
+ const next={...table},row={};
+ if(value.sex)row.sex=true;
+ if(value.ovulationEstimate)row.ovulationEstimate=true;
+ if(Object.keys(row).length)next[date]=row;else delete next[date];
+ return next;
+}
 export function periodOn(d,s){return d.periods.find(p=>p.start<=s&&s<=p.end)}
 export function cycle(d,s){const p=[...d.periods].filter(p=>p.kind==='period'&&p.start<=s).sort((a,b)=>b.start.localeCompare(a.start))[0];return p?{start:p.start,day:delta(s,p.start)+1,bleeding:!!periodOn(d,s)}:null}
 export function periodRecord(d,p,today){if(!validDate(p.start)||!validDate(p.end)||p.start>p.end||p.end>today)throw Error('Choose valid dates up to today, with the start first.');if(d.periods.some(x=>x.id!==p.id&&x.start<=p.end&&x.end>=p.start))throw Error('Those dates overlap a saved entry. Edit that entry instead.');const kind=p.kind==='bleeding'?'bleeding':'period';d.periods=[...d.periods.filter(x=>x.id!==p.id),{...p,kind}].sort((a,b)=>b.start.localeCompare(a.start))}

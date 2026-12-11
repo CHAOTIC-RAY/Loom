@@ -1,0 +1,65 @@
+/* Date marks use separate layers so none disappears when dates overlap. */
+:root{
+ --cal-period:#f3d4e3;--cal-period-ink:#311f32;
+ --cal-bleeding:#a76184;--cal-ovulation:#873656;--cal-symbol-ink:#fff8fa;
+ --cal-marker-seam:#fff8fb;--cal-ring:var(--loom-day-line);
+}
+:root[data-theme=dark]{
+ --cal-period:#653953;--cal-period-ink:#f7eaf3;
+ --cal-bleeding:#db9ab9;--cal-ovulation:#de8db2;--cal-symbol-ink:#301725;
+ --cal-marker-seam:#2c2331;--cal-ring:var(--loom-day-line);
+}
+.calendar-date-badge{
+ position:relative;isolation:isolate;display:grid;place-items:center;width:36px;max-width:100%;
+ height:36px;border-radius:10px;line-height:1;color:inherit;font-variant-numeric:tabular-nums
+}
+.calendar-date-art{position:absolute;pointer-events:none}
+.calendar-period-shape,.calendar-bleeding-shape{inset:2px 0;border-radius:9px}
+.calendar-period-shape{background:var(--cal-period)}
+.calendar-bleeding-shape{border:1.5px dashed var(--cal-bleeding)}
+.calendar-ovulationEstimate-shape{width:24px;height:24px;border-radius:50%;background:var(--cal-ovulation)}
+.calendar-sex-shape{
+ inset:0;width:100%;height:100%;overflow:visible;fill:var(--cal-ovulation);stroke:none;
+}
+/* In a combined date the heart holds the number; the circle sits beside it. */
+.calendar-date-badge:has(.calendar-sex-shape) .calendar-ovulationEstimate-shape{
+ inset:0 0 auto auto;width:12px;height:12px;box-sizing:border-box;z-index:1;
+ border:1.5px solid var(--cal-marker-seam)
+}
+.calendar-date-badge:has(.calendar-sex-shape) .calendar-date-number{transform:translateY(-1px)}
+.calendar-date-number{position:relative;font-weight:700}
+.calendar-period-shape~.calendar-date-number{color:var(--cal-period-ink)}
+.calendar-ovulationEstimate-shape~.calendar-date-number,.calendar-sex-shape~.calendar-date-number{color:var(--cal-symbol-ink)}
+.bloom-week .day[aria-pressed=true],:root[data-theme] button.insight-day[aria-pressed=true]{
+ outline:1.5px solid var(--cal-ring);outline-offset:-2px
+}
+.bloom-week .day:focus-visible,:root[data-theme] button.insight-day:focus-visible{outline:2px solid var(--plum);outline-offset:-1px}
+.bloom-week .current .calendar-date-badge::after{
+ content:"";position:absolute;bottom:0;width:4px;height:4px;border-radius:50%;background:var(--loom-day-line)
+}
+.bloom-week .day:hover .calendar-date-badge:not(:has(.calendar-date-art)){background:var(--loom-blossom-soft)}
+:root[data-theme] button.insight-day{grid-template-rows:auto;min-height:45px;padding:2px 0;background:transparent}
+:root[data-theme] button.insight-day:not(.other-month):hover{background:var(--loom-blossom-soft)}
+button.insight-day.current,:root[data-theme=dark] button.insight-day.current{border-color:var(--cal-ring)}
+:root[data-theme=light] button.insight-day[aria-pressed=true],:root[data-theme=dark] button.insight-day[aria-pressed=true]{
+ background:var(--loom-blossom-soft);border-color:transparent;color:var(--ink)
+}
+.cal-legend{gap:4px 12px}
+.cal-legend li{display:inline-flex;align-items:center;gap:4px}
+.cal-legend .calendar-date-badge{width:21px;height:21px}
+.cal-legend .calendar-period-shape,.cal-legend .calendar-bleeding-shape{inset:4px 1px;border-radius:5px}
+.cal-legend .calendar-ovulationEstimate-shape{width:11px;height:11px}
+.calendar-marker-hint{font-size:.76rem;margin:0}
+.cal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:359px){
+ .calendar-date-badge{width:33px;height:33px}
+ .calendar-ovulationEstimate-shape{width:22px;height:22px}
+ .cal-legend .calendar-ovulationEstimate-shape{width:11px;height:11px}
+}
+@media(forced-colors:active){
+ .calendar-date-art{forced-color-adjust:none}
+ .calendar-date-number{forced-color-adjust:none;color:CanvasText}
+ .calendar-period-shape~.calendar-date-number{color:var(--cal-period-ink)}
+ .calendar-ovulationEstimate-shape~.calendar-date-number,.calendar-sex-shape~.calendar-date-number{color:var(--cal-symbol-ink)}
+ .cal-legend{color:CanvasText}
+}

@@ -234,7 +234,7 @@ export const guides=[
     "art": "✧",
     "short": "Dates can help you ask questions, not determine odds.",
     "body": [
-      "A period record can help describe your cycle. Loom does not infer ovulation, pregnancy probability or days that are safe for unprotected sex from recorded dates.",
+      "Loom can show a rough ovulation estimate from recent cycle dates. It cannot confirm ovulation, estimate your chance of pregnancy or tell you when unprotected sex is safe.",
       "Visit the source for information about periods and fertility and speak with a clinician about questions specific to you."
     ],
     "source": "https://www.nhs.uk/conditions/periods/fertility-in-the-menstrual-cycle/",

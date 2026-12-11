@@ -58,7 +58,7 @@ export function parseCheckinReply(input,key,allowDesire=false){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,saveDateMarkers,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
@@ -238,6 +238,10 @@ export function launchCheckin(date,H,startTopic){
    const badge=logged[id]?node('span',null,'talk-saved'):null;badge?.setAttribute('aria-hidden','true');
    add(b,floralIcon(id==='desire'?glyph:id,'talk-glyph'),node('span',t),badge);tiles.append(b);
   }
+  if(!getData().settings.demo&&typeof saveDateMarkers==='function'){
+   const t=button('Private date markers',()=>ask('calendar'),'talk-tile calendar');
+   t.prepend(floralIcon('calendar','talk-glyph'));tiles.append(t);
+  }
   footer.append(button(changed?'Done':'Not now',close,'quiet'));
   if(Object.keys(current).length)footer.append(button('Remove check-in…',()=>{
    if(pending)return;
@@ -349,7 +353,7 @@ export function launchCheckin(date,H,startTopic){
  }
  function display(prompt,key='home'){
   cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
-  replyTopic=key;replyDock.hidden=journalMode||key==='notes';
+  replyTopic=key;replyDock.hidden=journalMode||key==='notes'||key==='calendar';
   replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';
   scene.classList.toggle('has-reply',!replyDock.hidden);
   scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
@@ -378,7 +382,36 @@ export function launchCheckin(date,H,startTopic){
   if(val===''||(Array.isArray(val)&&!val.length&&key!=='symptoms'))delete row[key];else row[key]=val;
   if(row.mood||row.energy||row.flow||row.notes||row.desire||Array.isArray(row.symptoms))x.entries[date]=row;else delete x.entries[date];
  }}
+ function showDateMarkers(){
+  if(getData().settings.demo||typeof saveDateMarkers!=='function'){choose();return}
+  display('Private date markers','calendar');
+  const state=getData().calendarMarks?.[date]||{};
+  const form=node('form',null,'talk-form');
+  const help=node('p','These marks stay on this device and are not included in backups. A manual ovulation estimate replaces the calendar estimate for that cycle. Neither confirms ovulation.','talk-hint');help.id='private-calendar-marker-help';
+  const opts=node('fieldset',null,'talk-choices');opts.setAttribute('aria-label','Date markers');opts.setAttribute('aria-describedby',help.id);
+  const fields=[['sex','Sex logged'],['ovulationEstimate','Ovulation estimate']].map(([key,text])=>{
+   const input=field('checkbox',key,'yes');input.checked=state[key]===true;
+   opts.append(add(node('label',null,'choice'),input,node('span',text)));return input;
+  });
+  const action=node('button','Save date markers','primary');action.type='submit';
+  add(form,help,opts,action);answers.append(form);
+  form.onsubmit=async event=>{
+   event.preventDefault();if(pending||!form.reportValidity())return;
+   pending=true;action.disabled=true;closeButton.disabled=true;scene.setAttribute('aria-busy','true');
+   try{
+    await saveDateMarkers(date,Object.fromEntries(fields.map(item=>[item.name,item.checked])));
+    if(scene.isConnected){
+     changed=true;display('Private date markers saved.','calendar');
+     answers.append(node('p','Saved on this device. You can clear a mark here whenever you like.','talk-hint'));
+     footer.append(primary('Done',close),button('Edit marks',showDateMarkers));
+    }
+   }catch(errorSave){if(scene.isConnected)error.textContent=errorSave.message||'Could not save the date markers.'}
+   finally{pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');if(action.isConnected)action.disabled=false;onSettled()}
+  };
+  footer.append(button('Back',()=>{if(!pending)choose()}));
+ }
  function ask(key,part=0,typedValues=null,noteDraft){
+  if(key==='calendar'){showDateMarkers();return}
   if(key==='desire'&&!canLogDesire()){if(journalMode)journalComposer();else choose();return}
   if(key==='pill'){
    const now=M.dateKey(),pack=M.packDay(getData(),pillDate),status=getData().pills[pillDate];
