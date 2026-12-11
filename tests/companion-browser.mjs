@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -36,7 +37,7 @@ try{
  // Synthetic local relay. The test never contacts Loom production or shares personal data.
  await send('Page.addScriptToEvaluateOnNewDocument',{source:"if(location.search.includes('native-partner'))window.LoomAndroid={\n   permission:()=> 'allowed',systemDark:()=>false,\n   copyPartnerCode:code=>{window.__copiedPartner=code;return true},\n   requestPartnerShare:(id,action,slot,owner,iv,ciphertext,resumeOnly)=>{\n    const history=JSON.parse(sessionStorage.getItem('native-test-calls')||'[]');\n    history.push({action,slot,owner,iv,ciphertext,resumeOnly});\n    sessionStorage.setItem('native-test-calls',JSON.stringify(history));\n    const key='mock-partner-'+slot,record=JSON.parse(sessionStorage.getItem(key)||'null');\n    let status=200,result;\n    if(action==='read'){\n     if(!record){status=404;result={error:'not_found'}}\n     else result={snapshot:{iv:record.iv,ciphertext:record.ciphertext}};\n    }else if(action==='publish'){\n     sessionStorage.setItem(key,JSON.stringify({iv,ciphertext,owner}));result={ok:true};\n    }else if(action==='revoke'){\n     if(record?.owner!==owner){status=404;result={error:'not_found'}}\n     else{sessionStorage.removeItem(key);result={ok:true}}\n    }\n    queueMicrotask(()=>window.loomPartnerShareResult(id,status,JSON.stringify(result)));\n    return true;\n   }\n  };"+"if(location.search.includes('native-preview'))window.LoomAndroid={permission:()=>\"allowed\"};window.__relay=[];const real=window.fetch;window.fetch=(input,init)=>{if(input==='/api/partner-share'){window.__relay.push(init.body);return Promise.resolve(new Response(JSON.stringify({snapshot:null}),{headers:{'Content-Type':'application/json'}}));}return real.call(window,input,init)};"});
  await resize(390,844);await send('Page.navigate',{url:base});await see('Welcome to Loom');
- await press('Skip tour');await see('Make Loom yours');await press('Skip setup');await page('Today');
+ await press('Skip tour');await completeWelcomeName(ev);await see("Let's make Loom yours");await press('Skip setup');await page('Today');
  await ev("(async()=>{const store=await import('/storage.js');const {dateKey}=await import('/model.js');await store.transact(s=>{s.entries[dateKey()]={notes:'synthetic cycle tracker note'}});return 1})()");
  await send('Page.reload');await page('Today');
  await press('Tools','#tabs');await page('Tools');

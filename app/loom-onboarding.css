@@ -1,320 +1,115 @@
-/* First-run preferences: friendly choices, no container around the question. */
-.loom-profile-setup {display:grid;gap:9px;min-width:0}
-.loom-profile-progress {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px}
-.loom-profile-progress i {min-height:4px;background:var(--rule);border-radius:99px}
-.loom-profile-progress i[data-progress=done] {background:color-mix(in srgb,var(--accent) 58%,var(--rule))}
-.loom-profile-progress i[data-progress=current] {background:var(--accent)}
-.loom-profile-question {
- font-size:clamp(1.45rem,5vw,1.92rem);line-height:1.12;letter-spacing:-.03em;
-}
-/* A non-tabbable heading receives focus only to announce the new question. */
-.loom-profile-question:focus {outline:none}
-.loom-profile-setup>p.muted {font-size:.88rem;line-height:1.42}
-.loom-profile-choices {
- border:0;padding:0;min-inline-size:0;display:grid;gap:7px;margin:3px 0;
-}
-.loom-profile-option {
- display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
- gap:9px;padding:8px 11px;border:1px solid var(--rule);border-radius:15px;
- color:var(--ink);background:var(--white);min-height:52px;font-size:.9rem;font-weight:580;
- line-height:1.27;cursor:pointer;transition:background-color 130ms,border-color 130ms;
-}
-.loom-profile-symbol {
- width:30px;height:30px;display:grid;place-items:center;border-radius:10px;
- color:var(--plum);background:var(--lav);
-}
-.loom-profile-symbol svg {width:18px;height:18px}
-.loom-profile-option:nth-child(3n+2) .loom-profile-symbol {background:var(--sage)}
-.loom-profile-option:nth-child(3n+3) .loom-profile-symbol {background:var(--rose)}
-.loom-profile-option:hover {border-color:var(--plum)}
-.loom-profile-option:has(input:checked) {border-color:var(--accent);background:color-mix(in srgb,var(--white) 48%,var(--rose))}
-.loom-profile-option input {width:17px;height:17px;margin:0;accent-color:var(--accent)}
-.loom-profile-option span {overflow-wrap:anywhere}
-.loom-profile-actions,.loom-profile-skips {display:flex;justify-content:flex-end;gap:5px 8px;flex-wrap:wrap}
-.loom-profile-actions .primary {min-width:min(100%,132px)}
-.loom-profile-actions .quiet {margin-inline-end:auto}
-.loom-profile-setup .loom-profile-text {
- border-color:transparent;background:transparent;color:var(--plum);font-size:.78rem;
- padding-inline:7px;text-decoration:underline;text-underline-offset:.19em;
-}
-.loom-profile-setup .loom-profile-text:hover {background:var(--lav)}
-.loom-profile-setup>p.loom-profile-privacy {margin-top:-4px;font-size:.75rem}
-@media(min-width:560px) {
- .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]) {grid-template-columns:repeat(2,minmax(0,1fr))}
- .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]) .loom-profile-option:last-child:nth-child(odd) {grid-column:1/-1}
-}
-
-/* A true setup page. The rest of the app is not mounted behind it. */
+/* A single, quiet question at a time. Extras stay closed until requested. */
 #app:has(#main[data-page=Setup]) {
- --loom-setup-gutter:clamp(15px,5vw,64px);--loom-setup-max:1220px;
+ --loom-setup-gutter:clamp(16px,5vw,54px);
  display:block;width:100%;max-width:none;min-height:100dvh;padding:0;background:var(--paper);
 }
 #app>#main[data-page=Setup] {
- display:flex;flex-direction:column;min-height:100dvh;width:100%;max-width:none;
- margin:0;padding:0;scroll-padding-block:84px 100px;
+ display:flex;flex-direction:column;min-height:100dvh;min-height:100svh;width:100%;max-width:none;
+ margin:0;padding:0;scroll-padding-block:16px;
 }
 .loom-profile-header {
- position:sticky;inset-block-start:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;
- width:100%;padding:calc(10px + env(safe-area-inset-top)) max(var(--loom-setup-gutter),calc((100% - var(--loom-setup-max))/2)) 10px;
- background:var(--paper);border-block-end:1px solid var(--rule);
+ display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;
+ padding:calc(4px + env(safe-area-inset-top)) max(var(--loom-setup-gutter),calc((100% - 936px)/2)) 4px;
+ border-block-end:1px solid var(--rule);
 }
-.loom-profile-header .eyebrow {margin-block-end:2px}
-.loom-profile-header h1 {font-size:clamp(1.27rem,3vw,1.72rem);line-height:1.07;letter-spacing:-.025em}
+.loom-profile-header h1 {font-size:1.04rem;font-weight:650;line-height:1.25;letter-spacing:-.015em}
+.loom-profile-header .close{min-width:44px;min-height:44px}
 .loom-profile-header .close svg {width:18px;height:18px}
-
 .loom-profile-setup {
- --loom-guide-glow:#f0b2c4;--loom-guide-angle:-2deg;--loom-guide-orbit:-11deg;
- flex:1;display:grid;grid-template-columns:minmax(0,1fr);
- align-content:start;gap:5px;width:min(100%,var(--loom-setup-max));margin-inline:auto;
- padding:2px var(--loom-setup-gutter) max(8px,env(safe-area-inset-bottom));
+ position:relative;flex:1;display:grid;grid-template-columns:minmax(0,1fr);
+ align-content:start;gap:14px;width:min(100%,34rem);margin-inline:auto;
+ padding:18px var(--loom-setup-gutter) calc(20px + env(safe-area-inset-bottom));
 }
-.loom-profile-setup[data-step=pillTracking] {--loom-guide-glow:#bccba4;--loom-guide-angle:4deg;--loom-guide-orbit:17deg}
-.loom-profile-setup[data-step=context] {--loom-guide-glow:#c7b1dc;--loom-guide-angle:-6deg;--loom-guide-orbit:37deg}
-.loom-profile-setup[data-step=checkinStyle] {--loom-guide-glow:#ecc5a8;--loom-guide-angle:5deg;--loom-guide-orbit:-29deg}
-.loom-profile-setup[data-step=memoryTopics] {--loom-guide-glow:#d9aad3;--loom-guide-angle:-4deg;--loom-guide-orbit:27deg}
-
 .loom-profile-character {
- display:grid;grid-template-rows:1fr auto;place-items:center;position:relative;isolation:isolate;
- margin:0;min-inline-size:0;min-block-size:0;color:var(--ink);pointer-events:none;
+ position:absolute;inset-block-start:8px;inset-inline-end:var(--loom-setup-gutter);display:grid;place-items:center;
+ width:54px;height:54px;margin:0;pointer-events:none;
 }
-.loom-profile-character::before {
- content:'';position:absolute;z-index:-2;inset:0 0 10%;
- background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--loom-guide-glow) 48%,transparent),transparent);
- transition:background-color .3s ease;
+.loom-profile-peony {display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.loom-profile-setup[data-step=intro] {padding-block-start:clamp(18px,5vh,44px);gap:18px}
+.loom-profile-setup[data-step=intro] .loom-profile-character {
+ position:relative;inset:auto;justify-self:start;width:clamp(96px,30vw,136px);height:auto;
 }
-.loom-profile-peony {
- width:clamp(108px,26vw,155px);height:auto;aspect-ratio:1;object-fit:contain;
- rotate:var(--loom-guide-angle);
- filter:drop-shadow(0 8px 15px color-mix(in srgb,var(--ink) 22%,transparent));
- animation:var(--setup-portrait-motion,loom-guide-float) var(--setup-portrait-time,2.35s) cubic-bezier(.46,.06,.44,.97) var(--setup-portrait-repeats,2) both;
+.loom-profile-content{display:grid;gap:16px;min-width:0;align-content:start}
+.loom-profile-progress{display:grid;gap:8px;margin-inline-end:66px;min-height:41px;align-content:center}
+.loom-profile-progress-label{display:flex;justify-content:space-between;gap:8px;color:var(--quiet);font-size:.78rem;font-weight:650}
+.loom-profile-progress progress{
+ appearance:none;display:block;width:100%;height:4px;border:0;border-radius:6px;overflow:hidden;
+ color:var(--plum);background:var(--rule);
 }
-.loom-profile-character figcaption {
- margin-block:-3px 2px;font:italic clamp(.82rem,3vw,1.12rem)/1.25 Georgia,serif;color:var(--quiet);
- text-align:center;
+.loom-profile-progress progress::-webkit-progress-bar{background:var(--rule)}
+.loom-profile-progress progress::-webkit-progress-value{background:var(--plum);border-radius:6px}
+.loom-profile-progress progress::-moz-progress-bar{background:var(--plum);border-radius:6px}
+.loom-profile-prompt{display:grid;gap:10px;min-width:0;animation:loom-setup-enter .22s ease-out both}
+.loom-profile-question{
+ font-size:clamp(1.72rem,6vw,2.65rem);line-height:1.09;letter-spacing:-.045em;text-wrap:balance;
 }
-.loom-profile-orbit {
- position:absolute;z-index:-1;display:block;inset:8% 21% 16%;
- border:1px dashed color-mix(in srgb,var(--plum) 36%,transparent);border-radius:50%;
- transform:rotate(var(--loom-guide-orbit));animation:loom-guide-orbit .52s cubic-bezier(.22,.74,.24,1) both;
+.loom-profile-question:focus{outline:none}
+.loom-profile-prompt p.muted,.loom-profile-reflection p{font-size:.88rem;line-height:1.43}
+.loom-profile-intro-copy{max-inline-size:34ch;font-size:clamp(1rem,3.4vw,1.14rem);line-height:1.47}
+.loom-profile-intro-note{margin-block-start:2px}
+.loom-profile-reflection{display:grid;gap:8px;min-inline-size:0}
+.loom-profile-footer .error:empty{display:none}
+.loom-profile-choices{border:0;padding:0;min-inline-size:0;display:grid;gap:6px;margin:0}
+.loom-profile-option {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;
+ min-height:46px;padding:8px 13px;border:1px solid var(--rule);border-radius:12px;
+ color:var(--ink);background:var(--white);font-size:.94rem;font-weight:570;line-height:1.24;
+ cursor:pointer;transition:background-color .13s,border-color .13s;
 }
-.loom-profile-petal {
- position:absolute;display:grid;place-items:center;inset:13% 3% auto auto;
- width:29px;aspect-ratio:1;border-radius:10px;color:var(--plum);background:var(--lav);
- border:1px solid color-mix(in srgb,var(--plum) 20%,transparent);
+.loom-profile-option:hover{border-color:var(--plum)}
+.loom-profile-option:has(input:checked){border-color:var(--plum);background:color-mix(in srgb,var(--white) 45%,var(--rose))}
+.loom-profile-option:has(input:focus-visible){outline:2px solid var(--plum);outline-offset:2px}
+.loom-profile-option input{width:17px;height:17px;margin:0;accent-color:var(--plum)}
+.loom-profile-option span{overflow-wrap:anywhere}
+.loom-profile-reflection p{max-inline-size:55ch}
+.loom-profile-disclosure{min-inline-size:0;border-block-start:1px solid var(--rule)}
+.loom-profile-disclosure summary{
+ list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;
+ color:var(--plum);font-size:.88rem;font-weight:650;cursor:pointer;
 }
-.loom-profile-petal svg {width:59%;height:59%}
-.loom-profile-petal.side-petal {
- inset:auto auto 13% 3%;width:23px;background:var(--rose);opacity:.82;
+.loom-profile-disclosure summary::-webkit-details-marker{display:none}
+.loom-profile-disclosure-mark::before{content:'+';font-size:1.1rem}
+.loom-profile-disclosure[open] .loom-profile-disclosure-mark::before{content:'\2212'}
+.loom-profile-disclosure .loom-setup-memory-title,.loom-profile-disclosure .loom-setup-materials-title{
+ position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);
 }
-.loom-profile-spark {
- position:absolute;inset:3% auto auto 19%;width:6px;aspect-ratio:1;rotate:45deg;
- border-radius:2px;background:var(--accent);opacity:.65;
+.loom-profile-footer{display:grid;gap:2px}
+.loom-profile-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}
+.loom-profile-actions :is(.primary,.loom-profile-back){min-height:46px}
+.loom-profile-actions .primary:only-child{grid-column:1/-1}
+.loom-profile-text,.loom-profile-footer .loom-profile-text {
+ min-height:44px;border-color:transparent;background:transparent;color:var(--plum);font-weight:650;
 }
-.loom-profile-content {display:grid;gap:9px;align-content:start;min-inline-size:0}
-.loom-profile-prompt {display:grid;gap:8px;animation:loom-guide-question .28s cubic-bezier(.22,.74,.24,1) both}
-.loom-profile-question {font-size:clamp(1.6rem,5.6vw,2.85rem)}
-.loom-profile-prompt>p.muted {font-size:.88rem;line-height:1.42}
-.loom-profile-prompt>p.loom-profile-privacy {margin-block-start:-4px;font-size:.75rem}
-.loom-profile-prompt>p.loom-profile-memory-note {font-size:.8rem}
-.loom-profile-content>.loom-profile-progress {width:100%;max-inline-size:15rem}
-.loom-profile-footer {
- position:sticky;inset-block-end:0;z-index:2;display:grid;
- grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;
- padding-block:4px 6px;background:var(--paper);
-}
-.loom-profile-footer .error {grid-column:1/-1}
-.loom-profile-footer .loom-profile-actions {grid-area:2/2}
-.loom-profile-footer .loom-profile-skips {grid-area:2/1;justify-content:flex-start}
-.loom-profile-footer .primary {min-width:104px}
-@keyframes loom-guide-question {
- from {opacity:0;transform:translateY(10px)}
- to {opacity:1;transform:translateY(0)}
-}
-@keyframes loom-guide-float {
- 0%,100% {transform:translateY(0) scale(1)}
- 48% {transform:translateY(-6px) scale(1.014)}
-}
-@keyframes loom-guide-orbit {
- from {opacity:0;transform:rotate(calc(var(--loom-guide-orbit) - 25deg)) scale(.84)}
- to {opacity:1;transform:rotate(var(--loom-guide-orbit)) scale(1)}
-}
-
-@media (min-width:760px) {
- .loom-profile-setup {
-  grid-template-columns:minmax(0, .93fr) minmax(0, 1.07fr);gap:clamp(22px,5vw,92px);
-  align-items:center;align-content:center;padding-block:clamp(12px,3vh,36px);
+.loom-profile-footer .loom-profile-text{justify-self:center}
+.loom-profile-text:hover{background:var(--lav)}
+@keyframes loom-setup-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(min-width:761px){
+ .loom-profile-setup,.loom-profile-setup[data-step=intro]{
+  grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:center;align-content:center;
+  gap:clamp(24px,6vw,82px);width:min(100%,64rem);padding-block:clamp(20px,5vh,55px);
  }
- .loom-profile-character {
-  grid-template-rows:1fr auto;justify-self:center;width:100%;
-  gap:3px;
+ .loom-profile-setup .loom-profile-character,.loom-profile-setup[data-step=intro] .loom-profile-character{
+  position:relative;inset:auto;justify-self:center;isolation:isolate;width:min(100%,260px,42vh);height:auto;
  }
- .loom-profile-peony {width:min(93%,390px,58dvh)}
- .loom-profile-orbit {inset:11% 6% 13%}
- .loom-profile-petal {width:clamp(32px,4.2vw,53px);border-radius:15px}
- .loom-profile-petal.side-petal {width:clamp(25px,3.4vw,44px)}
- .loom-profile-character figcaption {font-size:clamp(.97rem,2.4vw,1.44rem)}
- .loom-profile-content {gap:13px}
- .loom-profile-footer {position:static}
-}
-@media (max-width:359px) {
- .loom-profile-setup .loom-profile-option {min-height:46px}
- .loom-profile-footer {display:flex;flex-wrap:wrap;justify-content:space-between}
- .loom-profile-footer .error {flex-basis:100%}
- .loom-profile-footer .loom-profile-actions {margin-inline-start:auto}
-}
-@media (prefers-reduced-motion:reduce){
- .loom-profile-setup :is(.loom-profile-prompt,.loom-profile-peony,.loom-profile-orbit) {animation:none}
-}
-:root[data-reduced=true] .loom-profile-setup :is(.loom-profile-prompt,.loom-profile-peony,.loom-profile-orbit) {animation:none}
-
-@media (min-width:760px) and (max-height:600px) {
- .loom-profile-setup {padding-block:12px}
- .loom-profile-question {font-size:clamp(1.58rem,5.7vh,2.08rem)}
- .loom-profile-content,.loom-profile-prompt {gap:7px}
- .loom-profile-option {min-height:46px}
- .loom-profile-character figcaption {font-size:.99rem}
-}
-
-
-/* Setup dialogue: the question, suggested cards and typed reply share one turn. */
-.loom-profile-setup .loom-profile-prompt {gap:7px}
-.loom-profile-fields{display:grid;gap:6px;min-width:0}
-.loom-profile-fields .loom-profile-question{font-size:clamp(1.36rem,4.9vw,2.3rem)}
-.loom-profile-fields>p.muted{font-size:.81rem;line-height:1.34}
-.loom-profile-fields>p.loom-profile-privacy,.loom-profile-fields>p.loom-profile-memory-note{font-size:.72rem}
-.loom-profile-fields .loom-profile-option{min-height:46px;padding-block:5px}
-@media (max-width:759px){
- .loom-profile-setup .loom-profile-character{display:none}
- .loom-profile-setup .loom-profile-footer{position:static}
- .loom-profile-setup{padding-block-start:8px}
- .loom-profile-content>.loom-profile-progress{max-inline-size:none}
- .loom-profile-fields .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){
-  grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+ .loom-profile-character::before{
+  content:'';position:absolute;z-index:-1;inset:-10%;border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 32%,transparent),transparent);
  }
- .loom-profile-fields .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]) .loom-profile-option:last-child:nth-child(odd){grid-column:1/-1}
- .loom-profile-fields .loom-profile-option{padding:5px 6px;gap:5px;font-size:.81rem}
- .loom-profile-fields .loom-profile-symbol{width:23px;height:23px;border-radius:8px}
- .loom-profile-fields .loom-profile-symbol svg{width:15px;height:15px}
- .loom-profile-fields .loom-profile-option input{width:15px;height:15px}
+ .loom-profile-progress{margin-inline-end:0}
 }
-@media (max-width:310px){
- .loom-profile-fields .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){grid-template-columns:1fr}
+@media(max-width:370px){
+ .loom-profile-setup{gap:10px;padding-block-start:13px}
+ .loom-profile-content{gap:13px}
+ .loom-profile-choices{gap:5px}
+ .loom-profile-question{font-size:clamp(1.55rem,6.2vw,1.72rem)}
 }
-@media (min-width:760px) and (max-height:600px){
- .loom-profile-setup .loom-profile-prompt,.loom-profile-setup .loom-profile-content{gap:5px}
- .loom-profile-fields{padding-block:7px;gap:4px}
- .loom-profile-fields .loom-profile-question{font-size:clamp(1.44rem,5vh,1.93rem)}
- .loom-profile-fields .loom-profile-option{min-height:44px}
-}
+@media(prefers-reduced-motion:reduce){.loom-profile-prompt{animation:none}.loom-profile-option{transition:none}}
+:root[data-reduced=true] .loom-profile-prompt{animation:none}
 
-@media (min-width:760px) and (max-height:600px){
- .loom-profile-setup{padding-block:5px}
- .loom-profile-fields .loom-profile-choices{margin-block:0}
-}
-
-@media (max-width:759px) and (max-height:490px){
- #main[data-page=Setup] :is(.loom-profile-footer,.loom-profile-header){position:static}
-}
-
-
-/* The question sets Loom's own expression, not the person's inferred mood. */
-.loom-profile-character[data-pose=focused]{
- --loom-guide-glow:#c1d89d;--loom-guide-angle:2deg;
- --setup-portrait-motion:loom-portrait-nod;--setup-portrait-time:1.5s;--setup-portrait-repeats:1;
-}
-.loom-profile-character[data-pose=gentle]{
- --loom-guide-glow:#edb4a9;--loom-guide-angle:-4deg;
- --setup-portrait-motion:loom-portrait-breathe;--setup-portrait-time:2.75s;--setup-portrait-repeats:1;
-}
-.loom-profile-character[data-pose=reflective]{
- --loom-guide-glow:#c2b1e8;--loom-guide-angle:-7deg;
- --setup-portrait-motion:loom-portrait-sway;--setup-portrait-time:2.4s;--setup-portrait-repeats:1;
-}
-.loom-profile-character[data-pose=celebrate]{
- --loom-guide-glow:#fad5a2;--loom-guide-angle:6deg;
- --setup-portrait-motion:loom-portrait-rise;--setup-portrait-time:1.75s;--setup-portrait-repeats:1;
-}
-.loom-profile-character[data-pose=celebrate] .loom-profile-peony{translate:0 -7px;scale:1.028}
-.loom-profile-celebration{position:absolute;inset:10% 10% 21%;pointer-events:none}
-.loom-profile-celebration i{
- position:absolute;display:block;width:clamp(7px,1.2vw,14px);aspect-ratio:1;
- background:color-mix(in srgb,var(--accent) 48%,#efce91);
- clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
- animation:loom-portrait-spark 1.05s ease-out both;
-}
-.loom-profile-celebration i:nth-child(1){inset:16% auto auto 10%;rotate:-10deg}
-.loom-profile-celebration i:nth-child(2){inset:auto 9% 24% auto;animation-delay:.14s;rotate:10deg}
-.loom-profile-celebration i:nth-child(3){inset:8% 14% auto auto;animation-delay:.28s;scale:.7}
-@keyframes loom-portrait-nod {
- 0%,100%{transform:translateY(0) rotate(0)}
- 22%{transform:translateY(3px) rotate(2deg)}
- 47%{transform:translateY(-3px) rotate(-1deg)}
- 68%{transform:translateY(1px)}
-}
-@keyframes loom-portrait-breathe {
- 0%,100%{transform:translateY(0) scale(1)}
- 52%{transform:translateY(-4px) scale(1.023)}
-}
-@keyframes loom-portrait-sway {
- 0%,100%{transform:translate3d(0,0,0) rotate(0)}
- 38%{transform:translate3d(-4px,-3px,0) rotate(-1.7deg)}
- 71%{transform:translate3d(3px,-2px,0) rotate(1deg)}
-}
-@keyframes loom-portrait-rise {
- 0%,100%{transform:translate3d(0,0,0) scale(1)}
- 38%{transform:translate3d(0,-11px,0) scale(1.026)}
- 68%{transform:translate3d(0,1px,0) scale(.995)}
-}
-@keyframes loom-portrait-spark {
- 0%{opacity:0;transform:translateY(7px) scale(.4)}
- 60%{opacity:1;transform:translateY(-2px) scale(1.18)}
- 100%{opacity:.83;transform:none}
-}
-@media (prefers-reduced-motion:reduce){.loom-profile-celebration i{animation:none}}
-:root[data-reduced=true] .loom-profile-celebration i{animation:none}
-
-/* Optional cloud reflection permission is independent of saved setup answers. */
-.loom-profile-cloud-reflection {
- display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;
- min-inline-size:0;min-height:44px;padding:9px 10px;border:1px solid var(--rule);
- border-radius:14px;background:var(--white);color:var(--ink);cursor:pointer;
-}
-.loom-profile-cloud-reflection:hover {border-color:var(--plum)}
-.loom-profile-cloud-reflection:has(input:checked) {border-color:var(--accent)}
-.loom-profile-cloud-reflection:has(input:focus-visible) {outline:2px solid var(--plum);outline-offset:2px}
-.loom-profile-cloud-reflection input {width:17px;height:17px;margin:3px 0 0;accent-color:var(--accent)}
-.loom-profile-cloud-reflection>span {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
-.loom-profile-cloud-reflection strong {font-size:.86rem;line-height:1.24}
-.loom-profile-cloud-reflection .muted {font-size:.76rem;line-height:1.35}
-
-/* The only required setup answer; never part of the cloud reflection category. */
-.loom-profile-name {
- display:grid;grid-template-columns:minmax(0,1fr) minmax(5.8rem,1fr);gap:3px 8px;align-items:center;
- border:1px solid var(--rule);border-radius:14px;padding:6px 8px;background:var(--white);min-inline-size:0;
-}
-.loom-profile-name label{display:block;font-size:.87rem;font-weight:650;line-height:1.18}
-.loom-profile-name input{width:100%;min-width:0;min-height:40px;padding:4px 8px;font-size:1rem;scroll-margin-block:86px 80px}
-.loom-profile-name input[aria-invalid=true]{border-color:var(--accent)}
-.loom-profile-name p{grid-column:1/-1;margin:0;font-size:.72rem;line-height:1.32;overflow-wrap:anywhere}
-.loom-profile-name .error:empty{display:none}
-@media (min-width:900px) and (max-height:600px){
- .loom-profile-fields .loom-profile-choices[data-question=goals]{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
- .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-option:last-child:nth-child(odd){grid-column:auto}
- .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-option{gap:5px;padding-inline:6px}
- .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-symbol{width:24px;height:24px}
- .loom-profile-fields .loom-profile-choices[data-question=goals] .loom-profile-symbol svg{width:15px;height:15px}
- .loom-profile-name{padding-block:3px}
- .loom-profile-setup[data-step=goals] :is(.loom-profile-prompt,.loom-profile-fields){gap:3px}
- .loom-profile-setup[data-step=goals] .loom-profile-footer{padding-block:1px 4px}
-}
-
-@media (max-width:759px) and (min-height:491px) and (max-height:680px){
- .loom-profile-setup[data-step=goals] .loom-profile-footer{position:sticky}
- .loom-profile-setup[data-step=goals]:has(#loom-setup-first-name:focus,#loom-setup-memory-text:focus) .loom-profile-footer{position:static}
-}
-
-@media (min-width:900px) and (max-height:600px){
- .loom-profile-fields{padding-block:0}
- .loom-setup-memory{padding-block-start:0;gap:4px}
- .loom-setup-memory textarea{block-size:52px;min-block-size:44px}
+@media(min-width:900px) and (max-height:620px){
+ .loom-profile-setup{padding-block:13px}
+ .loom-profile-content{gap:11px}
+ .loom-profile-prompt{gap:8px}
+ .loom-profile-question{font-size:clamp(1.75rem,5.5vh,2.15rem)}
+ .loom-profile-choices:is([data-question=goals],[data-question=memoryTopics]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }

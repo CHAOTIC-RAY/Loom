@@ -1,5 +1,6 @@
 import { floralIcon } from './floral-icons.js';
 import { resolveMascotAppearance } from './mascot.js';
+import { normalizeMemory } from './model.js';
 
 const stops = [
  {
@@ -34,22 +35,75 @@ const accents = [
  ['luteal','After ovulation'],
 ];
 
-export function launchWelcomeTour({main,node,add,button,primary,onFinish}) {
- let step=0, finishing=false, bloomIndex=0, accent='';
+export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+ let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0, accent='';
+ let nameDraft=normalizeMemory({name:firstName}).name;
  const shell=node('section',null,'loom-welcome-tour');
  shell.setAttribute('aria-labelledby','loom-welcome-title');
  main.append(shell);
- function finish() {
+ function exit(){
+  if(!finishing)onExit?.();
+ }
+ shell.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&onExit&&!finishing){event.preventDefault();exit();}
+ });
+ function toName(){
   if(finishing)return;
-  finishing=true;
-  shell.setAttribute('aria-busy','true');
-  for(const control of shell.querySelectorAll('button'))control.disabled=true;
-  void onFinish();
+  nameBack=step;
+  step=stops.length;render();
+ }
+ function setBusy(busy){
+  finishing=busy;
+  shell.setAttribute('aria-busy',String(busy));
+  for(const control of shell.querySelectorAll('button,input'))control.disabled=busy;
+ }
+ async function finish(input,warning){
+  if(finishing)return;
+  nameDraft=input.value;
+  const name=normalizeMemory({name:nameDraft}).name;
+  if(!name){
+   warning.textContent='Enter your first name to continue.';
+   input.setAttribute('aria-invalid','true');input.focus();return;
+  }
+  warning.textContent='';setBusy(true);
+  try{
+   if(await onFinish({firstName:name})!==false)return;
+  }catch{/* Keep the entered name available for another try. */}
+  if(shell.isConnected){
+   setBusy(false);
+   warning.textContent='Could not save your name. Please try again.';
+   input.focus();
+  }
  }
  function back() {
   if(finishing)return;
-  if(step===0){finish();return;}
+  if(step===stops.length){
+   if(nameBack===null&&onExit){exit();return;}
+   step=nameBack??0;render();return;
+  }
+  if(step===0){if(onExit)exit();else toName();return;}
   step--;render();
+ }
+ function nameScene(title){
+  const hint=Object.assign(node('p','I’ll use your first name to greet you. You can change it anytime in Settings.','loom-welcome-body'),{id:'loom-welcome-name-hint'});
+  const warning=Object.assign(node('p','','error'),{id:'loom-welcome-name-error'});warning.setAttribute('role','alert');
+  const input=Object.assign(node('input'),{id:'loom-welcome-first-name',name:'first-name',type:'text',autocomplete:'given-name',
+   placeholder:'First name',maxLength:28,required:true,dir:'auto',value:nameDraft});
+  input.setAttribute('autocapitalize','words');
+  input.setAttribute('enterkeyhint','done');
+  input.setAttribute('aria-labelledby',title.id);
+  input.setAttribute('aria-describedby',hint.id+' '+warning.id);
+  input.addEventListener('input',()=>{nameDraft=input.value;warning.textContent='';input.removeAttribute('aria-invalid');});
+  input.addEventListener('keydown',event=>{
+   if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void finish(input,warning);}
+  });
+  const art=add(node('div',null,'loom-welcome-visual'),Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:220,height:220}));
+  art.setAttribute('aria-hidden','true');
+  const words=add(node('div',null,'loom-welcome-copy'),title,hint,add(node('div',null,'loom-welcome-name-field'),input,warning));
+  const slide=add(node('div',null,'loom-welcome-slide loom-welcome-name-slide'),art,words);
+  const controls=add(node('footer',null,'loom-welcome-actions'),nameBack!==null&&button('Back',back,'quiet'),
+   primary(finishLabel,()=>void finish(input,warning)));
+  return {slide,controls};
  }
  function bloomScene(title,stop){
   const img=Object.assign(node('img'),{alt:'',width:220,height:220});
@@ -92,21 +146,27 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish}) {
   return add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),art,words);
  }
  function render() {
-  const stop=stops[step];
-  shell.dataset.palette=stop.color;
+  const isName=step===stops.length;
+  const stop=isName?{title:'What should Loom call you?',color:'rose'}:stops[step];
+  shell.dataset.palette=stop.color;shell.dataset.welcomeStep=isName?'name':'tour';
   const dots=node('div',null,'loom-welcome-dots');
   dots.setAttribute('aria-hidden','true');
-  for(let n=0;n<stops.length;n++){
+  for(let n=0;n<=stops.length;n++){
    const dot=node('i');
    dot.dataset.current=String(n===step);
    dots.append(dot);
   }
-  const label=add(node('div',null,'loom-welcome-progress'),node('span','Quick tour · '+(step+1)+' of '+stops.length,'eyebrow'),dots);
-  const skip=button('Skip tour',finish,'quiet loom-welcome-skip');
+  const label=add(node('div',null,'loom-welcome-progress'),node('span',isName?'Final step':'Quick tour · '+(step+1)+' of '+(stops.length+1),'eyebrow'),dots);
+  const skip=onExit?button('Exit walkthrough',exit,'quiet loom-welcome-skip'):!isName&&button('Skip tour',toName,'quiet loom-welcome-skip');
   const head=add(node('header',null,'loom-welcome-top'),label,skip);
   const title=node('h1',stop.title);
   title.id='loom-welcome-title';title.tabIndex=-1;
   let slide;
+  if(isName){
+   const next=nameScene(title);
+   shell.replaceChildren(head,next.slide,next.controls);
+   window.scrollTo(0,0);title.focus({preventScroll:true});return;
+  }
   if(stop.blooms)slide=bloomScene(title,stop);
   else {
    const art=add(node('div',null,'loom-welcome-visual'),Object.assign(node('img'),{src:'./assets/'+stop.asset+'.webp',alt:'',width:220,height:220}));
@@ -117,8 +177,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish}) {
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
   }
   const controls=add(node('footer',null,'loom-welcome-actions'),step>0&&button('Back',back,'quiet'),
-   primary(step===stops.length-1?'Start setup':'Next',()=>{
-    if(step===stops.length-1){finish();return;}
+   primary('Next',()=>{
+    if(step===stops.length-1){toName();return;}
     step++;render();
    }));
   shell.replaceChildren(head,slide,controls);

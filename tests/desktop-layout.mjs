@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -55,8 +56,9 @@ try{
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
- if(await js('document.querySelector("#main").dataset.page==="Welcome"'))await button('Skip tour');
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await button('Skip tour');await completeWelcomeName(js);}
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
+ await button('Get started');
  await js('document.fonts.ready.then(()=>true)');
  const q=await rect('.loom-profile-question'),screen=await rect('#main'),art=await rect('.loom-profile-peony'),choice=await rect('.loom-profile-option'),action=await rect('.loom-profile-actions .primary');
  assert.equal(await js('document.documentElement.dataset.theme'),'dark');
@@ -220,7 +222,7 @@ try{
  await click('[name=memory-topic][value=cycle]');await button('Save Loom memory');
  await wait(()=>js('!document.querySelector("#sheet").open'));
  await metrics(390,600,true);
- await button('Complete questionnaire');
+ await button('Complete questionnaire');await button('Get started');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  assert.ok((await rect('#main')).width>=385&&await noHorizontal());
  assert.equal(await js('document.querySelector("#loom-setup-first-name").value'),'Seed name');
@@ -231,12 +233,12 @@ try{
  await click('[aria-label="Cancel setup changes"]');
  assert.equal(await js('document.querySelector("#main").dataset.page'),'Settings');
  assert.equal(await js('document.activeElement.id'),'redo-setup-questionnaire');
- await button('Complete questionnaire');
+ await button('Complete questionnaire');await button('Get started');
  assert.equal(await js('document.querySelector("[name=loom-profile-goals][value=desire]").checked'),false);
  assert.equal(await js('window.loomBack()'),true);
  assert.equal(await js('document.querySelector("#main").dataset.page'),'Settings');
- await button('Complete questionnaire');
- await button('Skip question');await button('Prefer not to answer');await button('Prefer not to answer');
+ await button('Complete questionnaire');await button('Get started');
+ await button('Skip for now');await button('Skip for now');await button('Skip for now');
  await click('[name=loom-profile-checkinStyle][value=reflective]');await button('Continue');
  assert.equal(await js('!!document.querySelector("[name=loom-profile-memoryTopics][value=cycle]")'),false);
  await click('[name=loom-profile-memoryTopics][value=pills]');await button('Finish setup');
@@ -246,7 +248,7 @@ try{
  await button('View or edit Loom memory');
  assert.deepEqual(await js('[document.querySelector("[name=memory-name]").value,document.querySelector("[name=memory-note]").value,...Array.from(document.querySelectorAll("[name=memory-topic]:checked"),x=>x.value)]'),['Seed name','Existing private note','cycle','pills']);
  await click('#sheet [aria-label="Close"]');
- await button('Redo questionnaire');
+ await button('Redo questionnaire');await button('Get started');
  await button('Continue');await button('Continue');await button('Continue');
  assert.equal(await js('document.querySelector("[name=loom-profile-checkinStyle][value=reflective]").checked'),true);
  await click('[aria-label="Cancel setup changes"]');

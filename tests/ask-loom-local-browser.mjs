@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
@@ -45,7 +46,7 @@ try{
  await cdp('Page.enable');await cdp('Network.enable');await metrics(390,740,true);
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
- if(await js('document.querySelector("#main").dataset.page==="Welcome"'))await button('Skip tour');
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await button('Skip tour');await completeWelcomeName(js);}
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  await button('Skip setup');await wait(()=>js('document.querySelector("#main").dataset.page==="Today"'));
  await button('Guides');await button('Ask Loom');await button('Find a guide');

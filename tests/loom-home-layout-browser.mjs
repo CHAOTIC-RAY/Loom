@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile} from 'node:fs/promises';
@@ -56,7 +57,7 @@ try{
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'no-preference'}]});
  await cdp('Page.navigate',{url:base});
  await wait(()=>js('["Welcome","Setup"].includes(document.querySelector("#main").dataset.page)'));
- if(await js('document.querySelector("#main").dataset.page==="Welcome"'))await button('Skip tour');
+ if(await js('document.querySelector("#main").dataset.page==="Welcome"')){await button('Skip tour');await completeWelcomeName(js);}
  await wait(()=>js('document.querySelector("#main").dataset.page==="Setup"'));
  assert.ok(await js('!!document.querySelector("#loom-setup-memory-text")'));
  assert.equal(await js('!!document.querySelector(".loom-profile-reply,.loom-profile-sender")'),false);

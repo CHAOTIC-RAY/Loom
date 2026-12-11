@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
@@ -44,7 +45,7 @@ try{
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await metrics(390,740,true);
  await cdp('Page.navigate',{url:base});
- await wait(()=>js('document.querySelector("#main").dataset.page==="Welcome"'));await button('Skip tour');
+ await wait(()=>js('document.querySelector("#main").dataset.page==="Welcome"'));await button('Skip tour');await completeWelcomeName(js);
  await wait(()=>js('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Skip setup" || b.textContent.trim()==="Guides")'));
  await js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Skip setup")?.click()');
  await wait(()=>js('Array.from(document.querySelectorAll("#tabs button")).some(b=>b.textContent.trim()==="Guides"||b.getAttribute("aria-label")==="Guides")'));

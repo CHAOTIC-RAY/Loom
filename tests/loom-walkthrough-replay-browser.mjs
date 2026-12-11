@@ -1,0 +1,70 @@
+
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const app='http://127.0.0.1:4381/',debug='http://127.0.0.1:39481';
+const profile=await mkdtemp(path.join(os.tmpdir(),'loom-walkthrough-replay-'));
+const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'4381'},stdio:'ignore',windowsHide:true});
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-sync','--remote-debugging-port=39481','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true});
+let cdp;
+async function until(test,description){for(let i=0;i<150;i++){try{const value=await test();if(value)return value}catch{}await new Promise(r=>setTimeout(r,40));}throw Error(description);}
+try{
+ await until(async()=>(await fetch(app+'manifest.webmanifest')).ok,'Local server did not start');
+ const tab=await until(async()=>(await (await fetch(debug+'/json/list')).json()).find(t=>t.type==='page'),'Chrome did not start');
+ cdp=new WebSocket(tab.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{cdp.onopen=resolve;cdp.onerror=reject;});
+ let sequence=0;const pending=new Map(),errors=[];
+ cdp.onmessage=e=>{const msg=JSON.parse(e.data);
+  if(msg.id){const pair=pending.get(msg.id);pending.delete(msg.id);if(msg.error)pair.reject(Error(msg.error.message));else pair.resolve(msg.result);}
+  else if(msg.method==='Runtime.exceptionThrown')errors.push(msg.params.exceptionDetails.text);
+ };
+ const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++sequence,{resolve,reject});cdp.send(JSON.stringify({id:sequence,method,params}));});
+ const run=async expression=>{const x=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+  if(x.exceptionDetails)throw Error(x.exceptionDetails.exception?.description||x.exceptionDetails.text);return x.result.value;};
+ const visible=sel=>until(()=>run('!!document.querySelector('+JSON.stringify(sel)+')'),'missing '+sel);
+ const page=p=>until(()=>run('document.querySelector("#main")?.dataset.page==='+JSON.stringify(p)),p+' not open');
+ const click=sel=>run('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');if(!e)throw Error("Missing control");e.click();return true})()');
+ const button=text=>run('(()=>{const e=[...document.querySelectorAll("#main button")].find(b=>b.textContent.trim()==='+JSON.stringify(text)+');if(!e)throw Error("Missing button");e.click();return true})()');
+ const name='input[autocomplete="given-name"]';
+ const input=value=>run('(()=>{const e=document.querySelector('+JSON.stringify(name)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ const confirmName=()=>run('(()=>{const n=document.querySelector('+JSON.stringify(name)+');const b=n.form?.querySelector("[type=submit]")||document.querySelector(".loom-welcome-actions .primary");if(!b)throw Error("Missing name action");b.click();return true})()');
+ const snapshot=()=>run('(async()=>{const s=await import("/storage.js");const d=await s.read();return {name:d.settings.memory.name,profile:d.settings.profile,entries:d.entries}})()');
+ const settings=async()=>{await click('#tabs [data-tab=Tools]');await page('Tools');await click('[data-tool=settings]');await page('Settings');};
+ const shot=async name=>{await mkdir('deliverables',{recursive:true});const r=await send('Page.captureScreenshot',{format:'png'});await writeFile('deliverables/'+name+'.png',Buffer.from(r.data,'base64'));};
+ await send('Page.enable');await send('Runtime.enable');
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
+ await send('Page.navigate',{url:app});await page('Welcome');
+ await button('Skip tour');await visible(name);
+ await confirmName();assert.equal(await run('document.querySelector("#main").dataset.page'),'Welcome');
+ await input('  Sam  ');await shot('loom-walkthrough-name');
+ await confirmName();await page('Setup');
+ assert.equal(await run('document.querySelector('+JSON.stringify(name)+')'),null);
+ assert.equal((await snapshot()).name,'Sam');
+ await shot('loom-questionnaire-intro');
+ await button('Get started');await shot('loom-questionnaire-focus');
+ await run('window.loomBack()');await page('Today');
+ await run('(async()=>{const s=await import("/storage.js");await s.transact(d=>{d.settings.profile={goals:["cycle"],pillTracking:false,context:[],checkinStyle:"brief",completed:true};d.entries["2026-01-01"]={mood:"Steady",notes:"Synthetic replay regression note"};});return true})()');
+ await send('Page.reload');await page('Today');await settings();
+ const before=await snapshot();
+ assert.equal(before.profile.checkinStyle,'brief');
+ assert.equal(before.entries['2026-01-01'].mood,'Steady');
+ await click('#replay-app-walkthrough');await page('Welcome');
+ await run('window.loomBack()');await page('Settings');
+ assert.equal(await run('document.activeElement.id'),'replay-app-walkthrough');
+ assert.deepEqual(await snapshot(),before);
+ await click('#replay-app-walkthrough');await page('Welcome');
+ for(let i=0;i<6&&!await run('!!document.querySelector('+JSON.stringify(name)+')');i++)await button('Next');
+ await visible(name);
+ assert.equal(await run('document.querySelector('+JSON.stringify(name)+').value'),'Sam');
+ await input('Rae');await confirmName();await page('Settings');
+ const after=await snapshot();
+ assert.equal(after.name,'Rae');
+ assert.deepEqual(after.profile,before.profile);
+ assert.deepEqual(after.entries,before.entries);
+ assert.deepEqual(errors,[]);
+ console.log('Fresh mobile setup and Settings replay passed: name is only in the tour, required once, survives revisit, and replay leaves questionnaire answers and journal unchanged.');
+}finally{cdp?.close();chrome.kill();server.kill();}

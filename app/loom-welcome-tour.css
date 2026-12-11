@@ -92,3 +92,19 @@
  .loom-welcome-bloom-slide .loom-welcome-copy h1{font-size:1.62rem}
 }
 @media(max-width:719px) and (max-height:650px){.loom-welcome-tour:has(.loom-welcome-bloom-slide){gap:8px;padding-block:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom))}.loom-welcome-bloom-art img{inline-size:clamp(66px,15dvh,106px)}.loom-welcome-bloom-slide .loom-welcome-copy h1{font-size:1.62rem}}
+
+/* The name step is part of the walkthrough, before the questionnaire. */
+.loom-welcome-name-slide .loom-welcome-copy{gap:12px}
+.loom-welcome-name-slide h1{text-wrap:balance}
+.loom-welcome-name-field{display:grid;gap:6px;width:min(100%,25rem);min-width:0}
+.loom-welcome-name-field input{width:100%;min-height:50px;min-inline-size:0;font-size:1rem}
+.loom-welcome-name-field input[aria-invalid=true]{border-color:var(--plum)}
+.loom-welcome-name-field .error:empty{display:none}
+.loom-welcome-name-field .error{font-size:.86rem}
+@media(max-width:719px){
+ .loom-welcome-tour[data-welcome-step=name]{justify-content:flex-start}
+ .loom-welcome-name-slide{margin-block:8px;gap:10px}
+ .loom-welcome-name-slide .loom-welcome-visual{justify-items:start;background:none}
+ .loom-welcome-name-slide .loom-welcome-visual img{inline-size:clamp(86px,22vw,132px)}
+ .loom-welcome-name-slide+.loom-welcome-actions .primary:only-child{width:100%}
+}

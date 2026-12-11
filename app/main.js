@@ -597,13 +597,42 @@ window.loomUpdateResult=(state,version)=>{
  if(changed&&route!=='Settings'&&(state==='available'||state==='ready'))toast(state==='ready'?'Loom update ready in Tools → Settings':'Loom update available in Tools → Settings');
 };
 let onboardingShown=false,onboardingEditing=false,welcomeBack=()=>{};
-function showWelcomeTour(){
- welcomeBack=launchWelcomeTour({main,node,add,button,primary,onFinish:async()=>{
-  await dismissWelcomeTour().catch(()=>{});
-  if(route==='Welcome'){welcomeBack=()=>{};personalize(false);}
- }});
+let welcomeSession={editing:false,replay:false,startAtName:false};
+function enterWelcomeTour(session){
+ welcomeSession={editing:false,replay:false,startAtName:false,...session};
+ page('Welcome',true);
 }
-function personalize(editing=false){onboardingEditing=editing;page('Setup',true)}
+function showWelcomeTour(){
+ const session=welcomeSession;
+ const firstName=M.normalizeMemory(data.settings.memory).name;
+ const goBack=()=>{
+  if(route!=='Welcome'||welcomeSession!==session)return;
+  welcomeBack=()=>{};page('Settings');
+  $(session.replay?'replay-app-walkthrough':'redo-setup-questionnaire')?.focus({preventScroll:true});
+ };
+ welcomeBack=launchWelcomeTour({main,node,add,button,primary,firstName,startAtName:session.startAtName,finishLabel:session.replay?'Done':'Continue to setup',
+  onExit:session.replay||session.editing?goBack:undefined,
+  onFinish:async({firstName:entry})=>{
+   if(route!=='Welcome'||welcomeSession!==session)return false;
+   const normalized=M.normalizeMemory({name:entry}).name;
+   if(!normalized)return false;
+   if(normalized!==M.normalizeMemory(data.settings.memory).name&&
+    !await save(x=>{x.settings.memory={...M.normalizeMemory(x.settings.memory),name:normalized}},null,{render:false}))return false;
+   if(!session.replay)await dismissWelcomeTour().catch(()=>{});
+   if(route==='Welcome'&&welcomeSession===session){
+    if(session.replay)goBack();
+    else{welcomeBack=()=>{};personalize(session.editing);}
+   }
+   return true;
+  }});
+}
+function personalize(editing=false){
+ if(!data.settings.demo&&!M.normalizeMemory(data.settings.memory).name){
+  enterWelcomeTour({editing,startAtName:true});
+  return;
+ }
+ onboardingEditing=editing;page('Setup',true);
+}
 function exitOnboarding(){const editing=onboardingEditing;page(editing?'Settings':'Today');if(editing)$('redo-setup-questionnaire')?.focus({preventScroll:true})}
 function showSetup(){
  const editing=onboardingEditing,exit=exitOnboarding;
@@ -611,9 +640,8 @@ function showSetup(){
   onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
     x.settings.profile=profile;
-    if(topics.length||note||typeof options?.firstName==='string'){
+    if(topics.length||note){
      const memory=M.normalizeMemory(x.settings.memory);
-     if(typeof options?.firstName==='string')memory.name=M.normalizeMemory({name:options.firstName}).name;
      memory.topics=[...new Set([...memory.topics,...topics])];
      if(note)memory.notes=appendSetupMemoryNote(memory.notes,note);
      x.settings.memory=memory;
@@ -633,8 +661,10 @@ function showSettings(){
  main.append(title('YOUR LOOM','Settings','Make Loom feel like yours.'),button('Back to Tools',()=>page('Tools'),'quiet loom-tools-back'),prefs);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
+ const replay=!demo&&button('Replay app walkthrough',()=>enterWelcomeTour({replay:true}));
+ if(replay)replay.id='replay-app-walkthrough';
  const styleText={brief:'Today check-ins: Keep it short.',reflective:'Today check-ins: Make space to reflect.'}[checkinStyle];
- appendGroup(prefs,'Personalization',completed?'Review your answers without clearing your journal or Loom memory.':'Answer at your own pace. Every question is optional.',redo,
+ appendGroup(prefs,'Personalization',completed?'Review your answers without clearing your journal or Loom memory.':'Answer at your own pace. Every question is optional.',redo,replay,
   styleText&&node('p',styleText,'muted'),
   data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>x.settings.profile=M.emptyProfile(),'Preferences cleared',{close:true}))));
  const settingsCompanion=mountReadingDock({mount:main,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'settings-ask-loom'});
@@ -1050,7 +1080,7 @@ function render(){if(!data||stopPartnerPreview)return;syncPartnerSharing(data);a
 
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
-function boot(){read().then(async x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;route=await hasPendingWelcomeTour().catch(()=>false)?'Welcome':'Setup';}reconcileReminder();render();if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
+function boot(){read().then(async x=>{data=x;const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!askLanding&&!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;const pending=await hasPendingWelcomeTour().catch(()=>false);const named=Boolean(M.normalizeMemory(data.settings.memory).name);welcomeSession={editing:false,replay:false,startAtName:!pending};route=pending||!named?'Welcome':'Setup';}reconcileReminder();render();if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
 window.loomBack=()=>{if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Welcome'){welcomeBack();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route==='NightSounds'){backFromNightSounds();return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 function openPartnerPreview(){
  if(stopPartnerPreview)return;

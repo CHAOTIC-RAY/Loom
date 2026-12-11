@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
 const chrome=process.env.CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const saveDir='deliverables';await mkdir(saveDir,{recursive:true});
@@ -31,7 +32,7 @@ try{
 await connect();
 await css(390,844);
 await go(base);
-await waitText('Welcome to Loom');await click('Skip tour','#main');await waitText('Make Loom yours');
+await waitText('Welcome to Loom');await click('Skip tour','#main');await completeWelcomeName(ev);await waitText("Let's make Loom yours");
 await click('Skip setup','#main');
 await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
 await click('Tools','#tabs');await click('Settings','#main');await click('Partner sharing','#main');await waitText('Share a check-in');

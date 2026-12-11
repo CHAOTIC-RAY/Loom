@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
@@ -48,7 +49,7 @@ try{
  };
  await send('Page.enable');await send('Network.enable');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
- await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await page('Setup');
+ await send('Page.navigate',{url:base});await page('Welcome');await button('Skip tour');await completeWelcomeName(js);await page('Setup');
  await button('Skip setup');await page('Today');await button('Insights');await page('Insights');
  await click('.bento-tile.pills');await page('Pills');
  const record=()=>js('import("./storage.js").then(m=>m.read())');

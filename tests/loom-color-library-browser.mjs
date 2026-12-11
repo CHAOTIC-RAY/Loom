@@ -1,3 +1,4 @@
+import {completeWelcomeName} from './setup-browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -71,7 +72,7 @@ try{
  await cdp('Page.enable');await metrics(393,791,true);
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await cdp('Page.navigate',{url:base});
- await wait(()=>shown('#main[data-page=Welcome]'));await button('Skip tour');
+ await wait(()=>shown('#main[data-page=Welcome]'));await button('Skip tour');await completeWelcomeName(js);
  await wait(()=>shown('#main[data-page=Setup]'));await button('Skip setup');
  await wait(()=>shown('#main[data-page=Today'));
  await openColor();

@@ -3,44 +3,33 @@ import {floralIcon} from './floral-icons.js';
 import {renderSetupMaterials} from './loom-setup-materials.js';
 import {renderSetupMemoryNote} from './loom-setup-memory-note.js';
 
-const steps=[
- {key:'goals',multi:true,question:'What would you like to focus on?',help:'Pick what matters to you.',aside:'Let’s start with what matters.',glyph:'today',options:[
-  ['cycle','Periods and cycle','cycle'],['pills','Pill routines','pill'],['mood','Mood and energy','mood'],
-  ['desire','Sexual desire','today'],['hormones','Learning about hormones','guides']
+const questions=[
+ {key:'goals',multi:true,question:'What would you like to track?',hint:'Choose what matters to you.',form:'peony',options:[
+  ['cycle','Periods and cycle'],['pills','Pill routines'],['mood','Mood and energy'],
+  ['desire','Sexual desire'],['hormones','Learning about hormones']
  ]},
- {key:'pillTracking',question:'Would you like to track a pill schedule?',help:'Use the schedule from your own pack.',aside:'Your pace, your routine.',glyph:'pill',options:[
-  [true,'Show pill tracking','pill'],[false,'Not right now','today']
+ {key:'pillTracking',question:'Do you want pill tracking?',hint:'Use the schedule from your own pack.',form:'tulip',options:[
+  [true,'Yes, show pill tracking'],[false,'Not right now']
  ]},
- {key:'context',multi:true,question:'Would any of this make your guides more useful?',help:'This helps choose guides. It doesn’t diagnose or measure hormones.',aside:'Share only what feels right.',glyph:'guides',options:[
-  ['pcos','I have a clinician’s diagnosis of PCOS','insights'],['hormonal-bc','I use hormonal contraception','pill'],
-  ['clinician-care','I get care for another hormone-related condition','mood']
+ {key:'context',multi:true,question:'What could make your guides more useful?',hint:'Select any that apply. This helps Loom suggest guides, not make a diagnosis.',form:'poppy',options:[
+  ['pcos',"I've been diagnosed with PCOS"],['hormonal-bc','I use hormonal contraception'],
+  ['clinician-care','I get care for another hormone-related condition']
  ]},
- {key:'checkinStyle',question:'What feels right for your check-ins?',help:'Choose how Loom invites you to check in on Today.',aside:'A little room for yourself.',glyph:'journal',options:[
-  ['brief','Keep it short','today'],['reflective','Make space to reflect','journal']
+ {key:'checkinStyle',question:'How should check-ins feel?',form:'cosmos',options:[
+  ['brief','Quick and simple'],['reflective','More room to reflect']
  ]},
- {key:'memoryTopics',multi:true,question:'What should Loom remember for you?',help:'Optional: add topics to Loom memory for future guide suggestions.',aside:'Good things to come back to.',glyph:'guides',options:[
-  ['cycle','Cycle basics','cycle'],['pills','Pill routines','pill'],['mood','Mood and energy','mood'],
-  ['desire','Sexual wellbeing','today'],['hormones','Hormone education','guides']
+ {key:'memoryTopics',multi:true,question:'What should Loom remember?',hint:'Choose topics for future guide suggestions.',form:'peony',options:[
+  ['cycle','Cycle basics'],['pills','Pill routines'],['mood','Mood and energy'],
+  ['desire','Sexual wellbeing'],['hormones','Hormone education']
  ]}
 ];
+const cloudQuestion={key:'cloud',question:'Want AI follow-ups?',form:'peony'};
 
-// This is Loom's own expression for each topic in the conversation,
-// selected only by the step. It never uses or guesses a person's mood.
-const setupPortrait=Object.freeze({
- goals:{form:'peony',pose:'welcome',companion:'personal'},
- pillTracking:{form:'tulip',pose:'focused',companion:'dates'},
- context:{form:'poppy',pose:'gentle',companion:'notes'},
- checkinStyle:{form:'cosmos',pose:'reflective',companion:'mood'},
- memoryTopics:{form:'peony',pose:'celebrate',companion:'journal'},
-});
-
-/** The draft lives in this page only. Finishing is the only operation that saves answers. */
+/** This draft lives only in setup. Nothing saves until the final action. */
 export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,casualReflectionDisclosure=null}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
- const redoing=editing&&draft.completed;
+ const steps=casualReflectionSupported?[...questions,cloudQuestion]:questions;
  const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
- let firstNameDraft=savedMemory.name;
- const normalizedFirstName=()=>normalizeMemory({name:firstNameDraft}).name;
  const noteDraft={text:''};
  let reflectionOptIn=casualReflectionConsent===true;
  const scene=node('section',null,'loom-profile-setup');
@@ -48,13 +37,16 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  guide.setAttribute('aria-hidden','true');
  const content=node('div',null,'loom-profile-content');
  const header=node('header',null,'loom-profile-header');
- const exit=button('',()=>{if(!pending)onExit();},'quiet close');
- exit.setAttribute('aria-label',editing?'Cancel setup changes':'Exit setup');
- add(exit,floralIcon('close'));
- add(header,add(node('div'),node('p','YOUR PREFERENCES','eyebrow'),node('h1',redoing?'Make it yours':'Make Loom yours')),exit);
+ const exit=editing?button('',()=>{if(!pending)onExit();},'quiet close'):
+  button('Skip setup',()=>void complete(emptyProfile(),[],false),'quiet loom-profile-text');
+ if(editing){
+  exit.setAttribute('aria-label','Cancel setup changes');
+  add(exit,floralIcon('close'));
+ }
+ add(header,node('h1',editing&&draft.completed?'Your preferences':'Set up Loom'),exit);
  const error=node('p','','error');
  error.setAttribute('role','alert');
- let index=0,pending=false;
+ let index=-1,pending=false;
  const isCurrent=()=>main.dataset.page==='Setup'&&main.contains(scene);
  function lockChoices(busy){
   for(const control of scene.querySelectorAll('button,input,textarea'))control.disabled=busy;
@@ -67,79 +59,40 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   try{
    const options={};
    if(completed&&casualReflectionSupported)options.casualReflectionConsent=reflectionOptIn;
-   if(completed&&normalizedFirstName()!==savedMemory.name)options.firstName=normalizedFirstName();
    if(await onComplete({...normalizeProfile(nextProfile),completed},[...topics],note,Object.keys(options).length?options:undefined)===true)return;
-  }catch{/* Keep the current choices available for a retry. */}
+  }catch{/* Leave the draft intact if saving fails. */}
   finally{
    pending=false;
    if(isCurrent())lockChoices(false);
   }
   if(isCurrent())error.textContent='Could not save your preferences. Please try again.';
  }
- function askFirstName(){
-  const input=Object.assign(node('input'),{
-   id:'loom-setup-first-name',name:'loom-setup-first-name',type:'text',autocomplete:'given-name',maxLength:28,
-   value:firstNameDraft,required:true,placeholder:'First name',dir:'auto'
+ function disclosure(key,title,makeBody){
+  const panel=node('details',null,'loom-profile-disclosure');
+  panel.dataset.setupDisclosure=key;
+  const summary=add(node('summary'),node('span',title),node('span',null,'loom-profile-disclosure-mark'));
+  summary.lastElementChild.setAttribute('aria-hidden','true');
+  panel.append(summary);
+  panel.addEventListener('toggle',()=>{
+   if(panel.open&&panel.childElementCount===1)panel.append(makeBody());
   });
-  input.setAttribute('autocapitalize','words');
-  input.setAttribute('aria-describedby','loom-setup-name-privacy loom-setup-name-error');
-  const hint=Object.assign(node('p','First name only. It stays on this device unless you export a backup.','muted'),{id:'loom-setup-name-privacy'});
-  const warning=Object.assign(node('p','','error'),{id:'loom-setup-name-error'});warning.setAttribute('role','alert');
-  input.addEventListener('input',()=>{
-   firstNameDraft=input.value;warning.textContent='';input.removeAttribute('aria-invalid');
-  });
-  const content=add(node('div',null,'loom-profile-name'),
-   add(node('div'),Object.assign(node('label','What’s your first name?'),{htmlFor:input.id}),hint),input,warning);
-  function validate(){
-   // Read the control here, too: some browsers autofill without an input event.
-   firstNameDraft=input.value;
-   if(normalizedFirstName())return true;
-   warning.textContent='Enter your first name to continue.';
-   input.setAttribute('aria-invalid','true');input.focus();
-   return false;
-  }
-  return {content,validate};
+  return panel;
  }
  function reflectionChoice(){
   const checkbox=Object.assign(node('input'),{type:'checkbox',id:'loom-setup-cloud-reflection',checked:reflectionOptIn});
-  const title=Object.assign(node('strong',casualReflectionDisclosure?'Allow AI follow-ups':'Use optional cloud reflection'),{id:'loom-setup-cloud-title'});
-  const details=Object.assign(node('span',casualReflectionDisclosure||'Private access code required. The AI provider receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
+  const title=Object.assign(node('span',casualReflectionDisclosure?'Allow AI follow-ups':'Use optional cloud reflection'),{id:'loom-setup-cloud-title'});
+  const details=Object.assign(node('p',casualReflectionDisclosure||'Private access code required. The AI provider receives only a general topic, such as stress, not what you type, your journal or health logs. You can change this in Settings.','muted'),{id:'loom-setup-cloud-details'});
   checkbox.setAttribute('aria-labelledby',title.id);
   checkbox.setAttribute('aria-describedby',details.id);
   checkbox.addEventListener('change',()=>{if(!pending)reflectionOptIn=checkbox.checked});
-  return add(node('label',null,'loom-profile-cloud-reflection'),checkbox,add(node('span'),title,details));
+  return add(node('div',null,'loom-profile-reflection'),details,add(node('label',null,'loom-profile-option loom-profile-cloud-reflection'),title,checkbox));
  }
- function step(){
-  const {key,multi,question,help,aside,glyph,options}=steps[index];
-  const last=index===steps.length-1;
-  const nameQuestion=index===0?askFirstName():null;
-  scene.dataset.step=key;
-  const portrait=setupPortrait[key],portraitSrc='./assets/'+portrait.form+'.webp';
-  guide.dataset.pose=portrait.pose;guide.dataset.form=portrait.form;
-  const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:portraitSrc,width:320,height:320,alt:''});
-  const orbit=add(node('div',null,'loom-profile-orbit'),
-   add(node('span',null,'loom-profile-petal main-petal'),floralIcon(glyph)),
-   add(node('span',null,'loom-profile-petal side-petal'),floralIcon(portrait.companion)),node('i',null,'loom-profile-spark'));
-  const celebration=portrait.pose==='celebrate'?add(node('span',null,'loom-profile-celebration'),node('i'),node('i'),node('i')):null;
-  guide.replaceChildren(orbit,mascot,node('figcaption',aside));
-  if(celebration)guide.append(celebration);
-  const rail=node('div',null,'loom-profile-progress');
-  rail.setAttribute('aria-hidden','true');
-  for(let i=0;i<steps.length;i++){
-   const part=node('i');
-   part.dataset.progress=i<index?'done':i===index?'current':'next';
-   rail.append(part);
-  }
-  const phase=node('p','Question '+(index+1)+' of '+steps.length+' · Optional','eyebrow');
-  const heading=Object.assign(node('h2',question,'loom-profile-question'),{id:'loom-profile-question',tabIndex:-1});
-  const hint=Object.assign(node('p',help,'muted'),{id:'loom-profile-hint'});
-  const privacy=Object.assign(node('p','On this device only, unless you export a backup.','loom-profile-privacy muted'),{id:'loom-profile-privacy'});
+ function questionChoices({key,multi,options},heading,hint){
   const rows=node('fieldset',null,'loom-profile-choices');
   rows.setAttribute('aria-labelledby',heading.id);
-  rows.setAttribute('aria-describedby',hint.id+' '+privacy.id);
+  if(hint)rows.setAttribute('aria-describedby',hint.id);
   rows.dataset.question=key;
-  const visibleOptions=options.filter(([value])=>key!=='memoryTopics'||!savedTopics.includes(value));
-  for(const [value,name,optionGlyph] of visibleOptions){
+  for(const [value,label] of options.filter(([value])=>key!=='memoryTopics'||!savedTopics.includes(value))){
    const input=Object.assign(node('input'),{
     type:multi?'checkbox':'radio',name:'loom-profile-'+key,value:String(value),
     checked:multi?draft[key].includes(value):draft[key]===value
@@ -148,34 +101,58 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
     if(multi)draft[key]=input.checked?[...draft[key],value]:draft[key].filter(x=>x!==value);
     else if(input.checked)draft[key]=value;
    });
-   rows.append(add(node('label',null,'loom-profile-option'),
-    add(node('span',null,'loom-profile-symbol'),floralIcon(optionGlyph)),node('span',name),input));
+   rows.append(add(node('label',null,'loom-profile-option'),node('span',label),input));
   }
-  const advance=()=>{
-   if(pending||nameQuestion&&!nameQuestion.validate())return;
+  return rows.childElementCount?rows:node('p','These topics are already in Loom memory. You can edit them in Settings.','muted');
+ }
+ function intro(){
+  scene.dataset.step='intro';
+  guide.dataset.form='peony';
+  guide.replaceChildren(Object.assign(node('img',null,'loom-profile-peony'),{src:'./assets/peony.webp',width:320,height:320,alt:''}));
+  const heading=Object.assign(node('h2',"Let's make Loom yours",'loom-profile-question'),{id:'loom-profile-question',tabIndex:-1});
+  const start=primary('Get started',()=>{if(!pending){index=0;step();}});
+  content.replaceChildren(add(node('div',null,'loom-profile-prompt'),heading,
+   node('p','A few quick questions help me tailor your check-ins and guides to what matters to you.','loom-profile-intro-copy'),
+   node('p','Skip anything you\'d rather not answer.','muted loom-profile-intro-note')),
+   add(node('footer',null,'loom-profile-footer'),error,add(node('div',null,'loom-profile-actions'),start)));
+  window.scrollTo(0,0);
+  heading.focus({preventScroll:true});
+ }
+ function step(){
+  if(index<0){intro();return;}
+  const item=steps[index],{key,question,hint:hintText,form,multi}=item;
+  const last=index===steps.length-1;
+  scene.dataset.step=key;
+  const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:'./assets/'+form+'.webp',width:320,height:320,alt:''});
+  guide.dataset.form=form;
+  guide.replaceChildren(mascot);
+  const rail=Object.assign(node('progress'),{max:steps.length,value:index+1});
+  rail.setAttribute('aria-label','Setup progress');
+  const progress=add(node('div',null,'loom-profile-progress'),
+   add(node('p',null,'loom-profile-progress-label'),node('span','Step '+(index+1)+' of '+steps.length),node('span','Optional')),rail);
+  const heading=Object.assign(node('h2',question,'loom-profile-question'),{id:'loom-profile-question',tabIndex:-1});
+  const hint=hintText?Object.assign(node('p',hintText,'muted'),{id:'loom-profile-hint'}):null;
+  function advance(){
+   if(pending)return;
    if(last){void complete(draft,draft.memoryTopics,true,noteDraft.text.trim());return;}
    index++;step();
-  };
-  const leaveBlank=()=>{if(pending||nameQuestion&&!nameQuestion.validate())return;draft[key]=multi?[]:null;advance()};
+  }
+  function skip(){
+   if(pending)return;
+   if(key==='cloud')reflectionOptIn=false;
+   else draft[key]=multi?[]:null;
+   advance();
+  }
+  const skipButton=button('Skip for now',skip,'quiet loom-profile-text');
   const actions=add(node('div',null,'loom-profile-actions'),
-   index>0&&button('Back',()=>{if(!pending){index--;step();}}),
-   primary(last?(redoing?'Save changes':'Finish setup'):'Continue',advance)
-  );
-  const skips=add(node('div',null,'loom-profile-skips'),
-   button(index===0?'Skip question':last?'Skip topics':'Prefer not to answer',leaveBlank,'quiet loom-profile-text'),
-   !editing&&button('Skip setup',()=>void complete(emptyProfile(),[],false),'quiet loom-profile-text')
-  );
-  const memoryNote=last?node('p',savedTopics.length===options.length?
-   'All these topics are already in Loom memory. You can change them in Settings.':
-   'Select any topics you want to add. Previously saved topics stay unchanged.','muted loom-profile-memory-note'):null;
+    button('Back',()=>{if(!pending){index--;step();}},'quiet loom-profile-back'),
+    primary(last?(editing&&draft.completed?'Save changes':'Finish setup'):'Continue',advance));
+  const fields=key==='cloud'?reflectionChoice():questionChoices(item,heading,hint);
+  const extra=key==='goals'?disclosure('note','Add a private note',()=>renderSetupMemoryNote({node,add,previous:savedMemory.notes,state:noteDraft})):
+   key==='context'?disclosure('guides','Find guides',()=>renderSetupMaterials({node,add,button,sourceLink})):null;
   error.textContent='';
-  const questionFields=add(node('div',null,'loom-profile-fields'),heading,hint,privacy,rows.childElementCount&&rows,memoryNote);
-  content.replaceChildren(rail,
-   add(node('div',null,'loom-profile-prompt'),phase,nameQuestion?.content,questionFields,
-    index===0&&renderSetupMemoryNote({node,add,previous:savedMemory.notes,state:noteDraft}),
-    key==='context'&&renderSetupMaterials({node,add,button,sourceLink}),
-    last&&casualReflectionSupported&&reflectionChoice()),
-   add(node('footer',null,'loom-profile-footer'),error,actions,skips));
+  content.replaceChildren(progress,add(node('div',null,'loom-profile-prompt'),heading,hint,fields,extra),
+   add(node('footer',null,'loom-profile-footer'),error,actions,skipButton));
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});
  }
