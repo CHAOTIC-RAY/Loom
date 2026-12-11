@@ -5,18 +5,23 @@ import { normalizeMemory } from './model.js';
 const stops = [
  {
   title:'Welcome to Loom', label:'TODAY', asset:'peony', color:'rose',
-  body:'Tap the flower on Today to check in. Log a feeling, a symptom, or period dates. A little at a time is enough.',
+  body:'Tap the flower on Today to check in. Log moods, energy, symptoms, or period dates. You can also track your pill schedule and build a Petal Streak by checking in.',
   examples:[['mood','Mood'],['symptoms','Symptoms'],['dates','Period dates']],
  },
  {
   title:'See what changes over time', label:'INSIGHTS', asset:'tulip', color:'sage',
   body:'Insights brings your calendar and check-ins together, so it’s easier to spot patterns in what you’ve logged.',
-  examples:[['dates','Calendar'],['patterns','Patterns']],
+  examples:[['dates','Calendar'],['patterns','Patterns']],detail:'cycle',
  },
  {
   title:'Find support at your pace', label:'GUIDES & JOURNAL', asset:'cosmos', color:'lav',
-  body:'Read source-linked guides or write a private journal entry. You can take it one small step at a time.',
-  examples:[['guides','Browse guides'],['journal','Private journal']],
+  body:'Read and save guides, ask Loom where to start, or write a private journal entry on your own or with prompts.',
+  examples:[['guides','Browse guides'],['journal','Private journal'],['today','Ask Loom']],
+ },
+ {
+  title:'Make space for yourself',label:'TOOLS & PRIVACY',asset:'poppy',color:'rose',
+  body:'Try petal breathing, mix sleep sounds, or unwind with a quiet game.',
+  examples:[['today','Meditation'],['night','Sleep timer'],['games','Quiet games']],detail:'privacy',
  },
  { title:'One Loom, many blooms', label:'MEET YOUR COMPANION', color:'rose', blooms:true },
 ];
@@ -148,6 +153,24 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
     node('p','The glow can change with cycle tracking. It doesn’t tell Loom how you feel or confirm ovulation.','muted')));
   return add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),art,words);
  }
+ function explain(key){
+  const details=node('details',null,'loom-welcome-detail');
+  if(key==='cycle'){
+   const body=add(node('div',null,'loom-welcome-detail-body'),
+    add(node('p'),node('strong','Period days: '),node('span','Pink blocks show the dates you log. The first day of your period is cycle day 1.')),
+    add(node('p'),node('strong','Ovulation: '),node('span','Loom uses the middle length of your last 3 completed cycles to estimate your next period. It places a circle about 14 days before that.')),
+    node('p','Without enough consistent history, Loom leaves the estimate blank. A circle does not confirm ovulation. Do not use it for birth control.','muted'));
+   return add(details,node('summary','How Loom estimates ovulation'),body);
+  }
+  if(key==='privacy'){
+   const body=add(node('div',null,'loom-welcome-detail-body'),
+    add(node('p'),node('strong','Partner sharing: '),node('span','Choose whether to share cycle information and energy. Mood and journal entries are not shared with your partner.')),
+    add(node('p'),node('strong','Backups: '),node('span','Google sign-in is optional. You can make an encrypted backup from Settings.')),
+    add(node('p'),node('strong','Your controls: '),node('span','Change your theme, reminders, Discreet Home, and AI follow-up preferences in Settings.')));
+   return add(details,node('summary','Sharing, backups, and Settings'),body);
+  }
+  return null;
+ }
  function render() {
   const isName=step===stops.length;
   const stop=isName?{title:'What should Loom call you?',color:'rose'}:stops[step];
@@ -176,7 +199,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    art.setAttribute('aria-hidden','true');
    const examples=node('ul',null,'loom-welcome-examples');
    for(const [icon,text] of stop.examples)examples.append(add(node('li'),floralIcon(icon),node('span',text)));
-   const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,node('p',stop.body,'loom-welcome-body'),examples);
+   const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,node('p',stop.body,'loom-welcome-body'),examples,stop.detail?explain(stop.detail):null);
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
   }
   const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),skip,

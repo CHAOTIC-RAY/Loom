@@ -47,7 +47,7 @@ await css(320,560);await go(base);await waitText('Welcome to Loom');
 await click('Next','#main');await click('Next','#main');await waitText('Find support at your pace');
 assert.equal(await ev('document.documentElement.scrollWidth'),320);
 assert.ok(await ev('document.querySelector(".loom-welcome-actions .primary").getBoundingClientRect().bottom<=innerHeight'));
-await click('Next','#main');await waitText('One Loom, many blooms');
+await click('Next','#main');await waitText('Make space for yourself');await click('Next','#main');await waitText('One Loom, many blooms');
 await click('Tulip','#main');await waitText('Pick Steady in Mood');
 await click('Poppy','#main');await waitText('Pick Tender in Mood');
 await click('Cosmos','#main');await waitText('Log Low in Energy');
