@@ -62,6 +62,9 @@ try{
   await evalJs('localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(getCode(pair))+')');
   await send('Page.navigate',{url});
   await loaded('PartnerToday');
+  await tap('[data-tab=Insights]');await loaded('PartnerInsights');
+  await until(()=>evalJs('!!document.querySelector(".partner-shared-calendar .calendar-partnerDate-shape")'),'Partner calendar did not show its shared date');
+  assert.equal(await evalJs('!!document.querySelector(".partner-shared-calendar .calendar-date-glow")'),false,'Dates must not reveal sex when calendar sharing is off');
   await tap('[data-tab=Tools]');await loaded('PartnerTools');
   await labelled('Open partner dates','.loom-partner-view');await loaded('PartnerPartnerDates');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Linked partner did not receive the saved date');
@@ -79,6 +82,30 @@ try{
   assert.equal(relayData.get('share').calendar.revision,2,'Draft must not be shared before saving');
   await labelled('Cancel');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner and a walk"'),'Owner did not get partner edit');
+  const calendarSettings=async()=>{
+   await tap('[data-tab=Tools]');
+   await tap('[data-tool=settings]');await loaded('Settings');
+   await labelled('Partner sharing','#main');await loaded('Partner');
+  };
+  cdp.addEventListener('message',event=>{
+   const message=JSON.parse(event.data);
+   if(message.method==='Page.javascriptDialogOpening')send('Page.handleJavaScriptDialog',{accept:true});
+  });
+  await calendarSettings();
+  await labelled('Share cycle and sex logs','#main');
+  await until(()=>relayData.get('share')?.markers,'Calendar opt-in did not sync');
+  await evalJs('localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(getCode(pair))+')');
+  await send('Page.navigate',{url});await loaded('PartnerToday');
+  await tap('[data-tab=Insights]');await loaded('PartnerInsights');
+  await until(()=>evalJs('!!document.querySelector(".partner-shared-calendar [data-date] .calendar-date-glow")'),'Opted-in partner did not get the date and sex glow');
+  const name=await evalJs('document.querySelector(".partner-shared-calendar .calendar-date-glow").closest("button").getAttribute("aria-label")');
+  assert.match(name,/Sex logged, Partner date/);
+  await evalJs('localStorage.removeItem("loom-partner-reader-v1")');
+  await send('Page.navigate',{url});await loaded('Today');
+  await calendarSettings();
+  await labelled('Stop sharing calendar','#main');
+  await until(()=>!relayData.get('share')?.markers,'Calendar turned off locally but remained on the relay');
+  assert.ok(relayData.get('share')?.calendar,'Turning off health calendar must not remove shared dates');
   assert.deepEqual(errors,[]);
-  console.log('Partner Dates Chrome passed: planning, save, both calendars with local glow, two-way edits and Android back handler.');
+  console.log('Partner Dates Chrome passed: planning, two-way date edits, opt-in shared markers and glow, revoke, and Android back handler.');
  } finally{cdp?.close();chrome.kill();server.kill();}

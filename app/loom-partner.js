@@ -1,3 +1,6 @@
+import {createSharedMarkerPublisher,readSharedMarkers} from './loom-shared-calendar.js';
+import {sharedCalendarView} from './loom-shared-calendar-ui.js';
+import {groupPartnerDates} from './loom-partner-dates-model.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {createPartnerDatesClient} from './loom-partner-dates-client.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
@@ -21,7 +24,7 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
- const owner=action==='read'?'':(action==='dates-read'||action==='dates-write'?p.access:p.owner);
+ const owner=action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'?p.access:p.owner);
  if(window.LoomAndroid){
   ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
@@ -48,21 +51,27 @@ const publisher=createPartnerPublisher({
  withLock:fn=>navigator.locks?.request?navigator.locks.request('loom-partner-publisher-v2',fn):fn(),
  canWork:()=>!document.hidden&&!document.documentElement.hasAttribute('data-loom-partner')&&(!window.LoomAndroid||nativePartnerSupported()),
 });
-export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force);
+const markerPublisher=createSharedMarkerPublisher({
+ getPair:activePublisherPair,exchange,storage:localStorage,
+ canWork:()=>!document.hidden&&!document.documentElement.hasAttribute('data-loom-partner')&&(!window.LoomAndroid||nativePartnerSupported()),
+ withLock:fn=>navigator.locks?.request?navigator.locks.request('loom-partner-shared-markers-v1',fn):fn()
+});
+export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force).then(()=>markerPublisher.queue(data,{force}));
 function calendarActions(getPair){
  const client=createPartnerDatesClient({getPair,exchange});
  return {read:client.read,
   save:(value,id)=>client.change(rows=>updatePartnerDates(rows,value,id,()=>crypto.randomUUID())),
   remove:id=>client.change(rows=>rows.filter(item=>item.id!==id))};
 }
+function activePublisherPair(){
+ const state=publisher.status();
+ if(!state.active||state.revoking||!state.code)return null;
+ const code=parseCode(state.code);let saved;
+ try{saved=JSON.parse(get(publisherKey))}catch{return null}
+ return code&&saved?.slot===code.slot?{...code,owner:saved.owner}:null;
+}
 export function ownerPartnerDates(getSettings){
- return calendarActions(()=>{
-  const state=publisher.status();
-  if(!partnerDatesVisible(getSettings())||!state.active||state.revoking||!state.code)return null;
-  const code=parseCode(state.code);let saved;
-  try{saved=JSON.parse(get(publisherKey))}catch{return null}
-  return code&&saved?.slot===code.slot?{...code,owner:saved.owner}:null;
- });
+ return calendarActions(()=>partnerDatesVisible(getSettings())?activePublisherPair():null);
 }
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),
@@ -73,6 +82,27 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   root.append(panel('Open Loom in your browser',el('p','This version of the Android app does not support partner sharing. Use Loom web or update the app.','muted'),
    btn('Open Loom web',()=>window.LoomAndroid.openSource(production),'primary')));return;
  }
+ const calendarBox=el('div',null,'stack'),calendarStatus=status();
+ let calendarBusy=false;
+ async function toggleCalendar(on){
+  if(calendarBusy)return;
+  if(on&&!confirm('Share up to 90 days of your period and sex logs, plus estimated ovulation, with anyone linked by this partner code? Future logs will update while sharing is on. Mood and journal stay private.'))return;
+  calendarBusy=true;drawCalendarConsent(publisher.status(),getData?.());
+  try{await markerPublisher.set(on,getData?.());drawCalendarConsent(publisher.status(),getData?.());}
+  catch(error){calendarStatus.textContent=error.message}
+  finally{calendarBusy=false;drawCalendarConsent(publisher.status(),getData?.())}
+ }
+ function drawCalendarConsent(state,data){
+  const {enabled,clearing,error}=markerPublisher.status();
+  calendarBox.replaceChildren(el('p','Share period dates, estimated ovulation and sex logs with your linked partner. Mood, journals and other private logs stay on this side.','muted'));
+  calendarStatus.textContent=clearing?'Turning off calendar sharing when Loom reconnects.':error||(enabled?'Calendar sharing is on.':'Calendar sharing is off.');
+  if(!state.active||!state.code||state.revoking||data?.settings?.demo){
+   calendarBox.append(el('p','Connect with your partner first.','muted'));return;
+  }
+  const toggle=btn(clearing?'Retry turning off':enabled?'Stop sharing calendar':'Share cycle and sex logs',()=>toggleCalendar(!enabled&&!clearing),enabled?'quiet':'primary');
+  toggle.disabled=calendarBusy;
+  calendarBox.append(toggle,calendarStatus);
+ }
  const info=status(), shareBox=el('div'), consentBox=el('div',null,'stack');
  const act=fn=>{
   try{fn()}catch{info.textContent='This device could not save the sharing setting. No new information was shared.'}
@@ -81,7 +111,8 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const update=state=>{
   if(!root.isConnected){unsubscribe();return}
   const focus=root.contains(document.activeElement)?document.activeElement?.dataset?.partnerControl:null;
-  const data=getData?.(), display=el('div',null,'stack');
+  const data=getData?.();drawCalendarConsent(state,data);
+  const display=el('div',null,'stack');
   const intro=el('p','Loom adds a current cycle update when you log changes and while the app is open. Your cycle dates or energy will never be predicted.','muted');
   if(data?.settings?.demo){
    consentBox.replaceChildren(el('p','Exit sample mode to manage real sharing. Nothing from this sample is shared.','muted'));shareBox.replaceChildren();return;
@@ -124,7 +155,7 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
    localStorage.setItem(readerKey,getCode(p));location.reload()
   }catch(err){joinStatus.textContent=err.message}finally{joinBtn.disabled=false}
  };
- root.append(panel('Automatic cycle updates',consentBox,info),shareBox,
+ root.append(panel('Automatic cycle updates',consentBox,info),shareBox,panel('Shared calendar',calendarBox),
   panel('Have a code from your partner?',el('p','Opening partner view keeps your own companion journal separate.','muted'),join));
  unsubscribe=publisher.subscribe(update);
  return unsubscribe;
@@ -141,6 +172,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
  let canLeaveJournal=()=>true,stopCalendar=()=>{};
+ let sharedRows=null,sharedPlans=[],calendarDay=null;
+ function selectSharedDay(day){
+  const focus=document.activeElement,arrow=focus?.dataset?.monthArrow;
+  calendarDay=day;render();
+  root.querySelector(arrow?'[data-month-arrow="'+arrow+'"]':'.partner-shared-calendar [data-date="'+day+'"]')?.focus({preventScroll:true});
+ }
  const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
  const switchPage=(name,guarded=false)=>{
   if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
@@ -242,13 +279,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   if(page==='Insights'){
    const current=snapshot?.day===stamp()?snapshot:null;
-   root.append(heading('SHARED WITH YOU','Partner insights','Only what your partner chose to share for today.'),
+   root.append(heading('SHARED WITH YOU','Partner insights','See the dates and updates your partner chose to share.'),
     panel('Cycle',el('p',current?.cycleDay?'Cycle day '+current.cycleDay:'No cycle day shared today.'),
      current?.stage==='period-recorded'&&el('p','A period was recorded for today.','muted')),
     panel('Logged energy',el('p',current?.energy||'No energy check-in shared today.')),
     panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
     panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')));
-   if(!preview)root.append(btn('Refresh update',()=>load()));
+   if(!preview)root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,
+    selection:calendarDay,onSelect:selectSharedDay}),btn('Refresh update',()=>load()));
    return;
   }
   if(page==='PartnerDates'){
@@ -281,6 +319,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    add(el('section',null,'partner-hero'),portrait,el('p','A NOTE FROM LOOM','eyebrow'),
     el('h2',cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
     el('p',recorded?'A period was recorded for today.':'Shared records don’t predict how someone feels.','muted')));
+  if(!preview)root.append(add(el('div',null,'partner-action-row'),btn('Open shared calendar',()=>switchPage('Insights'))));
   if(energy)root.append(add(el('section',null,'partner-energy-strip'),floralIcon('insights','partner-shared-icon'),
    add(el('div'),el('span','Energy they logged today','eyebrow'),el('strong',energy))));
   const ideas=add(el('section',null,'partner-action-shelf'),el('p','A SMALL WAY TO HELP','eyebrow'),el('h2','Ask, don’t assume'));
@@ -298,8 +337,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  async function load(){
   if(busy)return;busy=true;const current=++generation;
   try{const z=await exchange('read',p);const next=z.snapshot?await decryptUpdate(p,z.snapshot):null;if(current!==generation)return;
+   const markers=await readSharedMarkers(p,exchange).catch(()=>null);
+   const entries=await tracker.read().catch(()=>[]);
+   if(current!==generation)return;
+   const groups=groupPartnerDates(entries,stamp());
+   sharedPlans=[...groups.upcoming,...groups.past].map(row=>row.occurrence);
+   sharedRows=markers;
    snapshot=next;msg=next?.day===stamp()?'':'No current cycle or energy update has been shared.'}
-  catch(err){if(current!==generation)return;snapshot=null;msg=err.message}
+  catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=[];msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
  const back=()=>{if(shortcut.open){shortcut.close();return true}if(page==='PartnerDates'){switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};

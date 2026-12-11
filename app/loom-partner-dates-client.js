@@ -70,3 +70,18 @@ export function createPartnerDatesClient({getPair,exchange}){
   }
  };
 }
+
+const markersKey=async (pair,mode)=>crypto.subtle.importKey('raw',await material(pair,'shared cycle and sex markers'),'AES-GCM',false,[mode]);
+export async function encryptSharedMarkers(pair,rows){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const bytes=encoder.encode(JSON.stringify(rows));
+ const ciphertext=enc(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:context(pair.slot)},await markersKey(pair,'encrypt'),bytes));
+ if(ciphertext.length>10000)throw Error('The shared calendar is too large.');
+ return {iv:enc(iv),ciphertext};
+}
+export async function decryptSharedMarkers(pair,blob){
+ if(!/^[A-Za-z0-9_-]{16}$/.test(blob?.iv)||typeof blob?.ciphertext!=='string'||
+    blob.ciphertext.length>10000||!/^[A-Za-z0-9_-]{24,}$/.test(blob.ciphertext))throw Error('Could not open shared calendar.');
+ const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(blob.iv),additionalData:context(pair.slot)},await markersKey(pair,'decrypt'),dec(blob.ciphertext));
+ return JSON.parse(new TextDecoder().decode(bytes));
+}

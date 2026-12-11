@@ -32,14 +32,15 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write'].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear'].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
-    ['revoke','dates-read'].includes(b.action)?['action','slot','owner']:
+    ['revoke','dates-read','dates-markers-read','dates-markers-clear'].includes(b.action)?['action','slot','owner']:
   b.action==='dates-init'?['action','slot','owner','ciphertext']:
-  b.action==='dates-write'?['action','slot','owner','iv','ciphertext']:['action','slot'];
+  ['dates-write','dates-markers-set'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
  if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
+ if(b.action==='dates-markers-set'&&(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,10000}$/u)))return err('invalid_request',400);
  let revision,ciphertext;
  if(b.action==='dates-write'){
   if(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||typeof b.ciphertext!=='string')return err('invalid_request',400);
@@ -55,6 +56,7 @@ export async function handlePartnerShare(request,env){
   const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
   if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
   if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
+  if(b.action==='dates-markers-set')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
   if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext;data.protocol=2;data.resumeOnly=b.resumeOnly===true}
   const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
   return await stub.fetch(new Request('https://partner.internal/'+b.action,{
@@ -81,6 +83,17 @@ export class PartnerShare {
      if(r.datesHash&&!same(r.datesHash,b.datesHash))return err('not_found',404);
      if(!r.datesHash)await store.put('share',{...r,datesHash:b.datesHash});
      return reply({ok:true});
+    }
+    if(action==='/dates-markers-set'||action==='/dates-markers-clear'){
+     if(!same(r.ownerHash,b.ownerHash))return err('not_found',404);
+     if(action==='/dates-markers-set')await store.put('share',{...r,markers:{iv:b.iv,ciphertext:b.ciphertext}});
+     else if(r.markers){const next={...r};delete next.markers;await store.put('share',next)}
+     return reply({ok:true});
+    }
+    if(action==='/dates-markers-read'){
+     if(!r.datesHash)return reply({markers:null});
+     if(!same(r.datesHash,b.ownerHash))return err('not_found',404);
+     return reply({markers:r.markers??null});
     }
     if(!r.datesHash)return err('dates_not_ready',412);
     if(!same(r.datesHash,b.ownerHash))return err('not_found',404);

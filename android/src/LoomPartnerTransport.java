@@ -32,6 +32,9 @@ final class LoomPartnerTransport {
  static boolean allowed(String action,String slot,String owner,String iv,String ciphertext,boolean resumeOnly){
   if(action==null||!exact(slot,22))return false;
   switch(action){
+   case "dates-markers-read":case "dates-markers-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "dates-markers-set":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=10000&&
+    ciphertext.matches("[A-Za-z0-9_-]{24,10000}")&&!resumeOnly;
    case "dates-init":return exact(owner,43)&&empty(iv)&&exact(ciphertext,43)&&!resumeOnly;
    case "dates-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "dates-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=60013&&
@@ -72,8 +75,8 @@ final class LoomPartnerTransport {
     body+=",\"protocol\":2,\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
     if(resumeOnly)body+=",\"resumeOnly\":true";
    }
-   if("dates-init".equals(action)||"dates-write".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
-   if("dates-write".equals(action))body+=",\"iv\":\""+iv+"\"";
+   if("dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
+   if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
    int responseCap=action.startsWith("dates-")?61024:MAX_RESPONSE_BYTES;
    byte[] bytes=(body+"}").getBytes(StandardCharsets.UTF_8);
    conn.setFixedLengthStreamingMode(bytes.length);

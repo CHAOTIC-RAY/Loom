@@ -40,6 +40,15 @@ public final class LoomPartnerTransportTest {
   Fixture written=new Fixture(200,"{\"ok\":true}");
   result(written,"dates-write",OWNER,IV,"0."+BLOB,false,200,"{\"ok\":true}");
   check(written.body().contains("\"ciphertext\":\"0."+BLOB+"\"")&&written.body().contains("\"iv\":\""+IV+"\""));
+  Fixture markers=new Fixture(200,"{\"markers\":null}");
+  result(markers,"dates-markers-read",OWNER,"","",false,200,"{\"markers\":null}");
+  check(markers.body().contains("\"action\":\"dates-markers-read\""));
+  Fixture shared=new Fixture(200,"{\"ok\":true}");
+  result(shared,"dates-markers-set",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
+  check(shared.body().contains("\"iv\":\""+IV+"\"")&&shared.body().contains("\"ciphertext\":\""+BLOB+"\""));
+  Fixture clear=new Fixture(200,"{\"ok\":true}");
+  result(clear,"dates-markers-clear",OWNER,"","",false,200,"{\"ok\":true}");
+  check(!clear.body().contains("ciphertext"));
   Fixture bad=new Fixture(200,"{}");
   result(bad,"read",OWNER,"","",false,0,"{}");
   result(bad,"read","","","",true,0,"{}");
