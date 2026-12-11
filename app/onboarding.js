@@ -2,6 +2,7 @@ import {emptyProfile,normalizeProfile,normalizeMemory} from './model.js';
 import {floralIcon} from './floral-icons.js';
 import {renderSetupMaterials} from './loom-setup-materials.js';
 import {renderSetupMemoryNote} from './loom-setup-memory-note.js';
+import {renderPillLookup} from './loom-pill-lookup.js';
 
 const questions=[
  {key:'goals',multi:true,question:'What would you like to track?',hint:'Choose what matters to you.',form:'peony',options:[
@@ -23,10 +24,11 @@ const questions=[
   ['desire','Sexual wellbeing'],['hormones','Hormone education']
  ]}
 ];
+const pillQuestion={key:'pillProduct',question:'Which pill do you take?',form:'tulip'};
 const cloudQuestion={key:'cloud',question:'Want AI follow-ups?',form:'peony'};
 // Illustration is tied to the question, never to the person's choices.
 const actionArt=Object.freeze({
- goals:'focus-compass',pillTracking:'pill-routine',context:'guide-lens',
+ goals:'focus-compass',pillTracking:'pill-routine',pillProduct:'pill-routine',context:'guide-lens',
  checkinStyle:'checkin-cards',memoryTopics:'memory-book',cloud:'quiet-spark'
 });
 const poseSrc=name=>'./assets/questionnaire-art/'+name+'.svg';
@@ -34,7 +36,8 @@ const poseSrc=name=>'./assets/questionnaire-art/'+name+'.svg';
 /** This draft lives only in setup. Nothing saves until the final action. */
 export function launchOnboarding({main,node,add,button,primary,sourceLink,profile,memory,onComplete,onExit,editing=false,casualReflectionConsent=false,casualReflectionSupported=true,casualReflectionDisclosure=null}){
  const draft={...normalizeProfile(profile),memoryTopics:[]};
- const steps=casualReflectionSupported?[...questions,cloudQuestion]:questions;
+ const pillDraft={query:'',id:draft.pillProduct??null};
+ const availableSteps=()=>[...questions.slice(0,2),...(draft.pillTracking===true?[pillQuestion]:[]),...questions.slice(2),...(casualReflectionSupported?[cloudQuestion]:[])];
  const savedMemory=normalizeMemory(memory),savedTopics=savedMemory.topics;
  const noteDraft={text:''};
  let reflectionOptIn=casualReflectionConsent===true;
@@ -44,13 +47,11 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  const content=node('div',null,'loom-profile-content');
  const footer=node('footer',null,'loom-profile-footer loom-setup-dock');
  const header=node('header',null,'loom-profile-header');
- const exit=editing?button('',()=>{if(!pending)onExit();},'quiet close'):
-  button('Skip setup',()=>void complete(emptyProfile(),[],false),'quiet loom-profile-text');
- if(editing){
-  exit.setAttribute('aria-label','Cancel setup changes');
-  add(exit,floralIcon('close'));
- }
- add(header,node('h1',editing&&draft.completed?'Your preferences':'Set up Loom'),editing?exit:null);
+ const exit=button('',()=>{if(pending)return;if(editing)onExit();else void complete(emptyProfile(),[],false);},'quiet loom-setup-close');
+ const closeLabel=editing?'Cancel setup changes':'Skip setup';
+ exit.setAttribute('aria-label',closeLabel);
+ add(exit,floralIcon('close'),node('span',closeLabel,'loom-setup-sr'));
+ add(header,node('h1',editing&&draft.completed?'Your preferences':'Set up Loom'),exit);
  const error=node('p','','error');
  error.setAttribute('role','alert');
  let index=-1,pending=false;
@@ -121,12 +122,13 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   content.replaceChildren(add(node('div',null,'loom-profile-prompt'),heading,
    node('p','A few quick questions help me tailor your check-ins and guides to what matters to you.','loom-profile-intro-copy'),
    node('p','Skip anything you\'d rather not answer.','muted loom-profile-intro-note')));
-  footer.replaceChildren(error,add(node('div',null,'loom-profile-actions loom-setup-nav'),!editing&&exit,start));
+  footer.replaceChildren(error,add(node('div',null,'loom-profile-actions loom-setup-nav'),start));
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});
  }
  function step(){
   if(index<0){intro();return;}
+  const steps=availableSteps();
   const item=steps[index],{key,question,hint:hintText,form,multi}=item;
   const last=index===steps.length-1;
   scene.dataset.step=key;
@@ -147,6 +149,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   function skip(){
    if(pending)return;
    if(key==='cloud')reflectionOptIn=false;
+   else if(key==='pillProduct'){if(!draft.pillProduct)pillDraft.id=null;}
    else draft[key]=multi?[]:null;
    advance();
   }
@@ -154,7 +157,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   const actions=add(node('div',null,'loom-profile-actions loom-setup-nav'),
     button('Back',()=>{if(!pending){index--;step();}},'quiet loom-profile-back'),skipButton,
     primary(last?(editing&&draft.completed?'Save changes':'Finish setup'):'Continue',advance));
-  const fields=key==='cloud'?reflectionChoice():questionChoices(item,heading,hint);
+  const fields=key==='cloud'?reflectionChoice():key==='pillProduct'?renderPillLookup({node,add,button,sourceLink,state:pillDraft,onSelect:id=>{if(id)draft.pillProduct=id;else delete draft.pillProduct;}}):questionChoices(item,heading,hint);
   const extra=key==='goals'?disclosure('note','Add a private note',()=>renderSetupMemoryNote({node,add,previous:savedMemory.notes,state:noteDraft})):
    key==='context'?disclosure('guides','Find guides',()=>renderSetupMaterials({node,add,button,sourceLink})):null;
   error.textContent='';
@@ -164,7 +167,6 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   window.scrollTo(0,0);
   heading.focus({preventScroll:true});
  }
- if(!editing)exit.classList.add('loom-setup-skip');
  main.append(header,add(scene,guide,content),footer);
  step();
 }

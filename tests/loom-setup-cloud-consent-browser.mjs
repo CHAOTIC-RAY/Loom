@@ -66,7 +66,7 @@ try{
     document.body.replaceChildren(add(Object.assign(node('div'),{id:'app'}),main));
     launchOnboarding({main,node,add,button,primary:button,sourceLink:(text,href)=>Object.assign(node('a',text),{href}),
       profile:null,memory:null,onExit:()=>window.setupCalls.push({exit:true}),
-      onComplete:async(profile,topics,note,consent)=>{window.setupCalls.push({completed:profile.completed,consent});return true},...options});
+      onComplete:async(profile,topics,note,consent)=>{window.setupCalls.push({completed:profile.completed,consent,...(profile.pillProduct?{pillProduct:profile.pillProduct}:{})});return true},...options});
    };
   })()`);
  await run('mount({})');assert.equal(await checked(),null);
@@ -94,6 +94,23 @@ try{
  assert.deepEqual(await result(),[{exit:true}]);
  await run('mount({casualReflectionConsent:true})');await finalStep();await btn('Skip for now');
  assert.deepEqual(await result(),[{completed:true,consent:{casualReflectionConsent:false}}]);
+ await run('mount({casualReflectionSupported:false})');
+ await begin();await btn('Continue');
+ assert.equal(await run('document.querySelector("#loom-setup-pill-search")'),null);
+ await run('document.querySelector("input[name=loom-profile-pillTracking][value=true]").click()');await btn('Continue');
+ await wait(()=>run('!!document.querySelector("#loom-setup-pill-search")'));
+ assert.equal(await run('document.querySelector(".loom-profile-question").textContent'),'Which pill do you take?');
+ const typePill=value=>run('(()=>{const i=document.querySelector("#loom-setup-pill-search");i.value='+JSON.stringify(value)+';i.dispatchEvent(new Event("input"));return true})()');
+ await typePill('Yaz Plus');
+ assert.match(await run('document.querySelector(".loom-pill-lookup [role=status]").textContent'),/No verified match/);
+ assert.equal(await run('document.querySelectorAll(".loom-pill-confirm").length'),0);
+ await typePill('Yaz');
+ assert.match(await run('document.querySelector(".loom-pill-ingredients").textContent'),/Drospirenone 3 mg/);
+ await run('document.querySelector(".loom-pill-confirm").click()');
+ assert.equal(await run('document.querySelector(".loom-pill-remove").textContent'),'Remove match');
+ await btn('Continue');await btn('Continue');await btn('Continue');await btn('Finish setup');
+ assert.deepEqual(await result(),[{completed:true,pillProduct:'yaz-us'}]);
+
  assert.ok(!requests.some(r=>r.method==='POST'||!r.url.startsWith(base)&&!r.url.startsWith('data:')));
  console.log('Cloud reflection setup: opt-in off by default, Back preserves draft, Skip/Cancel cannot opt in, unsupported platform hidden, no cloud requests.');
 }finally{ws?.close();chrome.kill();server.kill();await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{})}

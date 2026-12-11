@@ -1,3 +1,5 @@
+import {normalizePillLabel} from './loom-pill-catalog.js';
+
 export const moods=['Happy','Steady','Tender','Low energy'];
 export const symptoms=['Cramps','Headache','Tender breasts','Bloating','Acne','Fatigue','Back pain','Nausea','Mood changes','Spotting','Changes in discharge','Sleep changes','Diarrhea','Irritation'];
 export const forms={Happy:'Peony',Steady:'Tulip',Tender:'Poppy','Low energy':'Cosmos'};
@@ -31,7 +33,8 @@ export function normalizeProfile(value){
  const context=knownOptions(v.context,profileContexts),checkinStyle=['brief','reflective'].includes(v.checkinStyle)?v.checkinStyle:null;
  // Legacy builds did not mark completion: meaningful saved choices indicate the flow was finished.
  const completed=typeof v.completed==='boolean'?v.completed:Boolean(goals.length||context.length||pillTracking!==null||checkinStyle);
- return {goals,pillTracking,context,checkinStyle,completed};
+ const pillProduct=normalizePillLabel(v.pillProduct);
+ return {goals,pillTracking,context,checkinStyle,completed,...(pillProduct?{pillProduct}:{})};
 }
 const goalGuideIds={cycle:['cycle-days','flow'],pills:['pill-record','bleeding'],mood:['journal'],desire:['intimacy'],hormones:['changes','questions']};
 const contextGuideIds={pcos:['pcos','questions'],'hormonal-bc':['pill-record','bleeding'],'clinician-care':['questions']};

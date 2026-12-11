@@ -22,6 +22,7 @@ import {floralIcon} from './floral-icons.js';
 import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
+import {pillLabel} from './loom-pill-catalog.js';
 import {read,transact,erase,startSample,exitSample,restore,recoverRaw,saveCalendarMarks,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
@@ -452,6 +453,8 @@ function pills(){const now=today(),day=pillsDay,pack=M.packDay(data,day),newest=
  main.append(button('‹ Insights',()=>page('Insights')),title('PILLS','Your pill record','Track the schedule you’ve confirmed from your own pack.'));
  const fields=add(node('div',null,'toolbar'),primary(p?'Add a new pack':'Set up a pack',()=>packEditor()),p&&button('Edit '+p.name,()=>packEditor(p)),button('Reminder',reminder));
  main.append(fields);
+ const product=!data.settings.demo&&pillLabel(data.settings.profile?.pillProduct);
+ if(product)main.append(section('SAVED PILL',product.name,node('p',product.ingredients),node('p',product.type+' · '+product.market+' label','muted'),node('p','Calendar ovulation estimates are paused while this hormone pill is saved.','muted'),sourceLink('Open the official product label',product.source),button('Edit saved pill',()=>personalize(true),'quiet')));
  if(p){const grid=node('div',null,'blister');for(let i=0;i<p.count+p.breakDays;i++){const k=M.shift(p.start,i),v=data.pills[k],b=button(String(i+1)+(v==='taken'?' ✓':v==='skipped'?' –':''),()=>{pillsDay=k;render();main.querySelector('.blister [aria-pressed=true]')?.focus()},'pill-slot '+(v||'')+(i>=p.count?' pause':''));b.setAttribute('aria-pressed',String(day===k));b.setAttribute('aria-label','Pack day '+(i+1)+', '+M.pretty(k)+', '+(i>=p.count?'no pill scheduled':state(v)));grid.append(b)}main.append(section('PACK OVERVIEW',p.name,grid,node('p','Filled = recorded. Dashed = no pill scheduled.','muted')))}
  const picker=field('date','pill-date',day);picker.onchange=()=>{if(M.validDate(picker.value)){pillsDay=picker.value;render();$('pill-date')?.focus()}};picker.id='pill-date';
  const actions=node('div',null,'toolbar');
@@ -639,6 +642,7 @@ function showSetup(){
   onComplete:async(profile,topics,note,options)=>{
    if(!await save(x=>{
     x.settings.profile=profile;
+    if(profile.pillTracking===true)x.settings.mode='pill';
     if(topics.length||note){
      const memory=M.normalizeMemory(x.settings.memory);
      memory.topics=[...new Set([...memory.topics,...topics])];

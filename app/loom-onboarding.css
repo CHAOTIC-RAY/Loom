@@ -181,3 +181,31 @@
  }
  .loom-profile-character::before{display:none}
 }
+
+.loom-pill-lookup,.loom-pill-results,.loom-pill-fallback,.loom-pill-product{display:grid;gap:7px;min-width:0}
+.loom-pill-search-label{font-size:.83rem;font-weight:650}
+.loom-pill-lookup input[type=search]{font-size:1rem;width:100%;min-width:0;min-height:48px}
+.loom-pill-product{padding:11px 13px;border:1px solid var(--rule);border-radius:13px;background:var(--white)}
+.loom-pill-product p{margin:0}
+.loom-pill-product .loom-pill-ingredients{font-weight:600}
+.loom-pill-confirm,.loom-pill-remove,.loom-pill-effects summary{min-height:44px}
+.loom-pill-effects summary{cursor:pointer;display:flex;align-items:center;color:var(--plum);font-weight:650}
+.loom-pill-effects p{margin-block-end:6px}
+.loom-pill-fallback a,.loom-pill-fallback button{justify-self:start}
+.loom-pill-results:empty,.loom-pill-fallback:empty{display:none}
+
+
+/* The dock anchors navigation; each button supplies its own floating surface. */
+.loom-setup-dock{
+ background:transparent;border-color:transparent;box-shadow:none;padding-inline:0;
+}
+.loom-setup-dock .loom-setup-nav button{border-radius:999px}
+.loom-setup-dock .loom-setup-nav :is(.loom-setup-back,.loom-profile-back,.primary){
+ box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 12%,transparent);
+}
+.loom-setup-dock .loom-setup-nav :is(.loom-setup-back,.loom-profile-back){background:var(--white);border-color:var(--rule)}
+.loom-setup-close{
+ position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border-radius:50%;
+}
+.loom-setup-close svg{width:19px;height:19px}
+.loom-setup-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

@@ -42,7 +42,8 @@ try{
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
  await send('Page.navigate',{url:app});await page('Welcome');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:2,mobile:true});
- await button('Next');await assertRow(['Back','Skip tour','Next']);
+ await button('Next');await assertRow(['Back','Next']);
+ assert.ok(await run('!!document.querySelector(".loom-welcome-top .loom-setup-close")'));
  const verifyArt=(selector,name)=>until(()=>run('(()=>{const i=document.querySelector('+JSON.stringify(selector)+');return Boolean(i?.complete&&i.naturalWidth===512&&i.src.endsWith('+JSON.stringify('/setup-actions/'+name+'.webp')+'));})()'),'Missing pose '+name);
  await verifyArt('.loom-welcome-visual img','insights-calendar');
  await shot('loom-tour-insights-art');
@@ -54,13 +55,13 @@ try{
  assert.match(cycleText,/last 3 completed cycles/);
  assert.match(cycleText,/14 days before/);
  assert.match(cycleText,/for birth control/);
- await assertRow(['Back','Skip tour','Next']);
+ await assertRow(['Back','Next']);
  await shot('loom-tour-cycle-explainer');
  await button('Next');await button('Next');
  await click('.loom-welcome-detail summary');
  const privacy=await run('document.querySelector(".loom-welcome-detail-body").textContent');
  assert.match(privacy,/encrypted backup/);assert.match(privacy,/Partner sharing does not include your moods or journal/);
- await assertRow(['Back','Skip tour','Next']);
+ await assertRow(['Back','Next']);
  await shot('loom-tour-tools-privacy');
  await button('Next');await visible('.loom-orbit-phase');
  assert.equal(await run("document.querySelectorAll('.loom-orbit-phase').length"),1);
@@ -92,7 +93,7 @@ try{
  assert.equal(await run("document.querySelectorAll('.loom-orbit-arrow').length"),0);
  assert.deepEqual(await run("[...document.querySelectorAll('.loom-orbit-mood')].map(b=>b.textContent)"),['Happy','Tender','Low energy']);
  await button('Next');await checkBloom('Poppy','Menstruation');
- await assertRow(['Back','Skip tour','Next']);
+ await assertRow(['Back','Next']);
  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Steady'"),'Initial expression');
  await new Promise(r=>setTimeout(r,1650));
  assert.equal(await run("document.querySelector('.loom-welcome-bloom-art').dataset.expression"),'Steady','No automatic mood switches');
@@ -105,7 +106,7 @@ try{
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.motionState==='still'"),'Reduced motion stops art motion');
  await checkBloom('Poppy','Menstruation');
- await assertRow(['Back','Skip tour','Next']);
+ await assertRow(['Back','Next']);
  await shot('loom-tour-manual-moods');
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
  await button('Next');await checkBloom('Cosmos','Luteal phase');
@@ -121,6 +122,7 @@ try{
  assert.equal((await snapshot()).name,'Sam');
  const verifySetupArt=async name=>until(()=>run(`(()=>{const img=document.querySelector('.loom-profile-peony');const box=img?.getBoundingClientRect();return img?.complete&&img.naturalWidth===512&&img.src.endsWith(${JSON.stringify('/questionnaire-art/'+name+'.svg')})&&box.width>=105&&box.right<=innerWidth&&box.left>=0})()`),'Missing or undersized setup artwork: '+name);
  await verifySetupArt('hello-garland');
+ assert.ok(await run('!!document.querySelector(".loom-profile-header .loom-setup-close")'));
  await shot('loom-questionnaire-intro');
  await button('Get started');await verifySetupArt('focus-compass');await assertRow(['Back','Skip for now','Continue']);await shot('loom-questionnaire-focus');
  await click('[data-setup-disclosure="note"] summary');await visible('#loom-setup-memory-text');
@@ -135,10 +137,18 @@ try{
  for(const art of ['pill-routine','guide-lens','checkin-cards','memory-book','quiet-spark']){
   await button('Continue');await verifySetupArt(art);
   if(art==='pill-routine'||art==='memory-book')await shot('loom-questionnaire-art-'+art);
+  if(art==='pill-routine'){
+   await run('document.querySelector("input[name=loom-profile-pillTracking][value=true]").click()');
+   await button('Continue');await visible('#loom-setup-pill-search');
+   await run('(()=>{const e=document.querySelector("#loom-setup-pill-search");e.value="Yaz";e.dispatchEvent(new Event("input"));return true})()');
+   await visible('.loom-pill-confirm');await shot('loom-questionnaire-pill-match');
+   await button('Back');await verifySetupArt(art);
+   await run('document.querySelector("input[name=loom-profile-pillTracking][value=false]").click()');
+  }
  }
  for(let i=0;i<6;i++)await button('Back');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:2,mobile:true});
- await assertRow(['Skip setup','Get started']);
+ await assertRow(['Get started']);
  await run('window.loomBack()');await page('Today');
  const portrait='#loom-center-tab img';
  const checkTodayBloom=async(form,phase)=>until(()=>run(`(()=>{const i=document.querySelector(${JSON.stringify(portrait)}),g=document.querySelector('.bloom-garden');return i?.complete&&i.naturalWidth>0&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')})&&g?.dataset.form===${JSON.stringify(form)}&&(g.dataset.phase||'')===${JSON.stringify(phase)};})()`),'Today should show '+form);

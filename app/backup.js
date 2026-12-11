@@ -1,5 +1,7 @@
 import {blank,validDate,profileGoals,profileContexts,desireLevels,memoryTopics,normalizeMemory} from './model.js';
 
+import {normalizePillLabel} from './loom-pill-catalog.js';
+
 export const maxBackupBytes=16*1024*1024;
 const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
 const ensure=(ok,where)=>{if(!ok)throw Error('Invalid Loom backup: '+where+'. No records were changed.')};
@@ -10,8 +12,8 @@ const date=v=>validDate(v)&&v>='1900-01-01'&&v<='9998-12-31';
 const url=v=>{try{return str(v,2048)&&new URL(v).protocol==='https:'}catch{return false}};
 
 const uniqueOptions=(v,options)=>arr(v,options.length)&&v.every(x=>options.includes(x))&&new Set(v).size===v.length;
-const validProfile=v=>v==null||(shape(v,['goals','pillTracking','context','checkinStyle','completed'])&&uniqueOptions(v.goals,profileGoals)&&
- (v.pillTracking===null||typeof v.pillTracking==='boolean')&&uniqueOptions(v.context,profileContexts)&&(v.checkinStyle===undefined||v.checkinStyle===null||['brief','reflective'].includes(v.checkinStyle))&&(v.completed===undefined||typeof v.completed==='boolean'));
+const validProfile=v=>v==null||(shape(v,['goals','pillTracking','context','checkinStyle','completed','pillProduct'])&&uniqueOptions(v.goals,profileGoals)&&
+ (v.pillTracking===null||typeof v.pillTracking==='boolean')&&uniqueOptions(v.context,profileContexts)&&(v.checkinStyle===undefined||v.checkinStyle===null||['brief','reflective'].includes(v.checkinStyle))&&(v.completed===undefined||typeof v.completed==='boolean')&&(v.pillProduct===undefined||normalizePillLabel(v.pillProduct)!==null));
 
 export function parseBackup(text){
  ensure(typeof text==='string'&&text.length<=maxBackupBytes,'file exceeds 16 MB');

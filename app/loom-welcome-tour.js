@@ -103,7 +103,6 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const slide=add(node('div',null,'loom-welcome-slide loom-welcome-name-slide'),art,words);
   const field=add(node('div',null,'loom-welcome-name-field'),input,warning);
   const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),nameBack!==null&&button('Back',back,'quiet loom-setup-back'),
-   onExit&&button('Exit walkthrough',exit,'quiet loom-welcome-skip loom-setup-skip'),
    primary(finishLabel,()=>void finish(input,warning)));
   const controls=add(node('footer',null,'loom-setup-dock loom-welcome-dock'),field,actions);
   return {slide,controls};
@@ -313,8 +312,10 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    dots.append(dot);
   }
   const label=add(node('div',null,'loom-welcome-progress'),node('span',isName?'Final step':'Quick tour · '+(step+1)+' of '+(stops.length+1),'eyebrow'),dots);
-  const skip=onExit?button('Exit walkthrough',exit,'quiet loom-welcome-skip loom-setup-skip'):!isName&&button('Skip tour',toName,'quiet loom-welcome-skip loom-setup-skip');
-  const head=add(node('header',null,'loom-welcome-top'),label);
+  const closeLabel=onExit?'Exit walkthrough':'Skip tour';
+  const close=(onExit||!isName)&&button('',onExit?exit:toName,'quiet loom-setup-close');
+  if(close){close.setAttribute('aria-label',closeLabel);add(close,floralIcon('close'),node('span',closeLabel,'loom-setup-sr'));}
+  const head=add(node('header',null,'loom-welcome-top'),label,close);
   const title=node('h1',stop.title);
   title.id='loom-welcome-title';title.tabIndex=-1;
   let slide;
@@ -332,7 +333,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,node('p',stop.body,'loom-welcome-body'),examples,stop.detail?explain(stop.detail):null);
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
   }
-  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),skip,
+  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),
    primary('Next',()=>{
     if(stops[step]?.blooms&&nextBloom?.())return;
     if(step===stops.length-1){toName();return;}
