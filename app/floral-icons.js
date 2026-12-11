@@ -99,3 +99,19 @@ export function floralIcon(name, extraClass = '') {
   }
   return svg;
 }
+
+export function tabIcon(name) {
+  if (name !== 'Today') return floralIcon(name, 'tab-glyph');
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '1em');
+  svg.setAttribute('height', '1em');
+  svg.setAttribute('class', 'tab-glyph loom-today-glyph');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const mark = document.createElementNS(SVG_NS, 'rect');
+  mark.setAttribute('width', '24');
+  mark.setAttribute('height', '24');
+  svg.append(mark);
+  return svg;
+}

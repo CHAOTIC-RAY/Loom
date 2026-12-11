@@ -153,6 +153,12 @@ button.insight-day:focus-visible{outline-offset:1px}
 #tabs .tab[aria-current=page]{background:transparent;color:var(--white)}
 #tabs .tab{color:var(--ink);transition:none}
 .tab .tab-glyph{width:20px;height:20px}
+.tab .loom-today-glyph rect{
+ fill:#131013;mask:url('./assets/loom-nav-mascot.png') center/contain no-repeat;
+}
+:root[data-theme=dark] .tab .loom-today-glyph rect{fill:#fffaf6}
+.tab[aria-current=page] .loom-today-glyph rect,:root[data-theme=dark] .tab[aria-current=page] .loom-today-glyph rect{fill:currentColor}
+@media(forced-colors:active){.tab .loom-today-glyph rect{fill:currentColor}}
 .bento-tile .bento-glyph{width:40px;height:40px;inset-inline-end:11px;top:11px}
 button.talk-tile .talk-glyph{box-sizing:content-box;width:16px;height:16px;flex:none;padding:4px}
 .sheet-head .close{display:grid;place-items:center}

@@ -1,7 +1,7 @@
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
 import {createPartnerPublisher,partnerSnapshot} from './partner-auto-sharing.js';
 import {guides} from './guides.js';
-import {floralIcon} from './floral-icons.js';
+import {floralIcon,tabIcon} from './floral-icons.js';
 import {mountCompanionJournal} from './loom-companion-journal.js';
 import {nativePartnerSupported,exchangeNativePartner} from './loom-partner-native.js';
 const readerKey='loom-partner-reader-v1';
@@ -169,7 +169,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     const b=btn('',()=>name===page&&isMascot?openShortcuts():switchPage(name),'tab');
     b.dataset.tab=name;b.setAttribute('aria-label',isMascot?'Today, open Loom shortcuts':name);
     if(isMascot){b.classList.add('loom-center-tab');b.setAttribute('aria-haspopup','dialog')}
-    return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar()):floralIcon(name.toLowerCase(),'tab-glyph'),el('span',name));
+    return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar()):tabIcon(name),el('span',name));
    }));
   }
   tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(page)));

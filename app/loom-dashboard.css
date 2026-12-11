@@ -333,15 +333,17 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 
 /* A compact streak entry next to personal tracking, not in the Tools catalog. */
 #main .loom-petals-shortcut {
- display:grid;grid-template-columns:20px minmax(0,1fr) auto 13px;align-items:center;column-gap:8px;
- grid-column:1;min-width:0;min-height:44px;width:100%;padding:6px 10px;text-align:start;
- margin-block:8px;background:color-mix(in srgb,var(--rose) 31%,var(--white));
+ display:grid;grid-template-columns:44px minmax(0,1fr) auto 13px;align-items:center;gap:8px;
+ grid-column:1;min-width:0;min-height:60px;width:100%;padding:5px 12px 5px 8px;text-align:start;
+ margin-block:8px;border-radius:20px;border:1px solid color-mix(in srgb,var(--accent) 22%,var(--rule));
+ background:linear-gradient(115deg,color-mix(in srgb,var(--rose) 68%,var(--white)),var(--white));
 }
 #main[data-page=Insights] .loom-petals-shortcut {grid-column:1/-1}
-#main .loom-petals-shortcut:hover {background:color-mix(in srgb,var(--rose) 62%,var(--white))}
-.loom-petals-shortcut-name {grid-column:2;overflow-wrap:anywhere}
-.loom-petals-shortcut-count {grid-column:3;color:var(--quiet);font-size:.75rem;white-space:nowrap;font-variant-numeric:tabular-nums}
-.loom-petals-shortcut svg {width:19px;height:19px;color:var(--accent)}
+#main .loom-petals-shortcut:hover {background:color-mix(in srgb,var(--rose) 76%,var(--white))}
+.loom-petals-shortcut-art {width:44px;height:44px;background:url('./assets/loom-petal-plush.svg') center/contain no-repeat}
+.loom-petals-shortcut-name {grid-column:2;overflow-wrap:anywhere;line-height:1.2}
+.loom-petals-shortcut-count {grid-column:3;color:var(--ink);font-size:.75rem;white-space:nowrap;font-variant-numeric:tabular-nums;padding:4px 8px;border-radius:99px;background:var(--white)}
+.loom-petals-shortcut-count[hidden] {display:none}
 .loom-petals-shortcut svg:last-child {grid-column:4;width:13px;height:13px;color:var(--quiet)}
 [dir=rtl] .loom-petals-shortcut svg:last-child {scale:-1 1}
 @media(min-width:900px) {

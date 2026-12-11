@@ -75,7 +75,9 @@ export function mountPetalsShortcut({settings,node,add,button,read,open}){
  };
  shortcut.addEventListener('loom:petals-change',event=>{updated=true;update(event.detail)});
  void read().then(days=>{if(!updated&&shortcut.isConnected)update(days)}).catch(()=>{});
- return add(shortcut,floralIcon('today'),node('span','Petals Streak','loom-petals-shortcut-name'),badge,floralIcon('next'));
+ const art=node('span',null,'loom-petals-shortcut-art');
+ art.setAttribute('aria-hidden','true');
+ return add(shortcut,art,node('span','Petals Streak','loom-petals-shortcut-name'),badge,floralIcon('next'));
 }
 
 export function mountPetals({node,add,primary,read,stamp}){

@@ -18,7 +18,7 @@ import {attachGuideReading,clearGuideReading} from './loom-guide-progress.js';
 import {renderGuideReader} from './loom-guide-reader.js';
 import {guideDepth} from './loom-guide-depth.js';
 import {guideDiagram} from './loom-guide-diagrams.js';
-import {floralIcon} from './floral-icons.js';
+import {floralIcon,tabIcon} from './floral-icons.js';
 import {mountWeekCalendar} from './today-week-calendar.js';
 import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
@@ -205,7 +205,7 @@ function renderNav(){
    },'tab');
    b.dataset.tab=name;
    b.setAttribute('aria-label',name);
-   add(b,floralIcon(name.toLowerCase(),'tab-glyph'),node('span',name));
+   add(b,tabIcon(name),node('span',name));
    tabs.append(b);
   }
   if(mobile)tabs.append(Object.assign(node('button',null,'quiet loom-center-prompt'),{type:'button',hidden:true,id:'loom-center-prompt'}));
@@ -224,7 +224,7 @@ function renderNav(){
   }else{
    todayButton.removeAttribute('id');
    todayButton.setAttribute('aria-label','Today');
-   todayButton.replaceChildren(floralIcon('today','tab-glyph'),label);
+   todayButton.replaceChildren(tabIcon('Today'),label);
   }
  }
  const current=tabFor(route==='Checkin'?(checkinState?.from==='Ask'?chatState?.source:checkinState?.from)||'Today':isLoomChatPanel()?(chatState?.source||'Guides'):route),ix=order.indexOf(current);

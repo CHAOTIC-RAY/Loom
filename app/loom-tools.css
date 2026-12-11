@@ -60,7 +60,7 @@
 .loom-petals-week li {display:grid;justify-items:center;gap:6px;min-width:0}
 .loom-petals-day {font-size:clamp(.63rem,2.3vw,.78rem);color:var(--quiet)}
 .loom-petals-mark {width:18px;height:18px;rotate:-18deg;border:1px solid var(--rule);border-radius:65% 35% 62% 38%;background:var(--white)}
-.loom-petals-week [data-stamped="true"] .loom-petals-mark {background:var(--accent);border-color:var(--accent)}
+.loom-petals-week [data-stamped="true"] .loom-petals-mark {border:0;rotate:none;background:url('./assets/loom-petal-plush.svg') center/contain no-repeat}
 .loom-petals-week [aria-current="date"] .loom-petals-day {font-weight:700;color:var(--ink)}
 .loom-petals .primary {justify-self:start}
 
