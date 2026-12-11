@@ -153,3 +153,31 @@
  .loom-profile-progress{min-block-size:34px}
  .loom-profile-option{min-block-size:44px}
 }
+
+/* Setup art is a separate, larger scene, not a badge next to progress. */
+@media(max-width:760px){
+ .loom-profile-setup,.loom-profile-setup[data-step=intro]{
+  align-content:start;gap:clamp(5px,1.15dvh,12px);
+ }
+ .loom-profile-setup,.loom-profile-setup:not([data-step=intro]):has(.loom-profile-disclosure){align-content:start}
+ .loom-profile-content,.loom-profile-content:has(>.loom-profile-disclosure){display:contents}
+ .loom-profile-progress{order:-1;margin:0;min-height:33px;gap:5px}
+ .loom-profile-setup .loom-profile-character,.loom-profile-setup[data-step=intro] .loom-profile-character{
+  position:relative;inset:auto;justify-self:center;width:clamp(110px,24dvh,208px);height:auto;
+ }
+ .loom-profile-setup[data-step=intro] .loom-profile-character{width:clamp(155px,32dvh,247px)}
+ .loom-profile-prompt{margin-block-start:2px}
+}
+@media(max-width:760px) and (max-height:620px){
+ .loom-profile-setup:not([data-step=intro]){padding-block-start:8px}
+ .loom-profile-setup:not([data-step=intro]) .loom-profile-character{
+  width:clamp(108px,22dvh,138px);margin-block:-6px;
+ }
+ .loom-profile-prompt{gap:7px}
+}
+@media(min-width:761px){
+ .loom-profile-setup .loom-profile-character,.loom-profile-setup[data-step=intro] .loom-profile-character{
+  width:min(100%,350px,51dvh);
+ }
+ .loom-profile-character::before{display:none}
+}

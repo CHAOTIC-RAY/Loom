@@ -114,14 +114,26 @@ try{
  await confirmName();await page('Setup');
  assert.equal(await run('document.querySelector('+JSON.stringify(name)+')'),null);
  assert.equal((await snapshot()).name,'Sam');
+ const verifySetupArt=async name=>until(()=>run(`(()=>{const img=document.querySelector('.loom-profile-peony');const box=img?.getBoundingClientRect();return img?.complete&&img.naturalWidth===512&&img.src.endsWith(${JSON.stringify('/questionnaire-art/'+name+'.svg')})&&box.width>=105&&box.right<=innerWidth&&box.left>=0})()`),'Missing or undersized setup artwork: '+name);
+ await verifySetupArt('hello-garland');
  await shot('loom-questionnaire-intro');
- await button('Get started');await verifyArt('.loom-profile-peony','goals-star');await assertRow(['Back','Skip for now','Continue']);await shot('loom-questionnaire-focus');
+ await button('Get started');await verifySetupArt('focus-compass');await assertRow(['Back','Skip for now','Continue']);await shot('loom-questionnaire-focus');
  await click('[data-setup-disclosure="note"] summary');await visible('#loom-setup-memory-text');
  await run('document.getElementById("loom-setup-memory-text").scrollIntoView({block:"center"})');
  assert.ok(await run('document.getElementById("loom-setup-memory-text").getBoundingClientRect().bottom < document.querySelector(".loom-profile-actions").getBoundingClientRect().top'));
  await assertRow(['Back','Skip for now','Continue']);
  await shot('loom-questionnaire-writing');
- await button('Back');await assertRow(['Skip setup','Get started']);
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+ await run('window.scrollTo(0,0)');
+ await click('[data-setup-disclosure="note"] summary');
+ await verifySetupArt('focus-compass');await shot('loom-questionnaire-art-goals');
+ for(const art of ['pill-routine','guide-lens','checkin-cards','memory-book','quiet-spark']){
+  await button('Continue');await verifySetupArt(art);
+  if(art==='pill-routine'||art==='memory-book')await shot('loom-questionnaire-art-'+art);
+ }
+ for(let i=0;i<6;i++)await button('Back');
+ await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:2,mobile:true});
+ await assertRow(['Skip setup','Get started']);
  await run('window.loomBack()');await page('Today');
  const portrait='#loom-center-tab img';
  const checkTodayBloom=async(form,phase)=>until(()=>run(`(()=>{const i=document.querySelector(${JSON.stringify(portrait)}),g=document.querySelector('.bloom-garden');return i?.complete&&i.naturalWidth>0&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')})&&g?.dataset.form===${JSON.stringify(form)}&&(g.dataset.phase||'')===${JSON.stringify(phase)};})()`),'Today should show '+form);
