@@ -45,11 +45,11 @@ try{
  const dark=await paint(day('.bloom-week',dates.now));
  assert.deepEqual([dark.period,dark.ovulation,dark.width,dark.fill,dark.stroke,dark.filter,dark.numberColor,dark.offset],['rgb(101, 57, 83)','rgb(222, 141, 178)',12,'rgb(222, 141, 178)','none','none','rgb(48, 23, 37)',0]);
  assert.match(dark.path,/^M20 33C/);
- const cleanToday=()=>evalJs('(()=>{const w=document.querySelector(".bloom-week-panel"),c=document.querySelector(".bloom-cycle-inline"),t=document.querySelector("#tabs"),r=t.getBoundingClientRect();return {calendarBorder:getComputedStyle(w).borderTopWidth,cycleBorder:getComputedStyle(c).borderTopWidth,cycleBg:getComputedStyle(c).backgroundImage,cyclePanel:c.classList.contains("panel"),actions:c.querySelectorAll("button").length,tabBorder:getComputedStyle(t).borderTopWidth,safeTabGap:innerHeight-r.bottom,overflows:document.documentElement.scrollWidth>innerWidth}})()');
+ const cleanToday=()=>evalJs('(()=>{const w=document.querySelector(".bloom-week-panel"),c=document.querySelector(".bloom-summary"),t=document.querySelector("#tabs"),r=t.getBoundingClientRect();return {calendarBorder:getComputedStyle(w).borderTopWidth,calendarBg:getComputedStyle(w).backgroundColor,calendarShadow:getComputedStyle(w).boxShadow,calendarBlur:getComputedStyle(w).backdropFilter,cycleBorder:getComputedStyle(c).borderTopWidth,cycleBg:getComputedStyle(c).backgroundImage.startsWith("radial-gradient"),cyclePanel:c.classList.contains("panel"),actions:c.querySelectorAll("button").length,tabBorder:getComputedStyle(t).borderTopWidth,safeTabGap:innerHeight-r.bottom,overflows:document.documentElement.scrollWidth>innerWidth}})()');
  for(const [width,height] of [[320,568],[390,844],[412,915]]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
   await pause(120);
-  assert.deepEqual(await cleanToday(),{calendarBorder:'0px',cycleBorder:'0px',cycleBg:'none',cyclePanel:false,actions:2,tabBorder:'0px',safeTabGap:4,overflows:false});
+  assert.deepEqual(await cleanToday(),{calendarBorder:'0px',calendarBg:'rgba(0, 0, 0, 0)',calendarShadow:'none',calendarBlur:'none',cycleBorder:'1px',cycleBg:true,cyclePanel:true,actions:2,tabBorder:'0px',safeTabGap:4,overflows:false});
  }
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await pause(220);await shot('calendar-today-mobile-preview');
@@ -98,6 +98,15 @@ try{
  await tap('#tabs [data-tab=Today]');await loaded('Today');assert.ok(await evalJs('document.documentElement.scrollWidth<=320'));
  await send('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
  assert.ok(await evalJs('document.querySelector("#today-week-previous").getBoundingClientRect().width>=44'));
+ for(const theme of ['light','dark']){
+  await evalJs('document.documentElement.dataset.theme='+JSON.stringify(theme));
+  const desktop=await cleanToday();
+  assert.equal(desktop.calendarBg,'rgba(0, 0, 0, 0)');
+  assert.equal(desktop.calendarBorder,'0px');
+  assert.equal(desktop.calendarShadow,'none');
+  assert.equal(desktop.calendarBlur,'none');
+  assert.equal(desktop.cyclePanel,true);
+ }
  await evalJs('(async()=>{const s=await import("/storage.js");await s.transact(d=>{d.settings.discreet=true});return true})()');
  await send('Page.reload');await loaded('Today');
  const privateHome=await info(day('.bloom-week',dates.now));assert.deepEqual(privateHome.marks,[]);assert.doesNotMatch(privateHome.label,/logged|saved|Pill|Ovulation/);

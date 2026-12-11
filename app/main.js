@@ -303,12 +303,7 @@ function showToday(){
  const summary=discreet?null:section(pill?'PILL STATUS':'CYCLE',status,detail&&node('p',detail,'muted bloom-summary-detail'),
   add(node('div',null,'bloom-summary-actions'),primary(pill?pillAction:!pastOrToday?'Log today':p?(p.kind==='bleeding'?'Edit bleeding dates':'Edit period dates'):hormone?'Log bleeding':'Log period',pill?openPill:openDates),
    pill?null:button('Cycle history',history,'quiet bloom-history')));
- if(summary){
-  summary.classList.add('bloom-summary');
-  if(!detail)summary.classList.add('bloom-summary-empty');
-  if(pill){summary.classList.add('pill-checkin-tile');summary.append(floralIcon('pill','bloom-summary-glyph'))}
-  else{summary.classList.remove('panel');summary.classList.add('bloom-cycle-inline')}
- }
+ if(summary){summary.classList.add('bloom-summary');if(pill)summary.classList.add('pill-checkin-tile');if(!detail)summary.classList.add('bloom-summary-empty');const mark=floralIcon(pill?'pill':'cycle','bloom-summary-glyph');summary.append(mark)}
  const openCheckin=()=>checkin(pastOrToday?selected:now);
  const forYou={data,node,add,button,article};
  const insightsCard=renderDailyForYou(forYou,now,true),featuredCard=renderFeaturedForYou(forYou,now,true);

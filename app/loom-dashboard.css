@@ -10,7 +10,7 @@
  --loom-halo:#bc749f;--loom-ground:#120916;--loom-dot:#e6a9c6;
 }
 main[data-page=Today] .bloom-greeting{margin-block:6px 13px}
-.bloom-week-panel{margin-block:0 10px;padding:7px 7px 5px;border-radius:18px;border:1px solid var(--rule);background:var(--white)}
+.bloom-week-panel{margin-block:0 10px;padding-block:7px 5px}
 .bloom-week-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 5px 1px}
 .bloom-week-state{font-size:.74rem;font-weight:650;color:var(--quiet)}
 main[data-page=Today] .bloom-week{margin:3px 0 0;gap:0}
@@ -38,7 +38,6 @@ main[data-page=Today] .bloom-garden[data-phase] .speech{border-color:color-mix(i
 .bloom-garden .speech{font-size:.81rem;line-height:1.24;padding-inline:13px;min-height:42px;margin-top:10px;margin-bottom:4px}
 main[data-page=Today] .bloom-garden .bloom-stage{width:min(100%,420px);height:clamp(220px,31dvh,335px);margin-block:-2px 0;isolation:isolate;overflow:visible}
 @media(max-width:899px){
- main[data-page=Today] .bloom-week-panel{background:transparent;border:0;border-radius:0;padding-inline:0;box-shadow:none}
  main[data-page=Today] .bloom-garden{margin-block:2px 10px}
  main[data-page=Today] .bloom-garden .bloom-stage{height:clamp(144px,min(32dvh,65vw),302px);margin-block:-4px 0}
 }
@@ -64,7 +63,6 @@ main[data-page=Today] .bloom-garden[data-docked=true] .bloom-stage{height:12px;o
 .loom-pattern-dot[aria-current=date]{box-shadow:inset 0 0 0 1px var(--loom-day-line);text-decoration:underline;text-underline-offset:3px}
 .loom-pattern-dot:hover{background:var(--loom-blossom)}
 @media(max-width:360px){
- .bloom-week-panel{padding-inline:5px}
  .bloom-summary{padding-inline:11px}
  .bloom-summary-actions :is(.primary,.quiet){font-size:.78rem}
 }
@@ -209,11 +207,11 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 }
 
 /* Glassmorphic / soft-elevated surfaces & mascot empty states. */
-:is(.bloom-week-panel,.bloom-summary,.loom-daily-for-you,.home-notebook,.loom-featured-for-you-card,.loom-insights-empty) {
+:is(.bloom-summary,.loom-daily-for-you,.home-notebook,.loom-featured-for-you-card,.loom-insights-empty) {
  backdrop-filter:blur(10px);
  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 55%,transparent),0 8px 24px -14px color-mix(in srgb,var(--plum) 18%,transparent);
 }
-:root[data-theme=dark] :is(.bloom-week-panel,.bloom-summary,.loom-daily-for-you,.home-notebook,.loom-featured-for-you-card,.loom-insights-empty) {
+:root[data-theme=dark] :is(.bloom-summary,.loom-daily-for-you,.home-notebook,.loom-featured-for-you-card,.loom-insights-empty) {
  box-shadow:inset 0 1px 0 #ffffff14,0 10px 26px -14px #00000070;
 }
 .loom-insights-empty {
@@ -235,11 +233,6 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 #main[data-page=Today] .bloom-summary {gap:4px}
 #main[data-page=Today] .bloom-summary-empty {padding-block:9px}
 #main[data-page=Today] .bloom-summary-empty .bloom-summary-actions {margin-block-start:2px}
-#main[data-page=Today] .bloom-summary.bloom-cycle-inline {
- background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;
- padding:4px 0 6px;margin-block:3px 10px;overflow:visible;
-}
-.bloom-cycle-inline .bloom-summary-detail {max-width:none}
 #main[data-page=Today] .bloom-reading {
  gap:5px;padding:12px 14px 7px;
  background:linear-gradient(135deg,color-mix(in srgb,var(--lav) 58%,var(--white)),var(--white));
@@ -328,7 +321,6 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
   :root #tabs[data-layout=center]::after {display:none}
   #tabs[data-layout=center]::before {background:linear-gradient(to bottom,transparent,var(--paper) 45%)}
  }
- #main[data-page=Today] .bloom-week-panel,
  #main[data-page=Today] :is(.bloom-summary,.loom-daily-for-you,.loom-featured-for-you-card) {backdrop-filter:none}
 }
 
