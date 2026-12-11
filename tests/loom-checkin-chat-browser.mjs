@@ -153,14 +153,20 @@ try{
  await wait(async()=> (await record()).entries[date]?.mood==='Tender');
  assert.match(await js('document.querySelector(".checkin-transcript").innerText'),/You[\s\S]+Tender/i);
  await button('Close check-in');await page('Today');
- await button('Journal');await page('Journal');await button('Check in today');await page('Checkin');
+ await button('Journal');await page('Journal');await click('#journal-dock');await page('Checkin');
+ await wait(()=>js('!!document.querySelector(".guided-journal")'));
+ assert.equal(await js('!!document.querySelector("textarea[name=notes]")'),false);
+ assert.equal(await js('document.querySelector("#sheet").open||!document.querySelector("#tabs").hidden'),false);
+ assert.equal(await js('window.loomBack()'),true);await page('Journal');
+ await click('#journal-manual');await page('Checkin');
+ assert.equal(await js('document.querySelector("#loom-checkin-title").textContent'),'Write in Journal');
+ assert.equal(await js('!!document.querySelector(".guided-journal")'),false);
  const note='Synthetic note: not for the transcript.';
  await value('[name=notes]',note);await button('Save journal entry');
  await wait(async()=> (await record()).entries[date]?.notes===note);
  assert.doesNotMatch(await js('document.querySelector(".checkin-transcript").innerText'),/not for the transcript/);
- await button('Close check-in');await page('Journal');await button('Check in today');await page('Checkin');
- assert.equal(await js('!!document.querySelector("textarea[name=notes]")'),false);
- await button('Edit note');assert.equal(await js('document.querySelector("textarea[name=notes]").value'),note);
+ await button('Close check-in');await page('Journal');await click('#journal-manual');await page('Checkin');
+ assert.equal(await js('document.querySelector("textarea[name=notes]").value'),note);
  await value('[name=notes]','Never committed');
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
@@ -181,7 +187,7 @@ try{
  assert.equal(await js('window.loomBack()'),true);await page('Today');
  await send('Emulation.setDeviceMetricsOverride',{width:1400,height:800,deviceScaleFactor:1,mobile:false});
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
- await button('Journal');await page('Journal');await button('Check in today');await page('Checkin');
+ await button('Journal');await page('Journal');await click('#journal-dock');await page('Checkin');
  await wait(()=>js('!!document.querySelector(".guided-journal")'));
  assert.equal(await js('document.querySelector("#main").dataset.checkinLayout'),'panel');
  assert.ok(await js('document.querySelector(".loom-checkin-window").getBoundingClientRect().width<700 && document.querySelector(".loom-checkin-background .journal-front").getClientRects().length>0'));
@@ -189,7 +195,7 @@ try{
  await button('Start writing');await value('.guided-journal-field','Synthetic draft survives minimize');
  await click('.loom-chat-veil');
  assert.ok(await js('document.querySelector(".loom-checkin-window").hidden && document.activeElement.id==="journal-dock"'));
- await button('Check in today');
+ await click('#journal-dock');
  assert.equal(await js('document.querySelector(".guided-journal-field").value'),'Synthetic draft survives minimize');
  await button('Expand check-in');assert.equal(await js('document.querySelector("#main").dataset.checkinLayout'),'expanded');
  await button('Restore check-in window');assert.equal(await js('document.querySelector("#main").dataset.checkinLayout'),'panel');
@@ -209,7 +215,7 @@ try{
  assert.ok(await js('document.documentElement.scrollWidth<=document.documentElement.clientWidth'));
  await js('window.history.back()');await page('Today');
  // Exercise the installed guided journal, not just the state machine.
- await button('Journal');await page('Journal');await button('Check in today');await page('Checkin');
+ await button('Journal');await page('Journal');await click('#journal-dock');await page('Checkin');
  await wait(()=>js('!!document.querySelector(".guided-journal")'));
  await js('window.inPlaceRequests=[];const baseFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-personal-followup")return baseFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What surprised you about the way you noticed ordinary things today?"}));}');
  await wait(()=>js('document.querySelector(".guided-journal-field")?.value==="Synthetic draft survives minimize"'));
@@ -243,7 +249,7 @@ try{
  assert.equal(await js('window.inPlaceRequests.length'),1);
  await button('Close check-in');await page('Journal');
  await js('Object.defineProperty(navigator,"onLine",{value:false,configurable:true})');
- await button('Check in today');await page('Checkin');await wait(()=>js('!!document.querySelector(".guided-journal")'));
+ await click('#journal-dock');await page('Checkin');await wait(()=>js('!!document.querySelector(".guided-journal")'));
  await wait(()=>js('[...document.querySelectorAll(".guided-journal button")].some(b=>b.textContent==="Start writing")'));
  await button('Start writing');
  for(let i=0;i<8;i++)await addJournal('I felt stressed about everyday tasks, observation '+i);

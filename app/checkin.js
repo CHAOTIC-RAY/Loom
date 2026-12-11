@@ -95,7 +95,8 @@ export function suggestCheckinLog(input,{isToday=true}={}){
 
 export function launchCheckin(date,H,startTopic){
  const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,openNutritionDraft,saveDateMarkers,onSettled=()=>{}}=H;
- const journalMode=startTopic==='journal'||startTopic==='journal-guided';
+ const manualJournal=startTopic==='journal-manual';
+ const journalMode=manualJournal||startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null;
@@ -114,7 +115,7 @@ export function launchCheckin(date,H,startTopic){
  }
  const closeButton=add(button('',()=>close(),'quiet checkin-close'),floralIcon('next'),node('span','Back'));
  closeButton.setAttribute('aria-label','Close check-in');
- const heading=node('h1',journalMode?'Write with Loom':'With Loom');heading.id='loom-checkin-title';
+ const heading=node('h1',manualJournal?'Write in Journal':journalMode?'Write with Loom':'With Loom');heading.id='loom-checkin-title';
  const meta=node('p',M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device','talk-date');
  const header=add(node('header',null,'checkin-header'),
   add(node('div',null,'checkin-header-inner'),closeButton,add(node('div',null,'checkin-header-copy'),heading,meta),controls));
@@ -201,8 +202,8 @@ export function launchCheckin(date,H,startTopic){
   },'talk-plain'));
  }
  async function openGuidedJournal(trigger,goBack,edit,cancelLabel){
-  if(pending||trigger.disabled)return;
-  trigger.disabled=true;
+  if(pending||trigger?.disabled)return;
+  if(trigger)trigger.disabled=true;
   let revision=screenRevision;
   try{
    const {createGuidedJournal,appendGuidedJournalNote}=await import('./guided-journal.js');
@@ -251,7 +252,7 @@ export function launchCheckin(date,H,startTopic){
    requestAnimationFrame(()=>{if(mount.isConnected)mount.scrollIntoView({block:'nearest'})});
   }catch{
    if(scene.isConnected&&revision===screenRevision){goBack();error.textContent='Write with Loom could not open. You can still write a private note.'}
-  }finally{if(trigger.isConnected)trigger.disabled=false}
+  }finally{if(trigger?.isConnected)trigger.disabled=false}
  }
  function journalSaved(){
   journalDraft=null;journalEditing=false;
@@ -586,12 +587,11 @@ export function launchCheckin(date,H,startTopic){
   footer.append(button(key==='desire'?'Skip':'Back',()=>{if(pending)return;if(key==='dates'&&part===1)ask(key,0);else if(journalMode)journalComposer();else choose()} ,'quiet'));
  }
  const events=new AbortController();
- if(journalMode)journalComposer();else if(startTopic)ask(startTopic);else choose();
+ const startGuided=startTopic==='journal-guided';
+ if(startGuided)display('Opening Write with Loom…','notes');
+ else if(journalMode)journalComposer(undefined,manualJournal);else if(startTopic)ask(startTopic);else choose();
  main.append(scene);
- if(startTopic==='journal-guided'){
-  const trigger=scene.querySelector('.journal-guided-link');
-  if(trigger)openGuidedJournal(trigger,()=>journalComposer(),()=>journalComposer(undefined,true),'Write on my own');
- }
+ if(startGuided)void openGuidedJournal(null,()=>journalComposer(undefined,true),()=>journalComposer(undefined,true),'Write on my own');
  const release=mountMascot(stage,()=>mood,reduce,{getSkin:()=>skin});
  const viewport=window.visualViewport;
  if(viewport){
