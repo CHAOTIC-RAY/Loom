@@ -191,7 +191,7 @@ function dataRef(c, uid, role) {
  * This settings section does not start Firebase until the user asks for it.
  * getJournal returns validated local data; restoreJournal commits one already validated snapshot.
  */
-export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role, walkthrough = false, active = () => true } = {}) {
+export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role, walkthrough = false, onSaved, active = () => true } = {}) {
   if (role && role !== 'publisher' && role !== 'reader') throw new Error('Unknown backup role');
   const label = role ? 'Encrypted partner connection backup' : 'Encrypted cloud backup';
   const section = element('section', null, 'stack');
@@ -327,6 +327,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
               await mutateBackup(acct, 'save', encrypted);
               task = undefined;
               await refresh();
+              onSaved?.();
               return 'Encrypted backup saved.';
             }
             // Re-read the current cloud copy instead of restoring a stale one.

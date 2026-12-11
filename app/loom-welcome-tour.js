@@ -2,7 +2,7 @@ import { floralIcon } from './floral-icons.js';
 import { mountMascot, resolveMascotAppearance } from './mascot.js';
 import { normalizeMemory } from './model.js';
 
-const stops = [
+const coreStops = [
  {
   title:'Welcome to Loom', label:'TODAY', asset:'today-wave', color:'rose',
   body:'Tap the flower to check in whenever you like.',
@@ -32,7 +32,17 @@ const bloomExamples = [
 ].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
 const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimated ovulation",Cosmos:"Luteal phase"};
 
-export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onBackupSetup,onAiSetup,onNotificationsSetup,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onBackupSetup,onAiSetup,onNotificationsSetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+ const setupStops=[
+  {id:'backup',title:'Keep an encrypted backup',asset:'memory-notebook',color:'rose',action:'Set up Google backup',run:onBackupSetup,
+   body:'Use Google to sign in, then create an encrypted backup or restore one you already made.',note:'Signing in does not upload anything. Loom encrypts your backup on this device before upload.'},
+  {id:'ai',title:'Try AI follow-ups',asset:'follow-ups-bubbles',color:'lav',action:'Allow AI follow-ups',run:onAiSetup,
+   body:'Loom can suggest a follow-up question from a broad topic, like everyday stress.',note:'Your name, email, messages, journal and health logs are not sent for this feature. The provider may retain the generic prompt.'},
+  {id:'notifications',title:'Allow reminders',asset:'check-in-bubble',color:'sage',action:'Set up notifications',run:onNotificationsSetup,
+   body:'Allow notifications now if you want to set discreet reminders later.',note:'This does not create a reminder or show journal details on your lock screen.'}
+ ].filter(item=>typeof item.run==='function');
+ const stops=[...coreStops.slice(0,-1),...setupStops,coreStops.at(-1)];
+ const optionalDone=new Set();
  let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0;
  let disposeBloom=null,nextBloom=null,prevBloom=null;
  const seenBlooms=new Set();
@@ -296,13 +306,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
     add(node('p'),node('strong','Backups: '),node('span','Google handles sign-in. Loom encrypts your backup on this device before uploading it.')),
     add(node('p'),node('strong','AI follow-ups: '),node('span','If you opt in, Loom sends a broad topic. It does not send your name, email, messages, journal or health logs.')),
     add(node('p'),node('strong','Settings: '),node('span','Change the look of Loom or use Discreet Home to hide personal details on Today.')));
-   const backup=onBackupSetup&&button('Set up Google backup',onBackupSetup,'quiet loom-welcome-backup-button');
-   const ai=onAiSetup&&button('Choose AI follow-ups',()=>onAiSetup(ai),'quiet loom-welcome-ai-button');
-   const notifications=onNotificationsSetup&&button('Notification permission',()=>onNotificationsSetup(notifications),'quiet loom-welcome-notification-button');
-   const controls=add(node('div',null,'loom-welcome-privacy-controls'),backup,ai,notifications);
-   return add(node('div',null,'loom-welcome-backup'),controls.childElementCount&&controls,
-    controls.childElementCount&&node('p','All optional. You can change these in Settings.','muted'),
-    add(details,node('summary','Sharing, backups, and privacy'),body));
+   return add(details,node('summary','Sharing, backups, and privacy'),body);
   }
   return null;
  }
@@ -311,18 +315,14 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const isName=step===stops.length;
   const stop=isName?{title:'What should Loom call you?',color:'rose'}:stops[step];
   shell.dataset.palette=stop.color;shell.dataset.welcomeStep=isName?'name':'tour';
-  const dots=node('div',null,'loom-welcome-dots');
-  dots.setAttribute('aria-hidden','true');
-  for(let n=0;n<=stops.length;n++){
-   const dot=node('i');
-   dot.dataset.current=String(n===step);
-   dots.append(dot);
-  }
-  const label=add(node('div',null,'loom-welcome-progress'),node('span',isName?'Final step':'Quick tour · '+(step+1)+' of '+(stops.length+1),'eyebrow'),dots);
+  const rail=Object.assign(node('progress'),{max:stops.length+1,value:step+1});
+  rail.setAttribute('aria-label','Walkthrough progress');
+  const label=add(node('div',null,'loom-profile-progress'),
+   add(node('p',null,'loom-profile-progress-label'),node('span',isName?'Final step':'Step '+(step+1)+' of '+(stops.length+1)),stop.id&&node('span','Optional')),rail);
   const closeLabel=onExit?'Exit walkthrough':'Skip tour';
   const close=(onExit||!isName)&&button('',onExit?exit:toName,'quiet loom-setup-close');
   if(close){close.setAttribute('aria-label',closeLabel);add(close,floralIcon('close'),node('span',closeLabel,'loom-setup-sr'));}
-  const head=add(node('header',null,'loom-welcome-top'),label,close);
+  const head=add(node('header',null,'loom-welcome-top loom-setup-header'),add(node('div',null,'loom-setup-header-content'),node('p','Quick tour','loom-setup-header-title'),label),close);
   const title=node('h1',stop.title);
   title.id='loom-welcome-title';title.tabIndex=-1;
   let slide;
@@ -331,7 +331,23 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    shell.replaceChildren(head,next.slide,next.controls);
    window.scrollTo(0,0);title.focus({preventScroll:true});return;
   }
-  if(stop.blooms)slide=bloomScene(title,stop);
+  let optionalAction,optionalStatus;
+  if(stop.id){
+   const art=add(node('div',null,'loom-welcome-visual'),Object.assign(node('img'),{src:'./assets/setup-actions/'+stop.asset+'.webp',alt:'',width:220,height:220}));
+   art.setAttribute('aria-hidden','true');
+   optionalStatus=node('p',optionalDone.has(stop.id)?'Set up complete.':'','muted loom-optional-status');
+   optionalStatus.setAttribute('role','status');
+   const complete=(message='Set up complete.')=>{
+    optionalDone.add(stop.id);
+    if(stops[step]!==stop||!optionalAction.isConnected)return;
+    optionalAction.disabled=true;optionalStatus.textContent=message;nextControl.textContent='Next';nextControl.classList.remove('quiet');nextControl.classList.add('primary');delete nextControl.dataset.optionalSkip;
+   };
+   optionalAction=primary(stop.action,()=>stop.run(complete));optionalAction.classList.add('loom-optional-action');
+   optionalAction.disabled=optionalDone.has(stop.id);
+   const words=add(node('div',null,'loom-welcome-copy'),node('p','OPTIONAL SETUP','eyebrow'),title,node('p',stop.body,'loom-welcome-body'),
+    node('p',stop.note,'muted loom-optional-note'),optionalAction,optionalStatus);
+   slide=add(node('div',null,'loom-welcome-slide loom-welcome-optional'),art,words);slide.dataset.optional=stop.id;
+  }else if(stop.blooms)slide=bloomScene(title,stop);
   else {
    const art=add(node('div',null,'loom-welcome-visual'),Object.assign(node('img'),{src:'./assets/setup-actions/'+stop.asset+'.webp',alt:'',width:220,height:220}));
    art.setAttribute('aria-hidden','true');
@@ -341,12 +357,14 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
    if(stop.detail)slide.dataset.tourDetail=stop.detail;
   }
-  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),
-   primary('Next',()=>{
-    if(stops[step]?.blooms&&nextBloom?.())return;
-    if(step===stops.length-1){toName();return;}
-    step++;render();
-   }));
+  const nextControl=primary(stop.id&&!optionalDone.has(stop.id)?'Skip for now':'Next',()=>{
+   if(stop.id&&!optionalDone.has(stop.id))onOptionalSkip?.(stop.id);
+   if(stops[step]?.blooms&&nextBloom?.())return;
+   if(step===stops.length-1){toName();return;}
+   step++;render();
+  });
+  if(stop.id&&!optionalDone.has(stop.id)){nextControl.dataset.optionalSkip='true';nextControl.classList.remove('primary');nextControl.classList.add('quiet');}
+  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),nextControl);
   shell.replaceChildren(head,slide,add(node('footer',null,'loom-setup-dock loom-welcome-dock'),actions));
   window.scrollTo(0,0);
   title.focus({preventScroll:true});

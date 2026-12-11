@@ -614,9 +614,10 @@ function showWelcomeTour(){
  };
  welcomeBack=launchWelcomeTour({main,node,add,button,primary,firstName,startAtName:session.startAtName,finishLabel:session.replay?'Done':'Continue to setup',
   onExit:session.replay||session.editing?goBack:undefined,
-  onBackupSetup:data.settings.demo?undefined:()=>openWelcomeBackup(session),
-  onAiSetup:!data.settings.demo&&topicFollowupsSupported()?()=>openWelcomeAi(session):undefined,
-  onNotificationsSetup:!data.settings.demo&&onNative()&&typeof window.LoomAndroid?.permission==='function'?()=>openWelcomeNotifications(session):undefined,
+  onBackupSetup:data.settings.demo?undefined:done=>openWelcomeBackup(session,done),
+  onAiSetup:!data.settings.demo&&topicFollowupsSupported()?done=>enableWelcomeAi(session,done):undefined,
+  onOptionalSkip:id=>{if(id==='ai')session.aiChosen=true; },
+  onNotificationsSetup:!data.settings.demo&&onNative()&&typeof window.LoomAndroid?.permission==='function'?done=>openWelcomeNotifications(session,done):undefined,
   onFinish:async({firstName:entry})=>{
    if(route!=='Welcome'||welcomeSession!==session)return false;
    const normalized=M.normalizeMemory({name:entry}).name;
@@ -631,18 +632,14 @@ function showWelcomeTour(){
    return true;
   }});
 }
-function openWelcomeAi(session){
+function enableWelcomeAi(session,done){
  if(route!=='Welcome'||welcomeSession!==session)return;
- const choose=value=>{
-  if(route!=='Welcome'||welcomeSession!==session)return;
-  if(!setFollowupsEnabled(value)){toast('This device could not save your preference.');return;}
-  session.aiChosen=true;sheet.close();toast(value?'AI follow-ups are on.':'AI follow-ups are off.');
- };
- openSheet('OPTIONAL AI','AI follow-ups',node('p',followupDisclosure),
-  node('p','Your name and email are not sent to AI for follow-ups.','muted'),
-  primary('Allow AI follow-ups',()=>choose(true)),button(topicFollowupsEnabled()?'Turn off AI follow-ups':'Keep AI follow-ups off',()=>choose(false),'quiet'));
+ if(!setFollowupsEnabled(true)){toast('This device could not save your preference.');return;}
+ session.aiChosen=true;done('AI follow-ups are on.');
 }
-function openWelcomeNotifications(session){
+
+function openWelcomeNotifications(session,done){
+ let reported=false;
  if(route!=='Welcome'||welcomeSession!==session)return;
  const native=window.LoomAndroid,status=node('p','','muted');status.setAttribute('role','status');
  const allow=primary('Allow notifications',()=>{
@@ -653,15 +650,16 @@ function openWelcomeNotifications(session){
   const state=native.permission();
   status.textContent=state==='allowed'?'Notifications are allowed. No reminder has been scheduled.':
    state==='request'?'Android will ask whether Loom can send notifications.':'Notifications are off. You can change this in Android settings.';
+  if(state==='allowed'&&!reported){reported=true;done('Notifications allowed.');}
   allow.hidden=state==='allowed';allow.textContent=state==='request'?'Allow notifications':'Open Android settings';
  };
  const cleanup=event=>{if(event?.type==='close'&&sheet.open&&status.isConnected)return;removeEventListener('loom:reminder-permission',refresh);sheet.removeEventListener('close',cleanup);sheet.removeEventListener('loom:switch-sheet',cleanup);};
  openSheet('OPTIONAL NOTIFICATIONS','Notifications',node('p','Allow notifications if you want to set discreet reminders later. You can keep going without them.','muted'),status,allow);
  refresh();addEventListener('loom:reminder-permission',refresh);sheet.addEventListener('close',cleanup);sheet.addEventListener('loom:switch-sheet',cleanup);
 }
-function openWelcomeBackup(session){
+function openWelcomeBackup(session,done){
  if(route!=='Welcome'||welcomeSession!==session)return;
- const panel=createCloudBackupSettings({walkthrough:true,active:()=>sheet.open&&route==='Welcome'&&welcomeSession===session,
+ const panel=createCloudBackupSettings({walkthrough:true,onSaved:()=>done('Encrypted backup saved.'),active:()=>sheet.open&&route==='Welcome'&&welcomeSession===session,
   getJournal:read,saveLocalBackup:exportBackup,
   restoreJournal:async(choice,ensureActive)=>{
    data=await restore(choice,ensureActive);await dismissWelcomeTour().catch(()=>{});

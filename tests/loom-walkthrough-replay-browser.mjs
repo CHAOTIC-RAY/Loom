@@ -42,7 +42,10 @@ try{
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
  await send('Page.navigate',{url:app});await page('Welcome');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:2,mobile:true});
+ const headerMetrics=()=>run('(()=>{const t=document.querySelector(".loom-setup-header-title"),p=document.querySelector(".loom-setup-header progress"),x=document.querySelector(".loom-setup-header .loom-setup-close"),r=t.getBoundingClientRect(),q=p.getBoundingClientRect(),c=x.getBoundingClientRect();return [getComputedStyle(t).fontFamily,getComputedStyle(t).fontSize,Math.round(r.left),Math.round(r.top),Math.round(q.top),Math.round(c.left),Math.round(c.top),Math.round(c.width)]})()');
  await button('Next');await assertRow(['Back','Next']);
+ const tourHeader=await headerMetrics();
+ await shot('loom-matching-header-tour');
  assert.ok(await run('!!document.querySelector(".loom-welcome-top .loom-setup-close")'));
  const verifyArt=(selector,name)=>until(()=>run('(()=>{const i=document.querySelector('+JSON.stringify(selector)+');return Boolean(i?.complete&&i.naturalWidth===512&&i.src.endsWith('+JSON.stringify('/setup-actions/'+name+'.webp')+'));})()'),'Missing pose '+name);
  await verifyArt('.loom-welcome-visual img','insights-calendar');
@@ -63,7 +66,9 @@ try{
  assert.match(privacy,/encrypts your backup on this device/);assert.match(privacy,/Partner sharing does not include your moods or journal/);
  await assertRow(['Back','Next']);
  await shot('loom-tour-tools-privacy');
- await button('Next');await visible('.loom-orbit-phase');
+ await button('Next');
+ for(const id of ['backup','ai']){await visible('.loom-welcome-optional[data-optional='+id+']');await assertRow(['Back','Skip for now']);await button('Skip for now');}
+ await visible('.loom-orbit-phase');
  assert.equal(await run("document.querySelectorAll('.loom-orbit-phase').length"),1);
  assert.ok(await run("!document.querySelector('.loom-welcome-phase-picker,.loom-welcome-mood-actions')"));;
  const checkBloom=async(form,phaseLabel)=>await until(()=>run(`(()=>{const a=document.querySelector('.loom-welcome-bloom-art'),i=a?.querySelector('img');return i?.complete&&i.naturalWidth>0&&a.dataset.form===${JSON.stringify(form)}&&a.closest('.loom-welcome-orbit').dataset.turning==='false'&&document.querySelector('.loom-orbit-phase').textContent===${JSON.stringify(phaseLabel)}&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')});})()`),'Missing bloom '+form);
@@ -122,6 +127,10 @@ try{
  assert.equal((await snapshot()).name,'Sam');
  const verifySetupArt=async name=>until(()=>run(`(()=>{const img=document.querySelector('.loom-profile-peony');const box=img?.getBoundingClientRect();return img?.complete&&img.naturalWidth===512&&img.src.endsWith(${JSON.stringify('/questionnaire-art/'+name+'.svg')})&&box.width>=105&&box.right<=innerWidth&&box.left>=0})()`),'Missing or undersized setup artwork: '+name);
  await verifySetupArt('hello-garland');
+ const setupHeader=await headerMetrics();
+ assert.ok(Math.abs(setupHeader[2]-tourHeader[2])<=2,'The shared title stays within 2 CSS pixels of the same left edge');
+ assert.deepEqual(setupHeader.filter((_,i)=>i!==2),tourHeader.filter((_,i)=>i!==2));
+ await shot('loom-matching-header-setup');
  assert.ok(await run('!!document.querySelector(".loom-profile-header .loom-setup-close")'));
  await shot('loom-questionnaire-intro');
  await button('Get started');await verifySetupArt('focus-compass');await assertRow(['Back','Skip for now','Continue']);await shot('loom-questionnaire-focus');
@@ -134,7 +143,7 @@ try{
  await run('window.scrollTo(0,0)');
  await click('[data-setup-disclosure="note"] summary');
  await verifySetupArt('focus-compass');await shot('loom-questionnaire-art-goals');
- for(const art of ['pill-routine','guide-lens','checkin-cards','memory-book','quiet-spark']){
+ for(const art of ['pill-routine','guide-lens','checkin-cards','memory-book']){
   await button('Continue');await verifySetupArt(art);
   if(art==='pill-routine'||art==='memory-book')await shot('loom-questionnaire-art-'+art);
   if(art==='pill-routine'){
@@ -146,7 +155,7 @@ try{
    await run('document.querySelector("input[name=loom-profile-pillTracking][value=false]").click()');
   }
  }
- for(let i=0;i<6;i++)await button('Back');
+ for(let i=0;i<5;i++)await button('Back');
  await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:2,mobile:true});
  await assertRow(['Get started']);
  await run('window.loomBack()');await page('Today');
@@ -171,6 +180,7 @@ try{
  assert.deepEqual(await snapshot(),before);
  await click('#replay-app-walkthrough');await page('Welcome');
  for(let i=0;i<4;i++)await button('Next');
+ for(const id of ['backup','ai']){await visible('.loom-welcome-optional[data-optional='+id+']');await button('Skip for now');}
  await checkBloom('Peony','Estimated ovulation');
  for(const [form,phase] of [['Tulip','Follicular phase'],['Poppy','Menstruation'],['Cosmos','Luteal phase']]){
   await button('Next');await checkBloom(form,phase);

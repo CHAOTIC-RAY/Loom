@@ -46,12 +46,17 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  guide.setAttribute('aria-hidden','true');
  const content=node('div',null,'loom-profile-content');
  const footer=node('footer',null,'loom-profile-footer loom-setup-dock');
- const header=node('header',null,'loom-profile-header');
+ const header=node('header',null,'loom-profile-header loom-setup-header');
+ const headerMeta=node('div',null,'loom-profile-progress');
  const exit=button('',()=>{if(pending)return;if(editing)onExit();else void complete(emptyProfile(),[],false);},'quiet loom-setup-close');
  const closeLabel=editing?'Cancel setup changes':'Skip setup';
  exit.setAttribute('aria-label',closeLabel);
  add(exit,floralIcon('close'),node('span',closeLabel,'loom-setup-sr'));
- add(header,node('h1',editing&&draft.completed?'Your preferences':'Set up Loom'),exit);
+ add(header,add(node('div',null,'loom-setup-header-content'),node('h1',editing&&draft.completed?'Your preferences':'Set up Loom','loom-setup-header-title'),headerMeta),exit);
+ function updateHeader(current,total){
+  const rail=Object.assign(node('progress'),{max:total,value:current});rail.setAttribute('aria-label','Questionnaire progress');
+  headerMeta.replaceChildren(add(node('p',null,'loom-profile-progress-label'),node('span',current?'Step '+current+' of '+total:'Getting started'),node('span','Optional')),rail);
+ }
  const error=node('p','','error');
  error.setAttribute('role','alert');
  let index=-1,pending=false;
@@ -115,6 +120,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
  }
  function intro(){
   scene.dataset.step='intro';
+  updateHeader(0,availableSteps().length);
   guide.dataset.form='peony';
   guide.replaceChildren(Object.assign(node('img',null,'loom-profile-peony'),{src:poseSrc('hello-garland'),width:512,height:512,alt:''}));
   const heading=Object.assign(node('h2',"Let's make Loom yours",'loom-profile-question'),{id:'loom-profile-question',tabIndex:-1});
@@ -135,10 +141,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   const mascot=Object.assign(node('img',null,'loom-profile-peony'),{src:poseSrc(actionArt[key]),width:512,height:512,alt:''});
   guide.dataset.form=form;
   guide.replaceChildren(mascot);
-  const rail=Object.assign(node('progress'),{max:steps.length,value:index+1});
-  rail.setAttribute('aria-label','Setup progress');
-  const progress=add(node('div',null,'loom-profile-progress'),
-   add(node('p',null,'loom-profile-progress-label'),node('span','Step '+(index+1)+' of '+steps.length),node('span','Optional')),rail);
+  updateHeader(index+1,steps.length);
   const heading=Object.assign(node('h2',question,'loom-profile-question'),{id:'loom-profile-question',tabIndex:-1});
   const hint=hintText?Object.assign(node('p',hintText,'muted'),{id:'loom-profile-hint'}):null;
   function advance(){
@@ -161,7 +164,7 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   const extra=key==='goals'?disclosure('note','Add a private note',()=>renderSetupMemoryNote({node,add,previous:savedMemory.notes,state:noteDraft})):
    key==='context'?disclosure('guides','Find guides',()=>renderSetupMaterials({node,add,button,sourceLink})):null;
   error.textContent='';
-  content.replaceChildren(progress,add(node('div',null,'loom-profile-prompt'),heading,hint,fields));
+  content.replaceChildren(add(node('div',null,'loom-profile-prompt'),heading,hint,fields));
   if(extra)content.append(extra);
   footer.replaceChildren(error,actions);
   window.scrollTo(0,0);
