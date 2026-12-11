@@ -1,3 +1,4 @@
+import {mountColorGestures} from './loom-color-gestures.js';
 import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
 import {detailedColoringPages} from './loom-coloring-pages.js';
@@ -336,7 +337,7 @@ async function saveColoringVideo(blob,signal){
 }
 function coloringEditor({page,node,add,button,onPlay}){
  let {history,compacted,count,finished,completedAt}=resumeColoring(page),regions=[];
- let color=COLORING[0],action=null,zoomed=false,confirmClear=false;
+ let color=COLORING[0],action=null,confirmClear=false,gesture=null;
  const palette=uiBoard(node,'quiet-games-palette','Coloring palette');
  const status=liveLine(node,finished?'Saved in your finished gallery. You can still edit it.':history.length?'Pick up where you left off.':'Pick a color, then tap the picture.');
  const historyNote=node('p','Earlier edits are condensed. The replay keeps your most recent strokes.','quiet-games-note quiet-games-color-help');
@@ -349,13 +350,12 @@ function coloringEditor({page,node,add,button,onPlay}){
   dot.setAttribute('aria-hidden','true');el.prepend(dot);palette.append(el);
   el.setAttribute('aria-label',name==='Erase'?'Erase fill':name);return el;
  });
- const playback=button('Replay coloring',()=>action?stop():play(false),'quiet');
- const download=button('Save replay video',()=>play(true),'quiet');
- const zoom=button('Zoom in',()=>{
-  zoomed=!zoomed;paper.dataset.zoomed=String(zoomed);
-  if(zoomed){paper.scrollLeft=(paper.scrollWidth-paper.clientWidth)/2;paper.scrollTop=(paper.scrollHeight-paper.clientHeight)/2}
-  updateTools();
- },'quiet');
+ const playback=button('Replay',()=>action?stop():play(false),'quiet');
+ const download=button('Export',()=>play(true),'quiet');
+ download.setAttribute('aria-label','Export replay video');
+ paper.tabIndex=0;
+ paper.setAttribute('role','group');
+ paper.setAttribute('aria-label','Artwork. Pinch to zoom, or use plus, minus and zero.');
  const undo=button('Undo',()=>{
   if(!history.length)return;
   history.pop();confirmClear=false;const saved=storeEdits();paint();status.textContent=saved?'Last color undone.':'Last color undone here, but changes couldn’t be saved.';updateTools();
@@ -394,15 +394,15 @@ function coloringEditor({page,node,add,button,onPlay}){
  function updateTools(){
   swatches.forEach((el,i)=>{el.setAttribute('aria-pressed',String(COLORING[i]===color));el.disabled=!!action});
   regions.forEach(region=>region.setAttribute('aria-disabled',String(!!action)));
-  playback.disabled=!history.length;playback.textContent=action?(action.export?'Cancel video':'Stop replay'):'Replay coloring';
+  playback.disabled=!history.length;playback.textContent=action?'Stop':'Replay';
+  playback.setAttribute('aria-label',action?(action.export?'Cancel video':'Stop replay'):'Replay coloring');
   download.hidden=!type;download.disabled=!history.length||!!action;clear.disabled=!history.length||!!action;historyNote.hidden=!compacted;
   finish.textContent=finished?'Reopen':'Finish';finish.disabled=!count||!!action;
   finish.setAttribute('aria-label',finished?'Move to in progress':'Finish coloring');
   finish.dataset.finished=String(finished);
   clear.textContent=confirmClear?'Confirm reset':'Reset colors';
   undo.disabled=!history.length||!!action;undo.hidden=false;
-  zoom.hidden=!isDetailed(page);zoom.textContent=zoomed?'Zoom out':'Zoom in';
-  zoom.setAttribute('aria-pressed',String(zoomed));
+
  }
  function fill(i){
   if(action||regions[i].getAttribute('fill')===color[1])return;
@@ -418,8 +418,11 @@ function coloringEditor({page,node,add,button,onPlay}){
  function mountArt(){
   const art=makeColoringArt(page);regions=art.regions;paper.replaceChildren(art.svg);
   paper.dataset.zoomed='false';paper.dataset.detailed=String(isDetailed(page));
+  gesture=mountColorGestures(paper,art.svg,{aspect:isDetailed(page)?1:320/310,locked:()=>Boolean(action),onTap:fill});
   regions.forEach((region,i)=>{
-   region.addEventListener('click',()=>fill(i));
+   // Physical taps are handled on pointer-up, so a pinch can never add ink.
+   // Keyboard and assistive technologies can still activate a region.
+   region.addEventListener('click',event=>{if(!event.detail&&!event.pointerType)fill(i)});
    region.addEventListener('keydown',e=>{
     if(e.key==='Enter'||e.key===' '){e.preventDefault();fill(i);return}
     if(!isDetailed(page)||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
@@ -435,7 +438,7 @@ function coloringEditor({page,node,add,button,onPlay}){
  async function play(exportVideo){
   if(action||!history.length)return;
   const controller=new AbortController(), list=history.slice(),signal=controller.signal;
-  action={controller,export:exportVideo};confirmClear=false;updateTools();
+  gesture?.cancel();action={controller,export:exportVideo};confirmClear=false;updateTools();
   status.textContent=exportVideo?'Making your replay video…':'Playing your coloring replay…';
   try{
    if(exportVideo){
@@ -449,10 +452,10 @@ function coloringEditor({page,node,add,button,onPlay}){
   }finally{action=null;paint();updateTools()}
  }
  mountArt();
- const controls=add(node('div',null,'quiet-games-color-controls'),finish,playback,download,undo,clear);
- const view=add(node('div',null,'quiet-games-play quiet-games-color'),palette,paper,
-  add(node('div',null,'quiet-games-color-meta'),status,zoom),controls,historyNote,fallback);
- return {view,stop};
+ const controls=add(node('div',null,'quiet-games-color-controls'),undo,clear,finish);
+ const dock=add(node('div',null,'quiet-games-color-dock'),status,controls,palette,historyNote,fallback);
+ const view=add(node('div',null,'quiet-games-play quiet-games-color'),paper,dock);
+ return {view,actions:[playback,download],stop:()=>{gesture?.destroy();stop()}};
 }
 
 const previewImages=new Map(),coloredPreviews=new Map();
@@ -581,7 +584,7 @@ function coloringLibrary(deps){
  function open(page,origin='category'){
   const dialog=root.closest?.('dialog');if(dialog)lastScroll=dialog.scrollTop;
   selected=page;selectedOrigin=origin;editor=coloringEditor({...deps,page});root.replaceChildren(editor.view);
-  onColorStage(page,null,inGallery?'gallery':'library');
+  onColorStage(page,null,inGallery?'gallery':'library',editor.actions);
  }
  function back(){
   const dialog=root.closest?.('dialog');
@@ -711,7 +714,9 @@ export function mountQuietGames(deps){
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
    const tip={color:null,path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Flip cards to find six matching flower pairs.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
-   const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library'){
+   const headerActions=game.id==='color'?node('div',null,'quiet-games-color-header-actions'):null;
+   const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){
+    if(headerActions){headerActions.replaceChildren(...actions);headerActions.hidden=!actions.length;}
     view.dataset.colorStage=page?'page':from;
     head.textContent=page?page.title:from==='gallery'?'Finished gallery':'Coloring library';
     const target=page&&from==='gallery'?'Back to finished gallery':page||from==='gallery'?'Back to coloring library':'Back to all games';
@@ -719,7 +724,7 @@ export function mountQuietGames(deps){
     const dlg=sheetParent();if(dlg)dlg.scrollTop=0;
     if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
    }});
-   add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note'))),activity.root||activity.view||activity);
+   add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note')),headerActions),activity.root||activity.view||activity);
    plays.set(game.id,{view,head,stop:activity.stop,back:activity.back});
   }
   const {view,head}=plays.get(game.id);

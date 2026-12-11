@@ -90,10 +90,6 @@
 .quiet-games-coloring-art[data-detailed] [data-region]:focus-visible{stroke:#31152b;stroke-width:2.75;paint-order:stroke}
 .quiet-games-coloring-art[data-detailed] .quiet-games-color-ink{stroke:none;pointer-events:none}
 .quiet-games-color-paper[data-detailed=true]{padding:0;overflow:hidden}
-.quiet-games-color-paper[data-zoomed=true]{overflow:auto;max-height:55dvh;overscroll-behavior:contain;touch-action:pan-x pan-y}
-.quiet-games-color-paper[data-zoomed=true] .quiet-games-coloring-art{width:175%;max-width:none;max-height:none;margin:0}
-.quiet-games-color-meta{display:flex;align-items:center;justify-content:space-between;gap:9px}
-.quiet-games-color-meta .quiet{flex:none;min-height:42px;font-size:.76rem}
 
 /* The library remains a sheet. A running game uses the whole safe app viewport. */
 :root:has(#sheet[open] .loom-quiet-games[data-screen=play]){overflow:hidden;scrollbar-gutter:auto}
@@ -120,39 +116,43 @@
 }
 .quiet-games-view[data-game=color][data-color-stage=page]{height:100%;grid-template-rows:auto minmax(0,1fr);gap:7px}
 .quiet-games-view[data-color-stage=page] .quiet-games-color-stage{height:100%;min-height:0}
+.quiet-games-view[data-game=color][data-color-stage=page] .quiet-game-bar{grid-template-columns:auto minmax(0,1fr) auto}
+.quiet-games-color-header-actions{display:flex;gap:4px}
+.quiet-games-color-header-actions[hidden],.quiet-games-color-header-actions [hidden]{display:none}
+.quiet-games-color-header-actions .quiet{min-height:44px;min-width:44px;padding:4px 8px;font-size:.76rem}
 .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color{
- min-height:0;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px;
+ min-height:0;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:7px;
 }
+.quiet-games-color-dock{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:4px}
+.quiet-games-color-dock .quiet-games-status{min-height:1.4em;font-size:.74rem}
 .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-palette{
- display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;
+ display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);
+ gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x;
+ padding:2px 2px 3px;
 }
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-swab{min-width:0;padding:4px 2px;font-size:0}
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-dot{inline-size:20px;block-size:20px}
+.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-swab{min-width:44px;padding:4px;font-size:0}
+.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-dot{inline-size:23px;block-size:23px}
 .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-paper{
- width:min(100%,550px);height:100%;min-height:0;padding:0;overflow:hidden;display:block;
+ width:100%;height:100%;min-height:0;padding:0;overflow:hidden;display:block;
+ touch-action:none;overscroll-behavior:contain;user-select:none;
 }
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-coloring-art{width:100%;height:100%;max-height:none}
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-paper[data-zoomed=true]{overflow:auto;max-height:none}
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-paper[data-zoomed=true] .quiet-games-coloring-art{width:175%;height:auto;aspect-ratio:1;max-height:none}
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-meta{min-width:0;min-height:0}
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-meta .quiet{min-height:40px;padding:4px 8px}
+.quiet-games-color-paper:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.quiet-games-color-paper[data-zoomed=true] .quiet-games-coloring-art{cursor:grab}
+.quiet-games-color-paper[data-panning=true] .quiet-games-coloring-art{cursor:grabbing}
+.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-coloring-art{
+ width:100%;height:100%;max-height:none;transform-box:border-box;transform-origin:center;
+}
 .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-controls{display:flex;flex-wrap:nowrap;gap:4px}
-.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-controls .quiet{flex:1 1 0;min-width:0;padding:4px 3px;font-size:clamp(.62rem,2.2vw,.8rem)}
+.quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-controls .quiet{flex:1 1 0;min-width:0;padding:4px 6px;font-size:clamp(.68rem,2.4vw,.82rem)}
 .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-help:not([hidden]){font-size:.69rem;line-height:1.15}
 .quiet-games-view:not([data-game=color]) .quiet-games-grid{width:min(100%,22rem,max(180px,calc(100dvh - 176px)))}
 .loom-quiet-games .loom-dream-grove .grove-board{width:min(100%,318px,max(195px,calc(100dvh - 240px)))}
 .loom-quiet-games .loom-shade-game .loom-shade-board{width:min(100%,348px,max(180px,calc(100dvh - 230px)))}
 @media (orientation:landscape) and (max-height:520px){
  #sheet .loom-quiet-games[data-screen=play]:has(.quiet-games-view[data-game=color][data-color-stage=page]){width:min(100%,900px)}
- .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color{
-  grid-template-columns:minmax(180px,1.2fr) minmax(175px,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);
-  align-content:stretch;column-gap:12px;
- }
- .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-color-paper{grid-column:1;grid-row:1/-1}
- .quiet-games-view[data-game=color][data-color-stage=page] :is(.quiet-games-palette,.quiet-games-color-meta,.quiet-games-color-controls,.quiet-games-color-help){grid-column:2}
- .quiet-games-view[data-game=color][data-color-stage=page] .quiet-games-palette{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .quiet-games-color-dock{grid-template-columns:minmax(0,1fr) minmax(200px,1fr);column-gap:10px;align-items:center}
+ .quiet-games-color-dock :is(.quiet-games-palette,.quiet-games-color-help){grid-column:1/-1}
 }
-
 /* A running puzzle fits its board and controls into the same viewport. */
 #sheet[open]:has(.loom-quiet-games[data-screen=play]){
  --game-vertical-insets:calc(env(safe-area-inset-top) + env(safe-area-inset-bottom));

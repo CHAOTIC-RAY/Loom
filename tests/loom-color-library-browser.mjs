@@ -87,7 +87,46 @@ try{
  await click(page('lighthouse-cove'));
  await wait(async()=>await selected()==='Lighthouse Cove');
  assert.equal(await getFill(0),outline);
+ // Use real CDP multitouch. Pinches and pans cannot paint, even if they
+ // begin over a fillable region; tap-to-fill still works at the new scale.
+ const fills=()=>js('[...document.querySelectorAll("#sheet [data-region]")].map(r=>r.getAttribute("fill"))');
+ const camera=()=>js('(()=>{const m=new DOMMatrix(getComputedStyle(document.querySelector(".quiet-games-coloring-art")).transform);return [m.a,m.e,m.f]})()');
+ const sendTouch=(type,...touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints});
+ const point=async (x,y,id)=>({...await js('(()=>{const p=document.querySelector(".quiet-games-color-paper").getBoundingClientRect();return {x:p.left+p.width*'+x+',y:p.top+p.height*'+y+'}})()'),id});
+ const before=await fills();
+ const a=await point(.43,.46,1),b=await point(.57,.46,2);
+ const outA=await point(.08,.46,1),outB=await point(.92,.46,2);
+ await sendTouch('touchStart',a,b);await sendTouch('touchMove',outA,outB);await sendTouch('touchEnd');
+ const zoomed=await camera();
+ assert.ok(zoomed[0]>1.5&&zoomed[0]<=4,JSON.stringify(zoomed));
+ assert.deepEqual(await fills(),before);
+ assert.equal(await js('[...document.querySelectorAll("#sheet button")].some(x=>/zoom/i.test(x.getAttribute("aria-label")||x.textContent))'),false);
+ const dragFrom=await point(.45,.45,3),dragTo=await point(.67,.55,3);
+ await sendTouch('touchStart',dragFrom);await sendTouch('touchMove',dragTo);await sendTouch('touchEnd');
+ const panned=await camera();
+ assert.equal(panned[0],zoomed[0]);assert.notDeepEqual(panned.slice(1),zoomed.slice(1));
+ assert.deepEqual(await fills(),before);
+ await sendTouch('touchStart',dragFrom);await sendTouch('touchCancel');
+ assert.deepEqual(await fills(),before);
+ const zoomTap=await js('(()=>{const p=document.querySelector(".quiet-games-color-paper").getBoundingClientRect();for(let y=p.top+18;y<p.bottom-18;y+=8)for(let x=p.left+18;x<p.right-18;x+=8){const r=document.elementFromPoint(x,y)?.closest("[data-region]");if(r)return {x,y,id:4,region:Number(r.getAttribute("data-region"))}}})()');
+ assert.ok(zoomTap,'A zoomed region is visible and tappable');
+ const {region:zoomRegion,...zoomTouch}=zoomTap;
+ await sendTouch('touchStart',zoomTouch);await sendTouch('touchEnd');
+ assert.equal(await getFill(zoomRegion),'#ed96b0');
+ await button('Undo');
+ assert.deepEqual(await fills(),before);
+ // Keyboard-only controls can reset the same canvas without a zoom button.
+ await js('document.querySelector(".quiet-games-color-paper").dispatchEvent(new KeyboardEvent("keydown",{key:"0"}))');
+ assert.deepEqual(await camera(),[1,0,0]);
+ const positions=await js('(()=>{const top=document.querySelector(".quiet-games-color-header-actions").getBoundingClientRect(),paper=document.querySelector(".quiet-games-color-paper").getBoundingClientRect(),palette=document.querySelector(".quiet-games-palette").getBoundingClientRect();return [top.bottom<=paper.top,paper.bottom<=palette.top,palette.bottom<=innerHeight]})()');
+ assert.deepEqual(positions,[true,true,true]);
  await button('Sky');await touchArt(275,40);assert.equal(await getFill(0),'#a4c9e2');
+ await button('Replay coloring');
+ await touchArt(150,230);
+ await button('Stop replay');
+ await wait(()=>js('document.querySelector(".quiet-games-color-dock [role=status]").textContent==="Replay stopped."'));
+ assert.equal(await getFill(0),'#a4c9e2');
+ assert.equal((await fills()).filter(x=>x!==outline).length,1);
  await button('Butter');await paint(1);
  await button('Lilac');for(let i=11;i<15;i++)await paint(i);
  await button('Rose');await paint(19);await paint(21);
@@ -145,7 +184,7 @@ try{
  assert.equal(await selected(),'Finished gallery');assert.equal(await shown('[data-finished-color-page=alpine-lake]'),false);
  await js('window.loomBack()');assert.equal(await selected(),'Coloring library');
  assert.equal(await shown('[data-resume-color-page=alpine-lake]'),true);
- console.log('Library and Gallery verified: offline design art, mode/viewport fit, native Back, true-color preview, reload persistence, continued editing, and return to in progress.');
+ console.log('Library and Gallery verified: pinch, bounded pan, replay safety, toolbars, offline design art, mode/viewport fit, native Back, true-color preview, reload persistence, continued editing, and return to in progress.');
 }finally{
  ws?.close();
  const closed=new Promise(resolve=>chrome.once('exit',resolve));

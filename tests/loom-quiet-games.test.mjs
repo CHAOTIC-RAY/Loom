@@ -1,3 +1,4 @@
+import {boundColorViewport,zoomColorViewport} from '../app/loom-color-gestures.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -115,13 +116,13 @@ test('coloring is keyboard playable, can erase, replay, stop, and reset with no 
   const lilac=second.getAttribute('fill');assert.notEqual(lilac,rose);
   click(byText(root,'Erase'));click(first);
   assert.equal(first.getAttribute('fill'),paper);
-  assert.equal(byText(root,'Save replay video').hidden,true);
-  click(byText(root,'Replay coloring'));
+  assert.equal(byText(root,'Export').hidden,true);
+  click(byText(root,'Replay'));
   await runFrames(1);assert.equal(second.getAttribute('fill'),paper);
   await runFrames(3);assert.equal(first.getAttribute('fill'),rose);assert.equal(second.getAttribute('fill'),lilac);
   await runFrames(8);assert.equal(first.getAttribute('fill'),paper);
   assert.ok(byText(root,'Replay complete.'));
-  click(byText(root,'Replay coloring'));stop();
+  click(byText(root,'Replay'));stop();
   await Promise.resolve();await Promise.resolve();
   assert.ok(byText(root,'Replay stopped.'));
   assert.equal(tasks.size,0);
@@ -135,7 +136,7 @@ test('coloring is keyboard playable, can erase, replay, stop, and reset with no 
   click(byText(root,'Confirm reset'));
   assert.equal(storage.size,0);
   assert.ok(petals.every(p=>p.getAttribute('fill')===paper));
-  assert.ok(byText(root,'Replay coloring').disabled);
+  assert.ok(byText(root,'Replay').disabled);
   click(find(root,e=>e.getAttribute('aria-label')==='Back to coloring library')[0]);
   assert.equal(document.activeElement,choose(root,'quick-flower'));
   click(find(root,e=>e.getAttribute('aria-label')==='Back to all games')[0]);
@@ -303,4 +304,15 @@ test('a finished page opens from the painted gallery and Reopen moves it back wi
   click(byText(root,'Reopen'));assert.equal(back(),true);
   assert.equal(find(root,e=>e.dataset.resumeColorPage).length,1,'a fully painted page can be deliberately reopened');
  }finally{Object.assign(globalThis,previous)}
+});
+
+test('the midpoint anchors a pinch while the board never pans beyond its artwork',()=>{
+ const b={width:300,height:450,aspect:1},origin={scale:1,x:0,y:0};
+ const focus={x:-45,y:20};
+ assert.deepEqual(zoomColorViewport(origin,b,focus,focus,2),{scale:2,x:45,y:-20});
+ assert.deepEqual(zoomColorViewport(origin,b,focus,focus,999),{scale:4,x:135,y:-60});
+ assert.deepEqual(zoomColorViewport({scale:4,x:70,y:-70},b,focus,focus,.01),origin);
+ assert.deepEqual(boundColorViewport({scale:4,x:999,y:-999},b),{scale:4,x:450,y:-375});
+ assert.deepEqual(boundColorViewport({scale:1.1,x:0,y:50},b),{scale:1.1,x:0,y:0});
+ assert.deepEqual(boundColorViewport({scale:NaN,x:Infinity,y:-Infinity},b),origin);
 });
