@@ -1,6 +1,7 @@
 {
   "name": "loom",
   "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["fetch_redirect_error"],
   "main": "./server/worker.mjs",
   "assets": {
     "directory": "./dist",
