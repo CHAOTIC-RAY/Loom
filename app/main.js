@@ -143,18 +143,23 @@ function openPetalStreak(){
 function petalsShortcut(){
  return mountPetalsShortcut({settings:data.settings,node,add,button,read:readPetals,open:openPetalStreak});
 }
-let nutritionReturn='Tools';
-function openNutrition(from='Tools'){
- if(stopPartnerPreview||isPartnerView())return;
- nutritionReturn=from;page('Nutrition');
+let nutritionReturn='Tools',nutritionDraft=null;
+function openNutrition(from='Tools',draft=null){
+ if(stopPartnerPreview||isPartnerView()||(draft&&!nutritionVisible(data.settings)))return;
+ nutritionReturn=from;nutritionDraft=draft;page('Nutrition');
+}
+function openNutritionDraft(draft){
+ if(route==='Ask')keepLoomChatDraft(chatState);
+ openNutrition(route,{...draft,day:draft.day||today()});
 }
 function nutritionShortcut(insights=false){
  return nutritionVisible(data.settings)?mountNutritionShortcut({node,add,button,read:readNutrition,
   open:()=>openNutrition(insights?'Insights':'Today'),insights}):null;
 }
 function showNutrition(){
+ const draft=nutritionDraft;nutritionDraft=null;
  const view=mountNutrition({node,add,button,primary,read:readNutrition,enable:setNutritionEnabled,
-  available:nutritionVisible(data.settings),openInsights:nutritionReturn==='Insights',
+  available:nutritionVisible(data.settings),openInsights:nutritionReturn==='Insights',draft,
   save:saveNutritionEntry,remove:removeNutritionEntry,favorite:toggleNutritionFavorite,
   openSheet,closeSheet:()=>sheet.close(),isSheetOpen:()=>sheet.open,back:()=>page(nutritionReturn)});
  const cancel=()=>view.cancelScan();
@@ -444,7 +449,7 @@ function showCheckin(){
  const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
  const controls=add(node('div',null,'loom-checkin-controls'),expand);
  layoutCheckin();
- disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,saveDateMarkers:async (date,marks)=>{data=await saveCalendarMarks(date,marks)},
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,openNutritionDraft,saveDateMarkers:async (date,marks)=>{data=await saveCalendarMarks(date,marks)},
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
  layoutCheckin();
  panel.addEventListener('keydown',e=>{
@@ -1099,6 +1104,7 @@ function showLoomChat(sec){
   controls=toggle;
  }
  const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,casualSupported:topicFollowupsSupported()&&!data.settings.demo&&!data.settings.discreet,
+  openNutritionDraft:nutritionVisible(data.settings)?openNutritionDraft:null,
   openHealthGuides:()=>enterLoomChat('guide',{focusSearch:true}),
   writeJournal:()=>{keepLoomChatDraft(state);checkin(today(),'journal')}});
  if(mobileHistory)host.append(mobileHistory);
@@ -1106,7 +1112,7 @@ function showLoomChat(sec){
  if(state.kind==='reflection'){fillLoomChatDraft(shell,state);return}
  const openArticle=(...args)=>{keepLoomChatDraft(state);article(...args)};
  const open=mountAskLoom({container:body,present:content=>body.append(content),node,add,button,sourceLink,article:openArticle,getAvatar,getPresence,getData,
-  getToday:today,saveLocal:(fn,message)=>save(fn,message,{render:false,journalLog:true}),openGuided:(...args)=>{keepLoomChatDraft(state);checkin(...args)},openReflection,
+  getToday:today,openNutritionDraft:nutritionVisible(data.settings)?openNutritionDraft:null,saveLocal:(fn,message)=>save(fn,message,{render:false,journalLog:true}),openGuided:(...args)=>{keepLoomChatDraft(state);checkin(...args)},openReflection,
   online:false,showLauncher:false,searchOnOpen:true,chatState:state,mode:state.source==='Insights'?'insight-reading':'default',
   renderReading:()=>readingPanel({node,add,button,getData,article:openArticle}),
   suggested:lead=>[...new Set([lead,...(data.settings.discreet?[]:suggestedGuideIds(M.memoryGuidePrefs(data))),'cycle-days','journal'])]

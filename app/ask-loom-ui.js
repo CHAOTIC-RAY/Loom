@@ -1,3 +1,4 @@
+import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {createLoomLoader} from './loom-loader.js';
 import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,openRouterGuide,openRouterGuideTopic,openRouterUnlocked,
  requestGuideDraft,setGuideDraftsEnabled} from './loom-casual-client.js';
@@ -21,7 +22,7 @@ function localTopic(question){
  if(named.includes('mood')&&named.length>1&&!/\bmoods?\b/iu.test(question))named.splice(named.indexOf('mood'),1);
  return named.length===1?named[0]:'';
 }
-export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,
+export function mountAskLoom({container,openSheet,node,add,button,sourceLink,getPresence,suggested,article,openReflection,online=true,getData,getToday,saveLocal,openGuided,openNutritionDraft,
  showLauncher=true,searchOnOpen=false,mode='default',renderReading,present,chatState,getAvatar=()=> './assets/peony.webp'}){
  if(!container)return;
  let refreshOpenSearch;
@@ -138,7 +139,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
  function composeGuideConversation(p,insight){
   const personal=Boolean(insight&&getData&&getToday);
   const personalAnswers=new Map();
-  let revealed=false,lastRecordTopic='';
+  let revealed=false,lastRecordTopic='',pendingFood=null;
   let findingGuides=!personal||Boolean(chatState.askGuideMode);
   const shell=node('section',null,'loom-ask-shell loom-guide-chat loom-guide-search'+(insight?' loom-insight-reading':''));
   const form=node('form',null,'loom-guide-chat-form');
@@ -245,7 +246,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    }else if(turn.mode==='personal'){
     const result=personalAnswers.get(turn.id);
     message=result?.message||'That private result stays in the view where you asked. Ask again to look it up.';
-    const extras=result?.locked?revealControl():result?.suggestions?.length?quick('Try a record question',result.suggestions.slice(0,2).map(text=>chip(text,()=>sendPersonal(text)))):null;
+    const extras=result?.food?quick('Food log review',[chip('Review food log',()=>openNutritionDraft(result.food))]):result?.locked?revealControl():result?.suggestions?.length?quick('Try a record question',result.suggestions.slice(0,2).map(text=>chip(text,()=>sendPersonal(text)))):null;
     wrapper.append(add(node('div',null,'loom-chat-turn is-you'),add(node('p',null,'loom-chat-bubble'),
      node('span','You: ','loom-chat-sr'),node('span',turn.label))),loomMessage(message,extras));
     if(result?.items?.length){
@@ -348,6 +349,12 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    push(turn);
   }
 
+  function sendNutrition(food){
+   const turn={id:nextID(),mode:'personal',label:'Food log request'};
+   pendingFood=openNutritionDraft?food:null;
+   personalAnswers.set(turn.id,openNutritionDraft?{message:nutritionDraftOffer,food}:{message:nutritionTrackerUnavailable});
+   chatState.query='';chatState.submitted=false;query.value='';push(turn);
+  }
   refreshOpenSearch=()=>{
    if(!shell.isConnected||!turns.at(-1)?.query)return;
    const current=output.lastElementChild;
@@ -359,6 +366,10 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
   form.addEventListener('submit',event=>{
    event.preventDefault();
    const text=query.value.trim();
+   if(pendingFood&&acceptsNutritionDraft(text)){query.value='';openNutritionDraft(pendingFood);pendingFood=null;return;}
+   pendingFood=null;
+   const food=parseNutritionDraft(text);
+   if(food){sendNutrition(food);return;}
    if(personal&&/^find (?:a )?guide(?:s)?[.!]?$/iu.test(text)){switchMode(true);return}
    if(personal&&/^(?:back to )?my records[.!]?$/iu.test(text)){switchMode(false);return}
    if(findingGuides||/^(?:id\s*:|#|guide\s*:)/iu.test(text)){sendGuide(text.replace(/^guide\s*:\s*/iu,''));return}
@@ -458,6 +469,13 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    form.addEventListener('submit',e=>{
     e.preventDefault();if(!question.value.trim())return;
     const data=getData(),now=getToday();
+    const food=parseNutritionDraft(question.value);
+    if(food){
+     question.value='';
+     result.replaceChildren(node('p',openNutritionDraft?nutritionDraftOffer:nutritionTrackerUnavailable));
+     if(openNutritionDraft)result.append(button('Review food log',()=>openNutritionDraft(food),'primary'));
+     return;
+    }
     const preview=previewLocalLog(question.value,data,{now,revealed});
     if(preview.kind==='guided'){
      result.replaceChildren(node('p',preview.message),button('Open guided logger',()=>openGuided(preview.date,preview.topic),'quiet'));return;

@@ -1,3 +1,5 @@
+import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
+import {nutritionVisible} from './loom-nutrition-model.js';
 import {floralIcon} from './floral-icons.js';
 import {choiceMotion} from './motion.js';
 import {automaticQuestionTopic,clinicalReflectionReply,localCheckinTurn,localReflectionTurn,reflectionIntent,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
@@ -92,7 +94,7 @@ export function suggestCheckinLog(input,{isToday=true}={}){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,saveDateMarkers,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,openNutritionDraft,saveDateMarkers,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
@@ -376,6 +378,7 @@ export function launchCheckin(date,H,startTopic){
  }
  function reviewLog(proposal,reply){
   echo(reply);
+  if(proposal.key==='food'){pendingLog=null;openNutritionDraft({...proposal.draft,day:date});return;}
   if(proposal.key==='dates'&&!initial)dateStart=dateEnd=date;
   if(proposal.key==='pill')pillDate=date;
   ask(proposal.key,0,proposal.values);
@@ -385,9 +388,19 @@ export function launchCheckin(date,H,startTopic){
   if(intent==='urgent'||intent==='clinical'){casual(line);return;}
   if(pendingLog){
    const answer=normalizeReply(line).replace(/,\s*/gu,' ');
-   if(/^(?:yes(?: please| log it| review)?|yeah(?: please)?|sure|review(?: log)?|log it)$/u.test(answer)){reviewLog(pendingLog,line);return;}
+   if((pendingLog.key==='food'&&acceptsNutritionDraft(line))||/^(?:yes(?: please| log it| review)?|yeah(?: please)?|sure|review(?: log)?|log it)$/u.test(answer)){reviewLog(pendingLog,line);return;}
    if(/^(?:no(?: thanks| thank you)?|not now|keep talking|just talk)$/u.test(answer)){casual(line,true);return;}
    pendingLog=null; // A different message makes the old offer stale.
+  }
+  const food=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety?parseNutritionDraft(line):null;
+  if(food){
+   const available=openNutritionDraft&&nutritionVisible(getData().settings);
+   echo('Food log request');display(available?nutritionDraftOffer:nutritionTrackerUnavailable,'talk');
+   if(available){
+    const proposal={key:'food',draft:food};pendingLog=proposal;
+    replyChips.append(button('Review food log',()=>{if(pendingLog===proposal)reviewLog(proposal,'Review food log')},'primary talk-tile'));
+   }
+   replyChips.append(button('Keep talking',()=>casual('Keep talking',true),'quiet talk-tile'));return;
   }
   const explicit=isExplicitLog(line);
   const proposal=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety&&!explicit?suggestCheckinLog(line,{isToday:date===M.dateKey()}):null;

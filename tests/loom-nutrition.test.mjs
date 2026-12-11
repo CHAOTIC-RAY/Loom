@@ -43,3 +43,23 @@ test('conflicting full-photo and crop readings are not guessed',()=>{
  assert.equal(r.basis,'serving');
  assert.deepEqual(r.values,{protein:5});
 });
+
+test('explicit food and calorie phrases create editable drafts with no guesses',async()=>{
+ const {acceptsNutritionDraft,parseNutritionDraft}=await import('../app/loom-nutrition-intent.js');
+ for(const [input,expected] of [
+  ['log a banana for breakfast',{query:'banana',meal:'Breakfast'}],
+  ['Add 200 calories for lunch.',{query:'',meal:'Lunch',kcal:200}],
+  ['Please record 1.5 portions of cereal for my lunch',{query:'cereal',meal:'Lunch',qty:1.5}],
+  ['Could you log oat milk for dinner?',{query:'oat milk',meal:'Dinner'}],
+  ['Log food: Greek yoghurt',{query:'Greek yoghurt',meal:'Snack'}],
+  ['Add 0 kcal',{query:'',meal:'Snack',kcal:0}],
+ ])assert.deepEqual(parseNutritionDraft(input),expected,input);
+ for(const input of [
+  'I ate a banana for breakfast', 'How many calories for lunch?', 'Set a calorie target',
+  'Log mood', 'Log cramps for dinner', 'Please add medication for breakfast', 'Log food: my pain',
+  'log food: my email@example.com', 'Log 2 pills for lunch', 'Log 10001 kcal for lunch',
+  'Log 0 servings of rice for lunch', 'Do not log 200 calories', 'If I add 200 calories for lunch?', 'Log a snack yesterday',
+ ])assert.equal(parseNutritionDraft(input),null,input);
+ assert.ok(acceptsNutritionDraft('Yes, please.'));
+ assert.equal(acceptsNutritionDraft('no thanks'),false);
+});

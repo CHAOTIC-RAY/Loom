@@ -1,4 +1,5 @@
 import {backArrow} from './floral-icons.js';
+import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {animate} from './motion.js';
 import {createLoomLoader} from './loom-loader.js';
 import {chatMascot} from './loom-chat-mascot.js';
@@ -228,7 +229,7 @@ function usePrompt(session,focus,tone){
  deck.used.push(id);deck.last=id;
  return id;
 }
-export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,casualSupported=false}){
+export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,openNutritionDraft,casualSupported=false}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
  const exit=backArrow(button,back,state.from==='Ask'?'Back to Ask Loom':'Back to '+state.from,'loom-chat-back');exit.id='loom-chat-back';
@@ -244,7 +245,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const presence=getPresence();
   const session=state.reflection??={focus:null,decks:{},turns:[],ackCounts:{}};
   session.ackCounts??={};
-  let automaticPending=null;
+  let automaticPending=null,nutritionPending=null;
   const available=casualSupported&&topicFollowupsSupported();
   const autoOn=()=>available&&topicFollowupsEnabled()&&globalThis.navigator?.onLine!==false;
   const opening=node('div',null,'loom-chat-turn is-loom');
@@ -307,6 +308,11 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     add(thread,add(node('div',null,'loom-chat-turn is-you'),node('p',turn.user??label,'loom-chat-bubble')),
      add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),turn.ack&&node('p',turn.ack,'loom-chat-reflection-ack'),answer)));
    }
+   if(nutritionPending&&openNutritionDraft){
+    choices.append(button('Review food log',()=>openNutritionDraft(nutritionPending),'quiet loom-chat-choice'),
+     button('Keep talking',()=>{nutritionPending=null;typedStatus.textContent='';draw();field.focus()},'quiet loom-chat-choice'));
+    return;
+   }
    if(session.focus===null){
     for(const [i,{label}] of prompts.entries()){
      choices.append(button(label,()=>choose(i),'quiet loom-chat-choice'));
@@ -368,6 +374,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    const message=field.value;if(!message.trim())return;
    cancelAutomatic();
    const picked=reflectionIntent(message);
+   if(picked==='urgent'||picked==='clinical')nutritionPending=null;
    field.value='';session.clinical=false;typedStatus.textContent='';
    const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
    const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:(repeated||picked===null)&&!session.lastWasFollowup});
@@ -377,6 +384,13 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     return;
    }
    if(turn.action==='clinical'){medicalNotice();putTurn({user:message,reply:typedStatus.textContent});typedStatus.textContent='';return;}
+   if(nutritionPending&&openNutritionDraft&&acceptsNutritionDraft(message)){openNutritionDraft(nutritionPending);return;}
+   nutritionPending=null;
+   const food=parseNutritionDraft(message);
+   if(food){
+    nutritionPending=openNutritionDraft?food:null;
+    putTurn({user:'Food log request',reply:nutritionPending?nutritionDraftOffer:nutritionTrackerUnavailable});return;
+   }
    if(turn.action==='enough'){
     putTurn({user:message,reply:"We can leave it there for now. You can come back whenever you want."});
     return;
