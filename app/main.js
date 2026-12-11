@@ -1130,7 +1130,6 @@ function showLoomChat(sec){
 function insights(){
  const {shell:guidesView,search,input}=mountGuideLibrary({main,getData:()=>data,today,node,add,button,field,article,openSheet});
  const getAvatar=()=>resolveMascotAppearance(data,selected).src;
- const moment=button('Take a moment',openReflection,'guide-library-path');moment.id='guide-take-moment';guidesView.append(moment);
  mountReadingDock({mount:guidesView,observeRoot:main,left:search,searchInput:input,node,button,
   openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar,askId:'guides-ask-loom'});
  loadReadings({remote:!onNative()}).then(()=>guidesView.dispatchEvent(new Event('loom:readings')));

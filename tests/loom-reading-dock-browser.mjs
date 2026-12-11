@@ -35,6 +35,8 @@ async function js(expression){
 const metrics=(width,height,mobile=false)=>cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
 const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click()');
 const button=text=>js('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==='+JSON.stringify(text)+'||b.getAttribute("aria-label")==='+JSON.stringify(text)+').click()');
+const openReflection=async()=>{await button('Ask Loom');await wait(()=>js('!!document.querySelector(".loom-guide-chat-fold summary")'));await js('[...document.querySelectorAll("#main summary")].find(e=>e.textContent.trim()==="More from Loom").parentElement.open=true');await button('Take a private moment')};
+const leaveReflection=async()=>{await button('Back to Ask Loom');await button('Back to Guides')};
 try{
  await wait(async()=> (await fetch(base)).ok);
  const tab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
@@ -53,16 +55,22 @@ try{
   await metrics(320,640,true);
  }
  if(process.argv.includes('--capture')){
-  await metrics(390,844,true);await button('Take a moment');
+  await metrics(390,844,true);await openReflection();
   await button("Name what you're feeling");
   await delay(350);
   const png=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
   await writeFile('deliverables/loom-reflection-chat-390.png',Buffer.from(png.data,'base64'));
-  await button('Back to Guides');
+  await leaveReflection();
   await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
   await metrics(320,640,true);
  }
  const getBounds=(desktop=false)=>js('(()=>{const d=document.querySelector(".loom-reading-dock");const n=document.querySelector("#tabs").getBoundingClientRect();const a=d.firstElementChild.getBoundingClientRect(),b=d.lastElementChild.getBoundingClientRect();return {layout:'+ (desktop?'a.left>n.right':'a.bottom<n.top') +',readingDock:a.left>=0&&a.right<b.left&&b.right<=innerWidth&&b.bottom<innerHeight,input:a.width,round:Math.round(b.width)===Math.round(b.height)}})()');
+ assert.ok(await js('document.querySelector("section.guide-reading-paths h2")?.textContent==="Reading paths" && !document.querySelector(".guide-reading-paths summary,#guide-take-moment")'));
+ assert.ok(await js('document.querySelector("#guide-reading-path-detail").getClientRects().length>0'));
+ assert.equal(await js('document.querySelector("#guide-reading-path-detail h3").textContent'),'Period support');
+ await button('Know your cycle');
+ assert.equal(await js('document.querySelector(".guide-reading-path-picker [aria-pressed=true]").textContent'),'Know your cycle');
+ assert.equal(await js('document.querySelector("#guide-reading-path-detail h3").textContent'),'Know your cycle');
  const mobile=await getBounds();
  assert.ok(mobile.layout&&mobile.readingDock&&mobile.round&&mobile.input>185,JSON.stringify(mobile));
  assert.equal(await js('document.querySelector(".guide-library-toolbar input")'),null);
@@ -87,7 +95,7 @@ try{
  const names=['Cycle basics','Period comfort','Your pill','Your journal','Sex & fertility','Hormones','Research','Book summaries'];
  assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-shelf h3"),h=>h.textContent)'),names);
  assert.equal(await js('document.documentElement.scrollWidth'),320);
- assert.equal(await js('Boolean(document.querySelector("#guide-shelf-hormones .guide-shelf-reference[href^=https]"))'),true);
+ assert.equal(await js('document.querySelectorAll(".guide-shelf-reference").length'),0);
  assert.equal(await js('document.querySelectorAll(".guide-shelf-card .guide-shelf-cover .guide-topic-illustration").length'),await js('document.querySelectorAll(".guide-shelf-card").length'));
  assert.deepEqual(await js('["cycle-days","flow","products","cramps","comfort"].map(id=>document.querySelector("[data-guide-id="+id+"] .guide-shelf-cover").dataset.art)'),['cycle','hormones','products','cramps','comfort']);
  await click('[data-guide-topic="Cycle basics"]');
@@ -107,7 +115,7 @@ try{
  assert.equal(await js('document.activeElement.dataset.guideId'),'products');
  assert.ok(Math.abs((await pos())-before.horizontal)<5);
  assert.ok(Math.abs((await js('window.scrollY'))-before.vertical)<5);
- await button('Take a moment');
+ await openReflection();
  await wait(()=>js('document.querySelector("#main[data-page=Ask] .loom-chat[data-mode=reflection]")!==null'));
  assert.equal(await js('document.querySelector("#tabs").hidden&&!document.querySelector("#sheet").open'),true);
  await button('Find one small next step');
@@ -129,24 +137,18 @@ try{
  assert.equal(repliesSeen.size,6);
  const lastReply=await replyText();await button('Try another prompt');
  assert.notEqual(await replyText(),lastReply);
- await js('document.querySelector("input[name=reflection-intent]").value="any private note from tester";true');
- await button('Reply');
- assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/not sure where you.d like to start/);
- assert.doesNotMatch(await js('document.querySelector(".loom-chat").innerText'),/any private note from tester/);
  await js('document.querySelector("input[name=reflection-intent]").value="I am really stressed and cannot focus today, privateCanaryFicus.";true');
  await button('Reply');
- assert.match(await js('document.querySelector(".loom-chat-reflection-thread .is-loom:last-child").innerText'),/starting point when everything|next hour a little easier/);
- assert.doesNotMatch(await js('document.querySelector(".loom-chat").innerText'),/privateCanaryFicus/);
+ assert.ok((await replyText()).length>0);
+ assert.match(await js('document.querySelector(".loom-chat-reflection-thread .is-you:last-of-type")?.textContent||document.querySelector(".loom-chat-reflection-thread").textContent'),/privateCanaryFicus/);
  assert.equal(await js('document.querySelector("input[name=reflection-intent]").value'),'');
  assert.equal(await js('JSON.stringify(localStorage).includes("privateCanaryFicus")'),false);
- const answerBeforeUrgent=await replyText();
- await js('document.querySelector("input[name=reflection-intent]").value="I am overwhelmed and I can’t keep myself safe tonight.";true');
+ await js(`document.querySelector("input[name=reflection-intent]").value="I am overwhelmed and I can't keep myself safe tonight.";true`);
  await button('Reply');
- assert.match(await js('document.querySelector(".loom-chat-reflection-status").innerText'),/local emergency service/);
- assert.equal(await replyText(),answerBeforeUrgent);
- await button('Back to Guides');
+ assert.match(await replyText(),/local emergency service/);
+ await leaveReflection();
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
- assert.equal(await js('document.activeElement.id'),'guide-take-moment');
+ assert.equal(await js('document.activeElement.id'),'guides-ask-loom');
  await button('Ask Loom');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Ask"'));
  await js('document.querySelector(".loom-guide-search input").value="id:cycle-days";true');

@@ -25,7 +25,7 @@ const guideMotifs=Object.freeze({
  intimacy:'mood',fertility:'cycle',
 });
 const shelfOffsets=new Map();
-let query='',savedOnly=false;
+let query='',savedOnly=false,activeReadingPath='';
 
 export function mountGuideLibrary({main,getData,today,node,add,button,field,article}){
  const shell=node('div',null,'guides-library'),head=node('header',null,'guide-library-head');
@@ -80,23 +80,28 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  }
 
  function readingPaths(){
-  const area=node('details',null,'guide-reading-paths');
-  add(area,add(node('summary',null,'guide-library-path reading-path'),floralIcon('guides'),node('span','Reading paths'),arrow()));
+  const paths=messageCards(getData(),today());
+  const area=node('section',null,'guide-reading-paths');
+  const heading=node('h2','Reading paths','guide-library-section-title');heading.id='guide-reading-paths-title';
+  area.setAttribute('aria-labelledby',heading.id);
   const picker=node('div',null,'guide-reading-path-picker');
+  picker.setAttribute('role','group');picker.setAttribute('aria-label','Choose a reading path');
   const details=node('section',null,'guide-reading-path-detail');details.id='guide-reading-path-detail';
-  details.hidden=true;
-  for(const path of messageCards(getData(),today())){
-   const choice=button(path.title,()=>{
-    for(const previous of picker.querySelectorAll('[aria-expanded]'))previous.setAttribute('aria-expanded',String(previous===choice));
-    const title=node('h3',path.title);
-    details.replaceChildren(title,node('p',path.text,'muted'),add(node('div',null,'guide-library-book'),
-     ...path.guides.map(guide).filter(Boolean).map(row)));
-    details.hidden=false;
-   },'quiet');
-   choice.setAttribute('aria-controls',details.id);choice.setAttribute('aria-expanded','false');
-   picker.append(choice);
+  function select(path){
+   activeReadingPath=path.id;
+   for(const choice of picker.children)choice.setAttribute('aria-pressed',String(choice.dataset.readingPath===path.id));
+   const title=node('h3',path.title);title.id='guide-active-path-title';
+   details.setAttribute('aria-labelledby',title.id);
+   details.replaceChildren(title,node('p',path.text,'muted'),add(node('div',null,'guide-library-book'),
+    ...path.guides.map(guide).filter(Boolean).map(row)));
   }
-  return add(area,picker,details);
+  for(const path of paths){
+   const choice=button(path.title,()=>select(path),'quiet');choice.dataset.readingPath=path.id;
+   choice.setAttribute('aria-controls',details.id);picker.append(choice);
+  }
+  const chosen=paths.find(path=>path.id===activeReadingPath)||paths[0];
+  if(chosen)select(chosen);
+  return add(area,heading,picker,details);
  }
 
  function cover(topic,index,motif,id){
