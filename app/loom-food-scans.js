@@ -107,21 +107,102 @@ export async function scanBarcode(input){
 // When a phone photo includes background clutter, a magnified center pass can
 // recover individual lines. Keep original OCR and preserve any differing readings,
 // preserving all digits and units exactly as recognized.
+
+const gramValue='\\d+(?:[.,]\\d+)?\\s*g\\b';
+const milligramValue='\\d+(?:[.,]\\d+)?\\s*mg\\b';
+const nutrientLine=(name,value)=>new RegExp('^\\W*(?:'+name+')\\b\\W*'+value,'i');
 const ocrRows=[
- /\bserving size\b.*(?:\d\s*(?:g|ml)\b|\d\s*\/\s*\d)/i,
- /\bcalories\b\D{0,16}\d/i,
- /\b(?:total\s+)?fat\b\W*\d/i,
- /\b(?:total\s+)?carbohydrates?\b\W*\d/i,
- /\bprotein\b\W*\d/i,
- /\b(?:dietary\s+)?fib(?:re|er)\b\W*\d/i,
- /\b(?:total\s+)?sugars?\b\W*\d/i,
- /\bsodium\b\W*\d/i
+ /^\W*serving size\b.*(?:\d\s*(?:g|ml)\b)/i,
+ /^\W*calories\b\D{0,16}\d/i,
+ nutrientLine('(?:total\\s+)?fat',gramValue),
+ nutrientLine('(?:total\\s+)?carbohydrates?',gramValue),
+ nutrientLine('protein',gramValue),
+ nutrientLine('(?:dietary\\s+)?fib(?:re|er)',gramValue),
+ nutrientLine('(?:total\\s+)?sugars?',gramValue),
+ nutrientLine('sodium',milligramValue),
+ nutrientLine('saturated\\s+fat',gramValue),
+ nutrientLine('cholesterol',milligramValue)
 ];
-function labelLines(text,rank){
- return text.split(/\r?\n/).find(line=>ocrRows[rank].test(line)&&
-  (rank!==2||!/\b(?:saturated|trans)\s+fat\b/i.test(line))&&
-  (rank!==6||!/\badded\s+sugars?\b/i.test(line)));
+const amountPerServing=/^\W*amount per serving\b/i;
+const nutritionLine=line=>amountPerServing.test(line)||ocrRows.some(pattern=>pattern.test(line));
+const recognizedText=data=>String(data.text||'').slice(0,12000).trim();
+function appendReadings(first,extra){
+ const normalized=line=>line.trim().replace(/\s+/g,' ');
+ const seen=new Set(first.split(/\r?\n/).map(normalized));
+ const next=extra.split(/\r?\n/).filter(line=>{
+  if(!nutritionLine(line)||seen.has(normalized(line)))return false;
+  seen.add(normalized(line));return true;
+ });
+ return [first,...next].filter(Boolean).join('\n').slice(0,12000);
 }
+function isolatePaper(original){
+ const {width:w,height:h}=original;
+ const source=original.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+ // Look for a neutral, light panel in the middle of the shot. A conservative crop
+ // falls back to the ordinary full-frame passes when there is no clear paper edge.
+ const columns=new Uint32Array(w);
+ for(let x=Math.round(w*.12);x<w*.88;x++){
+  for(let y=Math.round(h*.11);y<h*.89;y++){
+   const i=(y*w+x)*4;
+   const r=source[i],g=source[i+1],b=source[i+2];
+   if(Math.max(r,g,b)-Math.min(r,g,b)<47&&r+2*g+b>570)columns[x]++;
+  }
+ }
+ const center=Math.floor(w/2),density=h*.35;
+ if(columns[center]<density)return null;
+ let left=center,right=center;
+ while(left>0&&columns[left]>=density)left--;
+ while(right<w-1&&columns[right]>=density)right++;
+ const width=right-left;
+ if(width<w*.17||width>w*.72)return null;
+ left=Math.max(0,left-Math.round(width*.10));
+ right=Math.min(w,right+Math.round(width*.045));
+ const top=Math.floor(h*.045),bottom=Math.ceil(h*.92);
+ const dw=right-left,dh=bottom-top,scale=Math.min(3,1850/Math.max(dw,dh));
+ const crop=document.createElement('canvas');
+ crop.width=Math.round(dw*scale);crop.height=Math.round(dh*scale);
+ const ctx=crop.getContext('2d');
+ ctx.imageSmoothingQuality='high';ctx.drawImage(original,left,top,dw,dh,0,0,crop.width,crop.height);
+ return crop;
+}
+
+// Read separated amount glyphs only on rows whose label OCR actually found. An
+// amount is still only a candidate if OCR returns an explicit unit, and conflicting
+// valid reads are kept for the review parser to flag rather than taking an average.
+async function rereadQuantities(worker,paper,blocks,reading,hasTime){
+ const fields=[
+  {name:'Protein',unit:'g',mayRead:/^\d+(?:[.,]\d+)?g$/i},
+  {name:'Cholesterol',unit:'mg',mayRead:/^\d+(?:[.,]\d+)?mg$/i}
+ ];
+ const lines=(blocks||[]).flatMap(b=>b.paragraphs).flatMap(p=>p.lines);
+ const results=[];
+ await worker.setParameters({tessedit_pageseg_mode:'7'});
+ for(const field of fields){
+  if(!hasTime())continue;
+  if(reading.split(/\r?\n/).some(line=>nutrientLine(field.name,field.unit==='g'?gramValue:milligramValue).test(line)))continue;
+  const row=lines.find(line=>line.words?.[0]?.text.toLowerCase()===field.name.toLowerCase()&&/^[0-9Oo]/.test(line.words?.[1]?.text||''));
+  if(!row)continue;
+  const {x0,y0,x1,y1}=row.words[1].bbox;
+  const left=Math.max(0,x0-4),top=Math.max(0,y0-3),w=Math.min(paper.width,x1+4)-left,h=Math.min(paper.height,y1+3)-top;
+  if(w<6||h<6||w>paper.width*.55||h>paper.height*.15)continue;
+  await worker.setParameters({tessedit_char_whitelist:'0123456789.,'+field.unit});
+  for(const scale of [.8,1.2,1.7]){
+   if(!hasTime())break;
+   const glyph=document.createElement('canvas');
+   glyph.width=Math.max(100,Math.ceil(w*scale)+22);
+   glyph.height=Math.max(110,Math.ceil(h*scale)+24);
+   try{
+    const ctx=glyph.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,glyph.width,glyph.height);
+    ctx.drawImage(paper,left,top,w,h,10,12,w*scale,h*scale);
+    const value=recognizedText((await worker.recognize(glyph)).data).replace(/\s+/g,'');
+    if(field.mayRead.test(value))results.push(field.name+' '+value);
+   }finally{glyph.width=1;glyph.height=1;}
+  }
+ }
+ return results.join('\n');
+}
+
 function enhanceLabel(input){
  const canvas=document.createElement('canvas');
  canvas.width=input.width;canvas.height=input.height;
@@ -149,7 +230,7 @@ let ocrBusy=false;
 export async function scanNutritionLabel(file){
  if(ocrBusy)throw new Error('A label is already being read.');
  ocrBusy=true;
- let canvas,enhanced,focused,worker,timeout,expired=false;
+ let canvas,enhanced,focused,paper,worker,timeout,expired=false,latest='';
  try{
   canvas=await imageCanvas(file,2500);enhanced=enhanceLabel(canvas);
   const api=await scriptApi('Tesseract','tesseract.min.js');
@@ -161,31 +242,35 @@ export async function scanNutritionLabel(file){
     errorHandler(){reject(new Error('Could not read this label. Try a sharper photo.'));}
    }).then(resolve,reject));
    if(expired){await worker.terminate();return '';}
-   await worker.setParameters({tessedit_pageseg_mode:'6',user_defined_dpi:'180',preserve_interword_spaces:'1'});
-   const {data}=await worker.recognize(enhanced);
-   // Never turn OCR into stored nutrition values here. This is review text.
-   const first=String(data.text||'').slice(0,12000).trim();
-   if(canvas.width<200||canvas.height<220||ocrRows.slice(0,5).every((_,i)=>labelLines(first,i)))return first;
-   focused=focusCanvas(canvas);
-   if(!focused)return first;
-   try{
-    const second=String((await worker.recognize(focused)).data.text||'').slice(0,12000).trim();
-    const seen=new Set(first.split(/\r?\n/).map(line=>line.trim().replace(/\s+/g,' ')));
-    const additional=line=>line&&!seen.has(line.trim().replace(/\s+/g,' '));
-    const extra=ocrRows.map((_,i)=>labelLines(second,i)).filter(additional);
-    const basis=second.split(/\r?\n/).find(line=>/\bamount per serving\b/i.test(line));
-    // A second reading can conflict with the first. Keep both readings so
-    // the review UI can leave a disputed value blank instead of guessing.
-    return [first,...new Set([additional(basis)?basis:null,...extra])].filter(Boolean).join('\n').slice(0,12000);
 
-   }catch{return first;}
+   const started=Date.now();
+   const hasTime=()=>!expired&&Date.now()-started<36000;
+   await worker.setParameters({tessedit_pageseg_mode:'6',user_defined_dpi:'180',preserve_interword_spaces:'1'});
+   // Never turn OCR into stored nutrition values here. This is review text.
+   latest=recognizedText((await worker.recognize(enhanced)).data);
+   if(canvas.width<200||canvas.height<220||ocrRows.slice(0,5).every(pattern=>latest.split(/\r?\n/).some(line=>pattern.test(line))))return latest;
+   try{
+    focused=focusCanvas(canvas);
+    if(focused&&hasTime())latest=appendReadings(latest,recognizedText((await worker.recognize(focused)).data));
+    if(hasTime())paper=isolatePaper(canvas);
+    if(!paper||!hasTime())return latest;
+    const panel=(await worker.recognize(paper,{}, {text:true,blocks:true})).data;
+    latest=appendReadings(latest,recognizedText(panel));
+    if(hasTime()){
+     await worker.setParameters({tessedit_pageseg_mode:'11'});
+     latest=appendReadings(latest,recognizedText((await worker.recognize(paper)).data));
+    }
+    if(hasTime())latest=appendReadings(latest,await rereadQuantities(worker,paper,panel.blocks,latest,hasTime));
+   }catch{/* Return good earlier reads if optional refinement fails. */}
+   return latest;
+
   })();
-  return await Promise.race([work,new Promise((_,reject)=>{timeout=setTimeout(()=>{
-   expired=true;reject(new Error('The label is hard to read. Try a closer photo or type the numbers.'));
+  return await Promise.race([work,new Promise((resolve,reject)=>{timeout=setTimeout(()=>{
+   expired=true;if(latest)resolve(latest);else reject(new Error('The label is hard to read. Try a closer photo or type the numbers.'));
   },55000);})]);
  }finally{
   clearTimeout(timeout);if(worker)await worker.terminate().catch(()=>{});
-  if(canvas){canvas.width=1;canvas.height=1;}if(enhanced&&enhanced!==canvas){enhanced.width=1;enhanced.height=1;}if(focused){focused.width=1;focused.height=1;}ocrBusy=false;
+  if(canvas){canvas.width=1;canvas.height=1;}if(enhanced&&enhanced!==canvas){enhanced.width=1;enhanced.height=1;}if(focused){focused.width=1;focused.height=1;}if(paper){paper.width=1;paper.height=1;}ocrBusy=false;
  }
 }
 
