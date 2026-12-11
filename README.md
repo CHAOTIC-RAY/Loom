@@ -7,7 +7,7 @@
 
 Loom is a local-first cycle, pill, and wellness journal for adults. Track what matters to you without making an account. The peony companion helps you check in, and your entries stay on your device unless you choose to back them up or share supported information.
 
-[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.58 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.58) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
+[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.59 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.59) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
 
 The optional Calorie tracker adds local meal logging, product lookup, and on-device barcode and nutrition-label scans. Loom chat can prepare an editable food log. You can also connect your own Gemini key for optional follow-up questions and generic greetings. Loom still works without AI.
 
@@ -23,16 +23,16 @@ _Screenshots show example records._
 
 ## What you can do
 
-- **Today and Insights.** Swipe the calendar, log periods, and review cycle history and patterns. When Loom has enough eligible history, it can show an estimated ovulation day. It is not a confirmed result or a way to prevent pregnancy.
-- **Journal and check-ins.** Record mood, energy, flow, symptoms, and notes. Loom can suggest a log from an everyday chat turn, but you review it before anything is saved. Check-ins count toward your Petals Streak.
+- **Today and Insights.** Swipe the calendar, log periods, and review cycle history and patterns. When Loom has enough eligible history, Insights shows approximate next-period and ovulation dates. It is not a confirmed result or a way to prevent pregnancy.
+- **Journal and check-ins.** Record mood, energy, flow, symptoms, and notes. Loom can suggest a log from an everyday chat turn, but you review it before anything is saved. Check-ins count toward your Petals Streak. In Journal, tap the mascot for guided writing or use the top card to write on your own.
 - **Pill tracking.** Set up a pill pack from details you confirm, mark doses taken or skipped, and optionally set local reminders on Android. Loom does not recommend doses.
-- **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, or play quiet games.
+- **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, or play six quiet games with endless levels.
 - **Make it yours.** Replay the walkthrough, try Black Cherry dark mode, reduce motion, or use Discreet Home to hide sensitive details on Today.
 
 ## Accounts, AI, and backups
 
 - **No login or AI required.** Tracking, the journal, local check-ins, and bundled guides work without either. The web app can reopen offline after its first successful load; external links and cloud features need internet access.
-- **Optional AI.** Loom's core replies run on-device. Supported AI follow-ups use a preset fictional topic rather than raw chat, journal entries, or health records. A personal Gemini key is held in memory for the session and is for non-medical follow-ups only. Provider terms and charges may apply. Turn AI follow-ups off in Settings any time.
+- **Optional AI.** Loom's core replies run on-device. Supported AI follow-ups use a preset fictional topic rather than raw chat, journal entries, or health records. Add or replace a personal Gemini key in Settings → AI & device. The key stays in memory for the session and supports non-medical follow-ups and generic greetings. Provider terms and charges may apply. Turn AI follow-ups off in Settings any time.
 - **Optional backup.** Google sign-in is available for cloud backup; Loom encrypts the backup on your device before upload. A manual JSON export is separate and **is not encrypted**. Keep it somewhere private. Browser and Android data are separate unless you explicitly transfer or restore it.
 - **Partner sharing.** An optional connection can share cycle and energy information. Mood logs and journal entries are not shared.
 
@@ -45,11 +45,11 @@ The estimate is calculated on the device, not by an AI model. The calculator use
 1. Take the **four most recent distinct period start dates** on or before today, giving three completed start-to-start cycle lengths.
 2. Check that every interval is **21–35 days** and that the shortest and longest differ by at most **7 days**. These are conservative display rules chosen for Loom, not clinical definitions of regularity.
 3. Add the **median** of the three lengths to the most recent period start. This gives the next expected start used by the calculation. Subtract **14 days** for the estimated ovulation marker.
-4. Withhold the marker when data is insufficient or outside those rules, when the expected next start has already arrived, or when the estimate falls on a recorded period. Loom also skips the estimate in pill-tracking mode, for a recognized hormone pill or an overlapping tracked pack, when the profile notes hormonal birth control or PCOS, or when the user has already added their own ovulation marker for the current cycle.
+4. Withhold dates when history is insufficient, variable, or outdated, when the likely ovulation date overlaps recorded bleeding, or when the user marked their own estimate. Confirmed or reported hormonal medication can pause estimates; pill-break bleeding and spotting are recorded separately. Loom waits for new natural-period dates after a recorded hormone context ends. Tracking mode alone does not imply hormonal use.
 
-**Example:** If the three latest cycle lengths are 27, 28, and 30 days, Loom uses 28. A recorded start of January 15 gives February 12 as the internal next-start estimate and January 29 as the estimated ovulation marker, provided the display rules pass. This illustrates the math, not a prediction for any person.
+**Example:** If the three latest cycle lengths are 27, 28, and 30 days, Loom uses 28. A recorded start of January 15 gives February 12 as the estimated next period and January 29 as the estimated ovulation marker, provided the display rules pass. This illustrates the math, not a prediction for any person.
 
-The 14-day approximation follows the calendar approach discussed by the [American Society for Reproductive Medicine](https://www.asrm.org/practice-guidance/practice-committee-documents/optimizing-natural-fertility-a-committee-opinion-2021/). Ovulation can vary even in apparently regular cycles. Loom does not measure hormones, detect ovulation, guarantee fertile or infertile days, or provide contraception guidance. See [the calculator](app/ovulation-estimate.js), [calendar behavior tests](tests/loom-calendar-logs.test.mjs), and [the source-backed pill catalog](app/loom-pill-catalog.js).
+The 14-day approximation follows the calendar approach discussed by the [American Society for Reproductive Medicine](https://www.asrm.org/practice-guidance/practice-committee-documents/optimizing-natural-fertility-a-committee-opinion-2021/). Ovulation can vary even in apparently regular cycles. Loom does not measure hormones, detect ovulation, guarantee fertile or infertile days, or provide contraception guidance. See [the calculator](app/ovulation-estimate.js), [calendar behavior tests](tests/loom-calendar-logs.test.mjs), and [how Loom handles hormone medication](docs/CYCLE-ESTIMATES.md).
 
 ## Where the knowledge comes from
 
