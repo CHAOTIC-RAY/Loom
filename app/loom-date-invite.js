@@ -15,31 +15,7 @@ export function inviteMapMedia(input){
  let u;try{u=new URL(raw.replace(/&amp;/g,'&'))}catch{return null}
  if(u.protocol!=='https:'||u.username||u.password||u.port)return null;
  if(u.hostname==='www.google.com'&&u.pathname==='/maps/embed'&&u.searchParams.has('pb'))return {kind:'embed',url:u.href};
- if(u.hostname==='maps.googleapis.com'&&u.pathname==='/maps/api/staticmap'&&u.searchParams.has('key'))return {kind:'image',url:u.href};
  return null;
-}
-export function inviteStaticMapForVenue(link,venue,credentials){
- const key=String(credentials||'').trim(),named=String(venue||'').trim().slice(0,110);
- if(!/^[A-Za-z0-9_-]{25,70}$/.test(key))return null;
- const valid=inviteGoogleLink(link);let place='';
- if(valid){
-  const u=new URL(valid);
-  if(u.hostname!=='maps.app.goo.gl'){
-   place=u.searchParams.get('query')||u.searchParams.get('q')||'';
-   const pin=u.pathname.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
-   const title=u.pathname.match(/\/place\/([^/]+)/)?.[1];
-   if(!place&&pin)place=pin[1]+','+pin[2];
-   if(!place&&title)try{place=decodeURIComponent(title).replace(/\+/g,' ')}catch{}
-   if(!place&&/\/@/.test(u.pathname))return null;
-  }
- }
- place=(place||named).trim();
- if(!place||place.length>150||/[|<>\r\n]/.test(place))return null;
- const point=place.match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/);
- if(point&&(Math.abs(+point[1])>90||Math.abs(+point[2])>180))return null;
- const u=new URL('https://maps.googleapis.com/maps/api/staticmap');
- for(const [k,v] of Object.entries({size:'600x280',scale:'1',zoom:'15',markers:'color:0x9e4268|'+place,center:place,key}))u.searchParams.set(k,v);
- return {kind:'image',url:u.href};
 }
 export const inviteArtList=[
  ['candlelight-for-two','Candlelight for Two',true],['beach-date','Beach Date',true],['lagoon-swim','Lagoon Swim',true],
@@ -118,7 +94,7 @@ export function inviteCanvas(context,art,data,palette,pixel){
   c.fillStyle=p.text;c.font='14px system-ui';c.fillText(lines(c,data.venue,320,1)[0]||'',20,451);
  }
 }
-export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defaultArt,previewMapKey=false,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
+export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
  const wrap=n('section',null,'loom-invite-studio'),mediaQuery=matchMedia('(prefers-reduced-motion: reduce)');
  const heading=n('h2','Make an invitation');
  const titleIn=input(title),day=input(date,10,'date'),time=input(sample?'19:30':'',5,'time'),from=input(sample?'Pia':'',36),venue=input(sample?'Marigold Café':'',110);
@@ -134,7 +110,6 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
  const mapSlot=n('div',null,'loom-invite-map');mapSlot.hidden=true;
  const mapLink=Object.assign(n('a','Open in Google Maps ↗','quiet'),{target:'_blank',rel:'noopener noreferrer'});mapLink.hidden=true;
  const imageSource=input('',9000);imageSource.autocomplete='off';
- const browserKey=input('',70,'password');browserKey.autocomplete='off';
  const isNative=Boolean(window.LoomAndroid);
  if(isNative){mapLink.addEventListener('click',event=>{const url=inviteGoogleLink(placeLink.value);if(url&&typeof window.LoomAndroid.openSource==='function'){event.preventDefault();window.LoomAndroid.openSource(url)}})}
  const chosenMedia=btn('Show Google map',()=>showMap());
@@ -146,9 +121,8 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
  }catch{live.textContent='Couldn’t copy the link. You can select it in the Google Maps field.'}});
  const pictureOptions=add(n('div',null,'loom-invite-options'),field('Artwork',kind),field('Card colour',palette),set,field('Upload your artwork',file));
  const locOptions=add(n('details',null,'loom-invite-location'),n('summary','Google Maps (optional)'),
-  field('Google Maps link',placeLink),!isNative&&field('Google Maps embed HTML or Static Maps image URL',imageSource),
-  !isNative&&previewMapKey&&field('Maps Static API key for this preview (not saved)',browserKey),
-  n('p',isNative?'The link opens outside Loom in Google Maps. It is not attached to your GIF.':'A share link opens in Google Maps. To see the map here, paste Google Maps’ “Embed a map” HTML or a working Static Maps image URL. Only load a map when you’re ready to share the location with Google.','muted'),
+  field('Google Maps link',placeLink),!isNative&&field('Google Maps embed HTML',imageSource),
+  n('p',isNative?'The link opens outside Loom in Google Maps. It is not attached to your GIF.':'A share link opens in Google Maps. To see the map here, paste the HTML from Google Maps → Share → Embed a map. No key is required. Only load a map when you’re ready to share the location with Google.','muted'),
   add(n('div',null,'partner-date-actions'),!isNative&&chosenMedia,mapLink,copy),mapMessage);
  const values=add(n('div',null,'loom-invite-values'),
   field('Invite title',titleIn),field('Date',day),field('Time (optional)',time),field('From (optional)',from),field('Venue (optional)',venue),field('Message (optional)',note));
@@ -206,24 +180,17 @@ export function mountDateInvite(host,{title='',date='',sample=false,pickArt=defa
  function showMap(){
   if(isNative)return; // Never expose the Android JavaScript bridge to a third-party frame.
   const explicit=imageSource.value.trim(),link=inviteGoogleLink(placeLink.value);
-  const found=explicit?inviteMapMedia(explicit):previewMapKey?inviteStaticMapForVenue(link,venue.value,browserKey.value):null;
+  const found=explicit?inviteMapMedia(explicit):null;
   mapSlot.replaceChildren();mapSlot.hidden=true;
   if(!found){
-   mapMessage.textContent=explicit?'That isn’t a supported Google Maps embed or Static Maps image URL.':link?'Your link is ready to open. Paste Google Maps embed HTML or a working Static Maps image URL to preview it here.':'Add a Google Maps embed or a working Static Maps image URL first.';
+   mapMessage.textContent=explicit?'That isn’t a supported Google Maps embed.':link?'Your link is ready to open. Paste Google Maps embed HTML to preview it here.':'Add Google Maps embed HTML first.';
    return;
   }
   mapMessage.textContent='Loading from Google Maps…';mapSlot.hidden=false;
-  if(found.kind==='embed'){
-   const f=Object.assign(n('iframe'),{title:'Google Maps venue preview',referrerPolicy:'no-referrer',loading:'lazy'});
-   f.addEventListener('load',()=>{if(f.isConnected)mapMessage.textContent='Interactive map from Google Maps.'},{once:true});
-   f.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
-   f.src=found.url;mapSlot.append(f);
-  }else{
-   const img=Object.assign(n('img'),{alt:'Google Maps location image',referrerPolicy:'strict-origin-when-cross-origin'});
-   img.onload=()=>{if(img.isConnected)mapMessage.textContent='Image served directly by Google Maps.'};
-   img.onerror=()=>{if(img.isConnected){mapSlot.replaceChildren();mapSlot.hidden=true;mapMessage.textContent='Google didn’t load this image. Check the Maps Static API key or signed URL.'}};
-   img.src=found.url;mapSlot.append(img);
-  }
+  const f=Object.assign(n('iframe'),{title:'Google Maps venue preview',referrerPolicy:'no-referrer',loading:'lazy'});
+  f.addEventListener('load',()=>{if(f.isConnected)mapMessage.textContent='Interactive map from Google Maps.'},{once:true});
+  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+  f.src=found.url;mapSlot.append(f);
   mapSlot.scrollIntoView({block:'nearest'});
  }
  async function exportInvite(){
