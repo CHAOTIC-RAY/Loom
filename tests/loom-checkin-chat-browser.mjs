@@ -64,6 +64,7 @@ try{
  assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin&&document.querySelector(".checkin-reply-input")===originalComposer&&!document.querySelector(".loom-chat")'));
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
  await reply('hi');assert.match(await js('document.querySelector("#talk-question").textContent'),/How are you feeling today/);
+ await js('import("./loom-casual-client.js").then(m=>m.setFollowupsEnabled(true))');
  await js('window.nativeFollowups=[];window.LoomAndroid={requestAiFollowup(id,topic){nativeFollowups.push([id,topic]);return true;}}');
  await reply('I like you');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/kind of you/i);
@@ -75,11 +76,11 @@ try{
  await reply('Tell me how u feel');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/don't have feelings/);
  assert.equal(await js('nativeFollowups.length'),0);
- await reply('I feel happy');
+ await reply('I feel happy about the news');
  await wait(()=>js('nativeFollowups.length===1'));
  assert.equal(await js('document.querySelector("#talk-question").textContent'),'');
  assert.ok(await js('!!document.querySelector(".talk-answers .loom-loader")'));
- await reply('I feel worried');
+ await reply('I feel worried about work');
  assert.deepEqual(await js('nativeFollowups.map(([,topic])=>topic)'),['positive']);
  const finishNative=async(index,raw,status=200)=>js('window.loomAiPreviewResult(nativeFollowups['+index+'][0],'+status+','+JSON.stringify(raw)+')');
  const sample=JSON.stringify({kind:'reply',reply:'What would make the next small step feel a little more manageable?'});
@@ -117,7 +118,7 @@ try{
  }
  assert.doesNotMatch(await js('document.querySelector("#talk-question").textContent'),/could you say it another way|sorry/i);
  assert.equal(await js('document.querySelectorAll(".checkin-active .is-loom").length'),1);
- await js('delete window.LoomAndroid');
+ await js('delete window.LoomAndroid;import("./loom-casual-client.js").then(m=>m.setFollowupsEnabled(false))');
  await reply('i need some help');assert.match(await js('document.querySelector("#talk-question").textContent'),/someone to listen/);
  assert.match(await js('document.querySelector(".checkin-transcript").textContent'),/Hi[\s\S]*Not so good[\s\S]*i need some help/i);
  assert.equal(await js('window.inPlaceRequests.length'),0);
@@ -135,10 +136,35 @@ try{
  await reply('I am overwhelmed with tasks today');assert.match(await js('document.querySelector("#talk-question").textContent'),/a lot at once/);
  assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin'));
  await button('Back to check-in');
-
- await button('Mood');await button('Save mood');
- assert.match(await js('document.querySelector(".checkin-page .error").textContent'),/Pick an answer/);
+ // Firsthand logging offers are local and do not disturb the conversation,
+ // send the inferred details anywhere or save before explicit confirmation.
+ await button('Just talk');
+ const beforeLogRequests=await js('window.inPlaceRequests.length');
+ await reply('I have cramps and a headache today');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/log those symptoms/);
  assert.equal((await record()).entries[date],undefined);
+ assert.equal(await js('window.inPlaceRequests.length'),beforeLogRequests);
+ await reply('No thanks');
+ assert.doesNotMatch(await js('document.querySelector("#talk-question").textContent'),/log those symptoms/);
+ assert.equal((await record()).entries[date],undefined);
+ await reply("I'm exhausted");
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/log your energy/);
+ await reply('Yes, please');
+ assert.equal(await js('document.querySelector("[name=energy]:checked").value'),'Low');
+ assert.equal((await record()).entries[date],undefined);
+ assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin'));
+ await click('.talk-footer button');
+ await reply('I feel happy');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/log your mood/);
+ await button('Review log');
+ assert.equal(await js('document.querySelector("[name=mood]:checked").value'),'Happy');
+ assert.equal((await record()).entries[date],undefined);
+ await button('Save mood');
+ await wait(async()=> (await record()).entries[date]?.mood==='Happy');
+ await button('Log something else');
+
+ await button('Mood');
+ assert.equal((await record()).entries[date].mood,'Happy');
  await click('[name=mood][value=Tender]');await button('Save mood');
  await wait(async()=> (await record()).entries[date]?.mood==='Tender');
  assert.match(await js('document.querySelector(".checkin-transcript").innerText'),/You[\s\S]+Tender/i);

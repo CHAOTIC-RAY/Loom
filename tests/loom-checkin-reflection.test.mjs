@@ -93,3 +93,33 @@ test('exact Android repro: I like you gets one friendly social answer and no wel
  const uncertain=localCheckinTurn(unclear,{previousCue:'pressure'});
  assert.equal(automaticQuestionTopic(reflectionIntent(unclear),uncertain,unclear),null);
 });
+
+const {suggestCheckinLog}=await import('../app/checkin.js');
+
+test('firsthand statements produce local, reviewable candidates without guessing unsupported moods',()=>{
+ for(const [line,expected] of [
+  ["Today, I'm feeling really happy.",{key:'mood',values:['Happy']}],
+  ["Im feeling loow.",{key:'mood'}],
+  ["I'm feeling low energy",{key:'energy',values:['Low']}],
+  ["I'm exhausted right now",{key:'energy',values:['Low']}],
+  ["My energy feels high today.",{key:'energy',values:['High']}],
+  ["I have cramps and a headache today",{key:'symptoms',values:['Cramps','Headache']}],
+  ["I'm experiencing nausea",{key:'symptoms',values:['Nausea']}],
+  ["My flow is light today",{key:'flow',values:['Light']}],
+  ["I took my pill today",{key:'pill',values:['taken']}],
+  ["I've skipped my pill",{key:'pill',values:['skipped']}],
+  ["My period started today",{key:'dates'}]
+ ])assert.deepEqual(suggestCheckinLog(line),expected,line);
+});
+
+test('discussion, questions, third-person, negated mood, and mismatched dates are not logs',()=>{
+ for(const input of [
+  'Are cramps normal?', 'I feel happy?', 'Why am I tired?', 'My partner has cramps',
+  'If I took my pill', 'I would be happy', 'I am not happy', 'I took my pill yesterday',
+  'I said "I feel happy"', 'I feel happy. Actually I feel low.', 'I feel happy when she is here',
+  'Tell me how you feel', 'I care about you', 'Could you help me?', 'Log mood',
+  'im feeling good how are u'
+ ])assert.equal(suggestCheckinLog(input),null,input);
+ assert.equal(suggestCheckinLog('I have cramps today',{isToday:false}),null);
+ assert.equal(suggestCheckinLog('My period started',{isToday:false}),null);
+});

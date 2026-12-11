@@ -57,12 +57,46 @@ export function parseCheckinReply(input,key,allowDesire=false){
  return null;
 }
 
+// A small, local parser for firsthand check-ins, not an inference from a
+// whole conversation. Do not guess categories, dates, or medical details.
+export function suggestCheckinLog(input,{isToday=true}={}){
+ const raw=String(input??'').trim();
+ if(!raw||raw.length>150||/[?:"“”]/u.test(raw)||(!isToday&&/\b(?:today|now|this morning)\b/iu.test(raw)))return null;
+ const text=normalizeReply(raw).replace(/[’]/gu,"'").replace(/^today,? /u,'')
+  .replace(/,? (?:today|right now|this morning)$/u,'').trim();
+ // Do not convert a discussion about feelings, an imagined situation, or
+ // somebody else's experience into a proposed health record.
+ if(/[.!?;]/u.test(text)||/\b(?:yesterday|ago|tomorrow|last|next|if|when|used to|not|never|would|might)\b/u.test(text))return null;
+ const feel=/^(?:i feel|i(?:'m| am) (?:feeling|a bit)|im feeling|ive been feeling|i've been feeling|i am|i'm|im|my mood is) (.+)$/u.exec(text);
+ if(feel){
+  const value=feel[1].replace(/^(?:(?:really|pretty|quite|very|a bit|a little) )+/u,'');
+  const exact=M.moods.find(item=>normalizeReply(item)===value);
+  if(exact==='Low energy')return {key:'energy',values:['Low']};
+  if(exact)return {key:'mood',values:[exact]};
+  if(/^(?:lo+w|down|sad|upset|anxious|stressed|worried|overwhelmed|angry|frustrated)$/u.test(value))return {key:'mood'};
+  if(/^(?:tired|drained|exhausted|worn out|low on energy)$/u.test(value))return {key:'energy',values:['Low']};
+ }
+ if(/^(?:my )?energy(?: level)? (?:is |feels )?(?:low|medium|high)$/u.test(text)||/^(?:i have|i(?:'m| am) feeling) (?:low|medium|high) energy$/u.test(text)){
+  const value=/\b(low|medium|high)\b/u.exec(text)[1];
+  return {key:'energy',values:[value[0].toUpperCase()+value.slice(1)]};
+ }
+ if(/^my flow (?:is|feels) (?:light|medium|heavy)$/u.test(text))return parseCheckinReply(text.replace(' feels ',' is '),'home');
+ if(/^(?:i (?:have|have got|feel|got)|i(?:'m| am) (?:having|experiencing)|i've got|i've been having) /u.test(text)){
+  const result=parseCheckinReply(text.replace(/^(?:i got|i(?:'m| am) experiencing|i've been having) /u,'i have '),'home');
+  if(result?.key==='symptoms')return result;
+ }
+ const pill=/^(?:i (took|skipped|missed|didn't take)|i(?:'ve| have) (taken|skipped|missed)) my pill$/u.exec(text);
+ if(pill)return {key:'pill',values:[/^(?:took|taken)$/u.test(pill[1]||pill[2])?'taken':'skipped']};
+ if(isToday&&/^(?:my period (?:just )?started|i (?:just )?(?:got|started) my period)$/u.test(text))return {key:'dates'};
+ return null;
+}
+
 export function launchCheckin(date,H,startTopic){
  const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,saveDateMarkers,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
  const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
- let talkCue=null,reflectionAbort=null,talkSafety=false;
+ let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null;
  const recentTalkReplies=[];
  let current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
@@ -329,12 +363,40 @@ export function launchCheckin(date,H,startTopic){
     /^(?:(?:a )?(?:private )?note\s*:)/u.test(text)||
     Object.values(typedTopics).some(aliases=>aliases.includes(text));
  }
+ function offerLog(line,proposal){
+  echo(line);
+  const names={mood:'your mood',energy:'your energy',symptoms:proposal.values?.length===1?'that symptom':'those symptoms',flow:'your flow',pill:'your pill',dates:openMode()==='pill'?'your bleeding dates':'your period start'};
+  const subject=names[proposal.key];
+  display('Would you like to log '+subject+'?','talk');
+  pendingLog=proposal;
+  replyHelp.textContent='Nothing is saved until you confirm.';
+  const review=()=>{if(pendingLog===proposal)reviewLog(proposal,'Yes, review')};
+  const decline=()=>{if(pendingLog===proposal)casual('Keep talking',true)};
+  replyChips.append(button('Review log',review,'primary talk-tile'),button('Keep talking',decline,'quiet talk-tile'));
+ }
+ function reviewLog(proposal,reply){
+  echo(reply);
+  if(proposal.key==='dates'&&!initial)dateStart=dateEnd=date;
+  if(proposal.key==='pill')pillDate=date;
+  ask(proposal.key,0,proposal.values);
+ }
  async function handleReply(line){
+  const intent=reflectionIntent(line);
+  if(intent==='urgent'||intent==='clinical'){casual(line);return;}
+  if(pendingLog){
+   const answer=normalizeReply(line).replace(/,\s*/gu,' ');
+   if(/^(?:yes(?: please| log it| review)?|yeah(?: please)?|sure|review(?: log)?|log it)$/u.test(answer)){reviewLog(pendingLog,line);return;}
+   if(/^(?:no(?: thanks| thank you)?|not now|keep talking|just talk)$/u.test(answer)){casual(line,true);return;}
+   pendingLog=null; // A different message makes the old offer stale.
+  }
+  const explicit=isExplicitLog(line);
+  const proposal=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety&&!explicit?suggestCheckinLog(line,{isToday:date===M.dateKey()}):null;
+  if(proposal){offerLog(line,proposal);return;}
   const next=parseCheckinReply(line,replyTopic,canLogDesire());
   if(replyTopic==='talk'&&next?.key==='home'){echo(line);backToLogging();return;}
   // In talk mode, a feeling in ordinary speech is not consent to log it.
   // Explicit commands can still put a reviewable log form in this same chat.
-  if(replyTopic==='talk'&&(!next||next.key==='talk'||!isExplicitLog(line))){casual(line);return;}
+  if(replyTopic==='talk'&&(!next||next.key==='talk'||!explicit)){casual(line);return;}
   if(!next){
    if(replyTopic==='home'){casual(line);return;}
    replyNotice.textContent=replyExamples[replyTopic]||'Try "I feel happy," "log cramps," or "just talk." You can also pick a quick reply.';
@@ -352,7 +414,7 @@ export function launchCheckin(date,H,startTopic){
   ask(next.key,0,next.values,next.draft);
  }
  function display(prompt,key='home'){
-  cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
   replyTopic=key;replyDock.hidden=journalMode||key==='notes'||key==='calendar';
   replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';
   scene.classList.toggle('has-reply',!replyDock.hidden);
@@ -429,6 +491,7 @@ export function launchCheckin(date,H,startTopic){
    const packInfo=M.pretty(pillDate)+' · Pack day '+pack.day, state=status==='taken'?'Already logged as taken.':status==='skipped'?'Already logged as skipped.':'';
    answers.append(node('p',packInfo+(state?' · '+state:''),'talk-hint'));
    if(pack.scheduled){
+    if(typedValues?.[0])answers.append(node('p','You said you '+(typedValues[0]==='taken'?'took':'skipped')+' your pill. Pick the matching button to save it.','talk-hint'));
     const row=node('div',null,'talk-topics');
     for(const [value,text] of [['taken','Taken'],['skipped','Skipped']]){
      const b=button(text,()=>commitLog(x=>M.dose(x,pillDate,value,now),'Pill logged as '+value,b),'primary');
