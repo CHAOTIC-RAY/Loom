@@ -74,3 +74,30 @@
 .partner-guide-result summary{cursor:pointer;min-block-size:44px}
 .partner-guide-result summary strong,.partner-guide-result summary .eyebrow{display:block}
 .partner-guide-result p{overflow-wrap:anywhere}
+
+/* Partner-only Velvet Red. The main Loom theme is never overridden. */
+:root[data-loom-partner][data-theme=light]{
+ --paper:#faf0e8;--white:#fff8f2;--ink:#3d2124;--quiet:#6c4a47;--rule:#dcc2b9;
+ --plum:#872733;--rose:#f5d5ca;--sage:#e6e7d4;--gold:#f2dfbb;--lav:#f0ded6;--accent:#922936;
+ --loom-blossom:#f6c7bb;--loom-blossom-soft:#fce7e0;--loom-blossom-line:#dda393;
+ --loom-day-fill:#872733;--loom-day-ink:#fff8f3;--loom-day-line:#af5449;--loom-halo:#e9988a;--loom-dot:#a23f3f;
+ --cal-period:#f6c6bb;--cal-period-ink:#411d20;--cal-bleeding:#a65349;--cal-ovulation:#962c37;
+ --cal-symbol-ink:#fff8f1;--cal-marker-seam:#fff8f0;
+}
+:root[data-loom-partner][data-theme=dark]{
+ --paper:#231316;--white:#352023;--ink:#fff2ec;--quiet:#e6c3b9;--rule:#76504a;
+ --plum:#ffb7a8;--rose:#542c30;--sage:#373d32;--gold:#4d3928;--lav:#46302d;--accent:#ffa69a;
+ --night-raised:#44272b;--night-on-accent:#3a1617;
+ --loom-blossom:#593035;--loom-blossom-soft:#44282a;--loom-blossom-line:#8e5a54;
+ --loom-day-fill:#ffb5a5;--loom-day-ink:#3a1718;--loom-day-line:#da9385;--loom-halo:#c46a58;--loom-dot:#ffa898;
+ --cal-period:#713c3c;--cal-period-ink:#fff0e8;--cal-bleeding:#e6a392;--cal-ovulation:#ffad9e;
+ --cal-symbol-ink:#451b1b;--cal-marker-seam:#382124;
+}
+:root[data-loom-partner][data-theme=light] #tabs:not([data-layout=center]){background:#fff4eeed}
+:root[data-loom-partner][data-theme=dark] #tabs:not([data-layout=center]){background:#301b1eee}
+:root[data-loom-partner] :is(.loom-partner-view,.partner-loom-shortcuts) :focus-visible{outline-color:var(--accent)}
+:root[data-loom-partner] .partner-bud-stage{position:relative;isolation:isolate;animation:none;filter:none;aspect-ratio:1}
+.partner-bud-stage :is(img,canvas){position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+:root[data-loom-partner] :is(.partner-bud-stage,.loom-center-hit) [hidden]{display:none}
+:root[data-loom-partner] #tabs[data-layout=center] img.loom-center-art{animation:none}
+.partner-hero .eyebrow{color:var(--accent)}

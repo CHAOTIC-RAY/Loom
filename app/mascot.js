@@ -5,7 +5,9 @@ const TAU=2*Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),mix=(a,b,t)=>a+(b-
 function ease(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
 const tintBloomArtwork=source=>source;
 const sources=Object.fromEntries(['peony','tulip','poppy','cosmos'].map(form=>[form,new URL('./assets/'+form+'.webp',import.meta.url).href]));
-const basePose = { pace: 1, bounce: 0, droop: 0, sway: 0.045, eye: 1, blush: 0.78, spread: 0 };
+export const velvetBudSource=new URL('./assets/velvet-bud.png',import.meta.url).href;
+sources.velvet=velvetBudSource;
+const basePose ={ pace: 1, bounce: 0, droop: 0, sway: 0.045, eye: 1, blush: 0.78, spread: 0 };
 
 const moods = [
   {
@@ -101,7 +103,7 @@ function plushReactionProfile(expression) {
   return plushFaceProfiles[expression?.kind];
 }
 
-function createPlushIdle(start, random = Math.random) {
+function createPlushIdle(start, random = Math.random, getForcedAction = null) {
   let next = start + 3650;
   let current = null;
   let last = null;
@@ -114,9 +116,9 @@ function createPlushIdle(start, random = Math.random) {
     const phaseAction = phaseActions[phase];
     const palette = [...new Set([...moodActions[mood], phaseAction].filter(Boolean))];
     const options = palette.filter(key => key !== last);
-    const name = phase === 0 && !didShed ? "shed" : options[Math.floor(random() * options.length)];
+    const name = getForcedAction?.(mood) || (phase === 0 && !didShed ? "shed" : options[Math.floor(random() * options.length)]);
     const [motion, suggestedFace, duration] = plushActions[name];
-    const face = name === "shed" || moodActions[mood].includes(name)
+    const face = getForcedAction || name === "shed" || moodActions[mood].includes(name)
       ? suggestedFace : plushActions[moodActions[mood][0]][1];
     current = { name, motion, face, duration, start: now, direction: random() < .5 ? -1 : 1, flurry: random() };
     last = name;
@@ -261,6 +263,8 @@ function paintBloomHead(surface, artwork, gesture, dotted = false) {
 
 // Coordinates are in the exported 640 × 640 transparent PNGs.
 const plushSprites = {
+  velvet: {mood:4, center:349, eyeY:354, eyeTilt:-13, eyeGap:66, mouthY:389, ink:"#472027",
+    marks:[[257,342,308,391],[393,315,437,364],[331,376,388,399]]},
   tulip: {
     path: "bloom-steady-tulip.png", mood: 0, center: 320, eyeY: 403, eyeGap: 65, mouthY: 438,
     marks: [[237, 375, 274, 432], [367, 375, 403, 432], [301, 436, 339, 449]],
@@ -470,12 +474,131 @@ function paintPlushFace(surface, info, appearance, yaw, pitch, blink, anime = fa
   surface.globalAlpha = 1;
 }
 
-function paintPlushMouth(surface, x, y, kind, amount) {
+function paintVelvetFace(surface, info, appearance, yaw, pitch, blink, anime = false, reaction = null) {
+  const { pose, mouth, brow } = appearance;
+  const feel = plushReactionProfile(reaction);
+  const amount = reaction?.amount ?? 0;
+  const focus = reaction?.kind === "focus" ? amount : 0;
+  const eyeRadius = (appearance.eyeWidth ?? 17.5) + amount * (feel?.mouth === "o" ? 2 : 0);
+  const height = Math.max(7.5, 8 + (pose.eye + (feel?.eye ?? 0) * amount) * (1 - blink * .84) * 18.5);
+  const eyebrows = brow["-3:2"] ?? 0;
+  const frown = mouth["3:1"] ?? 0;
+  const smile = mouth["1:2"] ?? 0;
+  const mouthOpacity = mouth["2:0"] ?? 0;
+  const glance = appearance.glanceOffset ?? 0;
+  const x = info.center + yaw * 9.5 + glance * 3.5;
+  const eyeLine = info.eyeY + pitch * 5.2 + focus * 10;
+  const dark = info.ink ?? "#65304a";
+  surface.lineCap = "round";
+  surface.lineJoin = "round";
+
+  for (const side of [-1, 1]) {
+    const y = eyeLine + side * (info.eyeTilt ?? 0);
+    const depth = 1 - side * yaw * .10;
+    const eyeX = x + info.eyeGap * side;
+    const shut=ease(Math.max(blink*.96,appearance.restLid??0));
+    const rx=eyeRadius*depth, ry=Math.max(3.5,height*depth*(1-shut*.48));
+    if(shut>.82){
+      const closed=ease((shut-.82)/.18);
+      surface.globalAlpha=closed;
+      surface.strokeStyle='#482126';surface.lineWidth=4.9;
+      surface.beginPath();surface.moveTo(eyeX-rx*.83,y);
+      surface.quadraticCurveTo(eyeX,y+9,eyeX+rx*.83,y);
+      surface.stroke();
+      surface.globalAlpha=1-closed;
+    }
+    if(shut<.99){
+      surface.save();
+      surface.beginPath();surface.ellipse(eyeX,y,rx,ry,yaw*.06,0,TAU);surface.clip();
+      const jewel=surface.createRadialGradient(eyeX-rx*.27,y-ry*.39,1,eyeX,y+ry*.22,Math.max(rx,ry)*1.05);
+      jewel.addColorStop(0,'#704238');jewel.addColorStop(.52,'#361918');jewel.addColorStop(.95,'#250e13');
+      surface.fillStyle=jewel;surface.fillRect(eyeX-rx-3,y-ry-3,rx*2+6,ry*2+6);
+      const irisX=eyeX+yaw*3.8+glance*3.2;
+      const glint=surface.createRadialGradient(irisX,y+ry*.55,1,irisX,y+ry*.55,rx*.85);
+      glint.addColorStop(0,'#9f5b4c80');glint.addColorStop(1,'#9f5b4c00');
+      surface.fillStyle=glint;surface.fillRect(eyeX-rx,y-ry,rx*2,ry*2);
+      surface.fillStyle='#fff5e5';
+      surface.beginPath();
+      surface.ellipse(irisX-rx*.24,y-ry*.32,4.5*(1-shut*.65),3.4*(1-shut*.65),-.40,0,TAU);
+      surface.fill();
+      if(anime&&ry>11){surface.fillStyle='#f7aeaa';surface.beginPath();surface.arc(irisX+rx*.40,y+ry*.35,2.3,0,TAU);surface.fill()}
+      surface.restore();
+    }
+    surface.globalAlpha = 1;
+
+    const sleepyLid = anime ? ease((.62 - pose.eye - (feel?.eye ?? 0) * amount) / .27) : 0;
+    if (sleepyLid > .02) {
+      surface.globalAlpha = sleepyLid;
+      surface.strokeStyle = dark;
+      surface.lineWidth = 5.7;
+      surface.beginPath();
+      surface.moveTo(eyeX - 18, y - height + 2);
+      surface.quadraticCurveTo(eyeX, y - height - 3, eyeX + 18, y - height + 1);
+      surface.stroke();
+      surface.globalAlpha = 1;
+    }
+
+    const arch = Math.max(eyebrows * (1 - amount*.52), (brow["-3:" + side * 3] ?? 0) * .85, (feel?.brow ?? 0) * amount);
+    if (arch > .01) {
+      surface.globalAlpha = arch;
+      surface.strokeStyle = "#92506a";
+      surface.lineWidth = 5;
+      surface.beginPath();
+      const tilt = side * (frown * 4 + focus * 6);
+      surface.moveTo(eyeX - 15, y - height - 8 + tilt);
+      surface.quadraticCurveTo(eyeX, y - height - 16 + focus * 7, eyeX + 15, y - height - 8 - tilt);
+      surface.stroke();
+      surface.globalAlpha = 1;
+    }
+
+    if (feel?.blush && amount > .03) {
+      surface.globalAlpha = amount * feel.blush * .55;
+      surface.strokeStyle = "#ce647e";
+      surface.lineWidth = 3.2;
+      const cheekX = eyeX + side * 27;
+      for (let i = -1; i <= 1; i++) {
+        surface.beginPath();
+        surface.moveTo(cheekX + i * 8, y + 31);
+        surface.lineTo(cheekX + i * 8 + 3, y + 25);
+        surface.stroke();
+      }
+      surface.globalAlpha = 1;
+    }
+  }
+
+  if (amount > .01) {
+    paintPlushMouth(surface, x, info.mouthY + pitch * 5, feel.mouth, amount, true);
+  }
+  if (appearance.velvetMouth) {
+    paintPlushMouth(surface, x, info.mouthY + pitch * 5, appearance.velvetMouth, 1 - amount, true);
+    return;
+  }
+  if (mouthOpacity * (1 - amount) <= .01) return;
+  const lipY = info.mouthY + pitch * 5;
+  const width = 14 + smile * 8 - frown * 2;
+  surface.globalAlpha = mouthOpacity * (1 - amount);
+  surface.strokeStyle = "#94495b";
+  surface.fillStyle = "#a94659";
+  surface.lineWidth = 5.7;
+  surface.beginPath();
+  surface.moveTo(x - width, lipY);
+  if (smile > .06) {
+    surface.quadraticCurveTo(x, lipY - 2, x + width, lipY);
+    surface.bezierCurveTo(x + width - 2, lipY + 17 * smile, x - width + 2, lipY + 17 * smile, x - width, lipY);
+    surface.fill();
+  } else {
+    surface.quadraticCurveTo(x, lipY + 14 - frown * 26, x + width, lipY);
+    surface.stroke();
+  }
+  surface.globalAlpha = 1;
+}
+
+function paintPlushMouth(surface, x, y, kind, amount, velvet = false) {
   if (kind === "quiet") return;
   surface.save();
   surface.globalAlpha = amount;
-  surface.strokeStyle = "#98465d";
-  surface.fillStyle = "#a74860";
+  surface.strokeStyle = velvet ? "#512327" : "#98465d";
+  surface.fillStyle = velvet ? "#552427" : "#a74860";
   surface.lineWidth = 5.8;
   surface.beginPath();
   if (kind === "o" || kind === "yawn") {
@@ -487,7 +610,7 @@ function paintPlushMouth(surface, x, y, kind, amount) {
     surface.quadraticCurveTo(x, y+1, x+23, y-2);
     surface.bezierCurveTo(x+22, y+29, x-22, y+29, x-23,y-2);
     surface.fill();
-    surface.fillStyle = "#dc7483";
+    surface.fillStyle = velvet ? "#ae5354" : "#dc7483";
     surface.beginPath();
     surface.ellipse(x, y+16, 10, 4.3, 0, 0, TAU);
     surface.fill();
@@ -549,7 +672,7 @@ function createPlushAvatar() {
         + bounce * 15 * strength;
       const tilt = .039 * Math.sin(time * 1.48) * strength + yaw * .043 + (gesture?.lean ?? 0) * .12 * (1 - gazeFocus * .76);
       const stretch = 1 + breathing * mix(.0025, .015, strength) + (gesture?.spread ?? 0) * .39;
-      const blink = Math.max((1 - ease(Math.abs((time * .33) % 1 - .75) / .061)) * strength, gesture?.squint ?? 0);
+      const blink = Math.max((1 - ease(Math.abs((time * .33 + (appearance.blinkOffset ?? 0)) % 1 - .75) / (name==="velvet" ? .044 : .061))) * strength, gesture?.squint ?? 0);
       const shedding = name === "poppy" ? plushShedStates(gesture?.shed) : [];
       const size = surface.canvas.width;
       const scale = size / 640;
@@ -566,7 +689,8 @@ function createPlushAvatar() {
           rig.drawImage(tintBloomArtwork(asset.reference, key, tint), 0, 0);
         } else {
           rig.drawImage(tintBloomArtwork(asset.body, key, tint), 0, 0);
-          paintPlushFace(rig, asset.info, appearance, yaw, pitch, blink, true, gesture?.expression);
+          const paintFace=key==='velvet'?paintVelvetFace:paintPlushFace;
+          paintFace(rig, asset.info, appearance, yaw, pitch, blink, true, gesture?.expression);
         }
         if (key === "poppy") maskShedPetals(rig, shedding);
         warped.clearRect(0, 0, 640, 640);
@@ -601,10 +725,10 @@ function createPlushAvatar() {
       if (!homeLighting) {
         surface.save();
         surface.scale(scale, scale);
-        surface.translate(320, 595);
+        surface.translate(320, name==="velvet"?565:595);
         surface.scale(168 - Math.max(0, float) * .72, 22);
         const shadow = surface.createRadialGradient(0, 0, 0, 0, 0, 1);
-        shadow.addColorStop(0, "#2813223c");
+        shadow.addColorStop(0, name==="velvet"?"#45202b28":"#2813223c");
         shadow.addColorStop(1, "#28132200");
         surface.fillStyle = shadow;
         surface.fillRect(-1, -1, 2, 2);
@@ -666,10 +790,23 @@ export function createMascotGaze(){
  };
 }
 
-export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=()=>skinFor(getMood()),stillExpression=false}={}) {
+export const velvetBudMoods=Object.freeze(['Joyful','Calm','Tender','Sleepy','Worried','Low energy']);
+const velvetBase=[1,0,4,2,5,2],velvetActions=['giggle','exhale','shy','yawn','peek','doze'];
+const velvetMouth=['laugh','smile','smile','yawn','pout','focus'];
+const velvetPresets=velvetBudMoods.map((name,i)=>{
+ const base=moods[velvetBase[i]];
+ return {...base,name,velvetMouth:velvetMouth[i],eyeWidth:[19.5,17.4,17.8,17.2,18.7,17][i],
+  restLid:[0,.93,.06,.28,0,.32][i],glanceOffset:[0,0,-.37,.04,.22,-.10][i],blinkOffset:[.07,.52,.29,.38,.57,.12][i],
+  pose:{...base.pose,bounce:i===0 ? .38 : base.pose.bounce,eye:[1,.73,.82,.35,.96,.35][i]}};
+});
+export function mountVelvetBud(stage,getExpression,getReduced,{compact=false}={}){
+ return mountMascot(stage,getExpression,getReduced,{compact,getSkin:()=> 'velvet',stillExpression:true,velvet:true});
+}
+
+export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=()=>skinFor(getMood()),stillExpression=false,velvet=false}={}) {
  const canvas=stage.querySelector('canvas'),portrait=stage.querySelector('img'),ctx=canvas.getContext('2d');
  if(!ctx)return ()=>{};
- const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now()),gaze=createMascotGaze();
+ const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now(),Math.random,velvet?index=>velvetActions[index]:null),gaze=createMascotGaze();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'), narrow=matchMedia('(max-width:560px)');
  const dialog=document.querySelector('#sheet'), isHome=stage.classList.contains('bloom-stage');
  const pauseForDialog=isHome||compact;
@@ -688,10 +825,12 @@ export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=(
    return;
   }
   const activeMood=getMood();
-  const expression=Object.hasOwn(map,activeMood)?plushSprites[skinFor(activeMood)].mood:plushSprites[form].mood;
+  const picked=velvet?velvetBudMoods.indexOf(activeMood):-1;
+  const expression=velvet?(picked>=0?picked:2):Object.hasOwn(map,activeMood)?plushSprites[skinFor(activeMood)].mood:plushSprites[form].mood;
+  const displayMood=(velvet?velvetPresets:moods)[expression];
   const changed=form!==active||nowMood!==expression;
   if(still&&!changed&&!dirty)return;
-  if(changed){active=form;nowMood=expression;phase=['poppy','tulip','peony','cosmos'].indexOf(form);idle.reset(now,phase);if(getMood())idle.trigger(now,nowMood,phase)}
+  if(changed){active=form;nowMood=expression;phase=velvet?-1:['poppy','tulip','peony','cosmos'].indexOf(form);idle.reset(now,phase);if(getMood()&&!velvet)idle.trigger(now,nowMood,phase)}
   canvas.dataset.still=still?'1':'0';
   if(measured===null){
    const cssSize=(canvas.hidden?portrait:canvas).getBoundingClientRect().width||stage.clientWidth;
@@ -703,12 +842,12 @@ export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=(
 
   if(still)gaze.reset();
   const look=gaze.sample(now);
-  const gesture=still?null:idle.sample(now,nowMood,phase,1);
+  const gesture=still?null:idle.sample(now,nowMood,phase,velvet ? .77 : 1);
   ctx.clearRect(0,0,canvas.width,canvas.height);
-  if(avatar.draw(ctx,form,moods[nowMood],{now:still?now+500:now,time:still?0:now*.001*moods[nowMood].pose.pace,strength:still?0:1,gazeX:look.x,gazeY:look.y,gazeFocus:look.focus,gesture,moodIndex:nowMood,accentY:isHome?120:164,homeLighting:isHome,stillExpression})){
+  if(avatar.draw(ctx,form,displayMood,{now:still?now+500:now,time:still?0:now*.001*displayMood.pose.pace,strength:still?0:1,gazeX:look.x,gazeY:look.y,gazeFocus:look.focus,gesture,moodIndex:nowMood,accentY:isHome?120:164,homeLighting:isHome,stillExpression})){
    if(canvas.hidden){canvas.hidden=false;portrait.hidden=true;measured=null}
    if(stage.dataset.rendered!==form)stage.dataset.rendered=form;
-   if(stillExpression)stage.dataset.expression=moods[nowMood].name;
+   if(stillExpression)stage.dataset.expression=displayMood.name;
   }
   dirty=false;
   if(!still){

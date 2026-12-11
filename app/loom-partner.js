@@ -5,6 +5,7 @@ import {mountPartnerDates} from './loom-partner-dates.js';
 import {createPartnerDatesClient} from './loom-partner-dates-client.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
+import {mountVelvetBud,velvetBudMoods,velvetBudSource} from './mascot.js';
 import {createPartnerPublisher,partnerSnapshot,publisherKey} from './partner-auto-sharing.js';
 import {guides} from './guides.js';
 import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
@@ -180,7 +181,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const previousBack=window.loomBack;
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
- let canLeaveJournal=()=>true,stopCalendar=()=>{};
+ let canLeaveJournal=()=>true,stopCalendar=()=>{},stopNavBud=()=>{},stopHeroBud=()=>{};
+ const savedBudMode=preview?null:get('loom-partner-bud-expression');
+ let budMode=velvetBudMoods.includes(savedBudMode)?savedBudMode:'Tender';
+ const reducedMotion=()=>document.documentElement.dataset.reduced==='true';
+ const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>budMode,reducedMotion,{compact});
  let sharedRows=null,sharedPlans=[],calendarDay=null;
  function selectSharedDay(day){
   const focus=document.activeElement,arrow=focus?.dataset?.monthArrow;
@@ -201,7 +206,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  device.addEventListener('change',theme);theme();
  const root=el('div',null,'loom-partner-view');
  const desktop=matchMedia('(min-width:900px)'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
- const mascot='./assets/peony.webp';
+ const mascot=velvetBudSource;
  const shortcut=add(el('dialog',null,'partner-loom-shortcuts'),Object.assign(el('h2','With Loom'),{id:'partner-loom-shortcuts-title'}),
   el('p','Start with what was shared, or find a way to help.','muted'));
  shortcut.setAttribute('aria-labelledby','partner-loom-shortcuts-title');
@@ -219,6 +224,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  floating.setAttribute('aria-label','Open Loom shortcuts');floating.setAttribute('aria-haspopup','dialog');
  const avatar=()=>Object.assign(el('img',null,'loom-center-art'),{src:mascot,alt:'',width:144,height:144,draggable:false});
  floating.append(avatar());
+ const budCanvas=(className='')=>Object.assign(el('canvas',null,className),{width:256,height:256,hidden:true});
  const order=()=>desktop.matches?['Today','Insights','Guides','Journal','Tools']:['Insights','Guides','Today','Journal','Tools'];
  let frame='',paintedCenter=false,scrollFrame=0;
  function paintScroll(){
@@ -234,6 +240,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   const next=desktop.matches?'rail':'mobile',center=next==='mobile'&&page==='Today';
   tabs.dataset.layout=center?'center':next;tabs.dataset.frame='partner-'+next;
   if(frame!==next||paintedCenter!==center){
+   stopNavBud();stopNavBud=()=>{};
    frame=next;paintedCenter=center;
    const track=el('span',null,'tab-track');track.setAttribute('aria-hidden','true');
    tabs.replaceChildren(track,...order().map(name=>{
@@ -241,17 +248,19 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     const b=btn('',()=>name===page&&isMascot?openShortcuts():switchPage(name),'tab');
     b.dataset.tab=name;b.setAttribute('aria-label',isMascot?'Today, open Loom shortcuts':name);
     if(isMascot){b.classList.add('loom-center-tab');b.setAttribute('aria-haspopup','dialog')}
-    return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar()):tabIcon(name),el('span',name));
+    return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar(),budCanvas('loom-center-art')):tabIcon(name),el('span',name));
    }));
+   if(center){const host=tabs.querySelector('.loom-center-hit');host.setAttribute('aria-hidden','true');stopNavBud=attachBud(host,true)}
   }
   tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(page==='PartnerDates'?'Tools':page)));
   for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(page==='PartnerDates'?'Tools':page)?'page':'false');
   floating.hidden=center;scheduleScroll();
  }
- desktop.addEventListener('change',paintNav);reduce.addEventListener('change',scheduleScroll);
+ const onLayoutChange=()=>{if(page==='Today')render();else paintNav()};
+ desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
  window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
-  stopCalendar();stopCalendar=()=>{};
+  stopCalendar();stopCalendar=()=>{};stopHeroBud();stopHeroBud=()=>{};
   paintNav();
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
@@ -309,6 +318,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    select.value=darkMode;select.onchange=()=>{darkMode=select.value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme()};
    root.append(heading('PARTNER VIEW','Tools & settings','No access to your partner’s journal, memory, cycle logs or profile.'),
     panel('Appearance',label('Theme',select)));
+   const expression=el('select');expression.name='velvet-expression';
+   for(const mood of velvetBudMoods){const o=el('option',mood);o.value=mood;expression.append(o)}
+   expression.value=budMode;
+   expression.onchange=()=>{budMode=expression.value;if(!preview)try{localStorage.setItem('loom-partner-bud-expression',budMode)}catch{}};
+   root.append(panel('Velvet Bud',label('Character expression',expression),
+    el('p','Changes Velvet Bud on this device only. It does not reflect either partner’s mood.','muted')));
    if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
    else{
     root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
@@ -321,13 +336,16 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    }
    return;
   }
-  const portrait=el('img',null,'partner-portrait');portrait.src='./assets/peony.webp';portrait.alt='';portrait.width=184;portrait.height=184;
+  const portrait=Object.assign(el('img'),{src:mascot,alt:'',width:184,height:184,draggable:false});
+  const heroBud=desktop.matches?add(el('span',null,'partner-portrait partner-bud-stage'),portrait,budCanvas()):null;
+  heroBud?.setAttribute('aria-hidden','true');
   const fresh=snapshot?.day===stamp(),cycleDay=fresh?snapshot.cycleDay:null,energy=fresh?snapshot.energy:null;
   const recorded=fresh&&snapshot.stage==='period-recorded';
   root.append(heading('WITH LOOM','Partner Today','See what was shared today, then pick one small way to help.'),
-   add(el('section',null,'partner-hero'),portrait,el('p','A NOTE FROM LOOM','eyebrow'),
+   add(el('section',null,'partner-hero'),heroBud,el('p','A NOTE FROM VELVET BUD','eyebrow'),
     el('h2',cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
     el('p',recorded?'A period was recorded for today.':'Shared records don’t predict how someone feels.','muted')));
+  if(heroBud)stopHeroBud=attachBud(heroBud);
   if(!preview)root.append(add(el('div',null,'partner-action-row'),btn('Open shared calendar',()=>switchPage('Insights'))));
   if(energy)root.append(add(el('section',null,'partner-energy-strip'),floralIcon('insights','partner-shared-icon'),
    add(el('div'),el('span','Energy they logged today','eyebrow'),el('strong',energy))));
@@ -363,8 +381,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  if(!preview){document.addEventListener('visibilitychange',onVisible);timer=setInterval(onVisible,60_000)}
  render();if(!preview)load();
  return ()=>{
-  stopCalendar();generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
-  device.removeEventListener('change',theme);desktop.removeEventListener('change',paintNav);reduce.removeEventListener('change',scheduleScroll);
+  stopCalendar();stopNavBud();stopHeroBud();generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
+  device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
   shortcut.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   if(window.loomBack===back)window.loomBack=previousBack;
