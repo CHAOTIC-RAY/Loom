@@ -1,5 +1,5 @@
 import { floralIcon } from './floral-icons.js';
-import { resolveMascotAppearance } from './mascot.js';
+import { cycleMascotLook, resolveMascotAppearance } from './mascot.js';
 import { normalizeMemory } from './model.js';
 
 const stops = [
@@ -124,14 +124,15 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const picker=node('div',null,'loom-welcome-bloom-picker');
   picker.setAttribute('role','group');picker.setAttribute('aria-label','Example appearances');
   for(const [index,look] of bloomExamples.entries()){
-   picker.append(add(button('',()=>{bloomIndex=index;refresh()},'loom-welcome-bloom-choice'),
+   picker.append(add(button('',()=>{bloomIndex=index;accent='';refresh()},'loom-welcome-bloom-choice'),
     Object.assign(node('img'),{src:look.src,alt:'',width:36,height:36}),node('span',look.form)));
   }
   const phasePicker=node('div',null,'loom-welcome-phase-picker');
-  phasePicker.setAttribute('role','group');phasePicker.setAttribute('aria-label','Example cycle accents');
+  phasePicker.setAttribute('role','group');phasePicker.setAttribute('aria-label','Example cycle appearances');
   for(const [key,name] of accents)phasePicker.append(button(name,()=>{accent=accent===key?'':key;refresh()},'loom-welcome-phase-choice'));
   function refresh(){
-   const look=bloomExamples[bloomIndex];
+   const cycleLook=cycleMascotLook(accent);
+   const look=cycleLook||bloomExamples[bloomIndex];
    art.dataset.form=look.form;
    if(accent)art.dataset.phase=accent;else delete art.dataset.phase;
    if(img.src!==look.src){
@@ -142,15 +143,17 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
       {duration:300,easing:'ease-out'});
     }
    }
-   if(label.textContent!==look.label){label.textContent=look.label;description.textContent=look.description;}
-   [...picker.children].forEach((el,index)=>el.setAttribute('aria-pressed',String(index===bloomIndex)));
+   const heading=cycleLook?cycleLook.form:look.label;
+   const note=cycleLook?'Example for '+accents.find(([key])=>key===accent)[1].toLowerCase()+'.':look.description;
+   if(label.textContent!==heading||description.textContent!==note){label.textContent=heading;description.textContent=note;}
+   [...picker.children].forEach((el,index)=>el.setAttribute('aria-pressed',String(!accent&&index===bloomIndex)));
    [...phasePicker.children].forEach((el,index)=>el.setAttribute('aria-pressed',String(accents[index][0]===accent)));
   }
   refresh();
   const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,
-   node('p','Try an appearance to see what changes when you check in.','loom-welcome-body'),picker,announcer,
-   add(node('div',null,'loom-welcome-cycle-sample'),node('p','Cycle accents','eyebrow'),phasePicker,
-    node('p','The glow can change with cycle tracking. It doesn’t tell Loom how you feel or confirm ovulation.','muted')));
+   node('p','Tap a bloom or a cycle stage to see Loom change.','loom-welcome-body'),picker,announcer,
+   add(node('div',null,'loom-welcome-cycle-sample'),node('p','Cycle looks','eyebrow'),phasePicker,
+    node('p','Cycle looks use logged dates and estimates. They do not tell Loom how you feel.','muted')));
   return add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),art,words);
  }
  function explain(key){

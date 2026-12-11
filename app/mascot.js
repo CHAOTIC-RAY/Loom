@@ -1,4 +1,6 @@
 import {getSpriteKernel} from './mascot-pixels.js';
+import {dateKey,periodOn} from './model.js';
+import {estimatedOvulation} from './ovulation-estimate.js';
 const TAU=2*Math.PI, clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),mix=(a,b,t)=>a+(b-a)*t;
 function ease(x){const t=clamp(x,0,1);return t*t*(3-2*t)}
 const tintBloomArtwork=source=>source;
@@ -625,14 +627,26 @@ function createPlushAvatar() {
 const map={Happy:'peony',Steady:'tulip',Tender:'poppy','Low energy':'cosmos'};
 const skinFor=mood=>Object.hasOwn(map,mood)?map[mood]:'peony';
 
-// Avatars share the selected day's mood and energy. Preview picks can temporarily
-// override either field without writing a record or bypassing Discreet Home.
-export function resolveMascotAppearance(data,date,preview){
+const cycleSkins=Object.freeze({period:'poppy',follicular:'tulip',ovulation:'peony',luteal:'cosmos'});
+function lookFor(skin){return {skin,form:skin[0].toUpperCase()+skin.slice(1),src:sources[skin]}}
+export function cycleMascotLook(phase){
+ return Object.hasOwn(cycleSkins,phase)?lookFor(cycleSkins[phase]):null;
+}
+function mascotCyclePhase(data,date){
+ if(data?.settings?.discreet||data?.settings?.mode==='pill'||!data?.periods?.length||date>dateKey())return '';
+ if(periodOn(data,date)?.kind==='period')return 'period';
+ const estimate=estimatedOvulation(data,date);
+ if(!estimate)return '';
+ return date===estimate.date?'ovulation':date<estimate.date?'follicular':'luteal';
+}
+// Cycle changes the everyday silhouette; check-in picks still respond to mood or energy.
+export function resolveMascotAppearance(data,date,preview,{preferCheckin=false}={}){
  const row=data?.entries?.[date];
  const energy=preview?.energy??row?.energy, recorded=preview?.mood??row?.mood;
  const mood=data?.settings?.discreet?'':energy==='Low'?'Low energy':Object.hasOwn(map,recorded)?recorded:'';
- const skin=skinFor(mood);
- return {mood,form:skin[0].toUpperCase()+skin.slice(1),src:sources[skin]};
+ const phase=mascotCyclePhase(data,date);
+ const checkinPick=preview!=null||(preferCheckin&&Boolean(mood));
+ return {mood,phase,...((!checkinPick&&cycleMascotLook(phase))||lookFor(skinFor(mood)))};
 }
 // Keep pointer intent separate from the pose; moving to the other side never resets the face.
 export function createMascotGaze(){
@@ -652,7 +666,7 @@ export function createMascotGaze(){
  };
 }
 
-export function mountMascot(stage, getMood, getReduced, {compact=false}={}) {
+export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=()=>skinFor(getMood())}={}) {
  const canvas=stage.querySelector('canvas'),portrait=stage.querySelector('img'),ctx=canvas.getContext('2d');
  if(!ctx)return ()=>{};
  const lifetime=new AbortController(), signal=lifetime.signal, avatar=createPlushAvatar(),idle=createPlushIdle(performance.now()),gaze=createMascotGaze();
@@ -660,7 +674,6 @@ export function mountMascot(stage, getMood, getReduced, {compact=false}={}) {
  const dialog=document.querySelector('#sheet'), isHome=stage.classList.contains('bloom-stage');
  const pauseForDialog=isHome||compact;
  let inView=false,frame=0,timer=0,active='',nowMood=1,phase=2,dirty=true,waiting=null, measured=null;
- const formFor=()=>skinFor(getMood());
  const paused=()=>!stage.isConnected||document.hidden||!inView||stage.dataset.docked==='true'||(pauseForDialog&&dialog?.open);
  function stop(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=frame=0}
  function queue(wait=0){if(timer||frame||signal.aborted)return;if(wait)timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(render)},wait);else frame=requestAnimationFrame(render)}
@@ -668,15 +681,17 @@ export function mountMascot(stage, getMood, getReduced, {compact=false}={}) {
  function render(now){
   frame=0;
   if(paused()){gaze.reset();stage.dataset.motionState='paused';return}
-  const form=formFor(),still=reduced.matches||getReduced();
+  const form=getSkin(),still=reduced.matches||getReduced();
   stage.dataset.motionState=still?'still':'playing';
   if(!spriteBank.has(form)){
    if(waiting!==form){waiting=form;requestSprite(form).then(()=>{if(waiting===form)waiting=null;wake()},()=>{waiting=null;portrait.hidden=false})}
    return;
   }
-  const changed=form!==active;
+  const activeMood=getMood();
+  const expression=Object.hasOwn(map,activeMood)?plushSprites[skinFor(activeMood)].mood:plushSprites[form].mood;
+  const changed=form!==active||nowMood!==expression;
   if(still&&!changed&&!dirty)return;
-  if(changed){active=form;nowMood=plushSprites[form].mood;phase=['poppy','tulip','peony','cosmos'].indexOf(form);idle.reset(now,phase);if(getMood())idle.trigger(now,nowMood,phase)}
+  if(changed){active=form;nowMood=expression;phase=['poppy','tulip','peony','cosmos'].indexOf(form);idle.reset(now,phase);if(getMood())idle.trigger(now,nowMood,phase)}
   canvas.dataset.still=still?'1':'0';
   if(measured===null){
    const cssSize=(canvas.hidden?portrait:canvas).getBoundingClientRect().width||stage.clientWidth;

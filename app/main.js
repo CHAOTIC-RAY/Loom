@@ -279,8 +279,7 @@ function showToday(){
  const openCheckin=()=>checkin(pastOrToday?selected:now);
  const forYou={data,node,add,button,article};
  const insightsCard=renderDailyForYou(forYou,now,true),featuredCard=renderFeaturedForYou(forYou,now,true);
- const garden=node('section',null,'garden bloom-garden'),{mood,form,src}=resolveMascotAppearance(data,selected);
- const cyclePhase=!discreet&&!pill&&d?(p?.kind==='period'||d.day<=5?'period':d.day<=13?'follicular':d.day<=16?'ovulation':'luteal'):'';
+ const garden=node('section',null,'garden bloom-garden'),{mood,form,src,skin,phase:cyclePhase}=resolveMascotAppearance(data,selected);
  if(cyclePhase)garden.dataset.phase=cyclePhase;
  if(!discreet&&(mood||log?.energy))garden.dataset.aura=mood?mood.toLowerCase().replace(/\s+/g,'-'):'logged';
  const pillDue=pill&&pack?.scheduled&&!dose&&selected===now;
@@ -330,7 +329,7 @@ function showToday(){
  add(main,hero,weekPanel,viewing,garden,summary,petalsShortcut(),insightsCard,player.root,featuredCard,more,dock);
  queueCenterSticker();
  if(loomDesktop.matches){
-  disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced);
+  disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced,{getSkin:()=>skin});
   disposeSticker=connectSticker({stage,dock,bubble:b,onReduce:()=>data.settings.reduced});
  }
 }

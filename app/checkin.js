@@ -60,19 +60,19 @@ export function parseCheckinReply(input,key,allowDesire=false){
 export function launchCheckin(date,H,startTopic){
  const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,saveDateMarkers,onSettled=()=>{}}=H;
  const journalMode=startTopic==='journal'||startTopic==='journal-guided';
- const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date);
+ const openMode=()=>getData().settings.mode,appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
  let initial=M.periodOn(getData(),date),journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let talkCue=null,reflectionAbort=null,talkSafety=false;
  const recentTalkReplies=[];
- let current=getData().entries[date]||{},mood=appearance.mood,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
+ let current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
  const stage=node('div',null,'talk-mascot loom-chat-mascot'),body=node('div',null,'talk-body');
  const canvas=Object.assign(node('canvas'),{width:360,height:360,hidden:true});
  const art=Object.assign(node('img'),{src:appearance.src,alt:''});
  stage.setAttribute('aria-hidden','true');add(stage,canvas,art);
  function updateMascot(preview){
-  const next=resolveMascotAppearance(getData(),date,preview);
-  mood=next.mood;
+  const next=resolveMascotAppearance(getData(),date,preview,{preferCheckin:true});
+  mood=next.mood;skin=next.skin;
   if(art.getAttribute('src')!==next.src)art.src=next.src;
   stage.dispatchEvent(new Event('loom:mascot-update'));
  }
@@ -516,7 +516,7 @@ export function launchCheckin(date,H,startTopic){
   const trigger=scene.querySelector('.journal-guided-link');
   if(trigger)openGuidedJournal(trigger,()=>journalComposer(),()=>journalComposer(undefined,true),'Write on my own');
  }
- const release=mountMascot(stage,()=>mood,reduce);
+ const release=mountMascot(stage,()=>mood,reduce,{getSkin:()=>skin});
  const viewport=window.visualViewport;
  if(viewport){
   const updateKeyboard=()=>scene.style.setProperty('--loom-checkin-keyboard',

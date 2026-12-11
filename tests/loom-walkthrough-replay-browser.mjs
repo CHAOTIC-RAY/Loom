@@ -61,6 +61,15 @@ try{
  assert.match(privacy,/encrypted backup/);assert.match(privacy,/Mood and journal entries stay private/);
  await assertRow(['Back','Skip tour','Next']);
  await shot('loom-tour-tools-privacy');
+ await button('Next');await visible('.loom-welcome-phase-picker');
+ const checkBloom=async(form,phase)=>await until(()=>run(`(()=>{const a=document.querySelector('.loom-welcome-bloom-art'),i=a?.querySelector('img');return i?.complete&&i.naturalWidth>0&&a.dataset.form===${JSON.stringify(form)}&&(a.dataset.phase||'')===${JSON.stringify(phase)}&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')});})()`),'Missing bloom '+form);
+ for(const [label,phase,form] of [['Period','period','Poppy'],['Before ovulation','follicular','Tulip'],['Around ovulation','ovulation','Peony'],['After ovulation','luteal','Cosmos']]){
+  await button(label);await checkBloom(form,phase);
+ }
+ await click('.loom-welcome-bloom-choice:nth-child(2)');await checkBloom('Tulip','');
+ await button('Period');await checkBloom('Poppy','period');
+ await assertRow(['Back','Skip tour','Next']);
+ await shot('loom-tour-period-bloom');
  await button('Skip tour');await visible(name);
  await assertRow(['Back','Continue to setup']);
  assert.ok(await run('document.querySelector(".loom-welcome-dock input").getBoundingClientRect().bottom<document.querySelector(".loom-welcome-actions").getBoundingClientRect().top'));
@@ -79,8 +88,15 @@ try{
  await shot('loom-questionnaire-writing');
  await button('Back');await assertRow(['Skip setup','Get started']);
  await run('window.loomBack()');await page('Today');
+ const portrait='#loom-center-tab img';
+ const checkTodayBloom=async(form,phase)=>until(()=>run(`(()=>{const i=document.querySelector(${JSON.stringify(portrait)}),g=document.querySelector('.bloom-garden');return i?.complete&&i.naturalWidth>0&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')})&&g?.dataset.form===${JSON.stringify(form)}&&(g.dataset.phase||'')===${JSON.stringify(phase)};})()`),'Today should show '+form);
+ await checkTodayBloom('Peony','');
+ await click('.bloom-summary-actions .primary');await visible('#sheet input[name=start]');
+ await run(`(()=>{const s=document.querySelector('#sheet input[name=start]'),e=document.querySelector('#sheet input[name=end]');if(!s.value||s.value!==e.value)throw Error('Expected single-day input');document.querySelector('#sheet form').requestSubmit();return true})()`);
+ await checkTodayBloom('Poppy','period');
+ await shot('loom-today-period-bloom');
  await run('(async()=>{const s=await import("/storage.js");await s.transact(d=>{d.settings.profile={goals:["cycle"],pillTracking:false,context:[],checkinStyle:"brief",completed:true};d.entries["2026-01-01"]={mood:"Steady",notes:"Synthetic replay regression note"};});return true})()');
- await send('Page.reload');await page('Today');await settings();
+ await send('Page.reload');await page('Today');await checkTodayBloom('Poppy','period');await settings();
  const before=await snapshot();
  assert.equal(before.profile.checkinStyle,'brief');
  assert.equal(before.entries['2026-01-01'].mood,'Steady');
