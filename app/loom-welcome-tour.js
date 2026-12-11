@@ -141,8 +141,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   orbit.setAttribute('role','group');orbit.setAttribute('aria-label','Flower carousel');
   const dots=bloomExamples.map(()=>node('i'));
   const count=add(node('p',null,'loom-orbit-count'),...dots);count.setAttribute('aria-hidden','true');
-  const label=node('strong'),description=node('span');
-  const caption=add(node('div',null,'loom-orbit-caption'),add(node('p',null,'loom-welcome-bloom-description'),label,description));
+  const label=node('strong'),description=node('span'),phaseCaption=node('p',null,'loom-orbit-phase');
+  const caption=add(node('div',null,'loom-orbit-caption'),phaseCaption,add(node('p',null,'loom-welcome-bloom-description'),label,description));
   const selection=node('span',null,'loom-orbit-sr');selection.setAttribute('aria-live','polite');
   const moodAction=button('Next mood',()=>{advance();schedule()},'quiet loom-welcome-mood-next');
   const pauseAction=button('Pause moods',()=>{paused=!paused;renderPlayback();schedule()},'quiet loom-welcome-mood-pause');
@@ -176,11 +176,11 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    const width=view.clientWidth||280;
    dolls.forEach((doll,i)=>{
     const a=(i-value)*Math.PI/2,front=Math.cos(a),side=Math.sin(a);
-    const x=side*width*.36,y=-22*(1-front);
-    const size=.39+.61*(front+1)/2;
-    doll.style.transform='translate(-50%,-50%) translate('+x+'px,'+y+'px) scale('+size+')';
+    const x=side*width*.34,y=-36*(1-front)-side*6;
+    const size=.25+.75*Math.pow((front+1)/2,.92);
+    doll.style.transform='translate(-50%,-50%) translate('+x+'px,'+y+'px) scale('+size+') rotate('+(side*6)+'deg)';
     doll.style.zIndex=String(10+Math.round(front*5));
-    doll.style.opacity=!rotating&&i===bloomIndex?'0':String(.3+.7*(front+1)/2);
+    doll.style.opacity=!rotating&&i===bloomIndex?'0':String(Math.pow((front+1)/2,.58));
    });
    orbit.dataset.turning=String(rotating);
   }
@@ -193,6 +193,9 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    if(img.src!==look.src)img.src=look.src;
    label.textContent=look.form+' · '+mood;
    description.textContent=note;
+   const phaseKey=accents.find(([key])=>cycleMascotLook(key)?.form===look.form)?.[0];
+   phaseCaption.textContent={period:'During your period',follicular:'Before estimated ovulation',
+    ovulation:'Around estimated ovulation',luteal:'After estimated ovulation'}[phaseKey]||'';
    if(selection.textContent!==look.form+' selected')selection.textContent=look.form+' selected';
    dots.forEach((dot,i)=>{dot.dataset.active=String(i===bloomIndex)});
    [...phasePicker.children].forEach((el,i)=>el.setAttribute('aria-pressed',String(accents[i][0]===accent)));
@@ -263,11 +266,13 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    drag=null;settle(turn+step,step?'':accent,step);
   }
   refresh();
-  const words=add(node('div',null,'loom-welcome-copy'),node('p',stop.label,'eyebrow'),title,
-   node('p','Swipe to turn the flowers.','loom-welcome-body'),caption,selection,actions,
-   add(node('div',null,'loom-welcome-cycle-sample'),node('p','Cycle looks','eyebrow'),phasePicker,
-    node('p','Cycle looks follow your dates, not your mood.','muted')));
-  const slide=add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),add(node('div',null,'loom-orbit-panel'),orbit,count),words);
+  const intro=add(node('div',null,'loom-welcome-copy loom-welcome-bloom-intro'),node('p',stop.label,'eyebrow'),title);
+  const words=add(node('div',null,'loom-welcome-copy'),caption,selection,actions,
+   add(node('div',null,'loom-welcome-cycle-sample'),phasePicker,
+    node('p','Swipe to turn. Cycle looks follow your dates, not your mood.','muted')));
+  const slide=add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),intro,
+   add(node('div',null,'loom-orbit-panel'),orbit,count),words);
+
   const syncMotion=()=>{renderPlayback();art.dispatchEvent(new Event('loom:mascot-update'));schedule()};
   const detach=new MutationObserver(()=>{if(!shell.isConnected)disposeBloom?.()});
   const resize=new ResizeObserver(()=>paint(position,spinning||!!drag?.active));
