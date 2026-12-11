@@ -62,8 +62,10 @@ try{
  assert.match(privacy,/encrypted backup/);assert.match(privacy,/Mood and journal entries stay private/);
  await assertRow(['Back','Skip tour','Next']);
  await shot('loom-tour-tools-privacy');
- await button('Next');await visible('.loom-welcome-phase-picker');
- const checkBloom=async(form,phase)=>await until(()=>run(`(()=>{const a=document.querySelector('.loom-welcome-bloom-art'),i=a?.querySelector('img');return i?.complete&&i.naturalWidth>0&&a.dataset.form===${JSON.stringify(form)}&&a.closest('.loom-welcome-orbit').dataset.turning==='false'&&(a.dataset.phase||'')===${JSON.stringify(phase)}&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')});})()`),'Missing bloom '+form);
+ await button('Next');await visible('.loom-orbit-phase');
+ assert.equal(await run("document.querySelectorAll('.loom-orbit-phase').length"),1);
+ assert.ok(await run("!document.querySelector('.loom-welcome-phase-picker,.loom-welcome-mood-actions')"));;
+ const checkBloom=async(form,phaseLabel)=>await until(()=>run(`(()=>{const a=document.querySelector('.loom-welcome-bloom-art'),i=a?.querySelector('img');return i?.complete&&i.naturalWidth>0&&a.dataset.form===${JSON.stringify(form)}&&a.closest('.loom-welcome-orbit').dataset.turning==='false'&&document.querySelector('.loom-orbit-phase').textContent===${JSON.stringify(phaseLabel)}&&i.src.endsWith(${JSON.stringify('/'+form.toLowerCase()+'.webp')});})()`),'Missing bloom '+form);
 
  const swipe=async direction=>{
   const rect=await run("(()=>{const r=document.querySelector('.loom-welcome-orbit-view').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height*.54}})()");
@@ -78,32 +80,28 @@ try{
   await send('Page.startScreencast',{format:'jpeg',quality:86,maxWidth:305,maxHeight:545,everyNthFrame:1});
   await new Promise(r=>setTimeout(r,450));
  }
- await swipe(-1);await checkBloom('Tulip','');
+ await swipe(-1);await checkBloom('Tulip','Follicular phase');
  if(process.env.LOOM_ORBIT_CAPTURE==='1')await new Promise(r=>setTimeout(r,1100));
- await swipe(1);await checkBloom('Peony','');
+ await swipe(1);await checkBloom('Peony','Estimated ovulation');
  if(process.env.LOOM_ORBIT_CAPTURE==='1'){
   await new Promise(r=>setTimeout(r,1100));
   await send('Page.stopScreencast');
   assert.ok(recorded.length>12,'must record animated frames');
   await writeFile('deliverables/loom-carousel-frames.json',JSON.stringify(recorded.map(({data,metadata})=>[metadata.timestamp,data])));
  }
- await click('.loom-orbit-prev');await checkBloom('Cosmos','');
- await click('.loom-orbit-next');await checkBloom('Peony','');
- for(const [label,phase,form] of [['Period','period','Poppy'],['Before ovulation','follicular','Tulip'],['Around ovulation','ovulation','Peony'],['After ovulation','luteal','Cosmos']]){
-  await button(label);await checkBloom(form,phase);
- }
- await click('.loom-orbit-prev');await checkBloom('Poppy','');
- await button('Period');await checkBloom('Poppy','period');
+ await click('.loom-orbit-prev');await checkBloom('Cosmos','Luteal phase');
+ await click('.loom-orbit-next');await checkBloom('Peony','Estimated ovulation');
+ await click('.loom-orbit-next');await checkBloom('Tulip','Follicular phase');
+ await click('.loom-orbit-next');await checkBloom('Poppy','Menstruation');
  await assertRow(['Back','Skip tour','Next']);
 
  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Steady'"),'Initial live expression');
  await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Happy'"),'Automatic mood should animate without swapping the flower');
- await checkBloom('Poppy','period');
- await button('Pause moods');
- await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.motionState==='still'"),'Pausing stops art motion');
- await button('Next mood');
- await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.expression==='Tender'"),'Manual mood should update the paused flower expression');
- assert.match(await run("document.querySelector('.loom-welcome-bloom-description').textContent"),/Poppy · Tender/);
+ await checkBloom('Poppy','Menstruation');
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
+ await until(()=>run("document.querySelector('.loom-welcome-bloom-art').dataset.motionState==='still'"),'Reduced motion stops art motion');
+ await checkBloom('Poppy','Menstruation');
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
  assert.equal(await run("document.querySelectorAll('.loom-welcome-orbit .loom-orbit-portrait').length"),4);
  await assertRow(['Back','Skip tour','Next']);
  await shot('loom-tour-swipe-carousel-mobile');

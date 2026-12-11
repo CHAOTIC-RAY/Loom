@@ -1,9 +1,9 @@
 import {periodOn} from './model.js';
 
 export const calendarMarkerKinds=Object.freeze([
- {key:'period',label:'Period'},
+ {key:'period',label:'Menstruation'},
  {key:'bleeding',label:'Bleeding'},
- {key:'ovulationEstimate',label:'Ovulation estimate'},
+ {key:'ovulationEstimate',label:'Estimated ovulation'},
  {key:'sex',label:'Sex logged'},
 ]);
 const doseLabels={taken:'Pill taken',skipped:'Pill skipped'};
@@ -22,7 +22,7 @@ export function calendarDateMarkers(data,date,{privateHome=false,prediction=null
 export function calendarLogs(data,date,{privateHome=false,prediction=null}={}){
  if(privateHome)return [];
  const bleeding=periodOn(data,date),entry=data.entries[date],dose=data.pills[date],logs=[];
- if(bleeding||hasText(entry?.flow))logs.push({key:'cycle',label:bleeding?(bleeding.kind==='period'?'Period logged':'Bleeding logged'):'Flow logged'});
+ if(bleeding||hasText(entry?.flow))logs.push({key:'cycle',label:bleeding?(bleeding.kind==='period'?'Menstruation logged':'Bleeding logged'):'Flow logged'});
  for(const key of calendarDateMarkers(data,date,{prediction})){
   if(key==='ovulationEstimate'&&data.calendarMarks?.[date]?.ovulationEstimate!==true)logs.push({key,label:'Estimated ovulation from cycle history'});
   else if(key==='ovulationEstimate'||key==='sex')logs.push(calendarMarkerKinds.find(kind=>kind.key===key));

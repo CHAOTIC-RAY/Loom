@@ -23,7 +23,7 @@ test('recorded day shapes are distinct from flow, desire and any future estimate
  assert.ok(calendarLogs(d,today).every(({label})=>!label.includes('private note')&&!label.includes('About usual')));
  d.calendarMarks=updateCalendarMarks(undefined,today,{sex:true,ovulationEstimate:true},today);
  assert.deepEqual(calendarDateMarkers(d,today),['period','ovulationEstimate','sex']);
- assert.deepEqual(calendarLogs(d,today).slice(0,3).map(x=>x.label),['Period logged','Ovulation estimate','Sex logged']);
+ assert.deepEqual(calendarLogs(d,today).slice(0,3).map(x=>x.label),['Menstruation logged','Estimated ovulation','Sex logged']);
  assert.deepEqual(calendarDateMarkers(d,today,{privateHome:true}),[]);
  assert.deepEqual(calendarLogs(d,today,{privateHome:true}),[]);
 });

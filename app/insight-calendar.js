@@ -81,12 +81,12 @@ export function mountInsightCalendar(H){
   const heading=node('h3',M.pretty(d,fullDate));heading.id='calendar-date-label';detail.replaceChildren(heading);
   const list=node('dl',null,'cal-log');
   function addRow(title,txt){if(txt)list.append(node('dt',title),node('dd',txt))}
-  if(bleed){const isPeriod=bleed.kind==='period';addRow(isPeriod?'Period':'Bleeding',(isPeriod?'Day '+(M.delta(d,bleed.start)+1)+' · ':'')+M.pretty(bleed.start)+' to '+M.pretty(bleed.end))}
+  if(bleed){const isPeriod=bleed.kind==='period';addRow(isPeriod?'Menstruation':'Bleeding',(isPeriod?'Day '+(M.delta(d,bleed.start)+1)+' · ':'')+M.pretty(bleed.start)+' to '+M.pretty(bleed.end))}
   if(pack||dose){
    const status=dose==='taken'?'Taken':dose==='skipped'?'Skipped':pack?.scheduled?(d>now?'Scheduled':'Not logged'):'No tablet scheduled';
    addRow('Pill',status+(pack?' · Pack day '+pack.day+' of '+pack.total:''));
   }
-  if(markers.includes('ovulationEstimate'))addRow('Ovulation estimate',data.calendarMarks?.[d]?.ovulationEstimate===true?'Recorded by you':'Estimated from your last 3 complete cycles');
+  if(markers.includes('ovulationEstimate'))addRow('Estimated ovulation',data.calendarMarks?.[d]?.ovulationEstimate===true?'Recorded by you':'Estimated from your last 3 complete cycles');
   if(markers.includes('sex'))addRow('Sex','Logged on this device');
   if(check){
    addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Flow',check.flow);addRow('Symptoms',Array.isArray(check.symptoms)?check.symptoms.join(', ')||'None recorded':undefined);

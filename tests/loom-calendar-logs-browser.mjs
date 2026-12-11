@@ -39,7 +39,7 @@ try{
  const shot=async(name)=>{const r=await send('Page.captureScreenshot',{format:'jpeg',quality:92});await writeFile(path.join('deliverables',name+'.jpg'),Buffer.from(r.data,'base64'))};
  const day=(sel,date)=>sel+' [data-date="'+date+'"]';
  const a=await info(day('.bloom-week',dates.now));
- assert.deepEqual(a.marks,['calendar-period-shape','calendar-ovulationEstimate-shape','calendar-sex-shape']);assert.equal(a.number,String(Number(dates.now.slice(-2))));assert.match(a.label,/Period logged, Ovulation estimate, Sex logged, Mood logged, Pill taken, Energy logged, Symptoms logged, Note saved/);
+ assert.deepEqual(a.marks,['calendar-period-shape','calendar-ovulationEstimate-shape','calendar-sex-shape']);assert.equal(a.number,String(Number(dates.now.slice(-2))));assert.match(a.label,/Menstruation logged, Estimated ovulation, Sex logged, Mood logged, Pill taken, Energy logged, Symptoms logged, Note saved/);
  assert.deepEqual((await info(day('.bloom-week',dates.previous))).marks,['calendar-period-shape','calendar-ovulationEstimate-shape']);
  assert.equal(await evalJs('document.querySelector("#today-week-next").getBoundingClientRect().width'),44);
  const dark=await paint(day('.bloom-week',dates.now));

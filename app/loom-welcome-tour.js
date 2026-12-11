@@ -1,5 +1,5 @@
 import { floralIcon } from './floral-icons.js';
-import { cycleMascotLook, mountMascot, resolveMascotAppearance } from './mascot.js';
+import { mountMascot, resolveMascotAppearance } from './mascot.js';
 import { normalizeMemory } from './model.js';
 
 const stops = [
@@ -30,15 +30,10 @@ const stops = [
 const bloomExamples = [
  {mood:'Happy'}, {mood:'Steady'}, {mood:'Tender'}, {energy:'Low'},
 ].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
-const accents = [
- ['period','Period'],
- ['follicular','Before ovulation'],
- ['ovulation','Around ovulation'],
- ['luteal','After ovulation'],
-];
+const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimated ovulation",Cosmos:"Luteal phase"};
 
 export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
- let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0, accent='';
+ let step=startAtName?stops.length:0, nameBack=startAtName?null:0, finishing=false, bloomIndex=0;
  let disposeBloom=null;
  let nameDraft=normalizeMemory({name:firstName}).name;
  const shell=node('section',null,'loom-welcome-tour');
@@ -117,7 +112,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    ['Steady','A soft smile and an easy sway.'],['Happy','Bright eyes and a little bounce.'],
    ['Tender','A gentler, quieter expression.'],['Low energy','Sleepy eyes and slower movement.'],
   ];
-  let expressionIndex=0,paused=false,timer=0,disposeMascot=()=>{};
+  let expressionIndex=0,timer=0,disposeMascot=()=>{};
   let look=bloomExamples[bloomIndex],position=bloomIndex,frame=0,drag=null,turn=0,spinning=false;
   let captionOffset=0,captionAlpha=1;
   const wrap=n=>((n%bloomExamples.length)+bloomExamples.length)%bloomExamples.length;
@@ -144,26 +139,10 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const label=node('strong'),description=node('span'),phaseCaption=node('p',null,'loom-orbit-phase');
   const caption=add(node('div',null,'loom-orbit-caption'),phaseCaption,add(node('p',null,'loom-welcome-bloom-description'),label,description));
   const selection=node('span',null,'loom-orbit-sr');selection.setAttribute('aria-live','polite');
-  const moodAction=button('Next mood',()=>{advance();schedule()},'quiet loom-welcome-mood-next');
-  const pauseAction=button('Pause moods',()=>{paused=!paused;renderPlayback();schedule()},'quiet loom-welcome-mood-pause');
-  const actions=add(node('div',null,'loom-welcome-mood-actions'),moodAction,pauseAction);
-  const phasePicker=node('div',null,'loom-welcome-phase-picker');
-  phasePicker.setAttribute('role','group');phasePicker.setAttribute('aria-label','Example cycle appearances');
-  for(const [key,name] of accents)phasePicker.append(button(name,()=>{
-   const selected=accent===key?'':key;
-   const phase=bloomExamples.findIndex(flower=>flower.form===cycleMascotLook(selected)?.form);
-   const jump=phase<0?0:((phase-wrap(turn)+6)%4)-2;
-   spin(jump,selected);
-  },'loom-welcome-phase-choice'));
-
-  function renderPlayback(){
-   pauseAction.hidden=still();
-   pauseAction.textContent=paused?'Play moods':'Pause moods';
-  }
   function schedule(){
    clearTimeout(timer);
-   if(!paused&&!pauseAction.hidden&&!document.hidden&&art.isConnected&&!spinning&&!drag){
-    timer=setTimeout(()=>{advance();schedule()},3200);
+   if(!still()&&expressionIndex<examples.length-1&&!document.hidden&&art.isConnected&&!spinning&&!drag){
+    timer=setTimeout(()=>{advance();schedule()},1450);
    }
   }
   function updateCaption(offset=0,alpha=1){
@@ -189,25 +168,22 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    look=bloomExamples[bloomIndex];
    const [mood,note]=examples[expressionIndex];
    art.dataset.form=look.form;art.dataset.mood=mood;
-   if(accent)art.dataset.phase=accent;else delete art.dataset.phase;
    if(img.src!==look.src)img.src=look.src;
    label.textContent=look.form+' · '+mood;
    description.textContent=note;
-   const phaseKey=accents.find(([key])=>cycleMascotLook(key)?.form===look.form)?.[0];
-   phaseCaption.textContent={period:'During your period',follicular:'Before estimated ovulation',
-    ovulation:'Around estimated ovulation',luteal:'After estimated ovulation'}[phaseKey]||'';
-   if(selection.textContent!==look.form+' selected')selection.textContent=look.form+' selected';
+   phaseCaption.textContent=cycleLabels[look.form]||'';
+   const selectedLabel=look.form+' selected. '+phaseCaption.textContent;
+   if(selection.textContent!==selectedLabel)selection.textContent=selectedLabel;
    dots.forEach((dot,i)=>{dot.dataset.active=String(i===bloomIndex)});
-   [...phasePicker.children].forEach((el,i)=>el.setAttribute('aria-pressed',String(accents[i][0]===accent)));
    art.dispatchEvent(new Event('loom:mascot-update'));
   }
-  function settle(target,phase,direction){
+  function settle(target,direction){
    cancelAnimationFrame(frame);clearTimeout(timer);
    const from=position,change=wrap(target)!==bloomIndex;
    const fromOffset=captionOffset,fromAlpha=captionAlpha;
    spinning=true;
    const finish=()=>{
-    turn=wrap(target);bloomIndex=turn;accent=phase;spinning=false;
+    turn=wrap(target);bloomIndex=turn;spinning=false;
     if(change)expressionIndex=0;
     refresh();paint(turn);updateCaption();schedule();
    };
@@ -219,7 +195,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
     const t=Math.min(1,(now-started)/330),eased=1-Math.pow(1-t,3);
     paint(from+(target-from)*eased,true);
     if(change&&t>=.5&&!swapped){
-     swapped=true;bloomIndex=wrap(target);accent=phase;expressionIndex=0;refresh();
+     swapped=true;bloomIndex=wrap(target);expressionIndex=0;refresh();
     }
     if(change&&t<.5){
      const progress=t*2;
@@ -230,9 +206,9 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    };
    frame=requestAnimationFrame(dial);
   }
-  function spin(delta,phase=''){
+  function spin(delta){
    if(drag||spinning)return;
-   settle(turn+delta,phase,Math.sign(delta));
+   settle(turn+delta,Math.sign(delta));
   }
   orbit.addEventListener('keydown',event=>{
    if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
@@ -263,17 +239,16 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   function end(event){
    if(!drag||event.pointerId!==drag.id)return;
    const step=event.type==='pointerup'&&drag.active&&Math.abs(drag.dx)>Math.max(32,view.clientWidth*.14)?-Math.sign(drag.dx):0;
-   drag=null;settle(turn+step,step?'':accent,step);
+   drag=null;settle(turn+step,step);
   }
   refresh();
   const intro=add(node('div',null,'loom-welcome-copy loom-welcome-bloom-intro'),node('p',stop.label,'eyebrow'),title);
-  const words=add(node('div',null,'loom-welcome-copy'),caption,selection,actions,
-   add(node('div',null,'loom-welcome-cycle-sample'),phasePicker,
-    node('p','Swipe to turn. Cycle looks follow your dates, not your mood.','muted')));
+  const words=add(node('div',null,'loom-welcome-copy'),caption,selection,
+   node('p','Swipe to turn. Cycle looks follow your dates, not your mood.','muted loom-orbit-hint'));
   const slide=add(node('div',null,'loom-welcome-slide loom-welcome-bloom-slide'),intro,
    add(node('div',null,'loom-orbit-panel'),orbit,count),words);
 
-  const syncMotion=()=>{renderPlayback();art.dispatchEvent(new Event('loom:mascot-update'));schedule()};
+  const syncMotion=()=>{art.dispatchEvent(new Event('loom:mascot-update'));schedule()};
   const detach=new MutationObserver(()=>{if(!shell.isConnected)disposeBloom?.()});
   const resize=new ResizeObserver(()=>paint(position,spinning||!!drag?.active));
   disposeBloom=()=>{
@@ -285,7 +260,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   queueMicrotask(()=>{
    if(!art.isConnected)return;
    paint(bloomIndex);turn=bloomIndex;
-   disposeMascot=mountMascot(art,()=>examples[expressionIndex][0],()=>paused||still(),
+   disposeMascot=mountMascot(art,()=>examples[expressionIndex][0],()=>still()||expressionIndex===examples.length-1,
     {compact:true,stillExpression:true,getSkin:()=>look.skin});
    detach.observe(main,{childList:true});resize.observe(view);
    reduced.addEventListener('change',syncMotion);document.addEventListener('visibilitychange',syncMotion);
@@ -297,8 +272,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const details=node('details',null,'loom-welcome-detail');
   if(key==='cycle'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
-    add(node('p'),node('strong','Period days: '),node('span','Pink blocks mark logged period days. Your first period day is cycle day 1.')),
-    add(node('p'),node('strong','Ovulation: '),node('span','Using your last 3 completed cycles, Loom estimates your next period and marks a circle about 14 days before it.')),
+    add(node('p'),node('strong','Menstruation: '),node('span','Pink blocks mark logged period days. Your first period day is cycle day 1.')),
+    add(node('p'),node('strong','Estimated ovulation: '),node('span','Using your last 3 completed cycles, Loom estimates your next period and marks a circle about 14 days before it.')),
     node('p','No circle without enough consistent history. This is an estimate, not birth control.','muted'));
    return add(details,node('summary','How Loom estimates ovulation'),body);
   }

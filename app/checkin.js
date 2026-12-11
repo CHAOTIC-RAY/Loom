@@ -389,7 +389,7 @@ export function launchCheckin(date,H,startTopic){
   const form=node('form',null,'talk-form');
   const help=node('p','These marks stay on this device and are not included in backups. A manual ovulation estimate replaces the calendar estimate for that cycle. Neither confirms ovulation.','talk-hint');help.id='private-calendar-marker-help';
   const opts=node('fieldset',null,'talk-choices');opts.setAttribute('aria-label','Date markers');opts.setAttribute('aria-describedby',help.id);
-  const fields=[['sex','Sex logged'],['ovulationEstimate','Ovulation estimate']].map(([key,text])=>{
+  const fields=[['sex','Sex logged'],['ovulationEstimate','Estimated ovulation']].map(([key,text])=>{
    const input=field('checkbox',key,'yes');input.checked=state[key]===true;
    opts.append(add(node('label',null,'choice'),input,node('span',text)));return input;
   });
