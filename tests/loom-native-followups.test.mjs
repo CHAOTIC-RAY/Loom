@@ -91,3 +91,27 @@ test('restores only the approved Firebase UID after reload without a second veri
   assert.equal(await client.restoreApprovedAi(async()=>assert.fail('opt-out cannot load Firebase')),false);
  }finally{globalThis.fetch=original;}
 });
+
+test('Gemini mode never switches to an alternative provider and works on native without sign-in',async()=>{
+ const key='AQ.'+'Q'.repeat(55),calls=[];
+ const greetings={night:'A little hello to end the day.',morning:'Good morning, glad you stopped by.',afternoon:'Happy to see you this afternoon.',evening:'Welcome back for a quiet evening.'};
+ globalThis.LoomAndroid={requestConfiguredAi(id,credential,kind,mode,topic){
+  calls.push([credential,kind,mode,topic]);
+  queueMicrotask(()=>globalThis.loomAiPreviewResult(id,mode==='greetings'?200:502,JSON.stringify(mode==='greetings'?{kind:'greetings',greetings}:{error:'provider_unavailable'})));
+  return true;
+ }};
+ try{
+  client.setCasualConsent(true);client.setGuideDraftsEnabled(true);
+  assert.ok(client.configurePersonalAi('gemini',key));
+  client.setFollowupsEnabled(true);
+  assert.equal(await client.unlockCasual('A'.repeat(43)),false);
+  assert.equal(await client.openRouterGuide('cycles'),null);
+  assert.equal(await client.requestGuideDraft('cycles'),null);
+  assert.deepEqual((await client.casualGreetingDeck('2026-12-11')).greetings,greetings);
+  assert.equal(await client.topicFollowup('support'),null);
+  client.setFollowupsEnabled(false);
+  assert.equal(await client.casualGreetingDeck('2026-12-11'),null);
+  assert.equal(await client.topicFollowup('support'),null);
+  assert.deepEqual(calls,[[key,'gemini','greetings','greetings'],[key,'gemini','reflection','support']]);
+ }finally{client.setFollowupsEnabled(false);delete globalThis.LoomAndroid;}
+});

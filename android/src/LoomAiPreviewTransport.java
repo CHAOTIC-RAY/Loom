@@ -78,8 +78,8 @@ final class LoomAiPreviewTransport {
   if(credential==null||kind==null||mode==null||topic==null||credential.length()>8192)return false;
   if("shared".equals(kind))return credential.matches("[-A-Za-z0-9_]+\\.[-A-Za-z0-9_]+\\.[-A-Za-z0-9_]+")&&
     (("access".equals(mode)&&topic.isEmpty())||("reflection".equals(mode)&&allowedFollowup(topic))||("guide-draft".equals(mode)&&allowedGuideDraft(topic)));
-  if(!"reflection".equals(mode)||!allowedFollowup(topic))return false;
-  return "gemini".equals(kind)?credential.matches("[A-Za-z0-9_-]{30,128}"):
+  if(!("reflection".equals(mode)&&allowedFollowup(topic))&&!("gemini".equals(kind)&&"greetings".equals(mode)&&"greetings".equals(topic)))return false;
+  return "gemini".equals(kind)?credential.matches("(?:[A-Za-z0-9_-]{30,128}|AQ\\.[A-Za-z0-9_-]{30,125})"):
     "openrouter".equals(kind)&&credential.matches("sk-or-v1-[A-Za-z0-9_-]{40,150}");
  }
  static Result configured(String credential,String kind,String mode,String topic){return configured(credential,kind,mode,topic,url->(HttpsURLConnection)url.openConnection());}

@@ -46,3 +46,24 @@ test('worker enables strict redirect rejection for credentials on its original c
  assert.ok(!c.compatibility_flags?.includes('no_fetch_redirect_error'));
  assert.ok(c.compatibility_date>='2026-12-22'||c.compatibility_flags?.includes('fetch_redirect_error'));
 });
+
+test('new Google auth keys can request an anonymous generic greeting deck; no other provider is called',async()=>{
+ const key='AQ.'+'Q'.repeat(55),path='/api/loom-personal-followup';
+ const greeting={provider:'gemini',topic:'greetings',consent:true};
+ const greetings={night:'A little hello to end the day.',morning:'Good morning, glad you stopped by.',afternoon:'Happy to see you this afternoon.',evening:'Welcome back for a quiet evening.'};
+ let calls=0;
+ const fetcher=async(url,opts)=>{
+  calls++;
+  assert.equal(new URL(url).hostname,'generativelanguage.googleapis.com');
+  assert.equal(opts.headers['x-goog-api-key'],key);
+  const body=JSON.parse(opts.body);
+  assert.match(body.contents[0].parts[0].text,/fictional UI greeting/);
+  assert.doesNotMatch(opts.body,/2030-01-01|profile-marker/);
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(greetings)}]}}]});
+ };
+ assert.equal((await handleConfiguredAi(request(path,key,{...greeting,day:'2030-01-01',name:'profile-marker'}),env,{fetcher})).status,400);
+ assert.equal((await handleConfiguredAi(request(path,key,{...greeting,topic:'guide-draft'}),env,{fetcher})).status,400);
+ const result=await handleConfiguredAi(request(path,key,greeting),env,{fetcher});
+ assert.equal(result.status,200);assert.deepEqual(await result.json(),{kind:'greetings',greetings});
+ assert.equal(calls,1);
+});

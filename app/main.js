@@ -287,7 +287,7 @@ function showToday(){
  const welcome=loomPresence(data,new Date());
  const hero=title(M.pretty(now,{weekday:'long',month:'short',day:'numeric'}),welcome.greet);hero.classList.add('greeting','bloom-greeting');
  const h=hero.querySelector('h1');
- if(!onNative()&&!discreet&&!data.settings.demo)casualGreetingDeck(now).then(deck=>{
+ if(!discreet&&!data.settings.demo)casualGreetingDeck(now).then(deck=>{
   if(!deck||!h.isConnected||route!=='Today'||data.settings.discreet||data.settings.demo||today()!==now)return;
   h.textContent=loomPresence(data,new Date(),{generated:deck}).greet;
  }).catch(()=>{});
@@ -697,7 +697,7 @@ function openAiConnection(onConnected=()=>{}){
   if(!configurePersonalAi(provider.value,value)){status.textContent='That key does not match the selected provider.';return;}
   activate();
  });
- personal.append(node('p','Loom keeps the key in memory until you close the app. Loom relays the key to your chosen provider for follow-ups only. Your provider may charge your account.','muted'),form);
+ personal.append(node('p','Loom keeps the key in memory until you close the app. Gemini handles everyday follow-ups and generic greetings without switching to another provider. Health guides stay source-based. Your provider may charge your account.','muted'),form);
  add(content,node('p','Loom works without AI. If you turn it on, only a broad topic goes to the provider, not your name, email, chat text, journal, or health records. Loom remembers an approved Google AI connection on this device until you turn it off or sign out.'),google,personal,status);
  openSheet('OPTIONAL AI','Connect AI follow-ups',content);
 }
@@ -817,9 +817,10 @@ function showSettings(){
     render();focus();
    }),
    aiConnectionType()&&aiConnectionType()!=='shared'&&button('Change AI connection',()=>openAiConnection(()=>render())),
+   aiConnectionType()==='gemini'&&node('p','Gemini only. If unavailable, Loom replies locally.','muted'),
    topicFollowupsEnabled()&&webFollowupStatus()&&node('p',webFollowupStatus(),'muted'));
  }
- if(guideDraftsSupported()&&!demo){
+ if(guideDraftsSupported()&&!demo&&aiConnectionType()!=='gemini'){
   const apply=value=>{
    if(!setGuideDraftsEnabled(value)){toast('This device could not save your preference.');return}
    if(value)sheet.close();

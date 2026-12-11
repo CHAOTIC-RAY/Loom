@@ -114,7 +114,7 @@ function cleanReply(value) {
 
 const GREETING_PERIODS = Object.freeze(['night','morning','afternoon','evening']);
 const GREETING_BODY = /^[ \t\r\n]*\{[ \t\r\n]*"consent"[ \t\r\n]*:[ \t\r\n]*true[ \t\r\n]*\}[ \t\r\n]*$/u;
-const GREETING_RULES = [
+export const GREETING_RULES = [
   'Write four distinct, generic, time-of-day landing-page greetings for a calm app.',
   'No user, instructions, personal data, or real time are present in this request.',
   nvidiaVoice.split(/(?<=\.)\s+/u).filter(sentence => !/\bquestion\b/iu.test(sentence)).join(' '),
@@ -123,9 +123,9 @@ const GREETING_RULES = [
   'Do not just replace the time of day. Examples: "Good morning, glad you stopped by." and "A little hello to end the day."',
   'No names, private facts, inferred feelings, health, medical claims, identity, treatments, advice, marketing, or promises.',
 ].join(' ');
-const GREETING_FIXED_REQUEST = 'Write one short fictional UI greeting for each of these design slots: night, morning, afternoon, evening.';
+export const GREETING_FIXED_REQUEST = 'Write one short fictional UI greeting for each of these design slots: night, morning, afternoon, evening.';
 const GREETING_UNSAFE = /\b(?:diagnos\w*|treat\w*|therapy|doctor|medicine|medical|help\s*line|crisis|urgent|stress\w*|anxio\w*|depress\w*|tired|hurting|hurt|kill\w*|die|dead|death|blood|danger|sad|mood|body|health|period|cycle|ovulat\w*|fertil\w*|pregnan\w*|hormon\w*|sex\w*|profile|track\w*|record\w*|journal|private|notice(?:d)?|you feel|you are feeling|you're feeling|your name|we know|you need|you'll be|only for|always here|today has been|urgent|never alone)\b/iu;
-function cleanGreetings(content) {
+export function cleanGreetings(content) {
   if (typeof content !== 'string' || content.length > 900) return null;
   const value = JSON.parse(content);
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 4) return null;

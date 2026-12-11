@@ -43,7 +43,7 @@ export function setCasualConsent(value){
  try{if(value)localStorage.setItem(key,'1');else{localStorage.removeItem(key);localStorage.removeItem('loom-generic-greetings-v1');}return true}catch{return false}
 }
 export const lockCasual=()=>{ownerCode='';provider='';};
-export const casualUnlocked=()=>Boolean(ownerCode)&&casualConsent();
+export const casualUnlocked=()=>aiConnectionType()!=='gemini'&&Boolean(ownerCode)&&casualConsent();
 export function casualTopic(intent){
  if(intent&&typeof intent==='object'&&topics.has(intent.cue))return intent.cue;
  return ['feelings','next','support'][intent]||'general';
@@ -55,16 +55,16 @@ const request=(method,code,body)=>fetch('/api/casual-reflection',{
 });
 export async function unlockCasual(value){
  const code=String(value).trim();
- if(!casualConsent()||!codePattern.test(code))return false;
+ if(aiConnectionType()==='gemini'||!casualConsent()||!codePattern.test(code))return false;
  try{
   const candidate=await openrouterRequest('GET',code);
-  if(candidate.ok&&(await candidate.json()).available===true&&casualConsent()){
+  if(candidate.ok&&(await candidate.json()).available===true&&casualConsent()&&aiConnectionType()!=='gemini'){
    ownerCode=code;provider='openrouter';return true;
   }
  }catch{}
- if(globalThis.LoomAndroid)return false;
+ if(globalThis.LoomAndroid||aiConnectionType()==='gemini')return false;
  const r=await request('GET',code);
- if(!r.ok||!(await r.json()).available||!casualConsent())return false;
+ if(!r.ok||!(await r.json()).available||!casualConsent()||aiConnectionType()==='gemini')return false;
  ownerCode=code;provider='nvidia';
  return true;
 }
@@ -138,18 +138,19 @@ globalThis.addEventListener?.('storage',event=>{
   notifyAiChange();
  }
 });
-const personalKeyOk=(kind,key)=>kind==='gemini'?/^[A-Za-z0-9_-]{30,128}$/u.test(key):
+const personalKeyOk=(kind,key)=>kind==='gemini'?/^(?:[A-Za-z0-9_-]{30,128}|AQ\.[A-Za-z0-9_-]{30,125})$/u.test(key):
  kind==='openrouter'&&/^sk-or-v1-[A-Za-z0-9_-]{40,150}$/u.test(key);
 export function configurePersonalAi(kind,input){
  const key=String(input??'').trim();
  if(!topicFollowupsSupported()||!personalKeyOk(kind,key))return false;
  void dropShared().catch(()=>{});
+ if(kind==='gemini')lockCasual();
  aiConnection={kind,key};clearFollowupCooldown();return true;
 }
 async function configuredAiRequest(mode,topic,signal,connection=aiConnection){
  if(!connection||signal?.aborted)return null;
  const kind=connection.kind,shared=kind==='shared';
- if(!shared&&mode!=='reflection')return null;
+ if(!shared&&mode!=='reflection'&&!(kind==='gemini'&&mode==='greetings'&&topic==='greetings'))return null;
  const credential=shared?await connection.token():connection.key;
  if(!credential||signal?.aborted||(mode!=='access'&&connection!==aiConnection))return null;
  if(globalThis.LoomAndroid)return nativeRequest(credential,mode,topic,false,kind);
@@ -218,7 +219,7 @@ export const followupsEnabled=()=>webFollowupsSupported()&&topicFollowupsEnabled
 export function setFollowupsEnabled(value){
  let saved=true;
  try{localStorage.setItem(followupKey,value?'1':'0');}catch{saved=false;}
- if(!value){void dropShared().catch(()=>{});clearFollowupCooldown();}
+ if(!value){void dropShared().catch(()=>{});clearFollowupCooldown();setCasualConsent(false);setGuideDraftsEnabled(false);}
  return saved;
 }
 export const followupDisclosure='Loom sends the AI provider only a broad topic, such as everyday stress, to suggest a question. The provider may retain the fictional prompt. Your words, journal, cycle and health information stay on this device. You can turn this off in Settings.';
@@ -227,6 +228,7 @@ export async function webFollowup(topic,signal){
 }
 let nativeFollowupInFlight=null;
 export async function topicFollowup(topic,signal){
+ const connection=aiConnection;
  if(!topicFollowupsEnabled()||followupsCoolingDown()||!topics.has(topic)||topic==='general'||signal?.aborted)return null;
  try{
   let r;
@@ -235,7 +237,7 @@ export async function topicFollowup(topic,signal){
    // latest active turn wait for that slot; abandoned turns never send.
    while(nativeFollowupInFlight){
     try{await nativeFollowupInFlight;}catch{}
-    if(signal?.aborted||!topicFollowupsEnabled()||followupsCoolingDown())return null;
+    if(connection!==aiConnection||signal?.aborted||!topicFollowupsEnabled()||followupsCoolingDown())return null;
    }
    const pending=configuredAiRequest('reflection',topic,signal);
    nativeFollowupInFlight=pending;
@@ -243,7 +245,7 @@ export async function topicFollowup(topic,signal){
   }else{
    r=await configuredAiRequest('reflection',topic,signal);
   }
-  if(!r||signal?.aborted||!topicFollowupsEnabled())return null;
+  if(!r||connection!==aiConnection||signal?.aborted||!topicFollowupsEnabled())return null;
   const body=await r.json().catch(()=>null);
   if(r.status===429){delayFollowup(Object.hasOwn(followupStatusText,body?.error)?body.error:'unavailable',r.headers.get('Retry-After'));return null;}
   if(!r.ok){delayFollowup('unavailable');return null;}
@@ -259,22 +261,25 @@ const slots=['night','morning','afternoon','evening'];
 const toDeck=(day,lines)=>({kind:'greetings',day,greetings:Object.fromEntries(slots.map((slot,index)=>[slot,lines[index]]))});
 const safeDeck=lines=>Array.isArray(lines)&&lines.length===4&&new Set(lines.map(x=>String(x).toLowerCase())).size===4&&lines.every(x=>typeof x==='string'&&x.length>=5&&x.length<=80&&/^[\p{L}\p{M} .,!?'-]+$/u.test(x));
 export async function casualGreetingDeck(day){
- if(globalThis.LoomAndroid||!casualConsent()||typeof day!=='string'||!/^[0-9-]{10}$/u.test(day))return null;
+ const gemini=aiConnectionType()==='gemini';
+ const activeConnection=aiConnection;
+ const active=()=>gemini?aiConnection===activeConnection&&topicFollowupsEnabled():casualUnlocked();
+ if((gemini?!active():globalThis.LoomAndroid||!casualConsent())||typeof day!=='string'||!/^[0-9-]{10}$/u.test(day))return null;
  try{
   const cached=JSON.parse(localStorage.getItem(GREETINGS_CACHE)||'null');
-  if(cached?.day===day&&safeDeck(cached.greetings))return toDeck(day,cached.greetings);
+  if(cached?.day===day&&Boolean(cached.gemini)===gemini&&safeDeck(cached.greetings))return toDeck(day,cached.greetings);
  }catch{}
- if(!casualUnlocked())return null;
- if(greetingPending?.day===day)return greetingPending.promise;
- const pending={day,promise:null};
+ if(!active())return null;
+ if(greetingPending?.day===day&&greetingPending.connection===activeConnection)return greetingPending.promise;
+ const pending={day,connection:activeConnection,promise:null};
  pending.promise=(async()=>{
   try{
-   const r=await fetch('/api/casual-greetings',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(16000),headers:{Authorization:'Bearer '+ownerCode,'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
-   if(!r.ok||!casualUnlocked())return null;
+   const r=gemini?await configuredAiRequest('greetings','greetings',null,activeConnection):await fetch('/api/casual-greetings',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(16000),headers:{Authorization:'Bearer '+ownerCode,'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
+   if(!r?.ok||!active())return null;
    const z=await r.json();
    const greetings=slots.map(slot=>z.greetings?.[slot]);
    if(!safeDeck(greetings))return null;
-   try{localStorage.setItem(GREETINGS_CACHE,JSON.stringify({day,greetings}));}catch{}
+   try{localStorage.setItem(GREETINGS_CACHE,JSON.stringify({day,gemini,greetings}));}catch{}
    return toDeck(day,greetings);
   } catch {return null;}
  })();
@@ -337,7 +342,7 @@ export async function requestGuideDraft(topic,signal){
   }else{
    r=await configuredAiRequest('guide-draft',topic,signal);
   }
-  if(!r?.ok||signal?.aborted||!guideDraftsEnabled())return null;
+  if(!r?.ok||signal?.aborted||aiConnectionType()!=='shared'||!guideDraftsEnabled())return null;
   const raw=await r.text();if(raw.length>4096)return null;
   const value=JSON.parse(raw);
   return usableGuideDraft(value,topic)?value:null;

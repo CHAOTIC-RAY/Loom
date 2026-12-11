@@ -1,6 +1,6 @@
 import {renderGameHistory} from './loom-play-history.js';
 import {dailyCardCopy,aiReflectionQuestion,isAiReflectionDay} from './daily-for-you.js';
-import {casualReflection,casualUnlocked,followupsEnabled,webFollowup} from './loom-casual-client.js';
+import {aiConnectionType,casualReflection,casualUnlocked,followupsEnabled,topicFollowup,topicFollowupsEnabled,webFollowup} from './loom-casual-client.js';
 import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
 import {guide} from './guides.js';
@@ -19,23 +19,25 @@ export function selectDailyForYou(data,day=M.dateKey()){
 
 const dailyAiKey='loom-for-you-reflection-v1';
 let dailyAiPending=null;
-const dailyAiAllowed=()=>followupsEnabled()||casualUnlocked();
+const dailyAiAllowed=()=>aiConnectionType()==='gemini'?topicFollowupsEnabled():followupsEnabled()||casualUnlocked();
 async function dailyAi(day){
  if(!isAiReflectionDay(day)||!dailyAiAllowed())return null;
- if(dailyAiPending?.day===day)return dailyAiPending.result;
+ const connection=aiConnectionType();
+ const active=()=>dailyAiAllowed()&&aiConnectionType()===connection;
+ if(dailyAiPending?.day===day&&dailyAiPending.connection===connection)return dailyAiPending.result;
  let saved;try{saved=JSON.parse(localStorage.getItem(dailyAiKey)||'null')}catch{}
- if(saved?.day===day)return aiReflectionQuestion(saved.question);
+ if(saved?.day===day&&saved.connection===connection)return aiReflectionQuestion(saved.question);
  const result=(async()=>{
-  try{localStorage.setItem(dailyAiKey,JSON.stringify({day}));}catch{}
+  try{localStorage.setItem(dailyAiKey,JSON.stringify({day,connection}));}catch{}
   try{
    // The input is the same fictional, generic category for everyone. No logs leave the app.
-   const output=followupsEnabled()?await webFollowup('feelings'):await casualReflection('feelings');
+   const output=connection==='gemini'?await topicFollowup('feelings'):followupsEnabled()?await webFollowup('feelings'):await casualReflection('feelings');
    const question=aiReflectionQuestion(output?.reply);
-   if(question&&dailyAiAllowed())try{localStorage.setItem(dailyAiKey,JSON.stringify({day,question}));}catch{}
-   return dailyAiAllowed()?question:null;
+   if(question&&active())try{localStorage.setItem(dailyAiKey,JSON.stringify({day,connection,question}));}catch{}
+   return active()?question:null;
   }catch{return null;}
  })();
- dailyAiPending={day,result};return result;
+ dailyAiPending={day,connection,result};return result;
 }
 
 export function renderDailyForYou({data,node,add,button,article},day=M.dateKey(),home=false){

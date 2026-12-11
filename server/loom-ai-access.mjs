@@ -1,10 +1,11 @@
+import { cleanGreetings, GREETING_FIXED_REQUEST, GREETING_RULES } from './casual-reflection.mjs';
 import { loomFirebaseConfig } from '../app/loom-firebase-config.js';
 import { personalPromptFor, cleanQuestion } from './openrouter-loom.mjs';
 
 const APK='https://loom.local';
 const LIVE='https://loom.chaoticstudio.workers.dev';
 const personalProviders=Object.freeze({
- gemini:{url:'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',key:/^[A-Za-z0-9_-]{30,128}$/u},
+ gemini:{url:'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',key:/^(?:[A-Za-z0-9_-]{30,128}|AQ\.[A-Za-z0-9_-]{30,125})$/u},
  openrouter:{url:'https://openrouter.ai/api/v1/chat/completions',key:/^sk-or-v1-[A-Za-z0-9_-]{40,150}$/u},
 });
 function originOk(request){
@@ -84,18 +85,23 @@ export async function handleConfiguredAi(request,env,{shared,fetcher=fetch}={}){
   return json(request,{error:'invalid_request'},415);
  const data=await smallJson(request.body,160);
  const provider=typeof data?.provider==='string'&&Object.hasOwn(personalProviders,data.provider)?personalProviders[data.provider]:null;
- const prompt=typeof data?.topic==='string'?personalPromptFor(data.topic):null;
+ const greetings=data?.provider==='gemini'&&data?.topic==='greetings';
+ const prompt=greetings?GREETING_RULES+' '+GREETING_FIXED_REQUEST:typeof data?.topic==='string'?personalPromptFor(data.topic):null;
  if(!provider||!provider.key.test(key)||!prompt||data.consent!==true||Object.keys(data).some(k=>!['provider','topic','consent'].includes(k)))return json(request,{error:'invalid_request'},400);
  if(!await rate(request,env,'personal'))return json(request,{error:'client_rate_limited'},429);
  try{
   const gemini=data.provider==='gemini';
   const response=await fetcher(provider.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
    headers:{'Content-Type':'application/json',...(gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key})},
-   body:JSON.stringify(gemini?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:200}}:
+   body:JSON.stringify(gemini?{contents:[{parts:[{text:prompt}]}],generationConfig:greetings?{maxOutputTokens:450,responseMimeType:'application/json'}:{maxOutputTokens:200}}:
     {model:'openrouter/free',messages:[{role:'user',content:prompt}],max_tokens:120})});
   if(!response.ok)return json(request,{error:response.status===429?'provider_rate_limited':'provider_unavailable'},response.status===429?429:502);
   const result=await smallJson(response.body,32768);
   const text=gemini?result?.candidates?.[0]?.content?.parts?.find(p=>p.thought!==true&&typeof p.text==='string')?.text:result?.choices?.[0]?.message?.content;
+  if(greetings){
+   const deck=cleanGreetings(text);
+   return deck?json(request,{kind:'greetings',greetings:deck}):json(request,{error:'provider_unavailable'},502);
+  }
   const reply=cleanQuestion(text);
   return reply?json(request,{kind:'reply',reply}):json(request,{error:'provider_unavailable'},502);
  }catch{return json(request,{error:'provider_unavailable'},502)}
