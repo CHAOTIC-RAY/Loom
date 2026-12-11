@@ -1,0 +1,61 @@
+.loom-tool-nutrition{background:linear-gradient(147deg,var(--gold),var(--white))}
+.loom-tool-nutrition .loom-tool-art{color:var(--ink)}
+.loom-food-page{max-width:820px;margin-inline:auto;padding-block:8px 64px}
+.loom-food-header{display:grid;gap:8px;margin:6px 0 18px}
+.loom-food-header>.quiet{justify-self:start}
+.loom-food-header .eyebrow{margin:8px 0 0;color:var(--quiet)}
+.loom-food-header h1{font:400 clamp(2.2rem,8vw,4.15rem)/1 Georgia,serif;margin:0}
+.loom-food-header p{margin:0}
+.loom-food-body,.loom-food-meals,.loom-food-editor,.loom-food-form{display:grid;gap:14px;min-width:0}
+.loom-food-body .panel{margin:0;display:grid;gap:10px;padding:clamp(14px,4vw,24px);min-width:0}
+.loom-food-body p,.loom-food-body h2,.loom-food-body h3,.loom-food-editor h3{margin:0}
+.loom-food-notice{min-height:1.3em;margin:0 0 6px;color:var(--ink)}
+.loom-food-notice:empty{display:none}
+.loom-food-intro,.loom-food-summary{background:linear-gradient(140deg,var(--gold),var(--white))}
+.loom-food-summary .eyebrow,.loom-food-trends .eyebrow,.loom-food-intro .eyebrow{color:var(--quiet)}
+.loom-food-summary .loom-food-energy{display:flex;align-items:baseline;gap:8px;line-height:1}
+.loom-food-energy strong{font:400 clamp(3.2rem,13vw,5.5rem)/1 Georgia,serif;font-variant-numeric:tabular-nums}
+.loom-food-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.loom-food-macros>div{display:grid;gap:4px;min-height:61px;padding:9px 7px;border-radius:13px;background:color-mix(in srgb,var(--white) 74%,transparent)}
+.loom-food-macros span{font-size:.78rem;color:var(--quiet);overflow-wrap:anywhere}
+.loom-food-macros strong{font-size:clamp(.83rem,3.5vw,1.05rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.loom-food-details summary{padding:8px 0;cursor:pointer}
+.loom-food-actions,.loom-food-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.loom-food-actions button,.loom-food-tabs button,.loom-food-date button,.loom-food-header button,.loom-food-meal header button{min-height:44px}
+.loom-food-tabs button[aria-pressed=true]{color:var(--night-on-accent,var(--white));background:var(--plum);border-color:var(--plum)}
+.loom-food-date{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center;text-align:center}
+.loom-food-date>div{display:grid;justify-items:center;gap:3px}
+.loom-food-date input{min-width:0;max-width:100%;padding:5px 8px;text-align:center}
+.loom-food-date-arrow{min-width:44px;padding:5px;display:grid;place-items:center}
+.loom-food-date-arrow svg{width:16px;height:16px}
+.loom-food-meal header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.loom-food-meal ul,.loom-food-results,.loom-food-chart{list-style:none;padding:0;margin:0;display:grid;gap:7px}
+.loom-food-entry{display:grid;grid-template-columns:minmax(0,1fr) auto 13px;align-items:center;gap:7px;text-align:start;width:100%;min-height:48px}
+.loom-food-entry>span{display:grid;min-width:0;overflow-wrap:anywhere}
+.loom-food-entry small{color:var(--quiet);font-size:.74rem}
+.loom-food-chart{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.loom-food-chart-day{width:100%;min-width:0;display:grid;gap:5px;justify-items:center;align-items:end;padding:5px 0;font-size:.84rem}
+.loom-food-column{display:block;position:relative;width:min(65%,30px);height:85px;border-radius:10px;background:var(--rose);overflow:hidden}
+.loom-food-column::after{content:'';position:absolute;inset:auto 0 0;height:calc(100% * var(--food-bar));min-height:3px;background:var(--accent);border-radius:10px}
+.loom-food-column[data-logged=false]::after{display:none}
+.loom-food-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.loom-food-form input,.loom-food-form select,.loom-food-search input{width:100%;min-width:0}
+.loom-food-form>.quiet{justify-self:start}
+.loom-food-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.loom-food-results button{width:100%;text-align:start;min-height:44px}
+.loom-food-video{width:100%;border-radius:16px;max-height:280px;background:#292029;object-fit:contain}
+#main .loom-food-shortcut{display:grid;grid-template-columns:40px minmax(0,1fr) auto 14px;align-items:center;gap:8px;width:100%;min-width:0;min-height:57px;padding:7px 11px;text-align:start;margin-block:8px;border-radius:20px;background:linear-gradient(140deg,var(--gold),var(--white))}
+#main .loom-food-shortcut[hidden]{display:none}
+#main[data-page=Insights] .loom-food-shortcut{grid-column:1/-1}
+.loom-food-shortcut-value{white-space:nowrap;font-size:.77rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.loom-food-shortcut-icon{display:grid;place-items:center;width:37px;height:37px;border-radius:13px;background:var(--white);color:var(--ink)}
+.loom-food-shortcut-icon svg{width:22px;height:22px}
+@media(min-width:900px){
+ #main[data-page=Today] .loom-food-shortcut{grid-column:1;margin:0}
+ .loom-food-meals{grid-template-columns:1fr 1fr;align-items:start}
+}
+@media(max-width:350px){
+ .loom-food-shortcut-value{font-size:.68rem}
+ .loom-food-form-grid{gap:5px}
+}
+

@@ -1,6 +1,7 @@
 import {blank,dateKey,updateCalendarMarks} from './model.js';
 import {earnPetal,isAffirmativeJournalLog,petalsAllowed,petalsKey} from './loom-petals.js';
 import {parseBackup} from './backup.js';
+import {nutritionKey,emptyNutrition,nutritionVisible,makeEntry,makeFood,foodKey} from './loom-nutrition-model.js';
 const opening=indexedDB.open('loom-journal',1);
 const calendarMarksKey='private-calendar-marks-v1';
 const welcomeTourKey='welcome-tour-pending-v1';
@@ -68,4 +69,49 @@ export const startSample=fill=>state(true,(s,raw,sample)=>{const live=select(s,r
 export const exitSample=()=>state(true,(s,raw,sample,_petals,marks)=>{select(s,raw,sample);s.delete('sample');return calendarView(raw?.settings?.demo?blank():journal(raw),marks)});
 export const restore=(next,ensureActive=()=>{})=>state(true,(s,_raw,_sample,_petals,marks)=>{const checked=parseBackup(JSON.stringify(next));ensureActive();s.put(checked,'local');s.delete('sample');return calendarView(checked,marks)});
 export const recoverRaw=()=>state(false,(s,raw,sample)=>({journal:raw??null,sample:sample??null}));
-export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);s.delete(calendarMarksKey);s.delete('auto-cloud-backup-v1');s.delete('journal-revision-v1');return blank()});
+export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);s.delete(calendarMarksKey);s.delete(nutritionKey);s.delete('auto-cloud-backup-v1');s.delete('journal-revision-v1');return blank()});
+
+async function nutritionTransaction(change){
+ const database=await db;
+ return new Promise((resolve,reject)=>{
+  const tx=database.transaction('state',change?'readwrite':'readonly'),store=tx.objectStore('state');
+  const live=store.get('local'),sample=store.get('sample'),nutrition=store.get(nutritionKey);
+  let result,error;
+  nutrition.onsuccess=()=>{
+   try{
+    const current=live.result?.settings??{},visible=sample.result===undefined&&nutritionVisible(current);
+    if(!visible){if(change)throw Error('The food log is unavailable in this view.');result=emptyNutrition();return;}
+    result=nutrition.result??emptyNutrition();
+    if(change){change(result);store.put(result,nutritionKey);}
+   }catch(e){error=e;tx.abort();}
+  };
+  tx.oncomplete=()=>resolve(result);
+  tx.onabort=()=>reject(error||tx.error||Error('Unable to access your food log.'));
+ });
+}
+export const readNutrition=()=>nutritionTransaction();
+export const setNutritionEnabled=enabled=>nutritionTransaction(data=>{data.enabled=Boolean(enabled)});
+function requireNutrition(data){if(!data.enabled)throw Error('Enable the food log first.')}
+export const saveNutritionEntry=(value,id)=>nutritionTransaction(data=>{
+ requireNutrition(data);
+ const next=makeEntry(value),index=id?data.entries.findIndex(x=>x.id===id):-1;
+ if(id&&index<0)throw Error('That entry is no longer available.');
+ if(index>=0)data.entries[index]={...next,id};
+ else{
+  if(data.entries.length>=12000)throw Error('The food log is full. Remove an older entry first.');
+  data.entries.push({...next,id:crypto.randomUUID()});
+ }
+});
+export const removeNutritionEntry=id=>nutritionTransaction(data=>{
+ requireNutrition(data);
+ data.entries=data.entries.filter(x=>x.id!==id);
+});
+export const toggleNutritionFavorite=value=>nutritionTransaction(data=>{
+ requireNutrition(data);
+ const food=makeFood(value),id=foodKey(food);
+ if(data.favorites.some(x=>foodKey(x)===id))data.favorites=data.favorites.filter(x=>foodKey(x)!==id);
+ else{
+  if(data.favorites.length>=60)throw Error('Remove a favourite before saving another.');
+  data.favorites.push(food);
+ }
+});
