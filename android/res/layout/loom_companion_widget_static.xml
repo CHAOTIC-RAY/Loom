@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:id="@+id/loom_companion_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+ android:orientation="vertical" android:gravity="center" android:padding="6dp"
+ android:background="@drawable/loom_companion_widget_shell" android:contentDescription="@string/loom_companion_widget_a11y">
+ <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+  <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter"
+   android:importantForAccessibility="no" android:src="@drawable/loom_companion_pose_00"/>
+ </FrameLayout>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:paddingBottom="4dp" android:gravity="center" android:importantForAccessibility="no"
+  android:fontFamily="sans-serif-medium" android:text="@string/loom_companion_widget_caption" android:textColor="#F6D4D7"
+  android:letterSpacing="0.04" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>

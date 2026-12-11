@@ -49,6 +49,26 @@ public final class LoomPartnerTransportTest {
   Fixture clear=new Fixture(200,"{\"ok\":true}");
   result(clear,"dates-markers-clear",OWNER,"","",false,200,"{\"ok\":true}");
   check(!clear.body().contains("ciphertext"));
+  String photoId="12345678-1234-4000-8000-123456789abc";
+  Fixture photoStatus=new Fixture(200,"{\"ready\":false}");
+  result(photoStatus,"photos-status",OWNER,"","",false,200,"{\"ready\":false}");verifyHeaders(photoStatus);
+  check(!photoStatus.body().contains("ciphertext"));
+  Fixture photoSend=new Fixture(200,"{\"ok\":true}");
+  String envelope=photoId+"."+repeat('A',262166);
+  result(photoSend,"photos-send",OWNER,IV,envelope,false,200,"{\"ok\":true}");
+  check(photoSend.body().contains("\"ciphertext\":\""+envelope+"\"")&&photoSend.body().contains("\"iv\":\""+IV+"\""));
+  Fixture photoRead=new Fixture(200,"{\"ciphertext\":\""+repeat('a',262166)+"\"}");
+  result(photoRead,"photos-read",OWNER,"",photoId,false,200,new String(photoRead.data,StandardCharsets.UTF_8));
+  Fixture photoOver=new Fixture(200,"{\"ciphertext\":\""+repeat('a',LoomPartnerTransport.PHOTO_READ_CAP)+"\"}");
+  result(photoOver,"photos-read",OWNER,"",photoId,false,0,"{}");
+  Fixture photoInvalid=new Fixture(200,"{}");
+  result(photoInvalid,"photos-read",OWNER,"","https://bad.test",false,0,"{}");
+  result(photoInvalid,"photos-read",OWNER,IV,photoId,false,0,"{}");
+  result(photoInvalid,"photos-send",OWNER,IV,envelope+"xxx",false,0,"{}");
+  result(photoInvalid,"photos-send",OWNER,IV,photoId+"."+repeat('a',30)+"/",false,0,"{}");
+  result(photoInvalid,"photos-send",OWNER,IV,envelope,true,0,"{}");
+  check(photoInvalid.count==0);
+
   Fixture bad=new Fixture(200,"{}");
   result(bad,"read",OWNER,"","",false,0,"{}");
   result(bad,"read","","","",true,0,"{}");
@@ -91,6 +111,7 @@ public final class LoomPartnerTransportTest {
   check("1".equals(f.conn.getRequestProperty("X-Loom-Native"))&&"application/json".equals(f.conn.getRequestProperty("Accept")));
   for(String name:new String[]{"Cookie","Cookie2","Authorization","Sec-Fetch-Site","Referer"})check(f.conn.getRequestProperty(name)==null);
  }
+ private static String repeat(char c,int size){char[] chars=new char[size];Arrays.fill(chars,c);return new String(chars);}
  private static void check(boolean ok){if(!ok)throw new AssertionError("Native partner relay contract");}
  private static final class Fixture implements LoomPartnerTransport.ConnectionFactory {
   final int status;
@@ -100,7 +121,7 @@ public final class LoomPartnerTransportTest {
   Connection conn;
   Fixture(int code,String body){status=code;data=body.getBytes(StandardCharsets.UTF_8);}
   @Override public HttpsURLConnection open(URL url){
-   check("https://loom.chaoticstudio.workers.dev/api/partner-share".equals(url.toExternalForm()));count++;return conn=new Connection(url,this);
+   check(LoomPartnerTransport.ENDPOINT.equals(url.toExternalForm())||LoomPartnerTransport.PHOTOS_ENDPOINT.equals(url.toExternalForm()));count++;return conn=new Connection(url,this);
   }
   String body(){return new String(conn.body.toByteArray(),StandardCharsets.UTF_8);}
  }

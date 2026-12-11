@@ -1,0 +1,12 @@
+<resources>
+ <string name="partner_memory_widget_polaroid">Loom Memories · Polaroid</string>
+ <string name="partner_memory_widget_film">Loom Memories · Film</string>
+ <string name="partner_memory_widget_pixel">Loom Memories · Pixel</string>
+ <string name="partner_memory_widget_open">Open Loom Memories to send a photo</string>
+ <string name="partner_memory_widget_photo">Latest photo from your partner</string>
+ <string name="partner_memory_widget_description">Show the most recent photo your partner sent, or tap to open the camera in Loom.</string>
+ <string name="partner_memory_widget_empty">Tap to send a photo</string>
+ <string name="partner_memory_widget_polaroid_caption">MEMORIES</string>
+ <string name="partner_memory_widget_film_caption">◼ MEMORIES ◼</string>
+ <string name="partner_memory_widget_pixel_caption">★ MEMORIES ★</string>
+</resources>

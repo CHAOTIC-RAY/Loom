@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.chaosstudio.loom" android:versionCode="65" android:versionName="0.1.64">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.CAMERA"/>
+<uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+<uses-feature android:name="android.hardware.camera" android:required="false"/>
+<uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
 <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -16,4 +20,8 @@
  <provider android:name=".LoomFoodScanFile" android:authorities="com.chaosstudio.loom.foodscan" android:exported="false" android:grantUriPermissions="true"/>
  <receiver android:name=".Reminder" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
  <receiver android:name=".LoomDailyInsightReminder" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+ <receiver android:name=".LoomPartnerMemoryWidget$Polaroid" android:exported="false" android:label="@string/partner_memory_widget_polaroid"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/partner_memory_widget_polaroid"/></receiver>
+ <receiver android:name=".LoomPartnerMemoryWidget$Film" android:exported="false" android:label="@string/partner_memory_widget_film"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/partner_memory_widget_film"/></receiver>
+ <receiver android:name=".LoomPartnerMemoryWidget$Pixel" android:exported="false" android:label="@string/partner_memory_widget_pixel"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/partner_memory_widget_pixel"/></receiver>
+ <receiver android:name=".LoomCompanionWidget" android:exported="false" android:label="@string/loom_companion_widget_title"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/loom_companion_widget"/></receiver>
 </application></manifest>

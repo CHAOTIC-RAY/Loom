@@ -1,0 +1,17 @@
+.loom-memory{max-width:56rem;margin:0 auto;padding:0 clamp(1rem,4vw,2.3rem) calc(5rem + env(safe-area-inset-bottom));color:inherit}
+.loom-memory-header{display:flex;align-items:center;gap:1rem;margin:.5rem 0 1.25rem}
+.loom-memory-header h1,.loom-memory-header p{margin:0}
+.loom-memory-back{display:grid;place-items:center;border:1px solid color-mix(in srgb,currentColor,transparent 75%);background:transparent;color:inherit;border-radius:50%;width:2.75rem;height:2.75rem;font-size:1.35rem}
+.loom-memory-hero,.loom-memory-shelf,.loom-memory-widget{border:1px solid color-mix(in srgb,currentColor,transparent 85%);border-radius:1.4rem;padding:clamp(1rem,4vw,1.6rem);margin-block:0 1rem}
+.loom-memory-hero{background:color-mix(in srgb,var(--accent,#9b476a),transparent 90%)}
+.loom-memory h2{margin:0 0 .4rem}.loom-memory h3{margin:.9rem 0 .5rem}
+.loom-memory-actions,.loom-memory-frames,.loom-memory-photo-controls{display:flex;flex-wrap:wrap;gap:.55rem;margin-block:.55rem 0}
+.loom-memory-status:empty,.loom-memory-actions:empty{display:none}
+.loom-memory-status{padding:.55rem .8rem;margin:0 0 1rem;border-left:.22rem solid var(--accent,#9b476a)}
+.loom-memory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.4rem),1fr));gap:.65rem}
+.loom-memory-tile{display:grid;align-content:start;gap:.45rem;padding:.45rem;border:1px solid color-mix(in srgb,currentColor,transparent 82%);color:inherit;background:transparent;text-align:left;border-radius:.7rem;overflow:hidden;font:inherit;cursor:pointer;max-width:15rem}
+.loom-memory-tile img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:.38rem}.loom-memory-tile span{padding:.15rem .2rem;font-size:.8rem}
+.loom-memory-privacy{margin-top:.9rem;display:flex;align-items:flex-start;gap:.6rem}.loom-memory-privacy input{accent-color:var(--accent,#9b476a)}
+.loom-memory-photo{color:inherit;background:var(--paper,#fff9fb);width:min(35rem,calc(100% - 2rem));border:none;border-radius:1.25rem;padding:1rem}.loom-memory-photo::backdrop{background:#211121ad}
+.loom-memory-photo img{display:block;max-height:65dvh;max-width:100%;margin:auto;object-fit:contain;border-radius:.7rem}
+[data-theme="dark"] .loom-memory-photo{background:#251820;color:#fbecf3}

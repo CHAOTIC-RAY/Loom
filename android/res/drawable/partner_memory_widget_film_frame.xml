@@ -1,0 +1,11 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ <item><shape><solid android:color="#211922"/><corners android:radius="8dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="left|top" android:left="4dp" android:top="14dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="right|top" android:right="4dp" android:top="14dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="left|top" android:left="4dp" android:top="32dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="right|top" android:right="4dp" android:top="32dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="left|top" android:left="4dp" android:top="50dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="right|top" android:right="4dp" android:top="50dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="left|top" android:left="4dp" android:top="68dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+ <item android:width="4dp" android:height="7dp" android:gravity="right|top" android:right="4dp" android:top="68dp"><shape><solid android:color="#D29C98"/><corners android:radius="1dp"/></shape></item>
+</layer-list>

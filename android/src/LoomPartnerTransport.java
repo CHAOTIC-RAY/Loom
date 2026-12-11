@@ -14,6 +14,7 @@ import javax.net.ssl.HttpsURLConnection;
 /** Fixed encrypted partner relay for the otherwise offline WebView. */
 final class LoomPartnerTransport {
  static final String ENDPOINT="https://loom.chaoticstudio.workers.dev/api/partner-share";
+ static final String PHOTOS_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/partner-photos";
  private static final String ORIGIN="https://loom.local";
  static final int MAX_RESPONSE_BYTES=2048;
  private static final int CONNECT_MS=4000, READ_MS=8500;
@@ -29,9 +30,29 @@ final class LoomPartnerTransport {
   return text!=null&&text.length()==size&&text.matches("[A-Za-z0-9_-]+");
  }
  private static boolean empty(String s){return s!=null&&s.isEmpty();}
+ private static final String PHOTO_ID="[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+ private static final int PHOTO_CIPHER_MAX=262166;
+ static final int PHOTO_READ_CAP=PHOTO_CIPHER_MAX+512;
+ private static boolean photoWrite(String value){
+  if(value==null||value.length()<64||value.length()>37+PHOTO_CIPHER_MAX||value.charAt(36)!='.'||
+    !value.substring(0,36).matches(PHOTO_ID)||(value.length()-37)%4==1)return false;
+  for(int i=37;i<value.length();i++){
+   char c=value.charAt(i);
+   if(!(c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9'||c=='-'||c=='_'))return false;
+  }
+  return true;
+ }
+
  static boolean allowed(String action,String slot,String owner,String iv,String ciphertext,boolean resumeOnly){
   if(action==null||!exact(slot,22))return false;
   switch(action){
+   case "photos-status":case "photos-enable":case "photos-disable":case "photos-list":
+    return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "photos-init":return exact(owner,43)&&empty(iv)&&exact(ciphertext,43)&&!resumeOnly;
+   case "photos-read":case "photos-ack":
+    return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
+   case "photos-send":return exact(owner,43)&&exact(iv,16)&&photoWrite(ciphertext)&&!resumeOnly;
+
    case "dates-markers-read":case "dates-markers-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "dates-markers-set":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=10000&&
     ciphertext.matches("[A-Za-z0-9_-]{24,10000}")&&!resumeOnly;
@@ -58,7 +79,7 @@ final class LoomPartnerTransport {
   long deadline=System.nanoTime()+14000000000L;
   try{
    if(CookieHandler.getDefault()!=null)return failed();
-   conn=factory.open(new URL(ENDPOINT));
+   conn=factory.open(new URL(action.startsWith("photos-")?PHOTOS_ENDPOINT:ENDPOINT));
    conn.setInstanceFollowRedirects(false);
    conn.setUseCaches(false);
    conn.setConnectTimeout(CONNECT_MS);conn.setReadTimeout(READ_MS);
@@ -77,7 +98,10 @@ final class LoomPartnerTransport {
    }
    if("dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
    if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
-   int responseCap=action.startsWith("dates-")?61024:MAX_RESPONSE_BYTES;
+   if("photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
+    body+=",\"ciphertext\":\""+ciphertext+"\"";
+   if("photos-send".equals(action))body+=",\"iv\":\""+iv+"\"";
+   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:action.startsWith("dates-")?61024:MAX_RESPONSE_BYTES;
    byte[] bytes=(body+"}").getBytes(StandardCharsets.UTF_8);
    conn.setFixedLengthStreamingMode(bytes.length);
    try(OutputStream out=conn.getOutputStream()){out.write(bytes);}

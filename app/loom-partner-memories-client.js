@@ -1,0 +1,219 @@
+const encoder=new TextEncoder(), maximumDimension=1200;
+export const partnerMemoryPhotoMaxBytes=192*1024;
+const cipherMaxChars=Math.ceil((partnerMemoryPhotoMaxBytes+16)*4/3), responseLimit=cipherMaxChars+512;
+const idRe=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const slotRe=/^[A-Za-z0-9_-]{22}$/u, secretRe=/^[A-Za-z0-9_-]{43}$/u, ivRe=/^[A-Za-z0-9_-]{16}$/u;
+const enc=bytes=>{
+ const data=new Uint8Array(bytes);
+ if(typeof data.toBase64==='function')return data.toBase64({alphabet:'base64url',omitPadding:true});
+ let raw='';
+ for(let i=0;i<data.length;i+=8192)raw+=String.fromCharCode(...data.subarray(i,i+8192));
+ return btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/u,'');
+};
+const dec=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const other=role=>role==='owner'?'partner':'owner';
+const mode=p=>p.owner?'owner':'partner';
+const pairIsValid=p=>typeof p?.slot==='string'&&slotRe.test(p.slot)&&typeof p?.key==='string'&&secretRe.test(p.key)
+ &&enc(dec(p.slot))===p.slot&&enc(dec(p.key))===p.key
+ &&(p.owner===undefined||typeof p.owner==='string'&&secretRe.test(p.owner)&&enc(dec(p.owner))===p.owner);
+function identity(p,role,id){
+ if(!pairIsValid(p)||!['owner','partner'].includes(role)||typeof id!=='string'||!idRe.test(id))
+  throw Error('Invalid partner photo.');
+ return encoder.encode('loom-partner-memory-photo-v1:'+p.slot+':'+role+':'+id);
+}
+async function material(p,label){
+ const raw=await crypto.subtle.importKey('raw',dec(p.key),'HKDF',false,['deriveBits']);
+ return crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:encoder.encode('loom-partner-memories-v1:'+p.slot),
+  info:encoder.encode(label)},raw,256);
+}
+const cryptoKey=async(p,role,usage)=>crypto.subtle.importKey('raw',await material(p,'photo encryption '+role),'AES-GCM',false,[usage]);
+const access=async p=>enc(await material(p,'photo recipient relay authorization'));
+/** Accept only flattened camera/editor JPEGs, not original images with EXIF/geotags. */
+function flattenedJpeg(bytes,{stripCanvasProfile=false}={}){
+ const n=bytes.length;
+ if(n<16||n>partnerMemoryPhotoMaxBytes||bytes[0]!==255||bytes[1]!==216||bytes[n-2]!==255||bytes[n-1]!==217)return false;
+ let sizeSeen=false,profile=null;
+ const at=i=>bytes[i]*256+bytes[i+1];
+ for(let i=2;i<n-3;){
+  const start=i;
+  if(bytes[i++]!==255)return false;
+  while(i<n&&bytes[i]===255)i++;
+  const marker=bytes[i++];
+  if(i+2>=n)return false;
+  const size=at(i),end=i+size;
+  if(size<2||end>n-2)return false;
+  if(marker===0xda){
+   if(!sizeSeen||size<6||end>=n-2)return false;
+   // Loom exports a single baseline scan. No app/comment segments after it.
+   for(let j=end;j<n-1;j++){
+    if(bytes[j]!==255)continue;
+    const marker=bytes[++j];
+    if(marker===217){
+     if(j!==n-1)return false;
+     if(!profile)return bytes;
+     const clean=new Uint8Array(n-(profile.end-profile.start));
+     clean.set(bytes.subarray(0,profile.start));clean.set(bytes.subarray(profile.end),profile.start);
+     return clean;
+    }
+    if(marker!==0&&(marker<208||marker>215))return false;
+   }
+   return false;
+  }
+  if(marker===0xc0){
+   if(size<11||sizeSeen||bytes[i+2]!==8)return false;
+   const h=at(i+3),w=at(i+5),channels=bytes[i+7];
+   if(!w||!h||w>maximumDimension||h>maximumDimension||![1,3].includes(channels)||size!==8+channels*3)return false;
+   sizeSeen=true;
+  }else if(marker===0xe2&&stripCanvasProfile&&!profile&&!sizeSeen&&size>=16&&size<=8192){
+   // Some Chrome versions add the default canvas sRGB profile. Discard rather than relay it.
+   if(String.fromCharCode(...bytes.subarray(i+2,i+14))!=='ICC_PROFILE\0'||bytes[i+14]!==1||bytes[i+15]!==1)return false;
+   profile={start,end};
+  }else if(marker===0xe0){
+   // Tiny JFIF format header only, no embedded thumbnail.
+   if(size!==16||bytes[i+2]!==74||bytes[i+3]!==70||bytes[i+4]!==73||bytes[i+5]!==70||bytes[i+6]!==0||bytes[i+14]!==0||bytes[i+15]!==0)return false;
+  }else if(![0xc4,0xdb,0xdd].includes(marker))return false;
+  i=end;
+ }
+ return false;
+}
+export async function encryptMemoryPhoto(p,role,id,blob){
+ const aad=identity(p,role,id);
+ if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size>partnerMemoryPhotoMaxBytes)
+  throw Error('Choose a prepared JPEG under 192 KB.');
+ const plaintext=flattenedJpeg(new Uint8Array(await blob.arrayBuffer()),{stripCanvasProfile:true});
+ if(!plaintext)throw Error('Export the photo from Loom’s editor first.');
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},await cryptoKey(p,role,'encrypt'),plaintext);
+ return {iv:enc(iv),ciphertext:enc(encrypted)};
+}
+export async function decryptMemoryPhoto(p,role,id,envelope){
+ const aad=identity(p,role,id);
+ if(!ivRe.test(envelope?.iv)||typeof envelope?.ciphertext!=='string'||envelope.ciphertext.length>cipherMaxChars||
+   envelope.ciphertext.length<27||!/^[A-Za-z0-9_-]+$/u.test(envelope.ciphertext))
+  throw Error('Could not open this partner photo.');
+ try{
+  const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(envelope.iv),additionalData:aad},await cryptoKey(p,role,'decrypt'),dec(envelope.ciphertext)));
+  if(!flattenedJpeg(bytes))throw Error();
+  return new Blob([bytes],{type:'image/jpeg'});
+ }catch{throw Error('Could not open this partner photo.');}
+}
+const errors={
+ not_found:'This partner connection is no longer available.',
+ photos_not_configured:'Ask your partner to turn on photo sharing first.',
+ photos_not_enabled:'Both partners need to turn on photo sharing.',
+ photo_missing:'This photo is no longer waiting to be delivered.',
+ photo_too_large:'Try a smaller photo.',
+ photos_inbox_full:'Their inbox is full. Try again after they open Loom.',
+ photos_send_limit:'The photo limit for this connection was reached.',
+ photo_conflict:'This photo could not be sent. Open it again from the editor.',
+ rate_limited:'Loom is checking for photos too quickly. Try again in a minute.',
+};
+async function responseJson(response,cap){
+ if(!response.body||Number(response.headers.get('Content-Length'))>cap||
+   !/^application\/json(?:\s*;|$)/iu.test(response.headers.get('Content-Type')||''))throw Error();
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let count=0,text='';
+ try{
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   count+=value.length;if(count>cap){await reader.cancel();throw Error();}
+   text+=decoder.decode(value,{stream:true});
+  }
+  return JSON.parse(text+decoder.decode());
+ }finally{reader.releaseLock();}
+}
+async function defaultExchange(action,pair,owner,fields={}){
+ let status,data;
+ try{
+  if(globalThis.window?.LoomAndroid){
+   const {exchangeNativePartner}=await import('./loom-partner-native.js');
+   ({status,data}=await exchangeNativePartner(action,pair.slot,owner,fields.iv,fields.ciphertext,false));
+  }else{
+   const r=await fetch('/api/partner-photos',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+    signal:AbortSignal.timeout(12_000),headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action,slot:pair.slot,owner,...fields})});
+   status=r.status;data=await responseJson(r,action==='photos-read'?responseLimit:2048);
+  }
+ }catch{throw Error('Could not connect to photo sharing. Check your connection and try again.');}
+ if(status<200||status>=300||!data||typeof data!=='object'||Array.isArray(data)){
+  const code=data?.error;
+  throw Object.assign(Error(Object.hasOwn(errors,code)?errors[code]:'Photo sharing is unavailable right now.'),{code,status});
+ }
+ return data;
+}
+function asStatus(r){
+ if([r?.enabled,r?.partnerEnabled,r?.ready].some(x=>typeof x!=='boolean')||r.ready!==(r.enabled&&r.partnerEnabled))
+  throw Error('Could not check photo sharing.');
+ return {enabled:r.enabled,partnerEnabled:r.partnerEnabled,ready:r.ready};
+}
+const inactive=()=>({enabled:false,partnerEnabled:false,ready:false});
+export function createPartnerMemoriesClient({getPair,exchange=defaultExchange}){
+ if(typeof getPair!=='function'||typeof exchange!=='function')throw TypeError('A partner connection source is required.');
+ function assertCurrent(p){
+  const current=getPair();
+  if(current?.slot!==p.slot||current?.key!==p.key||current?.owner!==p.owner)
+   throw Error('Your partner connection changed. Open Memories again.');
+ }
+ async function active(){
+  const p=getPair();
+  if(!pairIsValid(p))throw Error('Connect with your partner in Loom before sharing photos.');
+  const pair={slot:p.slot,key:p.key,...(p.owner?{owner:p.owner}:{})};
+  const role=mode(pair), relayToken=await (pair.owner||access(pair));
+  assertCurrent(pair);
+  return {pair,role,relayToken};
+ }
+ async function run({pair,relayToken},action,fields){
+  assertCurrent(pair);
+  const result=await exchange(action,pair,relayToken,fields);
+  assertCurrent(pair);
+  return result;
+ }
+ return Object.freeze({
+  async status(){
+   const p=await active();
+   try{return asStatus(await run(p,'photos-status'))}
+   catch(e){if(e.code==='photos_not_configured')return inactive();throw e;}
+  },
+  async enable(){
+   const p=await active();
+   return asStatus(p.role==='owner'?await run(p,'photos-init',{ciphertext:await access(p.pair)}):await run(p,'photos-enable'));
+  },
+  async disable(){
+   const p=await active();
+   try{return asStatus(await run(p,'photos-disable'))}
+   catch(e){if(e.code==='photos_not_configured')return inactive();throw e;}
+  },
+  async send({id,blob}={}){
+   const p=await active(), envelope=await encryptMemoryPhoto(p.pair,p.role,id,blob);
+   const r=await run(p,'photos-send',{iv:envelope.iv,ciphertext:id+'.'+envelope.ciphertext});
+   if(!r?.ok||!Number.isSafeInteger(r.createdAt)||r.createdAt<=0)throw Error('Loom could not confirm that the photo was sent.');
+   return {id,createdAt:r.createdAt};
+  },
+  async receive({limit=4}={}){
+   if(!Number.isInteger(limit)||limit<1||limit>12)throw RangeError('Receive between 1 and 12 photos at a time.');
+   const p=await active();
+   let response;
+   try{response=await run(p,'photos-list')}catch(e){if(e.code==='photos_not_configured')return [];throw e;}
+   const items=response?.items;
+   if(!Array.isArray(items)||items.length>12||!items.every(x=>typeof x?.id==='string'&&idRe.test(x.id)&&Number.isSafeInteger(x.createdAt)&&x.createdAt>0)||
+      new Set(items.map(x=>x.id)).size!==items.length)throw Error('Could not check for new photos.');
+   const received=[];
+   for(const {id,createdAt} of items){
+    let r;
+    try{r=await run(p,'photos-read',{ciphertext:id})}catch(e){if(e.code==='photo_missing')continue;throw e;}
+    let blob;
+    try{blob=await decryptMemoryPhoto(p.pair,other(p.role),id,r.envelope)}catch{continue;}
+    assertCurrent(p.pair);
+    received.push({id,blob,direction:'received',createdAt,receivedAt:Date.now()});
+    if(received.length===limit)break;
+   }
+   return received;
+  },
+  /** Call only after the received Blob is durably saved locally. */
+  async ack(id){
+   if(typeof id!=='string'||!idRe.test(id))throw Error('Invalid partner photo.');
+   const p=await active();
+   if(!(await run(p,'photos-ack',{ciphertext:id}))?.ok)throw Error('Could not confirm the saved photo.');
+  },
+ });
+}

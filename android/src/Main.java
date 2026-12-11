@@ -51,11 +51,16 @@ public final class Main extends Activity {
  private volatile boolean nightUiResumed;
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  private boolean dailyInsightRouteRequest;
+ private static final int PARTNER_MEMORY_CAMERA_PERMISSION=43;
+ private final AtomicBoolean partnerMemoryRouteRequest=new AtomicBoolean();
+ private volatile long partnerMemoryCameraUntil;
+ private volatile WebView partnerMemoryCameraOwner;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   LoomFoodScan.prune(this);
   rememberNightSoundsIntent(getIntent());
   rememberDailyInsightIntent(getIntent());
+  rememberPartnerMemoryIntent(getIntent());
   setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
   setScreenshotProtection(!allowScreenshots());
   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
@@ -112,6 +117,23 @@ public final class Main extends Activity {
    closeFirebaseBackup=(Runnable)Class.forName("com.chaosstudio.loom.LoomFirebaseBackup")
     .getMethod("attach", Activity.class, WebView.class).invoke(null,this,web);
   } catch (ReflectiveOperationException | LinkageError ignored) {}
+  final WebView expectedCameraView=web;
+  web.setWebChromeClient(new WebChromeClient(){
+   @Override public void onPermissionRequest(PermissionRequest request){
+    runOnUiThread(()->{
+     final Uri origin=request.getOrigin();
+     long now=android.os.SystemClock.elapsedRealtime();
+     boolean ready=expectedCameraView==web&&nightUiResumed&&!booting
+      &&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;
+     if(!LoomMemoryCameraPolicy.allow(ready,expectedCameraView==web?web.getUrl():null,
+         origin==null?null:origin.toString(),request.getResources(),now,partnerMemoryCameraUntil)){
+      request.deny();return;
+     }
+     partnerMemoryCameraUntil=0; // A trusted camera button must arm each WebView grant.
+     request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+    });
+   }
+  });
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
     if(ownInlineRequest(v,request))return null;  // Only native's byte-for-byte internal bootstrap.
@@ -222,6 +244,7 @@ public final class Main extends Activity {
      applyScreenshotPreference();
      offerNightSoundsRoute();
      offerDailyInsightRoute();
+     offerPartnerMemoryRoute();
     }else root.postDelayed(()->checkBootReady(opening,attempt),300);
    });
   }catch(RuntimeException e){bootFailed(opening,"B-CHECK");}
@@ -315,6 +338,7 @@ public final class Main extends Activity {
   catch(ActivityNotFoundException e){notice("No browser available.");}
  }
  private void disposeWebView(){
+  partnerMemoryCameraUntil=0;partnerMemoryCameraOwner=null;
   if(pendingFoodScan!=null){pendingFoodScan.close(this);pendingFoodScan=null;pendingFoodScanOwner=null;}
   if(closeFirebaseBackup!=null){closeFirebaseBackup.run();closeFirebaseBackup=null;}
   inlineOwner=null;inlinePayload=null;
@@ -366,14 +390,67 @@ public final class Main extends Activity {
  }
  @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
   super.onRequestPermissionsResult(code,permissions,grants);
+  if(code==PARTNER_MEMORY_CAMERA_PERMISSION){
+   WebView owner=partnerMemoryCameraOwner;partnerMemoryCameraOwner=null;
+   boolean allowed=grants.length==1&&grants[0]==PackageManager.PERMISSION_GRANTED;
+   notifyPartnerMemoryCamera(owner,allowed);
+   return;
+  }
   if(code!=REMINDER_PERMISSION_REQUEST)return;
   WebView expected=reminderPermissionOwner;reminderPermissionOwner=null;
   if(grants.length==0)getPreferences(MODE_PRIVATE).edit().remove(REMINDER_PERMISSION_ASKED).apply();
   reminderPermissionEvent(expected,true);
  }
+ private void notifyPartnerMemoryCamera(WebView expected,boolean granted){
+  if(expected==null||expected!=web||isDestroyed())return;
+  // A system permission sheet may change activity focus. Dispatch once the
+  // result is available, with the original live WebView still owning the request.
+  expected.postDelayed(()->{
+   if(expected!=web||isDestroyed()||booting)return;
+   boolean allowed=granted&&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;
+   if(allowed)partnerMemoryCameraUntil=LoomMemoryCameraPolicy.expires(android.os.SystemClock.elapsedRealtime());
+   expected.evaluateJavascript("window.dispatchEvent(new CustomEvent('loom:partner-camera-permission',{detail:{allowed:"+allowed+"}}))",null);
+  },120);
+ }
  public final class Bridge {
   private final WebView previewView;
   Bridge(WebView previewView){this.previewView=previewView;}
+  @JavascriptInterface public boolean loomCompanionWidgetAvailable(){
+   return web==previewView&&!booting&&LoomCompanionWidget.canPin(Main.this);
+  }
+  @JavascriptInterface public boolean pinLoomCompanionWidget(){
+   return web==previewView&&!booting&&nightUiResumed&&LoomCompanionWidget.pin(Main.this);
+  }
+  @JavascriptInterface public boolean partnerMemoryWidgetAvailable(){
+   return web==previewView&&!booting&&LoomPartnerMemoryWidget.canPin(Main.this);
+  }
+  @JavascriptInterface public boolean partnerMemoryWidgetInstalled(){
+   return web==previewView&&!booting&&LoomPartnerMemoryWidget.isInstalled(Main.this);
+  }
+  @JavascriptInterface public boolean pinPartnerMemoryWidget(String style){
+   return web==previewView&&!booting&&nightUiResumed&&LoomPartnerMemoryWidget.requestPin(Main.this,style);
+  }
+  @JavascriptInterface public boolean setPartnerMemoryWidgetPhoto(String jpegBase64){
+   return web==previewView&&!booting&&LoomPartnerMemoryWidget.setPhoto(Main.this,jpegBase64);
+  }
+  @JavascriptInterface public String authorizePartnerMemoryCamera(){
+   if(web!=previewView||booting||!nightUiResumed||
+      !getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))return "denied";
+   if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED){
+    partnerMemoryCameraUntil=LoomMemoryCameraPolicy.expires(android.os.SystemClock.elapsedRealtime());
+    return "ready";
+   }
+   if(partnerMemoryCameraOwner!=null)return "requesting";
+   partnerMemoryCameraOwner=previewView;
+   runOnUiThread(()->{
+    if(web!=previewView||!nightUiResumed||isFinishing()||isDestroyed()){
+     partnerMemoryCameraOwner=null;notifyPartnerMemoryCamera(previewView,false);return;
+    }
+    try{requestPermissions(new String[]{Manifest.permission.CAMERA},PARTNER_MEMORY_CAMERA_PERMISSION);}
+    catch(RuntimeException unavailable){partnerMemoryCameraOwner=null;notifyPartnerMemoryCamera(previewView,false);}
+   });
+   return "requesting";
+  }
   @JavascriptInterface public boolean pickFoodScanImage(String id,String source){
    if(id==null||!id.matches("food-[0-9]{1,10}")||(!"photo".equals(source)&&!"camera".equals(source)))return false;
    runOnUiThread(()->{
@@ -755,14 +832,25 @@ public final class Main extends Activity {
    if(web==expected&&"true".equals(result))dailyInsightRouteRequest=false;
   });
  }
+ private void rememberPartnerMemoryIntent(Intent intent){
+  if(intent!=null&&LoomPartnerMemoryWidget.OPEN.equals(intent.getAction()))partnerMemoryRouteRequest.set(true);
+ }
+ private void offerPartnerMemoryRoute(){
+  if(!partnerMemoryRouteRequest.get()||!nightUiResumed||web==null||booting||loadFailure!=null)return;
+  final WebView expected=web;
+  expected.evaluateJavascript("typeof window.loomOpenPartnerMemories==='function' && window.loomOpenPartnerMemories() === true",answer->{
+   if(web==expected&&"true".equals(answer))partnerMemoryRouteRequest.set(false);
+  });
+ }
  @Override protected void onNewIntent(Intent intent){
   super.onNewIntent(intent);setIntent(intent);rememberNightSoundsIntent(intent);offerNightSoundsRoute();
   rememberDailyInsightIntent(intent);offerDailyInsightRoute();
+  rememberPartnerMemoryIntent(intent);offerPartnerMemoryRoute();
  }
  @Override protected void onResume(){
-  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();reminderPermissionEvent(web,false);
+  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();offerPartnerMemoryRoute();reminderPermissionEvent(web,false);
  }
- @Override protected void onPause(){nightUiResumed=false;super.onPause();}
+ @Override protected void onPause(){nightUiResumed=false;partnerMemoryCameraUntil=0;super.onPause();}
  @Override protected void onDestroy(){
   if(Build.VERSION.SDK_INT>=33)BackApi33.unregister(this);
   pendingInvite.set(null);disposeWebView();super.onDestroy();

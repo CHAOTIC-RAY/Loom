@@ -1,0 +1,85 @@
+const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const scopePattern=/^(owner|partner):[0-9a-z_-]{16,64}$/i;
+export const maxMemoryBytes=196608;
+export const memoryScope=(role,pair)=>pair&&scopePattern.test(role+':'+pair.slot)?role+':'+pair.slot:null;
+export function memoryDay(timestamp){
+ const d=new Date(timestamp);
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
+export function groupMemories(rows){
+ const groups=new Map();
+ for(const row of [...rows].filter(row=>row.blob).sort((a,b)=>b.createdAt-a.createdAt)){
+  const day=memoryDay(row.createdAt);
+  if(!groups.has(day))groups.set(day,{day,sent:[],received:[]});
+  groups.get(day)[row.direction].push(row);
+ }
+ return [...groups.values()];
+}
+export async function validateMemoryJPEG(blob,max=maxMemoryBytes){
+ if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size<16||blob.size>max)throw Error('This photo could not be saved. Try taking it again.');
+ const [head,tail]=await Promise.all([blob.slice(0,3).arrayBuffer(),blob.slice(-2).arrayBuffer()]);
+ if(new Uint8Array(head).join(',')!=='255,216,255'||new Uint8Array(tail).join(',')!=='255,217')throw Error('This photo could not be read.');
+ return blob;
+}
+function rowKey(scope,id){
+ if(!scopePattern.test(scope)||!idPattern.test(id))throw Error('This photo no longer belongs to the active connection.');
+ return [scope,id];
+}
+function openStore(factory){
+ return new Promise((resolve,reject)=>{
+  if(!factory){reject(Error('Device storage is unavailable.'));return;}
+  const request=factory.open('loom-private-partner-memories-v1',1);
+  request.onupgradeneeded=()=>{
+   const rows=request.result.createObjectStore('photos',{keyPath:['scope','id']});
+   rows.createIndex('scope','scope');
+  };
+  request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(Error('Close other Loom tabs and retry.'));
+  request.onsuccess=()=>resolve(request.result);
+ });
+}
+export function createPartnerMemoryStore(factory=globalThis.indexedDB){
+ async function transaction(mode,action){
+  const db=await openStore(factory);
+  try{return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('photos',mode);let result;
+   tx.onabort=()=>reject(tx.error||Error('Device storage was not updated.'));
+   tx.onerror=()=>reject(tx.error||Error('Device storage was not updated.'));
+   tx.oncomplete=()=>resolve(result);
+   action(tx.objectStore('photos'),value=>{result=value});
+  });}finally{db.close()}
+ }
+ return {
+  list(scope){
+   if(!scopePattern.test(scope))return Promise.resolve([]);
+   return transaction('readonly',(rows,done)=>{
+    const req=rows.index('scope').getAll(scope);
+    req.onsuccess=()=>done(req.result.filter(x=>!x.deleted).sort((a,b)=>b.createdAt-a.createdAt));
+   });
+  },
+  async save(scope,{id,blob,direction,createdAt}){
+   const key=rowKey(scope,id);
+   if(!['sent','received'].includes(direction)||!Number.isSafeInteger(createdAt)||createdAt<0||createdAt>Date.now()+86_400_000)throw Error('Photo details could not be read.');
+   await validateMemoryJPEG(blob);
+   return transaction('readwrite',(rows,done)=>{
+    const req=rows.get(key);
+    req.onsuccess=()=>{
+     if(req.result){done(false);return}
+     rows.add({scope,id,direction,createdAt,blob});done(true);
+    };
+   });
+  },
+  remove(scope,id){
+   const key=rowKey(scope,id);
+   return transaction('readwrite',(rows,done)=>{
+    const req=rows.get(key);
+    req.onsuccess=()=>{
+     if(!req.result){done(false);return}
+     // Keep a small tombstone so an unacknowledged photo cannot return after deletion.
+     rows.put({scope,id,deleted:true});done(true);
+    };
+   });
+  },
+  clear(){return transaction('readwrite',(rows,done)=>{rows.clear();done(true)})},
+ };
+}

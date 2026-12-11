@@ -4,7 +4,7 @@ const failure=()=>Error(navigator.onLine===false?'Connect to the internet to use
 window.loomPartnerShareResult=(id,status,json)=>{
  const request=pending.get(id);if(!request)return;
  pending.delete(id);clearTimeout(request.timer);
- if(!Number.isInteger(status)||status<200||status>=600||(status>=300&&status<400)||typeof json!=='string'||json.length>(request.dates?61024:2048)){
+ if(!Number.isInteger(status)||status<200||status>=600||(status>=300&&status<400)||typeof json!=='string'||json.length>request.cap){
   request.no(failure());return;
  }
  try{
@@ -20,7 +20,7 @@ function nativeRequest(action,slot,owner='',iv='',ciphertext='',resumeOnly=false
   const id=crypto.randomUUID();
   const cancel=()=>{pending.delete(id);clearTimeout(timer);no(failure())};
   const timer=setTimeout(cancel,deadline);
-  pending.set(id,{ok,no,timer,dates:action.startsWith('dates-')});
+  pending.set(id,{ok,no,timer,cap:action==='photos-read'?262678:action.startsWith('dates-')?61024:2048});
   try{if(window.LoomAndroid.requestPartnerShare(id,action,slot,owner,iv,ciphertext,resumeOnly)!==true)cancel()}
   catch{cancel()}
  });

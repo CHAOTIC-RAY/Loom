@@ -1,3 +1,4 @@
+import {partnerPhotosRoute,handlePartnerPhotos} from './partner-photos.mjs';
 import { INVITE_MAP_ROUTE, handleInviteMap } from './invite-map.mjs';
 import { handleFoodProducts } from './food-products.mjs';
 import { handleConfiguredAi } from './loom-ai-access.mjs';
@@ -121,6 +122,7 @@ export default {
     }
     if (pathname === '/api/openrouter-loom') return handleOpenRouterLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });
     if (pathname === '/api/loom-companion') return json({ available: false }, request.method === 'GET' ? 200 : 503);
+    if (pathname === partnerPhotosRoute) return handlePartnerPhotos(request, env);
     if (pathname === '/api/partner-share') return handlePartnerShare(request, env);
     if (pathname === '/api/reflect') return handleLoomReflection(request, env);
     if (pathname === '/api/ask') return handleAskLoom(request, env, { loadKnowledge: () => loadKnowledge(env) });

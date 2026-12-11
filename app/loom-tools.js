@@ -1,7 +1,7 @@
 import {floralIcon} from './floral-icons.js';
 import {getNightSoundStatus,subscribeNightSounds} from './loom-night-sounds.js';
 
-export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openSettings}){
+export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openMemories,openSettings}){
  const root=node('div',null,'loom-tools');
  const header=add(node('header',null,'loom-tools-intro'),node('p','YOUR LOOM','eyebrow'),node('h1','Tools'),node('p','A few quiet ways to take care of yourself.','muted'));
  const grid=node('div',null,'loom-tools-grid');
@@ -11,6 +11,7 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
   ['play','games','Quiet Games','Color, match petals, or solve a garden puzzle.','7 games',openGames],
   ['nutrition','nutrition','Calorie tracker','Log food, scan packages and review your nutrition.','Optional food log',openNutrition],
   ...(openDates?[['dates','dates','Partner dates','Plan dates and save milestones together.','Shared date tracker',openDates]]:[]),
+  ...(openMemories?[['memories','dates','Memories','Swap little photo moments with your partner.','Partner photos',openMemories]]:[]),
   ['settings','settings','Settings','Appearance, tracking, privacy, and more.','Preferences',openSettings],
  ];
  let nightLabel;

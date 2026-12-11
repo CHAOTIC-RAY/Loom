@@ -1,0 +1,8 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+ android:minWidth="110dp" android:minHeight="110dp"
+ android:minResizeWidth="102dp" android:minResizeHeight="102dp"
+ android:targetCellWidth="2" android:targetCellHeight="2"
+ android:maxResizeWidth="500dp" android:maxResizeHeight="500dp"
+ android:initialLayout="@layout/partner_memory_widget_pixel" android:previewLayout="@layout/partner_memory_widget_pixel"
+ android:description="@string/partner_memory_widget_description"
+ android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>

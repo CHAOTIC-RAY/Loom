@@ -1,3 +1,4 @@
+import {cleanupPartnerPhotos,nextPartnerAlarm,photosForActivePartner} from './partner-photos.mjs';
 const route='/api/partner-share';
 const slotPattern=/^[A-Za-z0-9_-]{22}$/u, secretPattern=/^[A-Za-z0-9_-]{43}$/u;
 const day=86_400_000, shareLifetime=14*day, updateLifetime=2*day;
@@ -71,6 +72,7 @@ export class PartnerShare {
   let b;try{b=await request.json()}catch{return err('invalid_request',400)}
   return this.state.blockConcurrencyWhile(async()=>{
    const store=this.state.storage,now=Date.now(),r=await store.get('share');
+   if(action.startsWith('/photos-'))return photosForActivePartner(store,r,now,action,b);
    if(action==='/read'){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
@@ -109,20 +111,24 @@ export class PartnerShare {
    if(action==='/revoke'){
     const expires=r?.expires??now+shareLifetime;
     await store.setAlarm(expires);await store.put('share',{revoked:true,expires});
+    await cleanupPartnerPhotos(store,await store.get('photos'),now,{all:true,remove:true});
     return reply({ok:true});
    }
    if(action!=='/publish'||b.protocol!==2||!validBlob(b))return err('invalid_request',400);
    if(!r&&b.resumeOnly===true)return err('not_found',404);
    const expires=r?.expires??now+shareLifetime;
    const record={...r,ownerHash:b.ownerHash,expires,snapshot:{protocol:2,iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
-   await store.setAlarm(record.snapshot.until);await store.put('share',record);
+   await store.setAlarm(nextPartnerAlarm(record,await store.get('photos'),now));await store.put('share',record);
    return reply({ok:true,expires});
   });
  }
  async alarm(){
+  return this.state.blockConcurrencyWhile(async()=>{
   const store=this.state.storage,now=Date.now(),r=await store.get('share');
   if(!r||r.expires<=now){await store.deleteAll();return}
   if(r.snapshot?.until<=now){delete r.snapshot;await store.put('share',r)}
-  await store.setAlarm(r.snapshot?.until??r.expires);
+  const photos=await cleanupPartnerPhotos(store,await store.get('photos'),now);
+  await store.setAlarm(nextPartnerAlarm(r,photos,now));
+  });
  }
 }
