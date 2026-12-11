@@ -1,4 +1,5 @@
 import {pairsForRound,readPuzzleRound,rememberPuzzleWin} from '../app/loom-puzzle-levels.js';
+import {endlessColoringPage,loadEndlessColorIndex,markEndlessColorLevel,nextEndlessColorLevel,readEndlessColorLevel} from '../app/loom-endless-coloring.js';
 import {boundColorViewport,zoomColorViewport} from '../app/loom-color-gestures.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -349,4 +350,46 @@ test('the midpoint anchors a pinch while the board never pans beyond its artwork
  assert.deepEqual(boundColorViewport({scale:4,x:999,y:-999},b),{scale:4,x:450,y:-375});
  assert.deepEqual(boundColorViewport({scale:1.1,x:0,y:50},b),{scale:1.1,x:0,y:0});
  assert.deepEqual(boundColorViewport({scale:NaN,x:Infinity,y:-Infinity},b),origin);
+});
+
+test('endless designs vary indefinitely while preserving stable versioned region indexes',()=>{
+ const signatures=new Set(),designs=new Set();
+ for(let level=1;level<=300;level++){
+  const page=endlessColoringPage(level);
+  assert.equal(page.id,'endless-v1-'+level);
+  assert.equal(page.level,level);
+  assert.ok(page.regions.length>=15&&page.regions.length<=40);
+  assert.ok(page.regions.every(({d})=>d.startsWith('M')&&d.endsWith('Z')&&!/NaN|Infinity/.test(d)));
+  assert.equal(new Set(page.regions.map(region=>region.label)).size,page.regions.length);
+  assert.deepEqual(page,endlessColoringPage(level));
+  signatures.add(page.regions.map(region=>region.d).join('|'));
+  designs.add(page.design);
+ }
+ assert.equal(signatures.size,300);
+ assert.deepEqual([...designs],['Petal mandala','Wildflower posy','Leaf wreath','Night garden']);
+ assert.equal(endlessColoringPage(Number.MAX_SAFE_INTEGER).level,Number.MAX_SAFE_INTEGER);
+ assert.equal(nextEndlessColorLevel(Number.MAX_SAFE_INTEGER),Number.MAX_SAFE_INTEGER);
+ for(const input of [0,-2,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,'2'])assert.equal(endlessColoringPage(input),null);
+});
+
+test('endless progression is monotonic and indexes only records that actually exist',()=>{
+ const record=new Map([
+  ['coloring:endless-v1-3',JSON.stringify({edits:[[1,'rose']],finished:true,completedAt:240})],
+  ['coloring:endless-v1-2481',JSON.stringify({edits:[[0,'sage']],finished:false,updatedAt:200})],
+  ['coloring:endless-v1-100','invalid json'],
+  ['coloring:endless-v1-9007199254740992',JSON.stringify({edits:[[0,'rose']],finished:true})],
+  ['coloring:endless-v1-08',JSON.stringify({edits:[[0,'rose']],finished:true})],
+  ['coloring:static-page',JSON.stringify({edits:[[2,'lilac']],finished:true})],
+ ]);
+ const storage={get length(){return record.size;},key:i=>[...record.keys()][i],
+  getItem:key=>record.get(key)??null,setItem:(key,value)=>record.set(key,value)};
+ assert.equal(readEndlessColorLevel(storage),1);
+ assert.equal(markEndlessColorLevel(storage,2481),true);
+ assert.equal(markEndlessColorLevel(storage,3),true);
+ assert.equal(readEndlessColorLevel(storage),2481);
+ assert.deepEqual(loadEndlessColorIndex(storage,'coloring'),[
+  {id:'endless-v1-3',level:3,finished:true,completedAt:240,updatedAt:0},
+  {id:'endless-v1-2481',level:2481,finished:false,completedAt:0,updatedAt:200},
+ ]);
+ assert.equal(record.get('coloring:static-page'),JSON.stringify({edits:[[2,'lilac']],finished:true}));
 });

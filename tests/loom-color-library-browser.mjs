@@ -192,7 +192,36 @@ try{
  assert.equal(await selected(),'Finished gallery');assert.equal(await shown('[data-finished-color-page=alpine-lake]'),false);
  await js('window.loomBack()');assert.equal(await selected(),'Coloring library');
  assert.equal(await shown('[data-resume-color-page=alpine-lake]'),true);
- console.log('Library and Gallery verified: pinch, bounded pan, replay safety, toolbars, offline design art, mode/viewport fit, native Back, true-color preview, reload persistence, continued editing, and return to in progress.');
+ // Endless artwork lives beside the unchanged collection, progresses
+ // into the next editable design, and restores previous work after reload.
+ await click('button[data-color-category=endless]');
+ assert.equal(await js('document.querySelectorAll("[data-color-page]").length'),0);
+ await click('[data-endless-color-page=endless-v1-1]');assert.equal(await selected(),'Garden 1');
+ assert.equal(await js('document.querySelector(".quiet-games-color-next").hidden'),true);
+ await button('Sky');await paint(1);await button('Finish coloring');
+ assert.equal(await js('document.querySelector(".quiet-games-color-next").hidden'),false);
+ await button('Next design');assert.equal(await selected(),'Garden 2');
+ assert.equal(await getFill(1),outline);
+ await button('Rose');await paint(1);
+ assert.equal(await js('window.loomBack()'),true);assert.equal(await selected(),'Coloring library');
+ assert.equal(await js('document.activeElement.dataset.endlessColorPage'),'endless-v1-2');
+ await cdp('Page.reload',{ignoreCache:true});await wait(()=>shown('#main[data-page=Today'));
+ await openColor();
+ assert.equal(await js('document.querySelectorAll("#sheet [data-color-page]").length'),23);
+ await click('[data-endless-color-page=endless-v1-2]');assert.equal(await getFill(1),'#ed96b0');
+ assert.equal(await js('window.loomBack()'),true);
+ await click('[data-color-gallery=open]');await click('[data-finished-color-page=endless-v1-1]');
+ assert.equal(await getFill(1),'#a4c9e2');
+ assert.equal(await shown('.quiet-games-color-next'),false);
+ assert.equal(await js('window.loomBack()'),true);
+ // Paginated DOM remains bounded without removing older completed pages.
+ await js('(()=>{for(let n=101;n<=114;n++)localStorage.setItem("loom-quiet-games-coloring-v1:endless-v1-"+n,JSON.stringify({edits:[[0,"#a4c9e2"]],finished:true,completedAt:100+n,updatedAt:100+n}));})()');
+ await js('window.loomBack()');await click('[data-color-gallery=open]');
+ assert.equal(await js('document.querySelectorAll("[data-finished-color-page]").length'),12);
+ await button('More');assert.ok(await shown('[data-finished-color-page=endless-v1-101]'));
+ assert.equal(await js('document.querySelectorAll("[data-finished-color-page]").length'),4);
+ assert.ok(await js('!!localStorage.getItem("loom-quiet-games-coloring-v1:endless-v1-114")'));
+ console.log('Library and Gallery verified: endless progression and pagination, pinch, bounded pan, replay safety, toolbars, offline design art, mode/viewport fit, native Back, true-color preview, reload persistence, continued editing, and return to in progress.');
 }finally{
  ws?.close();
  const closed=new Promise(resolve=>chrome.once('exit',resolve));

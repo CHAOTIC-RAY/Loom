@@ -1,3 +1,4 @@
+import {endlessColoringPage,loadEndlessColorIndex,markEndlessColorLevel,nextEndlessColorLevel,readEndlessColorLevel} from './loom-endless-coloring.js';
 import {mountColorGestures} from './loom-color-gestures.js';
 import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
@@ -353,7 +354,7 @@ async function saveColoringVideo(blob,signal){
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
 }
-function coloringEditor({page,node,add,button,onPlay}){
+function coloringEditor({page,node,add,button,onPlay,onComplete,onNext}){
  let {history,compacted,count,finished,completedAt}=resumeColoring(page),regions=[];
  let color=COLORING[0],action=null,confirmClear=false,gesture=null;
  const palette=uiBoard(node,'quiet-games-palette','Coloring palette');
@@ -387,19 +388,22 @@ function coloringEditor({page,node,add,button,onPlay}){
   if(!count||action)return;
   const next=!finished,stamp=next?Date.now():0;
   const saved=preserveColoring(history,compacted,page,next,stamp);
-  if(saved){finished=next;completedAt=stamp;confirmClear=false}
+  if(saved){finished=next;completedAt=stamp;confirmClear=false;if(finished)onComplete?.()}
   status.textContent=saved?(next?'Finished. See it in your gallery.':'Moved back to Continue coloring.'):'Couldn’t update the gallery on this device.';
   updateTools();
  },'quiet quiet-games-color-finish');
+ const nextDesign=onNext?button('Next design',()=>{if(finished&&!action)onNext()},'quiet quiet-games-color-next'):null;
  const fallback=type?null:node('p','You can watch replays here. Video export isn’t available on this device.','quiet-games-note quiet-games-color-help');
  function storeEdits(){
-  const before=count;
+  const before=count,wasFinished=finished;
   count=applyColoringEdits(history,page).filter(fill=>fill!==BLANK).length;
   if(count===0){finished=false;completedAt=0}
   else if(!finished&&before<page.regions.length&&count===page.regions.length){
    finished=true;completedAt=Date.now();
   }
-  return preserveColoring(history,compacted,page,finished,completedAt);
+  const saved=preserveColoring(history,compacted,page,finished,completedAt);
+  if(saved&&finished&&!wasFinished)onComplete?.();
+  return saved;
  }
  function paint(fills=applyColoringEdits(history,page)){
   regions.forEach((region,i)=>{
@@ -418,6 +422,7 @@ function coloringEditor({page,node,add,button,onPlay}){
   finish.textContent=finished?'Reopen':'Finish';finish.disabled=!count||!!action;
   finish.setAttribute('aria-label',finished?'Move to in progress':'Finish coloring');
   finish.dataset.finished=String(finished);
+  if(nextDesign){nextDesign.hidden=!finished;nextDesign.disabled=Boolean(action);}
   clear.textContent=confirmClear?'Confirm reset':'Reset colors';
   undo.disabled=!history.length||!!action;undo.hidden=false;
 
@@ -470,13 +475,18 @@ function coloringEditor({page,node,add,button,onPlay}){
   }finally{action=null;paint();updateTools()}
  }
  mountArt();
- const controls=add(node('div',null,'quiet-games-color-controls'),undo,clear,finish);
+ const controls=add(node('div',null,'quiet-games-color-controls'),undo,clear,finish,nextDesign);
  const dock=add(node('div',null,'quiet-games-color-dock'),status,controls,palette,historyNote,fallback);
  const view=add(node('div',null,'quiet-games-play quiet-games-color'),paper,dock);
+ if(page.level)view.dataset.endlessColorLevel=String(page.level);
  return {view,actions:[playback,download],stop:()=>{gesture?.destroy();stop()}};
 }
 
 const previewImages=new Map(),coloredPreviews=new Map();
+const rememberPreview=(cache,key,value)=>{
+ cache.delete(key);cache.set(key,value);
+ if(cache.size>36)cache.delete(cache.keys().next().value);
+};
 export function coloringThumbnail(page,fills=null){
  const painted=fills?.some(fill=>fill!==BLANK);
  const signature=painted?fills.join(','):'';
@@ -500,8 +510,8 @@ export function coloringThumbnail(page,fills=null){
  }
  const markup='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><rect width="320" height="320" fill="#fff8ef"/>'+strokes+'</svg>';
  const src='data:image/svg+xml,'+encodeURIComponent(markup);
- if(painted)coloredPreviews.set(page.id,{signature,src});
- else previewImages.set(page.id,src);
+ if(painted)rememberPreview(coloredPreviews,page.id,{signature,src});
+ else rememberPreview(previewImages,page.id,src);
  return src;
 }
 
@@ -521,8 +531,10 @@ function coloringLibrary(deps){
  galleryButton.dataset.colorGallery='open';
  shelf.append(title,galleryButton,filters,list);
  let category='all',selected=null,selectedOrigin='category',editor=null,lastScroll=0,inGallery=false,libraryScroll=0;
+ let galleryPage=0,sessionLevel=1;
+ const galleryPageSize=12;
  const cardMap=new Map(),filterMap=new Map();
- const allCategories=[{id:'all',title:'All pages'},...coloringCategories];
+ const allCategories=[{id:'all',title:'All pages'},{id:'endless',title:'Endless garden'},...coloringCategories];
  for(const group of allCategories){
   const filter=button(group.filter||group.title,()=>{
    category=group.id;drawShelf();filter.focus({preventScroll:true});
@@ -532,44 +544,85 @@ function coloringLibrary(deps){
   filters.append(filter);
  }
  const getProgress=()=>new Map(coloringPages.map(page=>[page.id,resumeColoring(page)]));
+ const endlessIndex=()=>{try{return loadEndlessColorIndex(localStorage,COLOR_HISTORY_KEY)}catch{return []}};
+ function currentLevel(rows){
+  let level=sessionLevel;
+  try{level=Math.max(level,readEndlessColorLevel(localStorage));}catch{}
+  for(const row of rows)level=Math.max(level,row.finished?nextEndlessColorLevel(row.level):row.level);
+  return level;
+ }
+ function unlock(level){
+  sessionLevel=Math.max(sessionLevel,level);
+  try{markEndlessColorLevel(localStorage,sessionLevel);}catch{}
+ }
  const thumbnail=(src,size)=>Object.assign(node('img'),{src,alt:'',loading:'lazy',decoding:'async',width:size,height:size});
  function showGallery(){
   const dialog=root.closest?.('dialog');
-  if(dialog&&!inGallery)libraryScroll=dialog.scrollTop;
+  if(!inGallery){if(dialog)libraryScroll=dialog.scrollTop;galleryPage=0;}
   inGallery=true;root.replaceChildren(gallery);drawGallery();onColorStage(null,null,'gallery');
  }
  function drawGallery(){
   const progress=getProgress(),cards=node('div',null,'quiet-games-color-cards');
-  const completed=coloringPages.filter(page=>progress.get(page.id).finished)
-   .sort((a,b)=>progress.get(b.id).completedAt-progress.get(a.id).completedAt);
+  const completed=[
+   ...coloringPages.filter(page=>progress.get(page.id).finished).map(page=>({page,completedAt:progress.get(page.id).completedAt})),
+   ...endlessIndex().filter(row=>row.finished),
+  ].sort((a,b)=>b.completedAt-a.completedAt);
+  const total=Math.max(1,Math.ceil(completed.length/galleryPageSize));
+  galleryPage=Math.min(galleryPage,total-1);
   cardMap.clear();
   gallery.replaceChildren(node('p',completed.length?'Your finished pages stay here. Open one to make changes.':
-   'Nothing here yet. Tap Finish on any page you’ve started, or fill all its areas.','quiet-games-note'));
+   'Nothing here yet. Tap Finish on any page you have started, or fill all its areas.','quiet-games-note'));
   if(completed.length)gallery.append(cards);
-  for(const page of completed){
-   const {fills}=progress.get(page.id);
+  for(const record of completed.slice(galleryPage*galleryPageSize,(galleryPage+1)*galleryPageSize)){
+   const page=record.page||endlessColoringPage(record.level);
+   const {fills}=progress.get(page.id)||resumeColoring(page);
    const choose=button('',()=>open(page,'gallery'),'quiet-games-color-card');
    choose.dataset.finishedColorPage=page.id;
    choose.setAttribute('aria-label','Open finished '+page.title);
    const preview=add(node('span',null,'quiet-games-color-preview'),thumbnail(coloringThumbnail(page,fills),160));
-   cards.append(add(choose,preview,add(node('span',null,'quiet-games-color-card-copy'),node('strong',page.title))));
+   cards.append(add(choose,preview,add(node('span',null,'quiet-games-color-card-copy'),node('strong',page.title),page.design&&node('span',page.design))));
    cardMap.set('gallery:'+page.id,choose);
   }
+  if(total>1){
+   const move=delta=>{
+    galleryPage+=delta;drawGallery();gallery.querySelector?.('[data-finished-color-page]')?.focus();
+   };
+   const previous=button('Previous',()=>move(-1),'quiet'),next=button('More',()=>move(1),'quiet');
+   previous.disabled=galleryPage<=0;next.disabled=galleryPage>=total-1;
+   gallery.append(add(node('nav',null,'quiet-color-gallery-nav'),previous,node('span',(galleryPage+1)+' / '+total),next));
+  }
+ }
+ function endlessCard(rows){
+  const page=endlessColoringPage(currentLevel(rows)),saved=resumeColoring(page);
+  const start=button('',()=>open(page,'endless'),'quiet quiet-color-endless');
+  start.dataset.endlessColorPage=page.id;
+  start.setAttribute('aria-label',(saved.count?'Continue ':'Start ')+page.title+' in Endless garden');
+  cardMap.set('endless',start);
+  return add(start,thumbnail(coloringThumbnail(page,saved.fills),64),
+   add(node('span',null,'quiet-games-color-card-copy'),node('span','ENDLESS GARDEN'),
+    node('strong',(saved.count?'Continue ':'Start ')+page.title),
+    node('span',page.design+' · '+(saved.count?saved.count+' colored':'A new drawing every round'))),
+   node('span','›','quiet-color-endless-chevron'));
  }
  function drawShelf(){
-  const progress=getProgress();
-  galleryCount.textContent=String([...progress.values()].filter(state=>state.finished).length);
+  const progress=getProgress(),generated=endlessIndex();
+  galleryCount.textContent=String([...progress.values()].filter(state=>state.finished).length+generated.filter(row=>row.finished).length);
   filterMap.forEach((el,id)=>el.setAttribute('aria-pressed',String(id===category)));
   list.replaceChildren();cardMap.clear();
+  if(category==='all'||category==='endless')list.append(endlessCard(generated));
   if(category==='all'){
-   const recent=coloringPages.filter(page=>{const {count,finished}=progress.get(page.id);return count>0&&!finished})
-    .sort((left,right)=>progress.get(right.id).updatedAt-progress.get(left.id).updatedAt).slice(0,4);
+   const recent=[
+    ...coloringPages.filter(page=>{const {count,finished}=progress.get(page.id);return count>0&&!finished})
+     .map(page=>({page,updatedAt:progress.get(page.id).updatedAt})),
+    ...generated.filter(row=>!row.finished),
+   ].sort((left,right)=>right.updatedAt-left.updatedAt).slice(0,4)
+    .map(row=>row.page||endlessColoringPage(row.level));
    if(recent.length){
     const cards=node('div',null,'quiet-games-color-resumes'),heading=node('h4','Continue coloring');
     const section=add(node('section',null,'quiet-games-color-category quiet-games-color-continue'),
      add(node('header',null,'quiet-games-color-category-head'),heading),cards);
     for(const page of recent){
-     const {count,fills}=progress.get(page.id),resume=button('',()=>open(page,'resume'),'quiet-games-color-resume');
+     const {count,fills}=progress.get(page.id)||resumeColoring(page),resume=button('',()=>open(page,'resume'),'quiet-games-color-resume');
      const summary=count+' area'+(count===1?'':'s')+' colored';
      resume.dataset.resumeColorPage=page.id;
      resume.setAttribute('aria-label','Continue '+page.title+', '+summary);
@@ -600,8 +653,15 @@ function coloringLibrary(deps){
   }
  }
  function open(page,origin='category'){
-  const dialog=root.closest?.('dialog');if(dialog)lastScroll=dialog.scrollTop;
-  selected=page;selectedOrigin=origin;editor=coloringEditor({...deps,page});root.replaceChildren(editor.view);
+  const dialog=root.closest?.('dialog');if(dialog&&!editor)lastScroll=dialog.scrollTop;
+  editor?.stop();
+  const next=page.level?nextEndlessColorLevel(page.level):0;
+  selected=page;selectedOrigin=origin;
+  editor=coloringEditor({...deps,page,
+   onComplete:next?()=>unlock(next):null,
+   onNext:next>page.level&&!inGallery?()=>{unlock(next);open(endlessColoringPage(next),'endless')}:null,
+  });
+  root.replaceChildren(editor.view);
   onColorStage(page,null,inGallery?'gallery':'library',editor.actions);
  }
  function back(){
@@ -610,7 +670,7 @@ function coloringLibrary(deps){
    editor.stop();editor=null;
    root.replaceChildren(inGallery?gallery:shelf);
    if(inGallery)drawGallery();else drawShelf();
-   onColorStage(null,cardMap.get(selectedOrigin+':'+selected.id)||cardMap.get('category:'+selected.id),inGallery?'gallery':'library');
+   onColorStage(null,cardMap.get(selectedOrigin+':'+selected.id)||cardMap.get('category:'+selected.id)||(selected.level&&cardMap.get('endless')),inGallery?'gallery':'library');
    if(dialog)dialog.scrollTop=lastScroll;
    selected=null;return true;
   }
