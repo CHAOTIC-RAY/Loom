@@ -1,0 +1,36 @@
+/* Black Cherry, the dark palette chosen for Loom. Color only; no layout changes. */
+:root[data-theme=dark] {
+  --paper:#1a101b;
+  --white:#2d1c2b;
+  --ink:#ffeff7;
+  --quiet:#e2bcd3;
+  --rule:#765269;
+  --plum:#ffc5df;
+  --rose:#4c2742;
+  --sage:#2c3a33;
+  --gold:#453527;
+  --lav:#3a293f;
+  --accent:#ffafd3;
+  --night-raised:#3a2638;
+  --night-on-accent:#371326;
+  --loom-blossom:#542843;
+  --loom-blossom-soft:#40283c;
+  --loom-blossom-line:#885776;
+  --loom-day-fill:#f9b5d3;
+  --loom-day-ink:#3e1b2c;
+  --loom-day-line:#e1a1c5;
+  --loom-halo:#d779a9;
+  --loom-ground:#140a14;
+  --loom-dot:#f8a9ce;
+}
+
+:root[data-theme=dark] .eyebrow {color:var(--quiet)}
+:root[data-theme=dark] :focus-visible {outline-color:var(--accent)}
+:root[data-theme=dark] #tabs {background-color:#251724}
+:root[data-theme=dark] #tabs[data-layout=center] {background-color:transparent}
+:root[data-theme=dark] .greeting-cycle {border-color:#a47091}
+:root[data-theme=dark] #app:has(>#main[data-page=Today])::before {
+  background:radial-gradient(ellipse at 69% 23%,#a745815f,transparent 61%),
+    radial-gradient(ellipse at 20% 42%,#662c6953,transparent 70%),
+    radial-gradient(ellipse at 79% 75%,#bb547350,transparent 67%);
+}
