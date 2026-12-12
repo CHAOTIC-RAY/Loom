@@ -879,6 +879,8 @@ public final class Main extends Activity {
   if(intent==null)return;
   if(LoomPartnerMemoryWidget.OPEN.equals(intent.getAction()))partnerMemoryRouteRequest.set("camera");
   else if(LoomPartnerMemoryWidget.OPEN_PHOTO.equals(intent.getAction()))partnerMemoryRouteRequest.set("latest");
+  // A widget action only opens the foreground confirmation sheet. Intents never send.
+  else if(LoomPartnerMemoryWidget.OPEN_NUDGE.equals(intent.getAction()))partnerMemoryRouteRequest.set("nudge");
  }
  private void offerPartnerMemoryRoute(){
   final String destination=partnerMemoryRouteRequest.get();

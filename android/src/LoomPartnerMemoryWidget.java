@@ -21,6 +21,7 @@ import java.io.IOException;
 public abstract class LoomPartnerMemoryWidget extends AppWidgetProvider {
  static final String OPEN="com.chaosstudio.loom.OPEN_PARTNER_MEMORY";
  static final String OPEN_PHOTO="com.chaosstudio.loom.OPEN_PARTNER_MEMORY_PHOTO";
+ static final String OPEN_NUDGE="com.chaosstudio.loom.OPEN_PARTNER_NUDGE";
  static final int MAX_INPUT=120*1024, MAX_SIDE=512, RENDER_SIDE=320;
  private static final int MAX_ENCODED=((MAX_INPUT+2)/3)*4;
  public static final class Polaroid extends LoomPartnerMemoryWidget {
@@ -143,6 +144,13 @@ public abstract class LoomPartnerMemoryWidget extends AppWidgetProvider {
    PendingIntent openPhoto=PendingIntent.getActivity(c,id,detail,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    v.setOnClickPendingIntent(photo,openPhoto);
   }else v.setOnClickPendingIntent(photo,open);
+  int nudge=rid(c,"id","partner_memory_widget_nudge");
+  if(nudge!=0){
+   // No connection identity, code, or key is attached. This click only opens Loom.
+   Intent compose=new Intent(c,Main.class).setAction(OPEN_NUDGE).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+   PendingIntent openNudge=PendingIntent.getActivity(c,id,compose,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+   v.setOnClickPendingIntent(nudge,openNudge);
+  }
   m.updateAppWidget(id,v);
  }
  @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){

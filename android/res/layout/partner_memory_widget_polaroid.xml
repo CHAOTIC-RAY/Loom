@@ -15,6 +15,10 @@
    android:layout_marginEnd="3dp" android:layout_marginTop="3dp" android:layout_gravity="end|top" android:padding="9dp"
    android:src="@drawable/partner_memory_widget_camera" android:background="@drawable/partner_memory_widget_camera_badge"
    android:contentDescription="@string/partner_memory_widget_open"/>
+  <TextView android:id="@+id/partner_memory_widget_nudge" android:layout_width="48dp" android:layout_height="48dp"
+   android:layout_gravity="start|bottom" android:gravity="center" android:textSize="18sp"
+   android:text="@string/partner_memory_widget_wave_label" android:background="@drawable/partner_memory_widget_camera_badge"
+   android:contentDescription="@string/partner_memory_widget_nudge" android:importantForAccessibility="yes"/>
  </FrameLayout>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
   android:layout_marginTop="6dp" android:gravity="center" android:fontFamily="sans-serif-medium"

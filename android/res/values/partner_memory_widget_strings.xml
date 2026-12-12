@@ -9,4 +9,6 @@
  <string name="partner_memory_widget_polaroid_caption">MEMORIES</string>
  <string name="partner_memory_widget_film_caption">◼ MEMORIES ◼</string>
  <string name="partner_memory_widget_pixel_caption">★ MEMORIES ★</string>
+ <string name="partner_memory_widget_wave_label">👋</string>
+ <string name="partner_memory_widget_nudge">Thinking of you. Opens Loom to confirm.</string>
 </resources>
