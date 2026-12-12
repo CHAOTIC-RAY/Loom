@@ -1,4 +1,6 @@
 import {clipCipherMaxChars,clipResponseLimit,packMemoryClip,unpackMemoryClip} from './loom-partner-memory-clip.js';
+import {enclosureActions,enclosureReadCap,sealOpenWhenEnclosure,readOpenWhenEnclosureTheme,openOpenWhenEnclosure} from './loom-open-when-enclosure.js';
+import {flattenedMemoryJPEG} from './loom-memory-jpeg.js';
 import {momentKinds,sealPartnerMoment,openPartnerMoment,validateMoment} from './loom-connected-moment-model.js';
 const encoder=new TextEncoder(), maximumDimension=1200;
 export const partnerMemoryPhotoMaxBytes=192*1024;
@@ -30,54 +32,7 @@ async function material(p,label){
 }
 const cryptoKey=async(p,role,usage,kind='photo')=>crypto.subtle.importKey('raw',await material(p,kind+' encryption '+role),'AES-GCM',false,[usage]);
 const access=async p=>enc(await material(p,'photo recipient relay authorization'));
-/** Accept only flattened camera/editor JPEGs, not original images with EXIF/geotags. */
-function flattenedJpeg(bytes,{stripCanvasProfile=false}={}){
- const n=bytes.length;
- if(n<16||n>partnerMemoryPhotoMaxBytes||bytes[0]!==255||bytes[1]!==216||bytes[n-2]!==255||bytes[n-1]!==217)return false;
- let sizeSeen=false,profile=null;
- const at=i=>bytes[i]*256+bytes[i+1];
- for(let i=2;i<n-3;){
-  const start=i;
-  if(bytes[i++]!==255)return false;
-  while(i<n&&bytes[i]===255)i++;
-  const marker=bytes[i++];
-  if(i+2>=n)return false;
-  const size=at(i),end=i+size;
-  if(size<2||end>n-2)return false;
-  if(marker===0xda){
-   if(!sizeSeen||size<6||end>=n-2)return false;
-   // Loom exports a single baseline scan. No app/comment segments after it.
-   for(let j=end;j<n-1;j++){
-    if(bytes[j]!==255)continue;
-    const marker=bytes[++j];
-    if(marker===217){
-     if(j!==n-1)return false;
-     if(!profile)return bytes;
-     const clean=new Uint8Array(n-(profile.end-profile.start));
-     clean.set(bytes.subarray(0,profile.start));clean.set(bytes.subarray(profile.end),profile.start);
-     return clean;
-    }
-    if(marker!==0&&(marker<208||marker>215))return false;
-   }
-   return false;
-  }
-  if(marker===0xc0){
-   if(size<11||sizeSeen||bytes[i+2]!==8)return false;
-   const h=at(i+3),w=at(i+5),channels=bytes[i+7];
-   if(!w||!h||w>maximumDimension||h>maximumDimension||![1,3].includes(channels)||size!==8+channels*3)return false;
-   sizeSeen=true;
-  }else if(marker===0xe2&&stripCanvasProfile&&!profile&&!sizeSeen&&size>=16&&size<=8192){
-   // Some Chrome versions add the default canvas sRGB profile. Discard rather than relay it.
-   if(String.fromCharCode(...bytes.subarray(i+2,i+14))!=='ICC_PROFILE\0'||bytes[i+14]!==1||bytes[i+15]!==1)return false;
-   profile={start,end};
-  }else if(marker===0xe0){
-   // Tiny JFIF format header only, no embedded thumbnail.
-   if(size!==16||bytes[i+2]!==74||bytes[i+3]!==70||bytes[i+4]!==73||bytes[i+5]!==70||bytes[i+6]!==0||bytes[i+14]!==0||bytes[i+15]!==0)return false;
-  }else if(![0xc4,0xdb,0xdd].includes(marker))return false;
-  i=end;
- }
- return false;
-}
+const flattenedJpeg=(bytes,opts)=>flattenedMemoryJPEG(bytes,{...opts,maxBytes:partnerMemoryPhotoMaxBytes,maxDimension:maximumDimension});
 export async function encryptMemoryPhoto(p,role,id,blob){
  const aad=identity(p,role,id);
  if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size>partnerMemoryPhotoMaxBytes)
@@ -162,7 +117,7 @@ async function defaultExchange(action,pair,owner,fields={}){
    const r=await fetch(isClip?'/api/partner-clips':'/api/partner-photos',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
     signal:AbortSignal.timeout(12_000),headers:{'Content-Type':'application/json',...scope},
     body:JSON.stringify(isClip?fields:{action,slot:pair.slot,owner,...fields})});
-   status=r.status;data=await responseJson(r,action==='clips-read'?clipResponseLimit:action==='photos-read'?responseLimit:action==='photos-moment-read'?4608:2048);
+   status=r.status;data=await responseJson(r,action==='clips-read'?clipResponseLimit:action==='photos-read'?responseLimit:action===enclosureActions.read?enclosureReadCap:action==='photos-moment-read'?4608:2048);
   }
  }catch{throw Error('Could not connect to photo sharing. Check your connection and try again.');}
  if(status<200||status>=300||!data||typeof data!=='object'||Array.isArray(data)){
@@ -264,6 +219,52 @@ export function createPartnerMemoriesClient({getPair,exchange=defaultExchange}){
     assertCurrent(p.pair);rows.push({id,kind,data,createdAt,direction:'received'});
    }
    return rows;
+  },
+
+  async prepareEnclosure(id,data){
+   const p=await active();
+   const envelope=await sealOpenWhenEnclosure(p.pair,p.role,id,data);
+   assertCurrent(p.pair);
+   return Object.freeze({id,kind:'open-when',theme:data.theme,envelope:Object.freeze(envelope)});
+  },
+  async sendEnclosure(draft){
+   const p=await active();
+   const theme=await readOpenWhenEnclosureTheme(p.pair,p.role,draft?.id,draft?.envelope);
+   if(theme!==draft.theme)throw Error('This sealed draft no longer belongs to the connection.');
+   const result=await run(p,enclosureActions.send,{iv:draft.envelope.iv,ciphertext:draft.id+'.'+draft.envelope.ciphertext});
+   if(result?.ok!==true||!Number.isSafeInteger(result.createdAt)||result.createdAt<=0)
+    throw Error('Loom could not confirm this sealed note was sent.');
+   return {...draft,direction:'sent',createdAt:result.createdAt};
+  },
+  async openEnclosure(row){
+   const p=await active();
+   if(!['sent','received'].includes(row?.direction))throw Error('This sealed note is unavailable.');
+   const sender=row.direction==='received'?other(p.role):p.role;
+   const result=await openOpenWhenEnclosure(p.pair,sender,row.id,row.envelope);
+   assertCurrent(p.pair);
+   if(result.theme!==row.theme)throw Error('This sealed note could not be verified.');
+   return result;
+  },
+  async receiveEnclosures(){
+   const p=await active();let list;
+   try{list=await run(p,enclosureActions.list);}
+   catch(error){if(['photos_not_configured','invalid_request','photos_not_enabled'].includes(error?.code)||error?.status===412||error?.status===404)return [];throw error;}
+   if(!Array.isArray(list?.items)||list.items.length>15||list.items.some(x=>typeof x?.id!=='string'||!idRe.test(x.id)||
+      x.kind!=='open-when'||!Number.isSafeInteger(x.createdAt)||x.createdAt<=0)||
+      new Set(list.items.map(x=>x.id)).size!==list.items.length)throw Error('Could not check for sealed notes.');
+   const rows=[];
+   for(const {id,createdAt} of list.items.slice(0,4)){
+    let record;try{record=await run(p,enclosureActions.read,{ciphertext:id});}catch(error){if(error?.status===404)continue;throw error;}
+    let theme;try{theme=await readOpenWhenEnclosureTheme(p.pair,other(p.role),id,record.envelope);}catch{continue;}
+    assertCurrent(p.pair);
+    // Only the hint is opened here. IndexedDB receives ciphertext, not the attachment or note body.
+    rows.push({id,kind:'open-when',theme,envelope:record.envelope,createdAt,direction:'received'});
+   }
+   return rows;
+  },
+  async ackEnclosure(id){
+   if(typeof id!=='string'||!idRe.test(id))throw Error('Invalid sealed note.');
+   if((await run(await active(),enclosureActions.ack,{ciphertext:id}))?.ok!==true)throw Error('Could not confirm the saved sealed note.');
   },
   async ackMoment(id){
    if(typeof id!=='string'||!idRe.test(id))throw Error('Invalid partner moment.');

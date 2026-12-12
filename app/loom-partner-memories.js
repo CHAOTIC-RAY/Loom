@@ -169,7 +169,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    for(const item of [...group.received,...group.sent])tiles.append(memoryTile(item));
    shelf.append(add(row,tiles));
   }
-  if(moments&&state.ready){momentsView=renderConnectedMoments({moments,role,displayedNudges,events:momentRows,media:state.rows??[],onPhoto:openPhoto,onChanged:()=>refreshMoments(false),canSend:()=>!stopped&&!busy&&samePair()&&state.ready});body.append(momentsView.root)}
+  if(moments&&state.ready){momentsView=renderConnectedMoments({moments,role,displayedNudges,stickers:partnerMemoryStickerGroups,events:momentRows,media:state.rows??[],onPhoto:openPhoto,onChanged:()=>refreshMoments(false),canSend:()=>!stopped&&!busy&&samePair()&&state.ready});body.append(momentsView.root)}
   add(body,shelf,state.enabled&&widgetSettings());
  }
  async function action(fn,done){

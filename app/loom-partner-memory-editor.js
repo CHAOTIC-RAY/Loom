@@ -10,7 +10,7 @@ const pens=[
 ];
 const MAX_STICKERS=20,MAX_STROKES=48,MAX_POINTS=400;
 
-export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,onBack,takePhoto,replyTo=null}={}) {
+export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,onBack,takePhoto,replyTo=null,attachmentMode=null,attachmentLimit}={}) {
   if (!mount?.ownerDocument || typeof onSend!=='function') throw TypeError('The photo editor needs a mount and send callback.');
   const doc=mount.ownerDocument,win=doc.defaultView;
   const el=(tag,text,cls)=>{
@@ -23,8 +23,11 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
   };
   const root=el('dialog',null,'loom-memory-editor');
   const header=el('header',null,'loom-memory-editor-header');
-  const heading=el('h2','Shared moments');heading.id='loom-memory-compose-title';root.setAttribute('aria-labelledby',heading.id);
-  const eyebrow=el('p',replyTo?'LOOM · REPLY':'LOOM · MEMORIES','loom-memory-editor-kicker');
+  const doodle=attachmentMode==='doodle';
+  const cameraTitle=attachmentMode?'Prepare a sealed photo':'Shared moments';
+  const draftTitle=attachmentMode?(doodle?'Draw a sealed doodle':'Make the sealed photo yours'):'Make it yours';
+  const heading=el('h2',cameraTitle);heading.id='loom-memory-compose-title';root.setAttribute('aria-labelledby',heading.id);
+  const eyebrow=el('p',attachmentMode?'LOOM · OPEN WHEN':replyTo?'LOOM · REPLY':'LOOM · MEMORIES','loom-memory-editor-kicker');
   const title=el('div',null,'loom-memory-editor-title');title.append(eyebrow,heading);
   root.dataset.phase='camera';
   heading.tabIndex=-1;
@@ -43,7 +46,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
     if(clipSending)return;
     disposeClip?.();disposeClip=null;
     if(photo){leaveCamera();return;}
-    root.dataset.phase='camera';heading.textContent='Shared moments';
+    root.dataset.phase='camera';heading.textContent=cameraTitle;
     camera.frame.hidden=false;void camera.open();
   };
   function prepareClip(item){
@@ -57,6 +60,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
     },say,item,back:closeClip});
   }
   const camera=createMemoryCamera({root,doc,el,button,takePhoto,ready:prepare,say,onMemories:()=>onBack?.(),onClip:onSendClip?prepareClip:null});
+  if(attachmentMode)camera.frame.querySelector('.loom-memory-camera-gallery')?.setAttribute('hidden','');
   const stage=el('div',null,'loom-memory-stage');stage.append(canvas);
   const edit=el('section',null,'loom-memory-edit');edit.hidden=true;
   const actions=el('div',null,'loom-memory-actions');
@@ -65,12 +69,12 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
   const undo=button('Undo',undoLast);
   const retake=button('Change photo',()=>{
     captureOpen=true;camera.frame.hidden=false;edit.hidden=true;root.dataset.phase='camera';
-    heading.textContent='Shared moments';root.scrollTop=0;retake.setAttribute('aria-expanded','true');
+    heading.textContent=cameraTitle;root.scrollTop=0;retake.setAttribute('aria-expanded','true');
     heading.focus({preventScroll:true});void camera.open();
   });
   function enterDraft(){
     camera.stop();camera.frame.hidden=true;captureOpen=false;
-    edit.hidden=false;root.dataset.phase='edit';heading.textContent='Make it yours';root.scrollTop=0;
+    edit.hidden=false;root.dataset.phase='edit';heading.textContent=draftTitle;root.scrollTop=0;
   }
   function leaveCamera(){
     if(disposeClip){closeClip();return;}
@@ -80,7 +84,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
   }
   retake.setAttribute('aria-expanded','false');
   actions.append(penBtn,stickerBtn,undo,retake);
-  const description=el('p','Send it as-is, or make it yours first.','loom-memory-edit-hint');
+  const description=el('p',attachmentMode?'Add it to your note when you’re ready. Nothing sends yet.':'Send it as-is, or make it yours first.','loom-memory-edit-hint');
   description.id='loom-memory-edit-hint';
   const tray=el('div',null,'loom-memory-tray');
   const palette=el('div',null,'loom-memory-palette');palette.setAttribute('aria-label','Charcoal colors');
@@ -130,12 +134,18 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
   placedPicker.addEventListener('change',()=>{selected=Number(placedPicker.value)||null;sync();paint();});
   active.append(placedPicker,sizeLabel,move);
   stickerTools.append(active);tray.append(penTools,stickerTools);
-  const send=button('Done & send',()=>void sendPhoto(),'primary loom-memory-send');
+  const sendLabel=attachmentMode?'Add to note':'Done & send';
+  const send=button(sendLabel,()=>void sendPhoto(),'primary loom-memory-send');
   const footer=el('footer',null,'loom-memory-editor-footer');footer.append(send);
   edit.append(stage,actions,description,tray,footer);
-  root.append(edit,status);doc.body.append(root);root.showModal();
+  root.append(edit,status);(attachmentMode?mount:doc.body).append(root);root.showModal();
   showGroup(0);
-  heading.focus({preventScroll:true});void camera.open();
+  if(doodle){
+    retake.hidden=true;camera.frame.hidden=true;
+    const blank=doc.createElement('canvas');blank.width=blank.height=480;
+    const ctx=blank.getContext('2d');ctx.fillStyle='#fff4e3';ctx.fillRect(0,0,480,480);
+    prepare(blank);
+  }else {heading.focus({preventScroll:true});if(!attachmentMode)void camera.open();}
 
   function showGroup(i){
     groupButtons.forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)));
@@ -156,7 +166,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
     photo=next;ink=newLayer(doc,next);canvas.width=photo.width;canvas.height=photo.height;
     canvas.style.setProperty('--photo-ratio',String(photo.width/photo.height));
     camera.frame.hidden=true;captureOpen=false;
-    enterDraft();strokes=[];placed=[];selected=null;history=[];live=gesture=null;mode='none';
+    enterDraft();strokes=[];placed=[];selected=null;history=[];live=gesture=null;mode=doodle?'pen':'none';
     say('');sync();paint();heading.focus({preventScroll:true});
   }
   function findSelected(){return placed.find(s=>s.key===selected);}
@@ -194,7 +204,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
     active.hidden=!placed.length;sizeLabel.hidden=move.hidden=!s;
     if(s&&!size.hasAttribute('data-adjusting'))size.value=String(Math.round(Math.max(s.w,s.h)/Math.min(photo.width,photo.height)*100));
     undo.disabled=!history.length||sending;retake.disabled=sending;send.disabled=sending;
-    send.textContent=sending?'Sending…':'Done & send';
+    send.textContent=sending?(attachmentMode?'Preparing…':'Sending…'):sendLabel;
     retake.setAttribute('aria-expanded',String(captureOpen));
   }
   function paint(){
@@ -281,14 +291,15 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,on
   });
   async function sendPhoto(){
     if(sending||!photo||gesture)return;
+    if(doodle&&!strokes.length&&!placed.length){say('Draw something or add a sticker first.');return;}
     camera.stop();camera.frame.hidden=true;captureOpen=false;
     sending=true;sync();tray.inert=actions.inert=true;
     say('Preparing your photo…');
     try{
-      const blob=await exportMemory(doc,{photo,ink,stickers:placed});
+      const blob=await exportMemory(doc,{photo,ink,stickers:placed},attachmentLimit?{limit:attachmentLimit}:undefined);
       if(disposed)return;
       await onSend(blob,{replyTo});
-      if(!disposed)say('Sent to your partner.');
+      if(!disposed)say(attachmentMode?'Added to your note.':'Sent to your partner.');
     }catch(e){if(!disposed)say(e?.message||'This photo could not be sent. Please try again.');}
     finally{if(!disposed){sending=false;tray.inert=actions.inert=false;sync();}}
   }

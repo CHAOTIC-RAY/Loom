@@ -8,10 +8,11 @@ import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const url='http://127.0.0.1:4528/';
-const port=39672;
+const httpPort=process.env.LOOM_MOMENTS_QA_PORT||'4527';
+const port=Number(process.env.LOOM_MOMENTS_CDP_PORT||39671);
+const url='http://127.0.0.1:'+httpPort+'/';
 const prof=await mkdtemp(path.join(os.tmpdir(),'loom-date-qa-'));
-const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:'4528'},stdio:'ignore',windowsHide:true});
+const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:httpPort},stdio:'ignore',windowsHide:true});
 const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
 async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
 let cdp;
@@ -67,7 +68,7 @@ try{
   const labelled=async(text,parent='.loom-partner-dates')=>evalJs('Array.from(document.querySelectorAll('+JSON.stringify(parent+' button')+')).find(b=>b.textContent.trim()==='+JSON.stringify(text)+').click()');
   await loaded('Today'); await until(()=>relayData.get('share'),'Owner did not establish pairing'); await pause(180);
   await tap('[data-tab=Tools]');await loaded('Tools');await tap('[data-tool=memories]');await loaded('PartnerMemories');
-  const mem=label=>labelled(label,'.loom-memory');
+  const mem=label=>evalJs('Array.from(document.querySelectorAll(".loom-memory button,.loom-memory-editor[open] button")).find(b=>b.getClientRects().length&&b.textContent.trim()==='+JSON.stringify(label)+').click()');
   const tile=name=>evalJs('Array.from(document.querySelectorAll(".loom-memory-tile span")).some(e=>e.textContent==='+JSON.stringify(name)+')');
   const has=text=>evalJs('document.querySelector(".loom-memory")?.textContent.includes('+JSON.stringify(text)+')');
   await until(()=>has('Turn on Memories'),'Owner consent not visible');assert.equal(await has('Take a photo'),false);
@@ -79,7 +80,7 @@ try{
   await mem('Turn on Memories');await until(()=>has('Take a photo'),'Partner could not opt in');
   await mem('Take a photo');console.log('Opening partner camera.');await until(()=>evalJs('!!document.querySelector(".loom-memory-camera input[type=file]")'),'Editor did not load');
   await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-camera input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
-  await until(()=>evalJs('!![...document.querySelectorAll(".loom-memory-editor button")].find(b=>b.textContent==="Done & send"&&!b.hidden&&!b.disabled)'),'Send control did not appear');
+  await until(()=>evalJs('!![...document.querySelectorAll(".loom-memory-editor button")].find(b=>b.textContent==="Done & send"&&b.getClientRects().length>0&&!b.disabled)'),'Send control did not appear');
   if(process.env.LOOM_TEST_STICKER_FIXTURE!=='1'){
    await mem('Stickers');
    for(const group of ['Pia','Ember','Together']){
@@ -122,7 +123,36 @@ try{
   assert.equal(nudgeOnRelay(),0,'Reconnect must not send a pending nudge');
   await confirmNudge();
   await until(()=>nudgeOnRelay()===1,'Nudge did not reach relay after explicit trusted confirmation');
+  await until(()=>evalJs('!document.querySelector(".loom-nudge-sheet[open]")'),'Nudge confirmation did not finish');
   assert.equal(JSON.stringify(relayData.get('connected-moments-v1')).includes('A small synthetic note.'),false);
+ if(process.env.LOOM_TEST_SEALED_MEDIA==='1'){
+   async function createEnclosure(theme,kind,text){
+    await until(async()=>{if(await evalJs('!!document.querySelector(".loom-connected-envelope[open] textarea")'))return true;await mem('Write an Open When note');return false},'Compose did not open');
+    await evalJs('(()=>{const d=document.querySelector(".loom-connected-envelope");d.querySelector("select").value='+JSON.stringify(theme)+';d.querySelector("textarea").value='+JSON.stringify(text)+';})()');
+    await mem(kind==='photo'?'Attach a photo':'Draw a doodle');
+    await until(()=>evalJs('!!document.querySelector(".loom-connected-envelope .loom-memory-editor[open]")'),'Enclosure editor did not show');
+    if(kind==='photo'){
+     await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#b34d8b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(ok=>c.toBlob(ok,"image/jpeg",.87));const dt=new DataTransfer();dt.items.add(new File([b],"sealed-sample.jpg",{type:"image/jpeg"}));const input=document.querySelector(".loom-connected-envelope input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
+    }else{
+     const spot=await evalJs('(()=>{const c=document.querySelector(".loom-connected-envelope canvas");c.scrollIntoView({block:"center"});const r=c.getBoundingClientRect();return {x:Math.round(r.left+r.width*.42),y:Math.round(r.top+r.height*.43)};})()');
+     await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...spot});
+     await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:spot.x+22,y:spot.y+18});
+     await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:spot.x+22,y:spot.y+18});
+    }
+    await until(()=>evalJs('Array.from(document.querySelectorAll(".loom-connected-envelope .loom-memory-editor button")).some(b=>b.textContent==="Add to note"&&b.getClientRects().length>0&&!b.disabled)'),'Could not finish draft attachment');
+    const before=[...relayData.keys()].filter(x=>x.startsWith('open-when-sealed:')).length;
+    await mem('Add to note');
+    await until(()=>evalJs('!!document.querySelector(".loom-connected-attachment-preview img")'),'No attachment preview');
+    assert.equal([...relayData.keys()].filter(x=>x.startsWith('open-when-sealed:')).length,before);
+    await mem('Seal and send');
+    await until(()=>[...relayData.keys()].filter(x=>x.startsWith('open-when-sealed:')).length===before+1,'Explicit Seal and send did not reach relay');
+    await until(()=>evalJs('!document.querySelector(".loom-connected-envelope")'),'Compose did not close');
+    assert.equal(JSON.stringify([...relayData]).includes(text),false);
+    assert.equal(await evalJs('document.querySelectorAll(".loom-memory-tile").length'),1);
+   }
+   await createEnclosure('miss-me','photo','Synthetic sealed photo note');
+   await createEnclosure('small-win','doodle','Synthetic sealed doodle note');
+ }
   await evalJs('localStorage.removeItem("loom-partner-reader-v1")');await send('Page.navigate',{url});await loaded('Today');
   await tap('[data-tab=Tools]');await tap('[data-tool=memories]');await loaded('PartnerMemories');
   await until(()=>tile('From your partner'),'Owner did not save the received photo');
@@ -133,7 +163,26 @@ try{
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   assert.equal(await evalJs('getComputedStyle(document.querySelector(".loom-nudge-wave")).animationName'),'none');
   assert.equal(await has('A small synthetic note.'),false);
-  await tap('.loom-connected-note-preview');
+ if(process.env.LOOM_TEST_SEALED_MEDIA==='1'){
+  assert.equal(await has('Synthetic sealed photo note'),false);
+  assert.equal(await has('Synthetic sealed doodle note'),false);
+  assert.equal(await evalJs('!!document.querySelector(".loom-sealed-enclosure-photo")'),false);
+  const rows=await evalJs('(async()=>{const m=await import("/loom-connected-moments.js");return m.createConnectedMomentsStore().list('+JSON.stringify('owner:'+pair.slot)+').then(rs=>rs.filter(x=>x.theme).map(x=>({theme:x.theme,encrypted:!!x.envelope,plaintext:!!x.data,opened:!!x.opened})));})()');
+  assert.equal(rows.length,2);assert.ok(rows.every(x=>x.encrypted&&!x.plaintext&&!x.opened));
+  for(const [theme,text,alt] of [['Open when you miss me','Synthetic sealed photo note','A photo sealed with this note'],['Open when you have a small win','Synthetic sealed doodle note','A doodle sealed with this note']]){
+   await until(()=>has('Sealed: '+theme),'Sealed preview did not render');
+   await mem('Sealed: '+theme);
+   await until(()=>has(text),'Body did not render after opening: '+text);
+   assert.equal(await evalJs('document.querySelector(".loom-sealed-enclosure-photo")?.alt'),alt);
+   await until(()=>evalJs('document.querySelector(".loom-sealed-enclosure-photo")?.naturalWidth>0'),'Sealed image could not decode');
+   await mem('Close');
+   await until(()=>evalJs('!document.querySelector(".loom-sealed-enclosure-photo")'),'Opened artwork persisted outside viewer');
+  }
+  assert.equal(await evalJs('document.querySelectorAll(".loom-memory-tile").length'),1);
+  assert.equal([...relayData.keys()].filter(x=>x.startsWith('open-when-sealed:')).length,0);
+ }
+
+  await evalJs('Array.from(document.querySelectorAll(".loom-connected-note-preview")).find(b=>b.textContent.endsWith("Open after your shift")).click()');
   assert.equal(await has('A small synthetic note.'),true);
   await evalJs('document.querySelector(".loom-connected-envelope").close()');
   await until(()=>evalJs('!document.querySelector(".loom-connected-envelope")'),'Envelope did not close');
@@ -141,7 +190,7 @@ try{
   await evalJs('window.loomBack()');await until(()=>evalJs('!document.querySelector(".loom-memory-photo")'),'Viewer did not close');
   await tap('.loom-memory-tile');await mem('Reply with photo');
   await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-camera input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
-  await until(()=>evalJs('!![...document.querySelectorAll(" .loom-memory-editor button")].find(b=>b.textContent==="Done & send"&&!b.hidden&&!b.disabled)'),'Reply Send did not appear');
+  await until(()=>evalJs('!![...document.querySelectorAll(" .loom-memory-editor button")].find(b=>b.textContent==="Done & send"&&b.getClientRects().length>0&&!b.disabled)'),'Reply Send did not appear');
   await tap('.loom-memory-send');await until(()=>has('Two sides of the same moment'),'Photo reply did not pair on this device');
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
   assert.equal(await evalJs('document.documentElement.scrollWidth'),320);

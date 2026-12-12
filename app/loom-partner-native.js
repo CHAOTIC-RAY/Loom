@@ -1,4 +1,5 @@
 import {clipResponseLimit} from './loom-partner-memory-clip.js';
+import {enclosureActions,enclosureReadCap} from './loom-open-when-enclosure.js';
 const pending=new Map();
 const deadline=16000;
 const failure=()=>Error(navigator.onLine===false?'Connect to the internet to use partner sharing.':'Partner sharing is unavailable right now.');
@@ -21,7 +22,7 @@ function nativeRequest(action,slot,owner='',iv='',ciphertext='',resumeOnly=false
   const id=crypto.randomUUID();
   const cancel=()=>{pending.delete(id);clearTimeout(timer);no(failure())};
   const timer=setTimeout(cancel,deadline);
-  pending.set(id,{ok,no,timer,cap:action==='clips-read'?clipResponseLimit:action==='photos-read'?262678:action==='photos-moment-read'?4608:action.startsWith('dates-')?61024:action.startsWith('quiz-')?4096:2048});
+  pending.set(id,{ok,no,timer,cap:action==='clips-read'?clipResponseLimit:action==='photos-read'?262678:action===enclosureActions.read?enclosureReadCap:action==='photos-moment-read'?4608:action.startsWith('dates-')?61024:action.startsWith('quiz-')?4096:2048});
   try{if(window.LoomAndroid.requestPartnerShare(id,action,slot,owner,iv,ciphertext,resumeOnly)!==true)cancel()}
   catch{cancel()}
  });

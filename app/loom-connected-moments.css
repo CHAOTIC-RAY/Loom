@@ -22,3 +22,9 @@
 .loom-nudge-status:empty{display:none}
 .loom-nudge-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-block-start:.7rem}
 .loom-nudge-actions button{min-inline-size:5rem;min-block-size:44px}
+.loom-connected-form[hidden]{display:none}
+.loom-connected-attachment-actions{display:flex;flex-wrap:wrap;gap:.22rem}
+.loom-connected-attachment-preview,.loom-sealed-enclosure-photo{margin-block:.6rem}
+.loom-connected-attachment-preview img,.loom-sealed-enclosure-photo{display:block;max-inline-size:100%;max-block-size:44vh;object-fit:contain;border-radius:.8rem}
+.loom-connected-attachment-preview img{max-block-size:8.5rem}
+.loom-connected-envelope .loom-memory-editor button{margin:0}
