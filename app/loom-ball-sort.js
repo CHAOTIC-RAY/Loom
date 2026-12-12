@@ -6,38 +6,45 @@ const colors=[
  ['Peach','\u25b2'],['Teal','\u271a']
 ];
 
+export function topBallStack(tube){
+ const color=tube?.at(-1);
+ if(color===undefined)return 0;
+ let size=1;
+ while(tube[tube.length-size-1]===color)size++;
+ return size;
+}
+
 export function moveBall(board,from,to){
  if(from===to)return null;
  const source=board[from],target=board[to],color=source?.at(-1);
  if(color===undefined||!target||target.length>=tubeCapacity||(target.length&&target.at(-1)!==color))return null;
+ const size=Math.min(topBallStack(source),tubeCapacity-target.length);
  const next=board.slice();
- next[from]=source.slice(0,-1);next[to]=[...target,color];
+ next[from]=source.slice(0,-size);next[to]=[...target,...source.slice(-size)];
  return next;
 }
 const complete=tube=>tube.length===tubeCapacity&&tube.every(color=>color===tube[0]);
 export const ballSortSolved=board=>board.every(tube=>!tube.length||complete(tube));
 
-// Every ball above a tube's original bottom run must move at least once.
+// Every original run above the bottom must move at least once; of the
+// bottom runs, at most one per color can stay in its original tube.
 export function ballSortMoveFloor(board){
- const longest=[];
- let balls=0;
+ let runs=0;
+ const bottom=new Set();
  for(const tube of board){
   if(!tube.length)continue;
-  const split=tube.findIndex(ball=>ball!==tube[0]);
-  const run=split<0?tube.length:split;
-  // Only one tube starting with this color can keep its bottom run.
-  longest[tube[0]]=Math.max(longest[tube[0]]??0,run);
-  balls+=tube.length;
+  bottom.add(tube[0]);runs++;
+  for(let i=1;i<tube.length;i++)if(tube[i]!==tube[i-1])runs++;
  }
- return balls-longest.reduce((sum,run)=>sum+run,0);
+ return runs-bottom.size;
 }
 
 export function makeBallSort(round=0){
  round=safeRound(round);
  const count=round===0?3:round===1?4:round<5?5:round<10?6:round<17?7:8;
  const random=gameRandom(round,0x51b8a11);
- if(round===0)return scramble(count,6,random);
- const target=count===4?10:count===5?13:2*count+3;
+ if(round===0)return {board:[[0,0],[1,1,2],[2,2,2,1],[],[0,0,1]],solution:[[1,3],[4,1],[2,1],[4,0],[3,2]]};
+ const target=count*2;
  let best=null,bestFloor=-1;
  for(let attempt=0;attempt<32;attempt++){
   const candidate=scramble(count,36,random);
@@ -56,16 +63,25 @@ function scramble(count,steps,random){
   const options=[];
   for(let from=0;from<board.length;from++){
    const source=board[from], color=source.at(-1);
-   // A reverse move can only leave an empty tube or the same color on top.
-   if(!source.length||(source.length>1&&source.at(-2)!==color))continue;
+   const run=topBallStack(source);
+   if(!run)continue;
    for(let to=0;to<board.length;to++){
     const target=board[to];
-    if(from===to||target.length===tubeCapacity||(!target.length&&source.length===1))continue;
-    const next=board.slice();next[from]=source.slice(0,-1);next[to]=[...target,color];
-    const key=signature(next);
-    if(visited.has(key))continue;
-    const mixed=Number(target.length>0&&target.at(-1)!==color);
-    options.push({next,key,from,to,weight:1+mixed*4});
+    if(from===to||target.length===tubeCapacity)continue;
+    for(let k=1;k<=Math.min(run,tubeCapacity-target.length);k++){
+     // A reverse can only leave an empty or color-matching destination.
+     if(k<source.length&&source[source.length-k-1]!==color)continue;
+     // If the forward source has more matching balls, the destination
+     // must fill after exactly k balls so the remainder stays in place.
+     if(target.at(-1)===color&&source.length!==tubeCapacity)continue;
+     if(!target.length&&k===source.length)continue; // Only renames a tube.
+     const next=board.slice();
+     next[from]=source.slice(0,-k);next[to]=[...target,...source.slice(-k)];
+     const key=signature(next);
+     if(visited.has(key))continue;
+     const mixed=Number(target.length>0&&target.at(-1)!==color);
+     options.push({next,key,from,to,weight:k===1?2+mixed*7:1+mixed*3});
+    }
    }
   }
   if(!options.length)break;
@@ -77,7 +93,7 @@ function scramble(count,steps,random){
 }
 
 export function mountBallSort({node,add,button,onPlay}){
- let round=readPuzzleRound('balls'),initial,board,history,selected=null,won=false,tubes=[];
+ let round=readPuzzleRound('balls'),initial,board,history,selected=null,won=false,tubes=[],glasses=[],painted=[];
  const level=node('p','','quiet-games-level');
  const stage=node('div',null,'loom-ball-stage');
  stage.setAttribute('role','group');
@@ -95,15 +111,21 @@ export function mountBallSort({node,add,button,onPlay}){
  const actions=add(node('div',null,'loom-ball-actions'),restart,undo,next);
  const footer=add(node('div',null,'loom-ball-footer'),status,actions);
  const root=add(node('section',null,'quiet-games-play quiet-games-level-play loom-ball-sort'),level,stage,footer);
- function start(nextRoundNumber,message='Choose a tube to lift its top ball.'){
+ function start(nextRoundNumber,message='Choose a tube to lift its top color.'){
   round=nextRoundNumber;initial=makeBallSort(round).board;board=initial;history=[];selected=null;won=false;
-  tubes=board.map((_,index)=>button('',()=>tap(index),'loom-ball-tube'));
+  glasses=[];painted=[];
+  tubes=board.map((_,index)=>{
+   const b=button('',()=>tap(index),'loom-ball-tube');
+   const glass=node('span',null,'loom-ball-glass');glass.setAttribute('aria-hidden','true');glasses.push(glass);
+   const number=node('span',String(index+1),'loom-ball-tube-number');number.setAttribute('aria-hidden','true');
+   b.append(glass,number);return b;
+  });
   stage.dataset.tubes=String(board.length);
   stage.replaceChildren(...tubes);paint(message);
  }
  function tap(index){
   if(won)return;
-  if(selected===index){selected=null;paint('Choose a tube to lift its top ball.');return}
+  if(selected===index){selected=null;paint('Choose a tube to lift its top color.');return}
   if(selected===null){
    if(!board[index].length){paint('Choose a tube with a ball.');return}
    selected=index;paint(colors[board[index].at(-1)][0]+' selected. Choose another tube.');return;
@@ -114,11 +136,12 @@ export function mountBallSort({node,add,button,onPlay}){
    return;
   }
   if(!history.length)onPlay?.();
+  const count=moved[index].length-board[index].length;
   history.push(board);board=moved;selected=null;won=ballSortSolved(board);
   if(won)rememberPuzzleWin('balls',round);
-  paint(won?'Nicely sorted. Ready for the next level?':complete(board[index])?'One color sorted.':'Choose the next ball.',index);
+  paint(won?'Nicely sorted. Ready for the next level?':complete(board[index])?'One color sorted.':count>1?count+' matching balls moved.':'Choose the next ball.',index,count);
  }
- function paint(message,movedTo=-1){
+ function paint(message,movedTo=-1,movedCount=0){
   level.textContent='Level '+(round+1);
   status.textContent=message;
   undo.disabled=!history.length;
@@ -131,18 +154,22 @@ export function mountBallSort({node,add,button,onPlay}){
    b.setAttribute('aria-pressed',String(selected===index));
    b.dataset.sorted=String(sorted);
    b.disabled=won;
-   const glass=node('span',null,'loom-ball-glass');glass.setAttribute('aria-hidden','true');
-   tube.forEach((color,i)=>{
-    const ball=node('span',colors[color][1],'loom-sort-ball');
-    ball.dataset.color=String(color);
-    if(i===tube.length-1){
-     if(movedTo===index)ball.dataset.dropped='true';
-     if(selected===index)ball.dataset.lifted='true';
-    }
-    glass.append(ball);
+
+   const glass=glasses[index];
+   if(tube!==painted[index]){
+    glass.replaceChildren(...tube.map((color,i)=>{
+     const ball=node('span',colors[color][1],'loom-sort-ball');
+     ball.dataset.color=String(color);
+     if(movedTo===index&&i>=tube.length-movedCount)ball.dataset.dropped='true';
+     return ball;
+    }));
+    painted[index]=tube;
+   }
+   const stack=selected===index?topBallStack(tube):0;
+   Array.from(glass.children).forEach((ball,i)=>{
+    if(i>=tube.length-stack)ball.dataset.lifted='true';
+    else delete ball.dataset.lifted;
    });
-   const number=node('span',String(index+1),'loom-ball-tube-number');number.setAttribute('aria-hidden','true');
-   b.replaceChildren(glass,number);
   }
   if(won)next.focus({preventScroll:true});
  }

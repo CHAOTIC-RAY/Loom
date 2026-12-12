@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ballSortMoveFloor,ballSortSolved,makeBallSort,moveBall,tubeCapacity} from '../app/loom-ball-sort.js';
+import {ballSortMoveFloor,ballSortSolved,makeBallSort,moveBall,topBallStack,tubeCapacity} from '../app/loom-ball-sort.js';
 
-test('Ball Sort moves only the top ball, never into a full or non-matching tube',()=>{
+test('Ball Sort moves only the top color stack, never into a full or non-matching tube',()=>{
  const board=[[0,1],[1,1,1],[],[2,2,2,2],[2]];
  assert.equal(moveBall(board,0,0),null);
  assert.equal(moveBall(board,2,0),null);
@@ -14,6 +14,16 @@ test('Ball Sort moves only the top ball, never into a full or non-matching tube'
  assert.deepEqual(board,[[0,1],[1,1,1],[],[2,2,2,2],[2]]);
  assert.equal(ballSortSolved([[0,0],[0,0],[]]),false);
  assert.equal(ballSortSolved([[0,0,0,0],[],[1,1,1,1]]),true);
+});
+test('Contiguous matching balls move together, with a partial move when only one slot fits',()=>{
+ const board=[[1,0,0],[0,0,0],[],[0,2,0]];
+ assert.equal(topBallStack(board[0]),2);
+ assert.equal(topBallStack(board[2]),0);
+ assert.equal(topBallStack(board[3]),1);
+ assert.deepEqual(moveBall(board,0,2),[[1],[0,0,0],[0,0],[0,2,0]]);
+ assert.deepEqual(moveBall(board,0,1),[[1,0],[0,0,0,0],[],[0,2,0]]);
+ assert.deepEqual(moveBall(board,3,2),[[1,0,0],[0,0,0],[0],[0,2]]);
+ assert.deepEqual(board,[[1,0,0],[0,0,0],[],[0,2,0]]);
 });
 test('Every tested level is scrambled, deterministic, and comes with a legal solution',()=>{
  for(const level of [...Array.from({length:200},(_,i)=>i),10000,206372,Number.MAX_SAFE_INTEGER-1]){
@@ -27,7 +37,7 @@ test('Every tested level is scrambled, deterministic, and comes with a legal sol
    next=moveBall(next,from,to);
    assert.ok(next,'Invalid inverse move at level '+level);
   }
-  assert.ok(ballSortSolved(next),'Solution did not finish level '+level);
+  assert.ok(ballSortMoveFloor(board)<=solution.length);assert.ok(ballSortSolved(next),'Solution did not finish level '+level);
  }
 });
 test('Ball Sort keeps the tutorial, then ramps up and varies later layouts',()=>{

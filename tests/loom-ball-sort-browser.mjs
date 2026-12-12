@@ -62,6 +62,23 @@ try{
  assert.deepEqual(await snapshot(),board);
  const tapTube=n=>click('.loom-ball-tube:nth-child('+(n+1)+')');
  const move=async ([a,b])=>{await tapTube(a);await tapTube(b)};
+ // Selected same-color stack should rise together without moving the tube hit box.
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ await js('(()=>{window.ballBaselineNodes=[...document.querySelectorAll(".loom-sort-ball")];window.ballBounds=JSON.stringify([...document.querySelectorAll(".loom-ball-tube")].map(x=>x.getBoundingClientRect().toJSON()));return true})()');
+ await tapTube(0);
+ const groupCount=await js('document.querySelectorAll(".loom-sort-ball[data-lifted=true]").length');
+ assert.equal(groupCount,2);
+ const lift=()=>js('Array.from(document.querySelectorAll(".loom-sort-ball[data-lifted=true]")).map(b=>getComputedStyle(b).translate)');
+ await wait(async()=>(await lift()).every(s=>s==="0px -5px"));
+ assert.equal(await js('JSON.stringify([...document.querySelectorAll(".loom-ball-tube")].map(x=>x.getBoundingClientRect().toJSON()))===window.ballBounds'),true);
+ assert.equal(await js('[...document.querySelectorAll(".loom-sort-ball")].every((x,i)=>x===window.ballBaselineNodes[i])'),true);
+ assert.equal(await js('[...document.querySelectorAll(".loom-sort-ball:not([data-lifted])")].every(x=>getComputedStyle(x).translate==="0px")'),true);
+ await tapTube(3);
+ assert.deepEqual(await snapshot(),[[],[1,1,2],[2,2,2,1],[0,0],[0,0,1]]);
+ await button('Undo');assert.deepEqual(await snapshot(),board);
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ await tapTube(0);assert.deepEqual(await lift(),['none','none']);
+ await tapTube(0);
  await tapTube(solution[0][0]);assert.match(await js('document.querySelector(".loom-ball-status").textContent'),/selected/);
  assert.match(await js('document.querySelector(".loom-ball-tube[aria-pressed=true]").getAttribute("aria-label")'),/top to bottom/);
  await tapTube(solution[0][1]);assert.notDeepEqual(await snapshot(),board);
