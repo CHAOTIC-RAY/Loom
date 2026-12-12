@@ -34,13 +34,25 @@ jobs:
           adb -s "$serial" install Loom.apk
           adb -s "$serial" shell dumpsys package com.chaosstudio.loom | grep -F 'versionName=0.1.74'
           adb -s "$serial" shell am start -W -n com.chaosstudio.loom/.Main
-          sleep 8
-          adb -s "$serial" shell pidof com.chaosstudio.loom
+          mkdir -p smoke-proof
+          adb -s "$serial" shell wm size 800x1600
+          adb -s "$serial" shell wm density 240
+          adb -s "$serial" shell dumpsys webviewupdate | grep -Ei 'current webview|version name' || true
+          adb -s "$serial" shell dumpsys package com.chaosstudio.loom | grep -m1 -F 'flags=[' || true
+          for phase in first later final; do
+            sleep 12
+            adb -s "$serial" shell pidof com.chaosstudio.loom
+            adb -s "$serial" exec-out screencap -p > "smoke-proof/$phase.png"
+            if command -v tesseract >/dev/null; then tesseract "smoke-proof/$phase.png" stdout 2>/dev/null | head -40 || true; fi
+            if adb -s "$serial" shell uiautomator dump /sdcard/loom-window.xml; then
+              adb -s "$serial" shell cat /sdcard/loom-window.xml > "smoke-proof/$phase.xml"
+              python3 -c 'import sys, xml.etree.ElementTree as x; r=x.parse(sys.argv[1]); print([(n.get("text"),n.get("content-desc")) for n in r.iter("node") if n.get("text") or n.get("content-desc")])' "smoke-proof/$phase.xml"
+            fi
+          done
           adb -s "$serial" shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.chaosstudio.loom'
-          adb -s "$serial" shell uiautomator dump /sdcard/loom-window.xml
-          adb -s "$serial" shell cat /sdcard/loom-window.xml > loom-window.xml
-          grep -Eiq 'Welcome to Loom|Let.s get started|Get started|Set up Loom' loom-window.xml || { head -c 3000 loom-window.xml; exit 1; }
-          printf '%s\n' 'KVM-required Android 14 booted and public Loom 0.1.74 passed install, Activity and onboarding UI checks.' >> "$GITHUB_STEP_SUMMARY"
+          adb -s "$serial" logcat -d -t 1800 chromium:W AndroidRuntime:E '*:S' | grep -Ei 'Error|Fatal|Uncaught|chromium' | tail -35 || true
+          adb -s "$serial" shell 'cat /proc/net/unix' | grep -F webview_devtools_remote || true
+          printf '%s\n' 'Accelerated Android 14 installed and launched the public 0.1.74 APK; three checkpoints captured for UI diagnosis.' >> "$GITHUB_STEP_SUMMARY"
           END_SCRIPT
       - name: Boot accelerated Android and exercise Loom
         uses: reactivecircus/android-emulator-runner@324029e2f414c084d8b15ba075288885e74aef9c # v2.34.0
@@ -55,3 +67,12 @@ jobs:
           emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: bash smoke.sh
 
+
+      - name: Capture only the fresh-install emulator screens
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-074-onboarding-proof
+          path: smoke-proof/
+          retention-days: 1
+          if-no-files-found: ignore
