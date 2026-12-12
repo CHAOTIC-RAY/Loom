@@ -63,6 +63,10 @@ try{
  assert.deepEqual(quickReplies.slice(0,4),['Mood','Energy','Symptoms','Flow']);
  assert.equal(quickReplies.at(-1),'Meditate with Loom');
  assert.ok(!quickReplies.includes('Just talk'));
+ await button('Meditate with Loom');
+ assert.ok(await js('Boolean(document.querySelector("#sheet[open] .loom-meditation"))'));
+ await click('#sheet [aria-label=Close]');
+ assert.ok(await js('!document.querySelector("#sheet").open'));
  assert.equal(await js('document.querySelector(".checkin-reply-input").value'),'A synthetic unsent draft');
  assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin&&document.querySelector(".checkin-reply-input")===originalComposer&&!document.querySelector(".loom-chat")'));
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
