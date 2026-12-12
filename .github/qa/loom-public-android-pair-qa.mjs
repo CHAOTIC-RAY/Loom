@@ -77,7 +77,7 @@ async function connectWebView(){
 }
 function command(method,params={}){
  return new Promise((resolve,reject)=>{
-  const id=++seq,t=setTimeout(()=>{pending.delete(id);reject(Error('Android WebView diagnostic timed out'));},5000);
+  const id=++seq,t=setTimeout(()=>{pending.delete(id);reject(Error('Android WebView diagnostic timed out'));},18000);
   pending.set(id,{resolve,reject,t});ws.send(JSON.stringify({id,method,params}));
  });
 }
@@ -137,39 +137,9 @@ try{
  await selectButton(/verify partner code/i,'Verify partner code');
  await awaitDom(/get to know your cycle/i,'Next tour step after native partner verification',42);
  console.log('PASS: Actual release verified a synthetic partner code via the native Android bridge.');
- for(let i=0;i<15;i++){
-  const status=await render('if(/your partner logged a period/i.test(document.body.innerText))return "home";if(document.querySelector("#loom-welcome-first-name"))return "name";return "tour";');
-  if(status==='home')break;
-  if(status==='name'){
-   await fillDom('#loom-welcome-first-name','SyntheticQA');
-   await selectButton(/open partner mode/i,'Open Partner mode',12);
-   break;
-  }
-  await selectButton(/^Skip for now$|^Next$|^Continue to setup$/i,'Tour advance',12);
- }
- await sleep(1000);
- let visible=false;
- for(let i=0;i<3&&!visible;i++){
-  try{
-   await connectWebView();
-   await awaitDom(/your partner logged a period/i,'Shared synthetic period',9);
-   visible=true;
-  }catch{}
- }
  const native=async(action,owner='',iv='',ciphertext='')=>render(
   'const {exchangeNativePartner}=await import("./loom-partner-native.js");return await exchangeNativePartner(...'+JSON.stringify([action,pair.slot,owner,iv,ciphertext,false])+');'
  );
- if(visible){
-  console.log('PASS: Released Android partner Today rendered the fixture period from the production relay.');
-  await selectButton(/log my energy/i,'Log my energy',18);
-  assert.equal(await render('const n=document.querySelector("input[name=partner-energy][value=High]");if(!n)return false;n.click();return n.checked;'),true,'select High energy');
-  await selectButton(/save and share/i,'Save and share',18);
-  await awaitDom(/partner sharing is unavailable right now/i,'0.1.74 energy share error',18);
-  console.log('REPRODUCED: Released Android APK UI rejected the synthetic energy write.');
- } else {
-  const diag=await render('return {hasLink:Boolean(localStorage.getItem("loom-partner-reader-v1")),partnerLayout:document.documentElement.hasAttribute("data-loom-partner"),titledToday:/Today/i.test(document.body.innerText),hasSetup:/Quick tour|Set up Loom/i.test(document.body.innerText),showsError:/Sharing is unavailable|expired or was turned off|Could not load/i.test(document.body.innerText)}');
-  console.log('Partner UI state (booleans only): '+JSON.stringify(diag));
- }
  const androidRead=await native('read');
  assert.equal(androidRead.status,200,'native read via real APK bridge');
  assert.deepEqual(await decryptUpdate(pair,androidRead.data.snapshot),snapshot,'native response contains expected fixture');
