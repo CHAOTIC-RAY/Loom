@@ -20,7 +20,7 @@ const fixture=()=>{
      get:k=>db.get(k)==null?undefined:structuredClone(db.get(k)),
      put:(k,v)=>db.set(k,structuredClone(v)),
      delete:k=>db.delete(k),
-     setAlarm:when=>deadlines.set(key,when),
+     setAlarm:when=>deadlines.set(key,when),getAlarm:()=>deadlines.get(key)??null,
      deleteAll:()=>db.clear(),
     };
     let queue=Promise.resolve();
@@ -203,4 +203,26 @@ test('clip uploads require preauthorization and mutual consent without changing 
  await post('revoke');
  assert.ok(!db.has('photo:'+newId));
  assert.equal((await handlePartnerClips(call('clips-list',{},token),env)).status,404);
+});
+
+test('connected moments are direction-bound, never require an open receipt, and purge on opt-out',async()=>{
+ const {publisher}=fixture(),{a,c,db,post}=await publisher();
+ const id=crypto.randomUUID(),kind='open-when',data={theme:'after-shift',note:'Fictional test note'};
+ await a.enable();await assert.rejects(a.sendMoment({id,kind,data}));
+ await c.enable();assert.deepEqual(await c.receiveMoments(),[]);
+ await a.sendMoment({id,kind,data});
+ assert.equal(JSON.stringify(db.get('connected-moments-v1')).includes(data.note),false);
+ assert.deepEqual(await a.receiveMoments(),[]);
+ const incoming=await c.receiveMoments();assert.equal(incoming.length,1);assert.deepEqual(incoming[0].data,data);
+ assert.equal((await c.receiveMoments())[0].id,id);
+ await assert.rejects(a.ackMoment(id));
+ await c.ackMoment(id);await c.ackMoment(id);
+ assert.deepEqual(await c.receiveMoments(),[]);
+ assert.equal(db.get('connected-moments-v1').rows[0].envelope,null);
+ await c.sendMoment({id:crypto.randomUUID(),kind:'nudge',data:{}});
+ await assert.rejects(c.sendMoment({id:crypto.randomUUID(),kind:'nudge',data:{}}),e=>e.code==='nudge_wait');
+ assert.equal((await a.receiveMoments())[0].kind,'nudge');
+ await c.disable();assert.equal(db.has('connected-moments-v1'),false);
+ await c.enable();await c.sendMoment({id:crypto.randomUUID(),kind:'nudge',data:{}});
+ assert.equal((await post('revoke')).status,200);assert.equal(db.has('connected-moments-v1'),false);
 });

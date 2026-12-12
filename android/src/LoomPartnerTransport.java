@@ -54,11 +54,13 @@ final class LoomPartnerTransport {
     return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
    case "clips-send":
     return exact(owner,43)&&exact(iv,16)&&mediaWrite(ciphertext,CLIP_CIPHER_MAX)&&ciphertext.length()>=107&&!resumeOnly;
-   case "photos-status":case "photos-enable":case "photos-disable":case "photos-list":
+   case "photos-moment-list":case "photos-status":case "photos-enable":case "photos-disable":case "photos-list":
     return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "photos-init":return exact(owner,43)&&empty(iv)&&exact(ciphertext,43)&&!resumeOnly;
-   case "photos-read":case "photos-ack":
+   case "photos-moment-read":case "photos-moment-ack":case "photos-read":case "photos-ack":
     return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
+   case "photos-moment-send":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=4160&&
+    ciphertext.matches(PHOTO_ID+"\\.(photo-reply|open-when|nudge)\\.[A-Za-z0-9_-]{24,4096}")&&!resumeOnly;
    case "photos-send":return exact(owner,43)&&exact(iv,16)&&mediaWrite(ciphertext,PHOTO_CIPHER_MAX)&&!resumeOnly;
 
    case "quiz-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
@@ -115,10 +117,10 @@ final class LoomPartnerTransport {
    if("energy-write".equals(action)||"quiz-submit".equals(action))
     body+=",\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
    if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
-   if("photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
+   if("photos-moment-send".equals(action)||"photos-moment-read".equals(action)||"photos-moment-ack".equals(action)||"photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
     body+=",\"ciphertext\":\""+ciphertext+"\"";
-   if("photos-send".equals(action))body+=",\"iv\":\""+iv+"\"";
-   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:action.startsWith("dates-")?61024:action.startsWith("quiz-")?4096:MAX_RESPONSE_BYTES;
+   if("photos-send".equals(action)||"photos-moment-send".equals(action))body+=",\"iv\":\""+iv+"\"";
+   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:action.startsWith("dates-")?61024:action.startsWith("quiz-")?4096:MAX_RESPONSE_BYTES;
    if(clip){
     conn.setRequestProperty("X-Loom-Clip-Slot",slot);
     conn.setRequestProperty("X-Loom-Clip-Token",owner);

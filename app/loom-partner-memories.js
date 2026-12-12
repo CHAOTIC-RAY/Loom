@@ -1,3 +1,4 @@
+import {createConnectedMoments,renderConnectedMoments} from './loom-connected-moments.js';
 import {groupMemories} from './loom-partner-memory-store.js';
 import {createPartnerMemorySync} from './loom-partner-memory-sync.js';
 import {createPartnerMemoriesClient} from './loom-partner-memories-client.js';
@@ -9,6 +10,7 @@ const dateHeadline=new Intl.DateTimeFormat(undefined,{dateStyle:'medium'});
 export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAndroid}){
  const client=createPartnerMemoriesClient({getPair});
  const sync=createPartnerMemorySync({role,getPair,native,client});
+ const moments=createConnectedMoments({client,scopeNow:sync.scope});
  let lastPoll=0,activeScope=null,backoffUntil=0;
  const observers=new Set();
  function poll(force=false){
@@ -20,23 +22,26 @@ export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAnd
   const now=Date.now(),cadence=observers.size||widget?10_000:60_000;
   if(now<backoffUntil||now-lastPoll<(force?2_000:cadence-250))return;
   lastPoll=now;
-  sync.pull().then(state=>{if(sync.scope()===scope)for(const fn of observers)fn(state)})
+  sync.pull().then(async state=>{
+   let events=null;if(state.ready&&observers.size)events=await moments.pull().catch(()=>null);
+   if(sync.scope()===scope)for(const fn of observers)fn(state,events)
+  })
    .catch(error=>{if(error?.status===429)backoffUntil=Date.now()+60_000});
  }
  const onVisible=()=>{if(!document.hidden)poll(true)};
  document.addEventListener('visibilitychange',onVisible);window.addEventListener('online',onVisible);
  const timer=window.setInterval(()=>poll(),10_000);
  poll(true);
- return {sync,native,poll,subscribe(fn){observers.add(fn);return()=>observers.delete(fn)},dispose(){
+ return {sync,native,poll,moments,subscribe(fn){observers.add(fn);return()=>observers.delete(fn)},dispose(){
   clearInterval(timer);observers.clear();window.removeEventListener('online',onVisible);document.removeEventListener('visibilitychange',onVisible)
  }};
 }
 export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}){
- const {sync,native}=runtime;
+ const {sync,native,moments}=runtime;
  const root=document.createElement('section');
  root.className='loom-memory';
  let stopped=false,editorStop=null,preview=null,state={rows:[]},busy=false;
- let imageURLs=[];
+ let imageURLs=[],momentRows=[],momentsView=null;
  const el=(tag,text,cl)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cl)n.className=cl;return n};
  const add=(parent,...items)=>{parent.append(...items.filter(Boolean));return parent};
  const button=(name,fn,cls='quiet')=>{const b=el('button',name,cls);b.type='button';b.addEventListener('click',fn);return b};
@@ -53,13 +58,14 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
  }
  root.append(header(),status,body);
  function backInside(){
+  if(momentsView?.modalOpen())return momentsView.close();
   if(preview?.open){preview.close();return true}
   if(editorStop&&(busy||editorStop.handleBack?.()))return true;
   if(editorStop){editorStop();editorStop=null;paint();return true}
   return false;
  }
  function destroy(){
-  stopped=true;stopSync?.();
+  stopped=true;stopSync?.();momentsView?.stop();momentsView=null;
   editorStop?.();editorStop=null;
   if(preview?.open)preview.close();
   releaseImages();
@@ -125,7 +131,8 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   return add(wrap,frame,add(label,toggle,el('span','Show a postcard instead of my partner’s photo')));
  }
  function paint(){
-  if(stopped||editorStop)return;
+  if(stopped||editorStop||momentsView?.modalOpen())return;
+  momentsView?.stop();momentsView=null;
   releaseImages();body.replaceChildren();
   if(!samePair()){
    body.append(add(el('section',null,'loom-memory-shelf'),el('h2','A little memory exchange'),
@@ -161,14 +168,19 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    for(const item of [...group.received,...group.sent])tiles.append(memoryTile(item));
    shelf.append(add(row,tiles));
   }
+  if(moments&&state.ready){momentsView=renderConnectedMoments({moments,events:momentRows,media:state.rows??[],onPhoto:openPhoto,onChanged:()=>refreshMoments(false),canSend:()=>!stopped&&!busy&&samePair()&&state.ready});body.append(momentsView.root)}
   add(body,shelf,state.enabled&&widgetSettings());
  }
  async function action(fn,done){
   if(busy||stopped||!samePair())return;
   busy=true;body.setAttribute('aria-busy','true');
-  try{state=await fn();if(stopped)return;paint();update(done)}
+  try{state=await fn();if(stopped)return;paint();update(done);void refreshMoments(true)}
   catch{if(!stopped)update('Memories couldn’t connect right now. Try again in a moment.')}
   finally{busy=false;body.removeAttribute('aria-busy')}
+ }
+ async function refreshMoments(network=false){
+  if(!moments||stopped||!samePair()||!state.ready)return;
+  try{momentRows=await (network?moments.pull():moments.list());if(!stopped&&!preview?.open)paint()}catch{}
  }
  async function reload(interactive=false){
   if(interactive)return action(()=>sync.pull(),'Your photo history is up to date for this device.');
@@ -177,7 +189,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    state={rows:await sync.list()};
    if(!stopped)paint();
    state=await sync.pull();
-   if(!stopped)paint();
+   if(!stopped){paint();void refreshMoments(true)}
   }catch{
    if(!stopped)update('Can’t check for new photos right now. Saved photos are still on this device.');
   }
@@ -185,13 +197,15 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
  async function openEditor({replyTo=null}={}){
   if(stopped||editorStop||!state.ready||!samePair())return;
   releaseImages();body.replaceChildren();update();
-  const photoId=crypto.randomUUID();
+  const photoId=crypto.randomUUID(),replyId=crypto.randomUUID();
+  const original=state.rows?.find(row=>row.id===replyTo&&row.direction==='received'&&row.kind!=='clip');
   const onSend=async blob=>{
    if(busy||stopped||!samePair())throw Error('This partner connection is no longer available.');
    busy=true;
    try{
     await sync.send(blob,photoId);
-    if(!stopped){state={...state,rows:await sync.list()};editorStop?.();editorStop=null;paint();update('Photo sent.')}
+    let paired=true;if(moments&&original){try{momentRows=await moments.send('photo-reply',{originalId:original.id,replyId:photoId},replyId).then(()=>moments.list())}catch(error){paired=error?.momentSent===true}}
+    if(!stopped){state={...state,rows:await sync.list()};editorStop?.();editorStop=null;paint();update(paired?'Photo sent.':'Photo sent, but Loom could not pair it with the original.')}
    }catch(error){
     if(error?.photoSent&&!stopped){editorStop?.();editorStop=null;paint();update(error.message);return}
     throw Error('Could not confirm delivery. Check your connection and try again.');
@@ -218,11 +232,11 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   const latest=state.rows?.find(row=>row.direction==='received');
   if(latest)openPhoto(latest);
  }
- const stopSync=runtime.subscribe?.(next=>{
+ const stopSync=runtime.subscribe?.((next,events)=>{
   if(stopped||busy||!samePair())return;
-  const was=state;state=next;
+  const was=state,oldEvents=momentRows;state=next;if(events)momentRows=events;
   const keys=rows=>(rows||[]).map(r=>r.id).join('<');
-  if(was.enabled!==state.enabled||was.ready!==state.ready||keys(was.rows)!==keys(state.rows))paint();
+  if(!preview?.open&&(was.enabled!==state.enabled||was.ready!==state.ready||keys(was.rows)!==keys(state.rows)||keys(oldEvents)!==keys(momentRows)))paint();
  });
  paint();
  reload().then(()=>openFromWidget(destination));

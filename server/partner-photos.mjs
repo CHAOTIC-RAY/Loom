@@ -1,3 +1,4 @@
+import {momentActions,parseMomentPacket,partnerMomentAction,expirePartnerMoments,nextPartnerMomentExpiry} from './partner-moments.mjs';
 const slotRe=/^[A-Za-z0-9_-]{22}$/u, secretRe=/^[A-Za-z0-9_-]{43}$/u;
 export const photoPlainMaxBytes=192*1024, photoCipherMaxChars=Math.ceil((photoPlainMaxBytes+16)*4/3);
 export const photoRequestMaxBytes=photoCipherMaxChars+512, photoTtlMs=3*86_400_000;
@@ -11,7 +12,7 @@ const reply=(x,status=200)=>Response.json(x,{headers,status});
 const err=(error,status)=>reply({error},status);
 const fields={
  'photos-init':['ciphertext'],'photos-enable':[],'photos-disable':[],'photos-status':[],
- 'photos-send':['iv','ciphertext'],'photos-list':[],'photos-read':['ciphertext'],'photos-ack':['ciphertext'],
+ ...momentActions, 'photos-send':['iv','ciphertext'],'photos-list':[],'photos-read':['ciphertext'],'photos-ack':['ciphertext'],
 };
 const hash=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&
@@ -48,7 +49,7 @@ export async function handlePartnerPhotos(request,env){
   return err('invalid_request',400);
  const allowed=['action','slot','owner',...fields[b.action]];
  if(Object.keys(b).length!==allowed.length||Object.keys(b).some(k=>!allowed.includes(k)))return err('invalid_request',400);
- const scoped={};
+ const scoped=Object.hasOwn(momentActions,b.action)?parseMomentPacket(b.action,b):{}; if(!scoped)return err('invalid_request',400);
  if(b.action==='photos-init'){
   if(!match(b.ciphertext,secretRe))return err('invalid_request',400);
   scoped.accessHash=await hash(b.ciphertext);
@@ -88,6 +89,7 @@ export function nextPartnerAlarm(share, photos, now){
   share.quiz?.until?Math.max(now+1,share.quiz.until):Infinity,
   ...pending.filter(item=>item.until>now).map(item=>item.until));
 }
+export async function nextPartnerStorageAlarm(store,share,photos,now){return Math.min(nextPartnerAlarm(share,photos,now),await nextPartnerMomentExpiry(store,now))}
 export async function cleanupPartnerPhotos(store,photos,now,{all=false,remove=false}={}){
  if(!photos)return photos;
  const expired=photos.pending.filter(item=>all||item.until<=now);
@@ -125,9 +127,13 @@ export async function photosForActivePartner(store,share,now,action,b){
  if(action==='/photos-disable'){
   p={...p,[role]:false};
   await cleanupPartnerPhotos(store,p,now,{all:true});
+  await expirePartnerMoments(store,now,{remove:true});
   await store.put('photos',{...p,pending:[]});
-  await store.setAlarm(nextPartnerAlarm(share,null,now));
+  await store.setAlarm(await nextPartnerStorageAlarm(store,share,null,now));
   return reply(status(p,role));
+ }
+ if(action.startsWith('/photos-moment-')){
+  return p.owner&&p.partner?partnerMomentAction(store,share,now,role,action,b):err('photos_not_enabled',412);
  }
  if(p.owner&&p.partner){
   p=await cleanupPartnerPhotos(store,p,now);
@@ -143,7 +149,7 @@ export async function photosForActivePartner(store,share,now,action,b){
    await Promise.all([
     store.put(rowKey(b.id),{iv:b.iv,ciphertext:b.ciphertext}),
     store.put('photos',p),
-    store.setAlarm(nextPartnerAlarm(share,p,now)),
+    store.setAlarm(await nextPartnerStorageAlarm(store,share,p,now)),
    ]);
    return reply({ok:true,createdAt:now});
   }
@@ -157,7 +163,7 @@ export async function photosForActivePartner(store,share,now,action,b){
    if(!seen||seen.sender===role||!sameKind(seen))return err('photo_missing',404);
    if(match){
     p={...p,pending:p.pending.filter(item=>item.id!==b.id)};
-    await Promise.all([store.delete(rowKey(b.id)),store.put('photos',p),store.setAlarm(nextPartnerAlarm(share,p,now))]);
+    await Promise.all([store.delete(rowKey(b.id)),store.put('photos',p),store.setAlarm(await nextPartnerStorageAlarm(store,share,p,now))]);
    }
    return reply({ok:true});
   }

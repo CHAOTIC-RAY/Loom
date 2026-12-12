@@ -1,4 +1,5 @@
 import {clipCipherMaxChars,clipResponseLimit,packMemoryClip,unpackMemoryClip} from './loom-partner-memory-clip.js';
+import {momentKinds,sealPartnerMoment,openPartnerMoment,validateMoment} from './loom-connected-moment-model.js';
 const encoder=new TextEncoder(), maximumDimension=1200;
 export const partnerMemoryPhotoMaxBytes=192*1024;
 const cipherMaxChars=Math.ceil((partnerMemoryPhotoMaxBytes+16)*4/3), responseLimit=cipherMaxChars+512;
@@ -121,6 +122,9 @@ export async function decryptMemoryClip(p,role,id,envelope){
  }catch{throw Error('Could not open this clip.');}
 }
 const errors={
+ nudge_wait:'Give it a little time before sending another nudge.',
+ moments_limit:'The shared moments inbox is full right now.',
+ moment_missing:'This moment is no longer waiting to be delivered.',
  not_found:'This partner connection is no longer available.',
  photos_not_configured:'Ask your partner to turn on photo sharing first.',
  photos_not_enabled:'Both partners need to turn on photo sharing.',
@@ -158,7 +162,7 @@ async function defaultExchange(action,pair,owner,fields={}){
    const r=await fetch(isClip?'/api/partner-clips':'/api/partner-photos',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
     signal:AbortSignal.timeout(12_000),headers:{'Content-Type':'application/json',...scope},
     body:JSON.stringify(isClip?fields:{action,slot:pair.slot,owner,...fields})});
-   status=r.status;data=await responseJson(r,action==='clips-read'?clipResponseLimit:action==='photos-read'?responseLimit:2048);
+   status=r.status;data=await responseJson(r,action==='clips-read'?clipResponseLimit:action==='photos-read'?responseLimit:action==='photos-moment-read'?4608:2048);
   }
  }catch{throw Error('Could not connect to photo sharing. Check your connection and try again.');}
  if(status<200||status>=300||!data||typeof data!=='object'||Array.isArray(data)){
@@ -240,6 +244,30 @@ export function createPartnerMemoriesClient({getPair,exchange=defaultExchange}){
     if(received.length===limit)break;
    }
    return received;
+  },
+
+  async sendMoment({id,kind,data}={}){
+   const p=await active(),packet=await sealPartnerMoment(p.pair,p.role,id,kind,data);
+   const result=await run(p,'photos-moment-send',{iv:packet.iv,ciphertext:id+'.'+kind+'.'+packet.ciphertext});
+   if(result?.ok!==true||!Number.isSafeInteger(result.createdAt)||result.createdAt<=0)throw Error('Loom could not confirm that the moment was sent.');
+   return {id,kind,data:validateMoment(kind,data),direction:'sent',createdAt:result.createdAt};
+  },
+  async receiveMoments(){
+   const p=await active();let list;
+   try{list=await run(p,'photos-moment-list')}catch(error){if(['photos_not_configured','invalid_request','photos_not_enabled'].includes(error?.code)||error?.status===412)return [];throw error;}
+   if(!Array.isArray(list?.items)||list.items.length>15||list.items.some(x=>typeof x?.id!=='string'||!idRe.test(x.id)||
+    !momentKinds.includes(x.kind)||!Number.isSafeInteger(x.createdAt)||x.createdAt<=0))throw Error('Could not check for shared moments.');
+   const rows=[];
+   for(const {id,kind,createdAt} of list.items.slice(0,4)){
+    let record;try{record=await run(p,'photos-moment-read',{ciphertext:id})}catch(error){if(error?.status===404)continue;throw error;}
+    let data;try{data=await openPartnerMoment(p.pair,p.role,id,kind,record.envelope)}catch{continue;}
+    assertCurrent(p.pair);rows.push({id,kind,data,createdAt,direction:'received'});
+   }
+   return rows;
+  },
+  async ackMoment(id){
+   if(typeof id!=='string'||!idRe.test(id))throw Error('Invalid partner moment.');
+   if((await run(await active(),'photos-moment-ack',{ciphertext:id}))?.ok!==true)throw Error('Could not confirm the saved moment.');
   },
   /** Call only after the received Blob is durably saved locally. */
   async ack(id,kind='photo'){

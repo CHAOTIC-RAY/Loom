@@ -1,0 +1,12 @@
+.loom-connected-moments{display:grid;gap:.65rem;padding:1rem;border:1px solid color-mix(in srgb,currentColor 17%,transparent);border-radius:1.45rem;margin:1rem 0}
+.loom-connected-moments :is(h2,h3,p){margin:.15rem 0}
+.loom-connected-moments > button{text-align:start;min-height:3rem}
+.loom-connected-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.loom-connected-print{display:grid;justify-content:stretch;padding:.38rem .38rem .68rem;border-radius:.9rem;gap:.3rem;min-width:0}
+.loom-connected-print img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:.6rem}
+.loom-connected-envelope{max-inline-size:min(92vw,27rem);border:0;border-radius:1.4rem;padding:1rem}
+.loom-connected-envelope::backdrop{background:#25162599}
+.loom-connected-envelope :is(select,textarea){display:block;font:inherit;box-sizing:border-box;width:100%;max-width:100%;margin:.65rem 0}
+.loom-connected-envelope button{min-height:2.75rem;margin:.25rem}
+.loom-connected-note{white-space:pre-wrap;overflow-wrap:anywhere}
+.loom-connected-nudge{font-weight:650}

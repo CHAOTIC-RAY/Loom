@@ -1,4 +1,5 @@
-import {cleanupPartnerPhotos,nextPartnerAlarm,photosForActivePartner} from './partner-photos.mjs';
+import {expirePartnerMoments} from './partner-moments.mjs';
+import {cleanupPartnerPhotos,nextPartnerStorageAlarm,photosForActivePartner} from './partner-photos.mjs';
 const route='/api/partner-share';
 const slotPattern=/^[A-Za-z0-9_-]{22}$/u, secretPattern=/^[A-Za-z0-9_-]{43}$/u;
 const day=86_400_000, shareLifetime=14*day, updateLifetime=2*day;
@@ -99,7 +100,7 @@ export class PartnerShare {
      if(!quiz[role]){
       quiz={...quiz,[role]:{iv:b.iv,ciphertext:b.ciphertext}};
       const next={...r,quiz};
-      await store.setAlarm(nextPartnerAlarm(next,await store.get('photos'),now));
+      await store.setAlarm(await nextPartnerStorageAlarm(store,next,await store.get('photos'),now));
       await store.put('share',next);
      }
     }
@@ -120,7 +121,7 @@ export class PartnerShare {
      next.partnerEnergy={iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+day,r.expires)};
     }else if(action==='/energy-clear')delete next.partnerEnergy;
     else return err('invalid_request',400);
-    await store.setAlarm(nextPartnerAlarm(next,await store.get('photos'),now));
+    await store.setAlarm(await nextPartnerStorageAlarm(store,next,await store.get('photos'),now));
     await store.put('share',next);
     return reply({ok:true});
    }
@@ -157,6 +158,7 @@ export class PartnerShare {
    if(action==='/revoke'){
     const expires=r?.expires??now+shareLifetime;
     await store.setAlarm(expires);await store.put('share',{revoked:true,expires});
+    await expirePartnerMoments(store,now,{remove:true});
     await cleanupPartnerPhotos(store,await store.get('photos'),now,{all:true,remove:true});
     return reply({ok:true});
    }
@@ -164,7 +166,7 @@ export class PartnerShare {
    if(!r&&b.resumeOnly===true)return err('not_found',404);
    const expires=r?.expires??now+shareLifetime;
    const record={...r,ownerHash:b.ownerHash,expires,snapshot:{protocol:2,iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+updateLifetime,expires)}};
-   await store.setAlarm(nextPartnerAlarm(record,await store.get('photos'),now));await store.put('share',record);
+   await store.setAlarm(await nextPartnerStorageAlarm(store,record,await store.get('photos'),now));await store.put('share',record);
    return reply({ok:true,expires});
   });
  }
@@ -178,8 +180,9 @@ export class PartnerShare {
    if(r.quiz?.until<=now)delete r.quiz;
    await store.put('share',r);
   }
+  await expirePartnerMoments(store,now);
   const photos=await cleanupPartnerPhotos(store,await store.get('photos'),now);
-  await store.setAlarm(nextPartnerAlarm(r,photos,now));
+  await store.setAlarm(await nextPartnerStorageAlarm(store,r,photos,now));
   });
  }
 }
