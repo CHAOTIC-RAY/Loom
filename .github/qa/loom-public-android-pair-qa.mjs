@@ -6,8 +6,8 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 const imp=n=>import(pathToFileURL(path.resolve('app',n+'.js')).href);
 const {newShare,getCode,encryptUpdate,decryptUpdate}=await imp('partner-crypto');
-const {datesAccess,encryptSharedMarkers,encryptPartnerEnergy,decryptPartnerEnergy}=await imp('loom-partner-dates-client');
-const {dailyCouplesQuestion,sealQuizAnswer}=await imp('loom-daily-couples-quiz');
+const {datesAccess,encryptSharedMarkers,decryptSharedMarkers,encryptPartnerEnergy,decryptPartnerEnergy}=await imp('loom-partner-dates-client');
+const {dailyCouplesQuestion,sealQuizAnswer,openQuizAnswer}=await imp('loom-daily-couples-quiz');
 const serial='emulator-'+(process.env.EMULATOR_PORT??'5554');
 const adb=(...args)=>execFileSync('adb',['-s',serial,...args],{timeout:15000,stdio:['ignore','pipe','ignore']});
 const shell=(...args)=>adb('shell',...args).toString().trim();
@@ -108,7 +108,7 @@ async function fillDom(selector,value){
  if(!ok)throw Error('Expected input not found in Android WebView');
 }
 const pair=newShare(),access=await datesAccess(pair);
-const day=shell('date','+%F');
+const day=shell('date','-u','+%F');
 const endpoint='https://loom.chaoticstudio.workers.dev/api/partner-share';
 async function relay(action,owner='',extra={}){
  const rsp=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://loom.chaoticstudio.workers.dev'},body:JSON.stringify({action,slot:pair.slot,...(owner?{owner}:{}),...extra}),signal:AbortSignal.timeout(12000)});
@@ -144,19 +144,32 @@ try{
  assert.equal(androidRead.status,200,'native read via real APK bridge');
  assert.deepEqual(await decryptUpdate(pair,androidRead.data.snapshot),snapshot,'native response contains expected fixture');
  console.log('PASS: Released Android native bridge returned the encrypted production snapshot and it decrypted correctly.');
+ const androidCalendar=await native('dates-markers-read',access);
+ assert.equal(androidCalendar.status,200,'read shared calendar via actual Android APK');
+ assert.deepEqual(await decryptSharedMarkers(pair,androidCalendar.data.markers),[[day,['period','sex']]]);
+ console.log('PASS: Android native bridge received and decrypted the calendar with both synthetic marks.');
+
  const energy=await encryptPartnerEnergy(pair,day,'High');
  const androidEnergy=await native('energy-write',access,energy.iv,energy.ciphertext);
- assert.equal(androidEnergy.status,400,'released Android native energy-write fails');
- console.log('REPRODUCED: Released Android native bridge received HTTP 400 for a valid encrypted energy write.');
- const choice=Object.keys(dailyCouplesQuestion(day).options)[0];
- const answer=await sealQuizAnswer(pair,day,'partner',{choice,reason:'Synthetic QA'});
- const androidQuiz=await native('quiz-submit',access,answer.iv,day+'.'+answer.ciphertext);
- assert.equal(androidQuiz.status,400,'released Android native quiz-submit fails');
- console.log('REPRODUCED: Released Android native bridge received HTTP 400 for a valid encrypted quiz write.');
+ assert.equal(androidEnergy.status,200,'published Android native energy-write succeeds');
  const returned=await relay('energy-read',pair.owner);
  assert.equal(returned.status,200);
- assert.equal(await decryptPartnerEnergy(pair,returned.json.energy,day),null,'0.1.74 should not have uploaded synthetic energy');
- console.log('PASS: Production owner read confirmed no energy was added by 0.1.74.');
+ assert.equal(await decryptPartnerEnergy(pair,returned.json.energy,day),'High','owner received exact encrypted Android energy');
+ console.log('PASS: Android native energy write returned HTTP 200 and the production owner recovered High.');
+
+ const [ownerChoice,partnerChoice]=Object.keys(dailyCouplesQuestion(day).options);
+ const ownerAnswer=await sealQuizAnswer(pair,day,'owner',{choice:ownerChoice,reason:'Synthetic QA owner'});
+ const androidOwnerQuiz=await native('quiz-submit',pair.owner,ownerAnswer.iv,day+'.'+ownerAnswer.ciphertext);
+ assert.equal(androidOwnerQuiz.status,200,'published Android native owner quiz submission succeeds');
+ assert.equal(androidOwnerQuiz.data.ready,false,'first answer is not revealed');
+ assert.equal(Object.hasOwn(androidOwnerQuiz.data,'owner'),false,'no owner packet leaked before both answered');
+ const answer=await sealQuizAnswer(pair,day,'partner',{choice:partnerChoice,reason:'Synthetic QA partner'});
+ const androidQuiz=await native('quiz-submit',access,answer.iv,day+'.'+answer.ciphertext);
+ assert.equal(androidQuiz.status,200,'published Android native partner quiz submission succeeds');
+ assert.equal(androidQuiz.data.ready,true,'both submissions unlock the quiz');
+ assert.equal((await openQuizAnswer(pair,day,'owner',androidQuiz.data.owner)).reason,'Synthetic QA owner');
+ assert.equal((await openQuizAnswer(pair,day,'partner',androidQuiz.data.partner)).reason,'Synthetic QA partner');
+ console.log('PASS: Both native Android quiz writes returned HTTP 200; both fixture answers decrypted after the second submission.');
 } finally {
  if(published){
    const ended=await relay('revoke',pair.owner);

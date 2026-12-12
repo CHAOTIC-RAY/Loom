@@ -33,8 +33,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE"
           cd "$GITHUB_WORKSPACE"
-          curl --fail --location --silent --show-error --retry 2 --retry-max-time 165 --connect-timeout 15 --max-time 55 -o Loom.apk https://github.com/CHAOTIC-RAY/Loom/releases/download/android-test-0.1.74/Loom.apk
-          printf '%s  Loom.apk\n' 'bd4eb8656b305dbea97c6d279f6ac5d80005cdbc138907e174175916af03ed8b' | sha256sum -c -
+          curl --fail --location --silent --show-error --retry 2 --retry-max-time 165 --connect-timeout 15 --max-time 55 -o Loom.apk https://github.com/CHAOTIC-RAY/Loom/releases/download/android-test-0.1.75/Loom.apk
+          printf '%s  Loom.apk\n' '1dc2f32afe444c9953b3cdc9b3312c7d87899433c968bfccc215eab8b24c281b' | sha256sum -c -
           cat > smoke.sh <<'END_SCRIPT'
           set -euo pipefail
           serial="emulator-${EMULATOR_PORT:-5554}"
@@ -43,7 +43,7 @@ jobs:
           adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx 34
           adb -s "$serial" shell input keyevent 82
           adb -s "$serial" install Loom.apk
-          adb -s "$serial" shell dumpsys package com.chaosstudio.loom | grep -F 'versionName=0.1.74'
+          adb -s "$serial" shell dumpsys package com.chaosstudio.loom | grep -F 'versionName=0.1.75'
           adb -s "$serial" shell wm size 800x1600
           adb -s "$serial" shell wm density 240
           adb -s "$serial" shell am start -W -n com.chaosstudio.loom/.Main
@@ -65,7 +65,7 @@ jobs:
           adb -s "$serial" shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.chaosstudio.loom'
           adb -s "$serial" logcat -d -t 1800 chromium:W AndroidRuntime:E '*:S' | grep -Ei 'Error|Fatal|Uncaught|chromium' | tail -35 || true
           adb -s "$serial" shell 'cat /proc/net/unix' | grep -F webview_devtools_remote || true
-          printf '%s\n' 'Accelerated Android 14 installed and launched the public 0.1.74 APK; three checkpoints captured for UI diagnosis.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'Accelerated Android 14 installed and launched the public 0.1.75 APK; first launch captured for UI diagnosis.' >> "$GITHUB_STEP_SUMMARY"
           node .github/qa/loom-public-android-pair-qa.mjs
           END_SCRIPT
       - name: Boot accelerated Android and exercise Loom
@@ -87,7 +87,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: public-074-onboarding-proof
+          name: public-075-onboarding-proof
           path: smoke-proof/
           retention-days: 1
           if-no-files-found: ignore
