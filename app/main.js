@@ -544,7 +544,7 @@ function showCheckin(){
     partnerDateDays=partnerDateCalendar(saved);
    }
   }:null,saveDateMarkers:async (date,marks)=>{data=await saveCalendarMarks(date,marks);void syncPartnerSharing(data)},
-  onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
+  openUnderstandingGuide:id=>article(id,'From your chat with Pia'),onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
  layoutCheckin();
  panel.addEventListener('keydown',e=>{
   if(e.key!=='Tab'||main.dataset.checkinLayout!=='panel'||sheet.open)return;

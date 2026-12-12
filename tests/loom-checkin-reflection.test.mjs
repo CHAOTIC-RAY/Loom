@@ -149,3 +149,41 @@ test('fallback does not quote private strings, claim a condition, or override sa
  assert.equal(localCheckinTurn('Pill break: which medication should I take?').action,'clinical');
  assert.equal(localCheckinTurn('Unexpected unrelated message').clarification,undefined);
 });
+
+test('Pia routes casual record questions and carries only the topic into the next date',async()=>{
+ const {checkinUnderstanding:understand}=await import('../app/loom-checkin-understanding.js');
+ const {blank}=await import('../app/model.js');
+ const data=blank(),now='2026-12-12';
+ data.entries={...data.entries,'2026-12-12':{mood:'Happy'},'2026-12-11':{mood:'Tender',notes:'Private unrelated note'},'2026-12-10':{energy:'Low'}};
+ data.pills={'2026-12-10':'taken'};
+ data.periods=[{id:'p1',kind:'period',start:'2026-12-01',end:'2026-12-04'}];
+ const first=understand('Can u pull up my mod today?',{data,now});
+ assert.equal(first.kind,'records');
+ assert.equal(first.context,'mood');
+ assert.equal(understand('energy 2 days ago?',{data,now}).answer.items[0].text,'Low');
+ assert.equal(first.answer.items[0].text,'Happy');
+ const next=understand('what abt yesterday?',{data,now,lastTopic:first.context});
+ assert.equal(next.answer.items[0].text,'Tender');
+ assert.doesNotMatch(JSON.stringify(next),/Private unrelated note/);
+ assert.equal(understand('Did I take my pil 2 days ago?',{data,now}).answer.items[0].text,'Marked taken.');
+ assert.equal(understand('when did my period start?',{data,now}).answer.items[0].date,'2026-12-01');
+ assert.equal(understand('what abt yesterday?',{data,now}),null);
+});
+test('confidence checks keep guidance, other people and writes separate from record reads',async()=>{
+ const {checkinUnderstanding:understand}=await import('../app/loom-checkin-understanding.js');
+ const {blank}=await import('../app/model.js');
+ const data=blank(),now='2026-12-12';
+ const options={data,now};
+ for(const input of ['Log my mood as Happy','I took my pill today','I wonder if I should take my pill','Am I ovulating?','Can you delete my records?','I feel sad today']){
+  assert.equal(understand(input,options),null,input);
+ }
+ assert.equal(understand('What did my partner log yesterday?',options).kind,'notice');
+ const guide=understand('Can u find a guide on period pain?',options);
+ assert.equal(guide.kind,'guides');
+ assert.ok(guide.guides.every(row=>row.type==='guide'));
+ assert.equal(understand('What is ovulation?',options).kind,'guides');
+ data.settings.discreet=true;
+ const privateReply=understand('What was my mood yesterday?',options);
+ assert.equal(privateReply.answer.locked,true);
+ assert.equal(privateReply.context,'');
+});

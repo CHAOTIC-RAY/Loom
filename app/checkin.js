@@ -1,3 +1,4 @@
+import {checkinUnderstanding} from './loom-checkin-understanding.js';
 import {logDateTopic,cleanLogDateQuestion} from './loom-log-followup.js';
 import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {nutritionVisible} from './loom-nutrition-model.js';
@@ -105,13 +106,14 @@ function pillBreakLog(input){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,connectAi,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,connectAi,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,openUnderstandingGuide,onSettled=()=>{}}=H;
  const manualJournal=startTopic==='journal-manual';
  const journalMode=manualJournal||startTopic==='journal'||startTopic==='journal-guided';
  const isOtherBleeding=()=>Boolean(cycleMedicationForDates(getData(),date)),appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
  let initial=M.periodOn(getData(),date),dateKindChoice=null,journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
  let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null,datePlan=null,planStep=null,editingPlan=false,planScope=null;
  const recentTalkReplies=[];
+ let lastLookupTopic='';
  let current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
  const stage=node('div',null,'talk-mascot loom-chat-mascot'),body=node('div',null,'talk-body');
@@ -368,7 +370,7 @@ export function launchCheckin(date,H,startTopic){
    if(talkFollowupsOn())replyHelp.textContent='AI is unavailable right now. This reply was made on this device.';
   }
  }
- function backToLogging(){talkCue=null;talkSafety=false;recentTalkReplies.length=0;choose();}
+ function backToLogging(){lastLookupTopic='';talkCue=null;talkSafety=false;recentTalkReplies.length=0;choose();}
  function isExplicitLog(line){
   const text=normalizeReply(line);
   return /^(?:(?:i(?:'d| would) like to |i (?:want|need) to |can i |please )?)(?:log|track|record|add|edit|write|save)\s/u.test(text)||
@@ -471,6 +473,23 @@ export function launchCheckin(date,H,startTopic){
   });
   footer.append(cancel,savePlan);
  }
+ function showUnderstanding(result){
+  if(result.kind==='records'){
+   const {answer}=result;
+   echo('Look up my saved records');display(answer.message,'talk');
+   lastLookupTopic=result.context;
+   for(const row of answer.items||[]){
+    answers.append(add(node('div',null,'talk-reply'),node('strong',row.label),node('p',row.text),
+     node('small',[row.date,row.source].filter(Boolean).join(' · '),'muted')));
+   }
+  }else if(result.kind==='guides'){
+   echo('Find a guide');display('These Loom guides are a good place to start.','talk');
+   for(const guide of result.guides)answers.append(button(guide.title,()=>openUnderstandingGuide?.(guide.id),'talk-tile'));
+  }else{
+   echo('Ask Pia');display(result.message,'talk');
+  }
+  replyChips.append(button('Back to check-in',backToLogging,'quiet talk-tile'));
+ }
  async function handleReply(line){
   const intent=reflectionIntent(line);
   if(intent==='urgent'||intent==='clinical'){casual(line);return;}
@@ -482,6 +501,11 @@ export function launchCheckin(date,H,startTopic){
    if((pendingLog.key==='food'&&acceptsNutritionDraft(line))||/^(?:yes(?: please| log it| review)?|yeah(?: please)?|sure|review(?: log)?|log it)$/u.test(answer)){reviewLog(pendingLog,line);return;}
    if(/^(?:no(?: thanks| thank you)?|not now|keep talking|just talk)$/u.test(answer)){casual(line,true);return;}
    pendingLog=null; // A different message makes the old offer stale.
+  }
+  if(!journalMode&&!talkSafety&&(replyTopic==='home'||replyTopic==='talk')){
+   const result=checkinUnderstanding(line,{data:getData(),now:M.dateKey(),lastTopic:lastLookupTopic});
+   lastLookupTopic='';
+   if(result){showUnderstanding(result);return;}
   }
   const food=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety?parseNutritionDraft(line):null;
   if(food){
@@ -519,7 +543,7 @@ export function launchCheckin(date,H,startTopic){
   ask(next.key,0,next.values,next.draft);
  }
  function display(prompt,key='home'){
-  pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  lastLookupTopic='';pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
   meta.textContent=key.startsWith('date-plan')?'Date planning · Review before saving':M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device';
   replyTopic=key;replyDock.hidden=journalMode||key==='notes'||key==='calendar';
   replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';

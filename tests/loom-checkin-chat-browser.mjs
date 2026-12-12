@@ -189,6 +189,17 @@ try{
  await click('[name=mood][value=Tender]');await button('Save mood');
  await wait(async()=> (await record()).entries[date]?.mood==='Tender');
  assert.match(await js('document.querySelector(".checkin-transcript").innerText'),/You[\s\S]+Tender/i);
+ const beforeLookup=await record();
+ const previousDay=await js('import("./model.js").then(m=>m.shift(m.dateKey(),-1))');
+ await reply('Can u pull up my mod today?');
+ assert.match(await js('document.querySelector(".talk-answers").textContent'),/Mood.*Tender.*Saved check-in/s);
+ await reply('what abt yesterday?');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),new RegExp(previousDay));
+ assert.match(await js('document.querySelector(".talk-answers").textContent'),/No mood logged/);
+ await reply('Find a guide on period pain');
+ assert.match(await js('document.querySelector("#talk-question").textContent'),/Loom guides/);
+ assert.ok(await js('document.querySelector(".talk-answers button")'));
+ assert.deepEqual(await record(),beforeLookup);
  await button('Close check-in');await page('Today');
  await button('Journal');await page('Journal');await click('#journal-dock');await page('Checkin');
  await wait(()=>js('!!document.querySelector(".guided-journal")'));
