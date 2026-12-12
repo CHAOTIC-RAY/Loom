@@ -809,7 +809,7 @@ export function mountQuietGames(deps){
   if(!plays.has(game.id)){
    const backButton=backArrow(button,back,'Back to all games','quiet-games-back');
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
-   const tip={color:null,balls:'Matching balls move together to an empty or matching tube.',path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
+   const tip={color:null,balls:'Tap two tubes, or drag a stack to an empty or matching tube.',path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
    const headerActions=game.id==='color'?node('div',null,'quiet-games-color-header-actions'):null;
    const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){

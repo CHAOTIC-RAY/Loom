@@ -1,3 +1,4 @@
+import {bindQuickTouchTaps} from './loom-quick-touch.js';
 import {gameRandom,nextRound,readPuzzleRound,rememberPuzzleWin,safeRound} from './loom-puzzle-levels.js';
 
 export const tubeCapacity=4;
@@ -96,6 +97,7 @@ export function mountBallSort({node,add,button,onPlay}){
  let round=readPuzzleRound('balls'),initial,board,history,selected=null,won=false,tubes=[],glasses=[],painted=[];
  const level=node('p','','quiet-games-level');
  const stage=node('div',null,'loom-ball-stage');
+ let drag=null;
  stage.setAttribute('role','group');
  stage.setAttribute('aria-label','Ball Sort tubes');
  const status=node('p','','quiet-games-status loom-ball-status');
@@ -112,10 +114,10 @@ export function mountBallSort({node,add,button,onPlay}){
  const footer=add(node('div',null,'loom-ball-footer'),status,actions);
  const root=add(node('section',null,'quiet-games-play quiet-games-level-play loom-ball-sort'),level,stage,footer);
  function start(nextRoundNumber,message='Choose a tube to lift its top color.'){
-  round=nextRoundNumber;initial=makeBallSort(round).board;board=initial;history=[];selected=null;won=false;
+  finishDrag();round=nextRoundNumber;initial=makeBallSort(round).board;board=initial;history=[];selected=null;won=false;
   glasses=[];painted=[];
   tubes=board.map((_,index)=>{
-   const b=button('',()=>tap(index),'loom-ball-tube');
+   const b=button('',()=>tap(index),'loom-ball-tube');b.dataset.tubeIndex=String(index);
    const glass=node('span',null,'loom-ball-glass');glass.setAttribute('aria-hidden','true');glasses.push(glass);
    const number=node('span',String(index+1),'loom-ball-tube-number');number.setAttribute('aria-hidden','true');
    b.append(glass,number);return b;
@@ -153,6 +155,7 @@ export function mountBallSort({node,add,button,onPlay}){
    b.setAttribute('aria-label','Tube '+(index+1)+(tube.length?': '+Array.from(tube).reverse().map(c=>colors[c][0]).join(', ')+', top to bottom':': empty')+(sorted?', sorted':''));
    b.setAttribute('aria-pressed',String(selected===index));
    b.dataset.sorted=String(sorted);
+   b.dataset.occupied=String(Boolean(tube.length));
    b.disabled=won;
 
    const glass=glasses[index];
@@ -173,6 +176,39 @@ export function mountBallSort({node,add,button,onPlay}){
   }
   if(won)next.focus({preventScroll:true});
  }
+ function finishDrag(){
+  if(!drag)return null;
+  const previous=drag.previous;
+  delete glasses[drag.from]?.dataset.dragging;
+  drag.ghost.remove();drag=null;
+  return previous;
+ }
+ bindQuickTouchTaps(stage,'button[data-tube-index]',b=>tap(Number(b.dataset.tubeIndex)),{
+  start(source){
+   const from=Number(source.dataset.tubeIndex),tube=board[from];
+   if(won||!tube?.length)return false;
+   const stack=topBallStack(tube),ghost=node('span',null,'loom-ball-drag');
+   ghost.setAttribute('aria-hidden','true');
+   const original=glasses[from].children;
+   const size=original[original.length-1].getBoundingClientRect().width;
+   ghost.style.setProperty('--drag-ball-size',size+'px');
+   for(const ball of tube.slice(-stack)){
+    const piece=node('span',colors[ball][1],'loom-sort-ball');piece.dataset.color=String(ball);ghost.append(piece);
+   }
+   drag={from,previous:selected,ghost,bounds:stage.getBoundingClientRect()};
+   selected=from;glasses[from].dataset.dragging='true';
+   stage.append(ghost);paint('Drag the selected color to a matching or empty tube.');return true;
+  },
+  move(event){
+   if(drag)drag.ghost.style.transform='translate3d('+(event.clientX-drag.bounds.left)+'px,'+(event.clientY-drag.bounds.top)+'px,0) translate(-50%,-64%)';
+  },
+  drop(source,target){finishDrag();if(selected===Number(source.dataset.tubeIndex))tap(Number(target.dataset.tubeIndex))},
+  cancel(){
+   if(!drag)return;
+   selected=finishDrag();
+   paint(selected===null?'Choose a tube to lift its top color.':'Selection kept. Choose a destination.');
+  }
+ });
  start(round);
- return {root};
+ return {root,stop(){if(drag){selected=finishDrag();paint('Choose a tube to lift its top color.')}}};
 }

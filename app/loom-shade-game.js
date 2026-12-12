@@ -1,3 +1,5 @@
+import {bindQuickTouchTaps} from './loom-quick-touch.js';
+
 // An untimed, local-only gradient puzzle. Four corner tiles always stay in place.
 export const shadePalettes = Object.freeze([
   { id: 'peony', name: 'Peony Mist', description: 'Blush petals, violet shadows, and a little morning light.', side: 3, corners: ['#f9d8c7', '#c9b5ea', '#e3a395', '#76508a'] },
@@ -254,41 +256,7 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
     board.replaceChildren(...tiles);
     paint();
   }
-  // Touch activates on a deliberate release, not on the compatibility click.
-  // Mouse and virtual/keyboard clicks keep the native button path.
-  const hit = target => target?.closest?.('button[data-shade-slot]');
-  const ended = new WeakMap();
-  let touch = null;
-  board.addEventListener('pointerdown', event => {
-    const tile = hit(event.target);
-    if (event.pointerType !== 'touch') { if (tile) ended.delete(tile); return; }
-    if (event.isPrimary === false || !tile) { touch = null; return; }
-    touch = { tile, id: event.pointerId, x: event.clientX, y: event.clientY };
-  });
-  const far = (event, p) => Math.hypot(event.clientX - p.x, event.clientY - p.y) > 12;
-  board.addEventListener('pointermove', event => {
-    if (touch?.id === event.pointerId && far(event, touch)) touch.dragged = true;
-  });
-  board.addEventListener('pointercancel', event => {
-    if (touch?.id === event.pointerId) touch = null;
-  });
-  board.addEventListener('pointerup', event => {
-    if (touch?.id !== event.pointerId) return;
-    const p = touch; touch = null;
-    ended.set(p.tile, performance.now());
-    // Implicit touch capture can still target the starting tile after a drag.
-    const under = hit(board.ownerDocument.elementFromPoint(event.clientX, event.clientY));
-    if (p.dragged || far(event, p) || under !== p.tile) return;
-    selectTile(Number(p.tile.dataset.shadeSlot));
-  });
-  board.addEventListener('click', event => {
-    if (!event.detail) return; // Enter, Space, assistive technology, and programmatic buttons.
-    const tile = hit(event.target);
-    if (!tile) return;
-    const compatibilityClick = event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents ||
-      (!event.pointerType && performance.now() - (ended.get(tile) ?? -Infinity) < 700);
-    if (compatibilityClick) { event.preventDefault(); event.stopImmediatePropagation(); }
-  }, true);
+  bindQuickTouchTaps(board,'button[data-shade-slot]',tile=>selectTile(Number(tile.dataset.shadeSlot)));
   picker.addEventListener('change', () => {
     const chosen = shadePalettes.find(item => item.id === picker.value);
     if (!chosen) return;

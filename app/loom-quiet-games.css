@@ -389,6 +389,8 @@
  min-width:44px;min-height:44px;padding:2px;border:none;background:none;color:var(--quiet);border-radius:13px;
  touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent;
 }
+/* A filled tube owns its drag. Empty tubes and the rest of the game still pan normally. */
+.loom-ball-tube[data-occupied=true]:not(:disabled){touch-action:pinch-zoom}
 .loom-ball-tube:not(:disabled):hover .loom-ball-glass{border-color:var(--accent)}
 .loom-ball-tube:disabled{opacity:1;cursor:default}
 .loom-ball-glass{
@@ -456,3 +458,10 @@
 @media(orientation:landscape) and (max-height:520px){
  .quiet-games-view[data-game=balls] .loom-ball-stage:is([data-tubes="9"],[data-tubes="10"]){--orb:clamp(14px,3.9dvh,22px)}
 }
+
+.loom-ball-stage{position:relative}
+.loom-ball-drag{
+ position:absolute;z-index:3;left:0;top:0;pointer-events:none;
+ display:grid;gap:2px;--orb:var(--drag-ball-size);filter:drop-shadow(0 4px 7px #2917392e);
+}
+.loom-ball-glass[data-dragging=true] .loom-sort-ball[data-lifted=true]{opacity:.22}

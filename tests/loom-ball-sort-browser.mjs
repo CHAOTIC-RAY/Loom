@@ -62,6 +62,88 @@ try{
  assert.deepEqual(await snapshot(),board);
  const tapTube=n=>click('.loom-ball-tube:nth-child('+(n+1)+')');
  const move=async ([a,b])=>{await tapTube(a);await tapTube(b)};
+ await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+  await js('(()=>{const board=document.querySelector(".loom-ball-stage");window.ballTrace=[];board.addEventListener("pointerup",e=>{if(e.pointerType==="touch")window.ballTrace.push(performance.now())},true);return true})()');
+ for(const [width,height] of [[320,568],[360,640]]){
+  await metrics(width,height,true);
+  await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  const points=await js('Array.from(document.querySelectorAll(".loom-ball-tube"),(b,i)=>{const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+Math.min(20,r.height/2),id:i+1}})');
+  const p=i=>({...points[i],id:1});
+  const stroke=(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints});
+  const mobileTap=async i=>{await stroke('touchStart',[p(i)]);await stroke('touchEnd',[])};
+  const picked=()=>js('Number(document.querySelector(".loom-ball-tube[aria-pressed=true]")?.dataset.tubeIndex??-1)');
+  const movedBoard=[[],[1,1,2],[2,2,2,1],[0,0],[0,0,1]];
+  const dragTo=async to=>{
+   const info=await js('document.elementFromPoint('+p(0).x+','+p(0).y+')?.closest(".loom-ball-tube")?.dataset.tubeIndex');
+   assert.equal(info,'0','Source hit box moved after direction '+to);
+   await stroke('touchStart',[p(0)]);await stroke('touchMove',[p(to)]);
+   await wait(()=>shown('.loom-ball-drag'));
+   assert.equal(await js('document.querySelectorAll(".loom-ball-drag .loom-sort-ball").length'),2,'A selected stack should follow the finger as a group.');
+   await stroke('touchEnd',[]);
+   assert.equal(await shown('.loom-ball-drag'),false);
+  };
+  await dragTo(3);assert.deepEqual(await snapshot(),movedBoard);await button('Undo');assert.deepEqual(await snapshot(),board);
+  await mobileTap(0);await dragTo(3);assert.deepEqual(await snapshot(),movedBoard);await button('Undo');assert.deepEqual(await snapshot(),board);
+  await dragTo(1);
+  assert.equal(await picked(),0,'An invalid drop should leave the source selected for a retry.');
+  assert.deepEqual(await snapshot(),board);
+  assert.equal(await js('[...document.querySelectorAll(".loom-ball-actions button")].find(x=>x.textContent==="Undo").disabled'),true);
+  await mobileTap(0);assert.equal(await picked(),-1);
+  await stroke('touchStart',[p(0)]);await stroke('touchMove',[p(3)]);await stroke('touchCancel',[]);
+  assert.equal(await picked(),-1,'Canceled drag should restore the previous selection.');
+  assert.equal(await shown('.loom-ball-drag'),false);
+  await stroke('touchStart',[p(0)]);await stroke('touchMove',[p(3)]);await stroke('touchStart',[p(3),{...p(1),id:2}]);await stroke('touchEnd',[]);
+  assert.equal(await picked(),-1,'Two-finger gesture should cancel a drag.');
+  assert.equal(await shown('.loom-ball-drag'),false);
+  assert.deepEqual(await snapshot(),board);
+  await js('window.ballTrace.length=0');
+  await mobileTap(0);await mobileTap(1);
+  assert.equal(await picked(),0,'A wrong destination should leave the selected source.');
+  assert.match(await js('document.querySelector(".loom-ball-status").textContent'),/same color on top/);
+  assert.deepEqual(await snapshot(),board,'Invalid taps cannot count as moves.');
+  await mobileTap(3);
+  const transferred=[[],[1,1,2],[2,2,2,1],[0,0],[0,0,1]];
+  assert.equal(await picked(),-1);assert.deepEqual(await snapshot(),transferred);
+  const legalMoves=31;
+  for(let i=1;i<legalMoves;i++){
+   const from=i%2?3:0,to=i%2?0:3;
+   await mobileTap(from);await mobileTap(to);
+   assert.deepEqual(await snapshot(),i%2?board:transferred);
+  }
+  const times=await js('window.ballTrace');
+  assert.equal(times.length,(legalMoves*2)+1);
+  const intervals=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
+  assert.ok(intervals[intervals.length>>1]<75);
+  for(let i=0;i<legalMoves;i++){
+   assert.equal(await js('[...document.querySelectorAll(".loom-ball-actions button")].find(x=>x.textContent==="Undo").disabled'),false);
+   await button('Undo');
+  }
+  assert.deepEqual(await snapshot(),board);
+  assert.equal(await js('[...document.querySelectorAll(".loom-ball-actions button")].find(x=>x.textContent==="Undo").disabled'),true,'Only successful touch pairs should reach undo history.');
+  console.log(width+' px: '+legalMoves+' exact legal rapid-touch moves after a wrong destination; median '+intervals[intervals.length>>1].toFixed(1)+' ms.');
+ }
+ await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await js('document.querySelector(".loom-ball-tube").focus()');
+ const key=async(key,code,virtual)=>{
+  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key,code,text:key==='Enter'?'\r':key,windowsVirtualKeyCode:virtual});
+  await cdp('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:virtual});
+ };
+ await key(' ','Space',32);assert.match(await js('document.querySelector(".loom-ball-status").textContent'),/selected/);
+ await key('Enter','Enter',13);assert.equal(await js('document.querySelector(".loom-ball-tube[aria-pressed=true]")'),null);
+ const mouse=await js('(()=>{const r=document.querySelector(".loom-ball-tube").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()');
+ await cdp('Input.dispatchMouseEvent',{...mouse,type:'mousePressed',button:'left',buttons:1,clickCount:1});
+ await cdp('Input.dispatchMouseEvent',{...mouse,type:'mouseReleased',button:'left',buttons:0,clickCount:1});
+ assert.equal(await js('document.querySelector(".loom-ball-tube[aria-pressed=true]")?.dataset.tubeIndex'),'0');
+ await tapTube(0); // scripted/virtual click remains native button path.
+ const mouseDest=await js('(()=>{const r=document.querySelectorAll(".loom-ball-tube")[3].getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()');
+ await cdp('Input.dispatchMouseEvent',{...mouse,type:'mousePressed',button:'left',buttons:1,clickCount:1});
+ await cdp('Input.dispatchMouseEvent',{...mouseDest,type:'mouseMoved',button:'left',buttons:1});
+ await wait(()=>shown('.loom-ball-drag'));
+ await cdp('Input.dispatchMouseEvent',{...mouseDest,type:'mouseReleased',button:'left',buttons:0,clickCount:1});
+ assert.deepEqual(await snapshot(),[[],[1,1,2],[2,2,2,1],[0,0],[0,0,1]]);
+ await button('Undo');assert.deepEqual(await snapshot(),board);
+ await metrics(393,791,true);
+
  // Selected same-color stack should rise together without moving the tube hit box.
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await js('(()=>{window.ballBaselineNodes=[...document.querySelectorAll(".loom-sort-ball")];window.ballBounds=JSON.stringify([...document.querySelectorAll(".loom-ball-tube")].map(x=>x.getBoundingClientRect().toJSON()));return true})()');
