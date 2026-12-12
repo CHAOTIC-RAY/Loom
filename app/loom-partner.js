@@ -293,7 +293,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  }
  const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
- let memoryView=null,launchMemoryCamera=false,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
+ let memoryView=null,launchMemoryDestination=null,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
  const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Store','Settings'];
  const oldReduced=document.documentElement.dataset.reduced,oldDir=document.documentElement.dir;
  const devicePrefs={reduced:false,rtl:false,discreet:false};
@@ -506,8 +506,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    return;
   }
   if(page==='Memories'&&memoryRuntime){
-   memoryView=mountPartnerMemories({runtime:memoryRuntime,compose:launchMemoryCamera,onBack:()=>switchPage('Tools')});
-   launchMemoryCamera=false;root.append(memoryView.root);return;
+   memoryView=mountPartnerMemories({runtime:memoryRuntime,destination:launchMemoryDestination,onBack:()=>switchPage('Tools')});
+   launchMemoryDestination=null;root.append(memoryView.root);return;
   }
   if(page==='PartnerDates'){
    const calendar=mountPartnerDates({node:el,add,button:btn,primary:(name,fn)=>btn(name,fn,'primary'),
@@ -594,8 +594,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  window.loomBack=back;
  const openMemories=(destination='camera')=>{
   if(!memoryRuntime)return false;
-  if(page==='Memories'||page==='Journal'&&!canLeaveJournal())return true;
-  if(shortcut.open)shortcut.close();launchMemoryCamera=destination==='camera';switchPage('Memories',true);return true;
+  if(page==='Memories'){memoryView?.openFromWidget(destination);return true;}
+  if(page==='Journal'&&!canLeaveJournal())return true;
+  if(shortcut.open)shortcut.close();launchMemoryDestination=destination;switchPage('Memories',true);return true;
  };
  if(!preview)window.loomOpenPartnerMemories=openMemories;
  const openDailyInsight=()=>{

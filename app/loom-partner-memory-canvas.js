@@ -52,11 +52,13 @@ export async function loadSticker(doc, src) {
   return getImage(doc,u.href);
 }
 export function newLayer(doc,photo){return canvasFor(doc,photo.width,photo.height);}
-export function captureFrame(doc, video) {
+export function captureFrame(doc,video,{square=false,mirror=false}={}) {
   const w=video.videoWidth,h=video.videoHeight;
-  if (!w||!h) return null;
-  const [width,height]=dimensions(w,h,MAX_SIDE), result=canvasFor(doc,width,height);
-  result.getContext('2d').drawImage(video,0,0,width,height);
+  if(!w||!h)return null;
+  const edge=Math.min(w,h),cropW=square?edge:w,cropH=square?edge:h;
+  const [width,height]=dimensions(cropW,cropH,MAX_SIDE),result=canvasFor(doc,width,height),ctx=result.getContext('2d');
+  if(mirror){ctx.translate(width,0);ctx.scale(-1,1);}
+  ctx.drawImage(video,(w-cropW)/2,(h-cropH)/2,cropW,cropH,0,0,width,height);
   return result;
 }
 export function charcoal(ctx, stroke) {

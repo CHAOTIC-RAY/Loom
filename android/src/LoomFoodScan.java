@@ -38,7 +38,10 @@ final class LoomFoodScan {
   if(in==null)throw new IOException();
   return in;
  }
- byte[] image(Context context,Intent result)throws IOException{
+ byte[] image(Context context,Intent result)throws IOException{return image(context,result,MAX_EDGE,MAX_JPEG);}
+ byte[] image(Context context,Intent result,int requestedEdge,int jpegLimit)throws IOException{
+  int maxEdge=Math.min(MAX_EDGE,Math.max(320,requestedEdge));
+  int cap=Math.min(MAX_JPEG,Math.max(64*1024,jpegLimit));
   byte[] raw;
   try(InputStream in=source(context,result);ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
    byte[] buffer=new byte[16384];int written;
@@ -48,21 +51,24 @@ final class LoomFoodScan {
    }
    raw=bytes.toByteArray();
   }
-  Bitmap bitmap=Build.VERSION.SDK_INT>=28?ImageApi28.decode(raw):decodeOreo(raw);
+  Bitmap bitmap=Build.VERSION.SDK_INT>=28?ImageApi28.decode(raw,maxEdge):decodeOreo(raw,maxEdge);
   if(bitmap==null)throw new IOException();
   try(ByteArrayOutputStream output=new ByteArrayOutputStream()){
-   if(!bitmap.compress(Bitmap.CompressFormat.JPEG,84,output)||output.size()>MAX_JPEG)throw new IOException();
-   return output.toByteArray();
+   for(int quality:new int[]{84,72,58,45}){
+    output.reset();
+    if(bitmap.compress(Bitmap.CompressFormat.JPEG,quality,output)&&output.size()<=cap)return output.toByteArray();
+   }
+   throw new IOException();
   }finally{bitmap.recycle();}
  }
  private static boolean validDimensions(int w,int h){return w>0&&h>0&&(long)w*h<=MAX_PIXELS;}
- private static Bitmap decodeOreo(byte[] raw)throws IOException{
+ private static Bitmap decodeOreo(byte[] raw,int maxEdge)throws IOException{
   BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
   BitmapFactory.decodeByteArray(raw,0,raw.length,bounds);
   if(!validDimensions(bounds.outWidth,bounds.outHeight))throw new IOException();
   BitmapFactory.Options options=new BitmapFactory.Options();
   options.inSampleSize=1;
-  while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>MAX_EDGE)options.inSampleSize*=2;
+  while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>maxEdge)options.inSampleSize*=2;
   Bitmap image=BitmapFactory.decodeByteArray(raw,0,raw.length,options);
   if(image==null)return null;
   Matrix m=new Matrix();
@@ -96,11 +102,11 @@ final class LoomFoodScan {
   if(old!=null)for(File f:old)if(now-f.lastModified()>3600000L)f.delete();
  }
  private static class ImageApi28 {
-  static Bitmap decode(byte[] raw)throws IOException{
+  static Bitmap decode(byte[] raw,int maxEdge)throws IOException{
    return ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(raw)),(decoder,info,source)->{
     int w=info.getSize().getWidth(),h=info.getSize().getHeight();
     if(!validDimensions(w,h))throw new IllegalArgumentException("Unsupported scan image size");
-    double ratio=Math.min(1,(double)MAX_EDGE/Math.max(w,h));
+    double ratio=Math.min(1,(double)maxEdge/Math.max(w,h));
     decoder.setTargetSize(Math.max(1,(int)Math.round(w*ratio)),Math.max(1,(int)Math.round(h*ratio)));
     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
    });

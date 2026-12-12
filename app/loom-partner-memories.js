@@ -9,21 +9,29 @@ const dateHeadline=new Intl.DateTimeFormat(undefined,{dateStyle:'medium'});
 export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAndroid}){
  const client=createPartnerMemoriesClient({getPair});
  const sync=createPartnerMemorySync({role,getPair,native,client});
- let lastPoll=0,wasPaired=false;
+ let lastPoll=0,activeScope=null,backoffUntil=0;
+ const observers=new Set();
  function poll(force=false){
   if(document.hidden)return;
-  if(!sync.scope()){if(wasPaired)sync.clearWidget();wasPaired=false;return}
-  wasPaired=true;
-  if(!sync.mayAutoSync()||(!force&&Date.now()-lastPoll<59_000))return;
-  lastPoll=Date.now();sync.pull().catch(()=>{});
+  const scope=sync.scope();
+  if(scope!==activeScope){if(activeScope)sync.clearWidget();activeScope=scope;lastPoll=0;backoffUntil=0}
+  if(!scope||!sync.mayAutoSync())return;
+  let widget=false;try{widget=Boolean(native?.partnerMemoryWidgetInstalled?.())}catch{}
+  const now=Date.now(),cadence=observers.size||widget?10_000:60_000;
+  if(now<backoffUntil||now-lastPoll<(force?2_000:cadence-250))return;
+  lastPoll=now;
+  sync.pull().then(state=>{if(sync.scope()===scope)for(const fn of observers)fn(state)})
+   .catch(error=>{if(error?.status===429)backoffUntil=Date.now()+60_000});
  }
  const onVisible=()=>{if(!document.hidden)poll(true)};
- document.addEventListener('visibilitychange',onVisible);
- const timer=window.setInterval(()=>poll(),60_000);
+ document.addEventListener('visibilitychange',onVisible);window.addEventListener('online',onVisible);
+ const timer=window.setInterval(()=>poll(),10_000);
  poll(true);
- return {sync,native,poll,dispose(){clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)}};
+ return {sync,native,poll,subscribe(fn){observers.add(fn);return()=>observers.delete(fn)},dispose(){
+  clearInterval(timer);observers.clear();window.removeEventListener('online',onVisible);document.removeEventListener('visibilitychange',onVisible)
+ }};
 }
-export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
+export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}){
  const {sync,native}=runtime;
  const root=document.createElement('section');
  root.className='loom-memory';
@@ -46,12 +54,12 @@ export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
  root.append(header(),status,body);
  function backInside(){
   if(preview?.open){preview.close();return true}
-  if(editorStop&&busy)return true;
+  if(editorStop&&(busy||editorStop.handleBack?.()))return true;
   if(editorStop){editorStop();editorStop=null;paint();return true}
   return false;
  }
  function destroy(){
-  stopped=true;
+  stopped=true;stopSync?.();
   editorStop?.();editorStop=null;
   if(preview?.open)preview.close();
   releaseImages();
@@ -63,6 +71,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
   const img=el('img');img.alt=row.direction==='received'?'Photo from your partner':'Photo you sent';
   const url=URL.createObjectURL(row.blob);img.src=url;
   const close=button('Close',()=>preview.close());
+  const reply=row.direction==='received'&&state.ready?button('Reply with photo',()=>{preview.close();void openEditor({replyTo:row.id})},'primary'):null;
   const discard=button('Remove from this device',async()=>{
    if(!confirm('Remove this photo from this device? Your partner’s copy is not affected.'))return;
    discard.disabled=true;
@@ -70,7 +79,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
    catch{discard.disabled=false;update('Could not remove the photo. Try again.')}
   });
   preview.addEventListener('close',()=>{URL.revokeObjectURL(url);preview.remove();preview=null},{once:true});
-  add(preview,img,add(el('div',null,'loom-memory-photo-controls'),close,discard));
+  add(preview,img,add(el('div',null,'loom-memory-photo-controls'),reply,close,discard));
   root.append(preview);preview.showModal();
  }
  function memoryTile(row){
@@ -117,12 +126,12 @@ export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
   if(state.enabled===undefined){
    add(hero,el('h2','A little photo exchange'),el('p','Checking your connection.'),button('Retry',()=>reload(true)));
   }else if(!state.enabled){
-   add(hero,el('h2','A little photo exchange'),el('p','Both of you turn this on first. A photo is sent only after you tap Send. Delivered photos stay on each device.'),
+   add(hero,el('h2','A little photo exchange'),el('p','Both of you turn this on first. A photo is sent only after you tap Done & send. Delivered photos stay on each device.'),
     button('Turn on Memories',async()=>action(()=>sync.enable(),'Memories are on for this connection.'),'primary'));
   }else if(!state.ready){
    add(hero,el('h2','Waiting for your partner'),el('p','They can turn on Memories from Tools on their device. Nothing can be sent until they do.'));
   }else{
-   add(hero,el('h2','Send a little moment'),el('p','Take a photo, draw on it, or add Pia and Ember stickers.'),button('Take a photo',openEditor,'primary'));
+   add(hero,el('h2','Send a little moment'),el('p','Capture a little moment. Drawing and stickers are optional.'),button('Take a photo',openEditor,'primary'));
   }
   const actions=el('div',null,'loom-memory-actions');
   if(state.enabled)actions.append(button('Check for photos',()=>reload(true)));
@@ -162,7 +171,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
    if(!stopped)update('Can’t check for new photos right now. Saved photos are still on this device.');
   }
  }
- async function openEditor(){
+ async function openEditor({replyTo=null}={}){
   if(stopped||editorStop||!state.ready||!samePair())return;
   releaseImages();body.replaceChildren();update();
   const photoId=crypto.randomUUID();
@@ -177,9 +186,22 @@ export function mountPartnerMemories({runtime,onBack,onConnect,compose=false}){
     throw Error('Could not confirm delivery. Check your connection and try again.');
    }finally{busy=false}
   };
-  editorStop=mountPartnerMemoryEditor({mount:body,stickers:partnerMemoryStickerGroups,onSend,onBack:backInside});
+  editorStop=mountPartnerMemoryEditor({mount:body,stickers:partnerMemoryStickerGroups,replyTo,onSend,onBack:backInside});
  }
+ function openFromWidget(target){
+  if(stopped||busy||editorStop||preview?.open||!samePair()||!state.ready)return;
+  if(target==='camera'){void openEditor();return;}
+  if(target!=='latest'||sync.hideWidget())return;
+  const latest=state.rows?.find(row=>row.direction==='received');
+  if(latest)openPhoto(latest);
+ }
+ const stopSync=runtime.subscribe?.(next=>{
+  if(stopped||busy||!samePair())return;
+  const was=state;state=next;
+  const keys=rows=>(rows||[]).map(r=>r.id).join('<');
+  if(was.enabled!==state.enabled||was.ready!==state.ready||keys(was.rows)!==keys(state.rows))paint();
+ });
  paint();
- reload().then(()=>{if(compose&&!stopped&&state.ready)openEditor()});
- return {root,stop:destroy,handleBack:backInside};
+ reload().then(()=>openFromWidget(destination));
+ return {root,stop:destroy,handleBack:backInside,openFromWidget};
 }

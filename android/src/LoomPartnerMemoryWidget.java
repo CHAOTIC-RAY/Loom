@@ -20,6 +20,7 @@ import java.io.IOException;
 /** This widget never accesses Loom's network, keys, journal, or full-quality memory photos. */
 public abstract class LoomPartnerMemoryWidget extends AppWidgetProvider {
  static final String OPEN="com.chaosstudio.loom.OPEN_PARTNER_MEMORY";
+ static final String OPEN_PHOTO="com.chaosstudio.loom.OPEN_PARTNER_MEMORY_PHOTO";
  static final int MAX_INPUT=120*1024, MAX_SIDE=512, RENDER_SIDE=320;
  private static final int MAX_ENCODED=((MAX_INPUT+2)/3)*4;
  public static final class Polaroid extends LoomPartnerMemoryWidget {
@@ -136,6 +137,12 @@ public abstract class LoomPartnerMemoryWidget extends AppWidgetProvider {
   Intent into=new Intent(c,Main.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
   PendingIntent open=PendingIntent.getActivity(c,id,into,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   v.setOnClickPendingIntent(rid(c,"id","partner_memory_widget_root"),open);
+  if("polaroid".equals(style))v.setOnClickPendingIntent(rid(c,"id","partner_memory_widget_camera"),open);
+  if(image!=null){
+   Intent detail=new Intent(c,Main.class).setAction(OPEN_PHOTO).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+   PendingIntent openPhoto=PendingIntent.getActivity(c,id,detail,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+   v.setOnClickPendingIntent(photo,openPhoto);
+  }else v.setOnClickPendingIntent(photo,open);
   m.updateAppWidget(id,v);
  }
  @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){

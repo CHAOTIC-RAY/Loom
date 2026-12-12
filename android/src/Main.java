@@ -53,7 +53,10 @@ public final class Main extends Activity {
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  private boolean dailyInsightRouteRequest;
  private static final int PARTNER_MEMORY_CAMERA_PERMISSION=43;
- private final AtomicBoolean partnerMemoryRouteRequest=new AtomicBoolean();
+ private final AtomicReference<String> partnerMemoryRouteRequest=new AtomicReference<>();
+ private static final int PARTNER_MEMORY_PICK_REQUEST=17;
+ private LoomFoodScan pendingMemoryPick;
+ private WebView pendingMemoryPickOwner;
  private volatile long partnerMemoryCameraUntil;
  private volatile WebView partnerMemoryCameraOwner;
  @Override public void onCreate(Bundle state){
@@ -345,6 +348,7 @@ public final class Main extends Activity {
  private void disposeWebView(){
   if(googleCalendar!=null){googleCalendar.close();googleCalendar=null;}
   partnerMemoryCameraUntil=0;partnerMemoryCameraOwner=null;
+  if(pendingMemoryPick!=null){pendingMemoryPick.close(this);pendingMemoryPick=null;pendingMemoryPickOwner=null;}
   if(pendingFoodScan!=null){pendingFoodScan.close(this);pendingFoodScan=null;pendingFoodScanOwner=null;}
   if(closeFirebaseBackup!=null){closeFirebaseBackup.run();closeFirebaseBackup=null;}
   inlineOwner=null;inlinePayload=null;
@@ -457,11 +461,24 @@ public final class Main extends Activity {
    });
    return "requesting";
   }
+  @JavascriptInterface public boolean pickPartnerMemoryPhoto(String id,String source){
+   if(id==null||!id.matches("memory-[0-9a-f-]{36}")||(!"photo".equals(source)&&!"camera".equals(source)))return false;
+   if(web!=previewView||booting||!nightUiResumed)return false;
+   runOnUiThread(()->{
+    if(isDestroyed()||web!=previewView||!LoomWebAssets.isHome(previewView.getUrl()))return;
+    if(pendingMemoryPick!=null||pendingFoodScan!=null){memoryPickReply(previewView,id,null,true);return;}
+    LoomFoodScan job=new LoomFoodScan(id);
+    pendingMemoryPick=job;pendingMemoryPickOwner=previewView;
+    try{startActivityForResult(job.open(Main.this,"camera".equals(source)),PARTNER_MEMORY_PICK_REQUEST);}
+    catch(IOException|RuntimeException e){pendingMemoryPick=null;pendingMemoryPickOwner=null;job.close(Main.this);memoryPickReply(previewView,id,null,true);}
+   });
+   return true;
+  }
   @JavascriptInterface public boolean pickFoodScanImage(String id,String source){
    if(id==null||!id.matches("food-[0-9]{1,10}")||(!"photo".equals(source)&&!"camera".equals(source)))return false;
    runOnUiThread(()->{
     if(isDestroyed()||web!=previewView||!LoomWebAssets.isHome(previewView.getUrl()))return;
-    if(pendingFoodScan!=null){foodScanReply(previewView,id,null,"A photo picker is already open.");return;}
+    if(pendingFoodScan!=null||pendingMemoryPick!=null){foodScanReply(previewView,id,null,"A photo picker is already open.");return;}
     LoomFoodScan job=new LoomFoodScan(id);
     pendingFoodScan=job;pendingFoodScanOwner=previewView;
     try{startActivityForResult(job.open(Main.this,"camera".equals(source)),LoomFoodScan.REQUEST);}
@@ -715,6 +732,17 @@ public final class Main extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent intent){
   super.onActivityResult(request,result,intent);
   if(googleCalendar!=null&&googleCalendar.onActivityResult(request,result,intent))return;
+  if(request==PARTNER_MEMORY_PICK_REQUEST){
+   final LoomFoodScan job=pendingMemoryPick;final WebView owner=pendingMemoryPickOwner;
+   pendingMemoryPick=null;pendingMemoryPickOwner=null;if(job==null||owner==null)return;
+   if(result!=RESULT_OK){job.close(this);memoryPickReply(owner,job.id,null,false);return;}
+   new Thread(()->{
+    try{memoryPickReply(owner,job.id,job.image(this,intent,640,155*1024),false);}
+    catch(IOException|RuntimeException e){memoryPickReply(owner,job.id,null,true);}
+    finally{job.close(this);}
+   },"loom-memory-picker").start();
+   return;
+  }
   if(request==LoomFoodScan.REQUEST){
    final LoomFoodScan job=pendingFoodScan;final WebView owner=pendingFoodScanOwner;
    pendingFoodScan=null;pendingFoodScanOwner=null;if(job==null||owner==null)return;
@@ -767,6 +795,13 @@ public final class Main extends Activity {
   if(result==RESULT_OK&&intent!=null&&intent.getData()!=null&&value!=null){
    final Uri uri=intent.getData();new Thread(()->{try(OutputStream s=getContentResolver().openOutputStream(uri)){if(s==null)throw new IOException();s.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));notice("Export saved.");}catch(IOException e){notice("Export could not be saved.");}}).start();
   }
+ }
+ private void memoryPickReply(WebView expected,String id,byte[] data,boolean error){
+  final String jpeg=data==null?"null":quote(android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
+  runOnUiThread(()->{
+   if(isDestroyed()||expected!=web||booting||!LoomWebAssets.isHome(expected.getUrl()))return;
+   expected.evaluateJavascript("window.dispatchEvent(new CustomEvent('loom:partner-memory-photo',{detail:{id:"+quote(id)+",jpeg:"+jpeg+",error:"+error+"}}))",null);
+  });
  }
  private void foodScanReply(WebView expected,String id,byte[] data,String error){
   final String encoded=data==null?null:android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP);
@@ -841,13 +876,16 @@ public final class Main extends Activity {
   });
  }
  private void rememberPartnerMemoryIntent(Intent intent){
-  if(intent!=null&&LoomPartnerMemoryWidget.OPEN.equals(intent.getAction()))partnerMemoryRouteRequest.set(true);
+  if(intent==null)return;
+  if(LoomPartnerMemoryWidget.OPEN.equals(intent.getAction()))partnerMemoryRouteRequest.set("camera");
+  else if(LoomPartnerMemoryWidget.OPEN_PHOTO.equals(intent.getAction()))partnerMemoryRouteRequest.set("latest");
  }
  private void offerPartnerMemoryRoute(){
-  if(!partnerMemoryRouteRequest.get()||!nightUiResumed||web==null||booting||loadFailure!=null)return;
+  final String destination=partnerMemoryRouteRequest.get();
+  if(destination==null||!nightUiResumed||web==null||booting||loadFailure!=null)return;
   final WebView expected=web;
-  expected.evaluateJavascript("typeof window.loomOpenPartnerMemories==='function' && window.loomOpenPartnerMemories() === true",answer->{
-   if(web==expected&&"true".equals(answer))partnerMemoryRouteRequest.set(false);
+  expected.evaluateJavascript("typeof window.loomOpenPartnerMemories==='function' && window.loomOpenPartnerMemories("+quote(destination)+") === true",answer->{
+   if(web==expected&&"true".equals(answer))partnerMemoryRouteRequest.compareAndSet(destination,null);
   });
  }
  @Override protected void onNewIntent(Intent intent){

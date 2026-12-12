@@ -260,11 +260,11 @@ function queuePartnerDateMarkers(){
  partnerDatePoll=setTimeout(syncPartnerDateMarkers,400);
 }
 let partnerDateBack=()=>false;
-let memoryRuntime=null, memoryBack=()=>false, launchMemoryCamera=false;
+let memoryRuntime=null, memoryBack=()=>false, memoryWidgetOpen=()=>{}, launchMemoryDestination=null;
 function ownerMemoryRuntime(){return memoryRuntime ||= makePartnerMemoryRuntime({role:'owner',getPair:()=>!data||data.settings.demo||stopPartnerPreview?null:ownerPartnerMemoryPair()})}
 function showPartnerMemories(){
- const view=mountPartnerMemories({runtime:ownerMemoryRuntime(),compose:launchMemoryCamera,onBack:()=>page('Tools'),onConnect:()=>page('Partner')});
- launchMemoryCamera=false;memoryBack=view.handleBack;disposeTools=view.stop;main.append(view.root);
+ const view=mountPartnerMemories({runtime:ownerMemoryRuntime(),destination:launchMemoryDestination,onBack:()=>page('Tools'),onConnect:()=>page('Partner')});
+ launchMemoryDestination=null;memoryBack=view.handleBack;memoryWidgetOpen=view.openFromWidget;disposeTools=view.stop;main.append(view.root);
 }
 function showPartnerDates(){
  const tracker=ownerPartnerDates(()=>data?.settings);
@@ -1443,8 +1443,8 @@ window.loomOpenDailyInsight=()=>{
 window.loomOpenPartnerMemories=(destination='camera')=>{
  if(!data)return false;
  if(['Welcome','Setup','Checkin'].includes(route)||data.settings.demo||stopPartnerPreview||sheet.open)return true;
- if(route==='PartnerMemories')return true;
- launchMemoryCamera=destination==='camera';page('PartnerMemories');return true;
+ if(route==='PartnerMemories'){memoryWidgetOpen(destination);return true;}
+ launchMemoryDestination=destination;page('PartnerMemories');return true;
 };
 const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,personalTools:partnerToolViews(),makeUpdateControls:createUpdateControls,makeScreenshotControls:createScreenshotControls,makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
 if(!inPartnerView){ownerMemoryRuntime();boot();}else checkUpdates();

@@ -9,7 +9,7 @@ const pens=[
 ];
 const MAX_STICKERS=20,MAX_STROKES=48,MAX_POINTS=400;
 
-export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePhoto}={}) {
+export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePhoto,replyTo=null}={}) {
   if (!mount?.ownerDocument || typeof onSend!=='function') throw TypeError('The photo editor needs a mount and send callback.');
   const doc=mount.ownerDocument,win=doc.defaultView;
   const el=(tag,text,cls)=>{
@@ -20,20 +20,24 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     if(title){b.setAttribute('aria-label',title);b.title=title;}
     return b;
   };
-  const root=el('section',null,'loom-memory-editor');
+  const root=el('dialog',null,'loom-memory-editor');
   const header=el('header',null,'loom-memory-editor-header');
-  const heading=el('h2','New memory');
+  const heading=el('h2','Shared moments');heading.id='loom-memory-compose-title';root.setAttribute('aria-labelledby',heading.id);
+  const eyebrow=el('p',replyTo?'LOOM · REPLY':'LOOM · MEMORIES','loom-memory-editor-kicker');
+  const title=el('div',null,'loom-memory-editor-title');title.append(eyebrow,heading);
+  root.dataset.phase='camera';
   heading.tabIndex=-1;
-  const back=button('←',()=>onBack?.(),'quiet loom-memory-back','Back to Memories');
-  header.append(back,heading);root.append(header);
+  const back=button('\u2039',()=>leaveCamera(),'quiet loom-memory-back','Back')
+  header.append(back,title);root.append(header);
+  root.addEventListener('cancel',e=>{e.preventDefault();if(!sending)leaveCamera();});
   const status=el('p',null,'loom-memory-status');status.setAttribute('role','status');
   const say=(text)=>{status.textContent=text;};
-  let photo,ink,mode='pen',live=null,strokes=[],placed=[],selected=null,gesture=null;
+  let photo,ink,mode='none',live=null,strokes=[],placed=[],selected=null,gesture=null;
   let history=[],pen=0,brush=8,key=0,renderFrame=0,captureOpen=true,disposed=false,sending=false,loadToken=0;
   const canvas=el('canvas',null,'loom-memory-canvas');
   canvas.tabIndex=0;canvas.setAttribute('aria-label','Photo canvas');
   canvas.setAttribute('aria-describedby','loom-memory-edit-hint');
-  const camera=createMemoryCamera({root,doc,el,button,takePhoto,ready:prepare,say});
+  const camera=createMemoryCamera({root,doc,el,button,takePhoto,ready:prepare,say,onMemories:()=>onBack?.()});
   const stage=el('div',null,'loom-memory-stage');stage.append(canvas);
   const edit=el('section',null,'loom-memory-edit');edit.hidden=true;
   const actions=el('div',null,'loom-memory-actions');
@@ -41,14 +45,22 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
   const stickerBtn=button('Stickers',()=>chooseMode('stickers'));
   const undo=button('Undo',undoLast);
   const retake=button('Change photo',()=>{
-    captureOpen=!captureOpen;camera.frame.hidden=!captureOpen;
-    if(!captureOpen)camera.stop();
-    retake.setAttribute('aria-expanded',String(captureOpen));
-    if(captureOpen)camera.frame.querySelector('button')?.focus();
+    captureOpen=true;camera.frame.hidden=false;edit.hidden=true;root.dataset.phase='camera';
+    heading.textContent='Shared moments';root.scrollTop=0;retake.setAttribute('aria-expanded','true');
+    heading.focus({preventScroll:true});void camera.open();
   });
+  function enterDraft(){
+    camera.stop();camera.frame.hidden=true;captureOpen=false;
+    edit.hidden=false;root.dataset.phase='edit';heading.textContent='Make it yours';root.scrollTop=0;
+  }
+  function leaveCamera(){
+    if(sending)return;
+    if(photo&&captureOpen){enterDraft();sync();paint();heading.focus({preventScroll:true})}
+    else onBack?.();
+  }
   retake.setAttribute('aria-expanded','false');
   actions.append(penBtn,stickerBtn,undo,retake);
-  const description=el('p','Draw on the photo or add a sticker.','loom-memory-edit-hint');
+  const description=el('p','Send it as-is, or make it yours first.','loom-memory-edit-hint');
   description.id='loom-memory-edit-hint';
   const tray=el('div',null,'loom-memory-tray');
   const palette=el('div',null,'loom-memory-palette');palette.setAttribute('aria-label','Charcoal colors');
@@ -98,11 +110,12 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
   placedPicker.addEventListener('change',()=>{selected=Number(placedPicker.value)||null;sync();paint();});
   active.append(placedPicker,sizeLabel,move);
   stickerTools.append(active);tray.append(penTools,stickerTools);
-  const send=button('Send to partner',()=>void sendPhoto(),'primary loom-memory-send');
+  const send=button('Done & send',()=>void sendPhoto(),'primary loom-memory-send');
   const footer=el('footer',null,'loom-memory-editor-footer');footer.append(send);
   edit.append(stage,actions,description,tray,footer);
-  root.append(edit,status);mount.append(root);
+  root.append(edit,status);doc.body.append(root);root.showModal();
   showGroup(0);
+  heading.focus({preventScroll:true});void camera.open();
 
   function showGroup(i){
     groupButtons.forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)));
@@ -122,7 +135,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     photo=next;ink=newLayer(doc,next);canvas.width=photo.width;canvas.height=photo.height;
     canvas.style.setProperty('--photo-ratio',String(photo.width/photo.height));
     camera.frame.hidden=true;captureOpen=false;
-    edit.hidden=false;strokes=[];placed=[];selected=null;history=[];live=gesture=null;mode='pen';
+    enterDraft();strokes=[];placed=[];selected=null;history=[];live=gesture=null;mode='none';
     say('');sync();paint();heading.focus({preventScroll:true});
   }
   function findSelected(){return placed.find(s=>s.key===selected);}
@@ -148,7 +161,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
   function sync(){
     penBtn.setAttribute('aria-pressed',String(mode==='pen'));stickerBtn.setAttribute('aria-pressed',String(mode==='stickers'));
     penTools.hidden=mode!=='pen';stickerTools.hidden=mode!=='stickers';
-    description.textContent=mode==='pen'?'Draw on the photo. Choose a color and brush size.':'Drag a sticker to move it. Drag its corner dot or use the size slider to resize.';
+    description.textContent=mode==='pen'?'Draw on the photo. Choose a color and brush size.':mode==='stickers'?'Drag a sticker to move it. Drag its corner dot or use the size slider to resize.':'Send it as-is, or draw and add stickers first.';
     swatches.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===pen)));
     const s=findSelected(),values=['',...placed.map(x=>String(x.key))];
     if([...placedPicker.options].map(o=>o.value).join(',')!==values.join(',')){
@@ -160,7 +173,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     active.hidden=!placed.length;sizeLabel.hidden=move.hidden=!s;
     if(s&&!size.hasAttribute('data-adjusting'))size.value=String(Math.round(Math.max(s.w,s.h)/Math.min(photo.width,photo.height)*100));
     undo.disabled=!history.length||sending;retake.disabled=sending;send.disabled=sending;
-    send.textContent=sending?'Sending…':'Send to partner';
+    send.textContent=sending?'Sending…':'Done & send';
     retake.setAttribute('aria-expanded',String(captureOpen));
   }
   function paint(){
@@ -186,7 +199,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     return {x:clamp((e.clientX-r.left)/r.width,0,1)*canvas.width,y:clamp((e.clientY-r.top)/r.height,0,1)*canvas.height};
   };
   canvas.addEventListener('pointerdown',e=>{
-    if(!photo||sending||gesture||e.button>0)return;
+    if(!photo||sending||gesture||e.button>0||mode==='none')return;
     const p=point(e);
     if(mode==='pen'){
       if(strokes.length>=MAX_STROKES){say('Undo a stroke before drawing more.');return;}
@@ -253,14 +266,20 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     try{
       const blob=await exportMemory(doc,{photo,ink,stickers:placed});
       if(disposed)return;
-      await onSend(blob);
+      await onSend(blob,{replyTo});
       if(!disposed)say('Sent to your partner.');
     }catch(e){if(!disposed)say(e?.message||'This photo could not be sent. Please try again.');}
     finally{if(!disposed){sending=false;tray.inert=actions.inert=false;sync();}}
   }
-  return ()=>{
+  function dispose(){
     disposed=true;loadToken++;camera.dispose();
     if(renderFrame)win.cancelAnimationFrame(renderFrame);
-    root.remove();
+    root.close();root.remove();
+  }
+  dispose.handleBack=()=>{
+    if(sending)return true;
+    if(photo&&captureOpen){leaveCamera();return true;}
+    return false;
   };
+  return dispose;
 }

@@ -18,17 +18,19 @@ export async function memoryThumbnail(blob,doc=document){
 }
 export function createPartnerMemorySync({role,getPair,client,store=createPartnerMemoryStore(),native=globalThis.LoomAndroid,storage=globalThis.localStorage,toThumbnail=memoryThumbnail}){
  const scopeNow=()=>memoryScope(role,getPair());
- let activeSync=null;
+ let activeSync=null,lastWidgetPhoto=null;
  const current=scope=>{if(!scope||scopeNow()!==scope)throw Error('Your partner connection changed. Reopen Memories.');return scope};
- function clearWidget(){try{native?.setPartnerMemoryWidgetPhoto?.('')}catch{}}
+ function clearWidget(){lastWidgetPhoto=null;try{native?.setPartnerMemoryWidgetPhoto?.('')}catch{}}
  async function updateWidget(scope,rows){
   if(scopeNow()!==scope||!native?.partnerMemoryWidgetInstalled?.()||prefRead(storage,widgetKey(scope))){clearWidget();return}
   const latest=rows.find(row=>row.direction==='received');
   if(!latest){clearWidget();return}
+  const version=scope+':'+latest.id;
+  if(lastWidgetPhoto===version)return;
   try{
    const thumb=await toThumbnail(latest.blob);
-   if(scopeNow()===scope&&!prefRead(storage,widgetKey(scope)))native.setPartnerMemoryWidgetPhoto(thumb);
-  }catch{clearWidget()}
+   if(scopeNow()===scope&&!prefRead(storage,widgetKey(scope))&&native.setPartnerMemoryWidgetPhoto(thumb)!==false)lastWidgetPhoto=version;
+  }catch{if(scopeNow()===scope)clearWidget()}
  }
  async function pull(){
   const scope=scopeNow();
