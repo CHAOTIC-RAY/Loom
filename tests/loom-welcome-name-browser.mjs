@@ -40,6 +40,7 @@ try{
  await wait(()=>js('location.href.endsWith("loom-welcome-tour.js")'));
  await js(`(async()=>{
   const {launchWelcomeTour}=await import("./loom-welcome-tour.js");
+  const {batterySettingsAvailable,batterySettingsControl,openBatterySettings}=await import("./loom-android-battery.js");
   const element=(tag,text=null,cls)=>{const e=document.createElement(tag);if(text!==null)e.textContent=text;if(cls)e.className=cls;return e};
   const add=(e,...children)=>{e.append(...children.filter(Boolean));return e};
   const button=(text,handler,cls)=>{const e=element("button",text,cls);e.onclick=handler;return e};
@@ -49,8 +50,12 @@ try{
   for(const href of ["./loom.css","./theme.css","./loom-welcome-tour.css"]){const css=Object.assign(element("link"),{rel:"stylesheet",href});document.head.append(css);}
   document.documentElement.dataset.theme="light";
   window.mount=options=>{
-   const {replay,failOnce,...fields}=options;window.calls=[];main.replaceChildren();
+   const {replay,failOnce,nativeBattery,...fields}=options;window.calls=[];window.batteryOpens=0;main.replaceChildren();
+   delete window.LoomAndroid;
+   if(nativeBattery)window.LoomAndroid={openBatterySettings(){window.batteryOpens++;return true}};
+   window.batterySettingsControl=()=>batterySettingsControl({node:element,add,button});
    window.back=launchWelcomeTour({main,node:element,add,button,primary:(t,f)=>button(t,f,"primary"),...fields,
+     onBatterySetup:batterySettingsAvailable()?()=>openBatterySettings():undefined,
      ...(replay?{onExit:()=>window.calls.push({exit:true})}:{}),
      onFinish:async payload=>{window.calls.push(payload);await new Promise(r=>setTimeout(r,80));return !failOnce||window.calls.length>1}
    });
@@ -73,6 +78,26 @@ try{
  assert.match(await js('document.querySelector("#loom-welcome-name-error").textContent'),/try again/i);
  await enter();assert.equal(await pendingName(),true);
  assert.deepEqual(await js('calls'),[{firstName:'Asha Noor'},{firstName:'Asha Noor'}]);
+ await js('mount({})');
+ assert.equal(await js('batterySettingsControl()===null'),true,'Web must not offer Android settings');
+ const webMax=await js('document.querySelector("progress").max');
+ await js('mount({nativeBattery:true})');
+ assert.equal(await js('document.querySelector("progress").max'),webMax+1);
+ for(let i=0;i<4;i++)await choose('Next');
+ assert.equal(await js('document.querySelector("h1").textContent'),'Background battery use');
+ assert.match(await js('document.querySelector(".loom-profile-progress-label").textContent'),/Optional/);
+ assert.match(await js('document.querySelector("[data-optional=battery]").textContent'),/more battery.*Android can still stop Loom/i);
+ assert.equal(await js('batteryOpens'),0,'Entering step must not redirect automatically');
+ await choose('Back'); await choose('Next'); await choose('Continue');
+ assert.equal(await js('document.querySelector("h1").textContent'),'One Loom, many blooms');
+ assert.equal(await js('batteryOpens'),0,'Optional Continue must not redirect');
+ await choose('Back');
+ await choose('Open Android battery settings');
+ assert.equal(await js('batteryOpens'),1);
+ assert.equal(await js('document.querySelector("[data-optional=battery] .loom-optional-status").textContent'),'');
+ await js('document.body.append(batterySettingsControl())');
+ await js('[...document.querySelectorAll("button")].filter(b=>b.textContent==="Open Android battery settings").at(-1).click()');
+ assert.equal(await js('batteryOpens'),2,'Existing users can open the same app info from Settings');
  await send('Emulation.setDeviceMetricsOverride',{width:1366,height:500,deviceScaleFactor:1,mobile:false});
  await js('mount({replay:true,firstName:"Saved Name"})');await js('back()');
  assert.deepEqual(await js('calls'),[{exit:true}]);
@@ -85,5 +110,5 @@ try{
  assert.deepEqual(await js('calls'),[{firstName:'Saved Name'}]);
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  assert.ok(!requests.some(r=>r.method==='POST'||r.url.includes('Asha')));
- console.log('Walkthrough name: mobile validation, trimming, keyboard save, pending guard, retry, desktop replay, Escape/native back, and no data requests.');
+ console.log('Walkthrough name: mobile validation, trimming, keyboard save, pending guard, retry, desktop replay, Escape/native back, Android-only optional battery setup and user-initiated Settings, and no data requests.');
 }finally{ws?.close();chrome.kill();server.kill();await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:125}).catch(()=>{})}

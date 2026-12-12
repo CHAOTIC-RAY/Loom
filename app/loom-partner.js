@@ -1,3 +1,4 @@
+import {batterySettingsTitle,batterySettingsControl} from './loom-android-battery.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {mountTools} from './loom-tools.js';
 import {applyPetalCosmetics} from './loom-petal-store.js';
@@ -562,6 +563,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    else{
     if(!personalTools)root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
      btn('Open partner dates',()=>switchPage('PartnerDates'),'primary')));
+    const battery=!preview&&batterySettingsControl({node:el,add,button:btn});
+    if(battery)root.append(panel(batterySettingsTitle,battery));
     const dailyReminder=createDailyInsightReminder();
     if(dailyReminder)root.append(panel('Daily reminder',el('p','A simple nudge to open Loom. No shared or personal details appear in notifications.','muted'),dailyReminder));
     if(!personalTools)root.append(panel('Memories',el('p','Swap a photo, add stickers, and keep a copy on your device.','muted'),btn('Open Memories',()=>switchPage('Memories'),'primary')));

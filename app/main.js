@@ -45,6 +45,7 @@ import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
 import {launchWelcomeTour} from './loom-welcome-tour.js';
+import {batterySettingsTitle,batterySettingsAvailable,openBatterySettings,batterySettingsControl} from './loom-android-battery.js';
 import {appendSetupMemoryNote} from './loom-setup-memory-note.js';
 import {knowledgeGuide,loadReadings,suggestedGuideIds} from './knowledge-library.js';
 import {cachedGuide} from './loom-guide-search.js';
@@ -904,6 +905,9 @@ function showWelcomeTour(){
   onAiSetup:!data.settings.demo&&topicFollowupsSupported()?done=>openAiConnection(()=>{session.aiChosen=true;done('AI follow-ups are on.');}):undefined,
   onOptionalSkip:id=>{if(id==='ai')session.aiChosen=true; },
   onNotificationsSetup:!data.settings.demo&&onNative()&&typeof window.LoomAndroid?.permission==='function'?done=>openWelcomeNotifications(session,done):undefined,
+  onBatterySetup:!data.settings.demo&&batterySettingsAvailable()?()=>{
+   if(!openBatterySettings())toast('Open Android Settings, then Apps > Loom > Battery.');
+  }:undefined,
   onFinish:async({firstName:entry})=>{
    if(route!=='Welcome'||welcomeSession!==session)return false;
    const normalized=M.normalizeMemory({name:entry}).name;
@@ -1052,6 +1056,8 @@ function showSettings(){
  const replay=!demo&&button('Replay app walkthrough',()=>enterWelcomeTour({replay:true}));
  if(replay)replay.id='replay-app-walkthrough';
  const styleText={brief:'Check-ins: Brief',reflective:'Check-ins: Reflective'}[checkinStyle];
+ const battery=!demo&&batterySettingsControl({node,add,button});
+ if(battery)appendGroup(device,batterySettingsTitle,null,battery);
  const dailyInsightReminder=!demo&&createDailyInsightReminder();
  if(dailyInsightReminder)appendGroup(device,'Daily reminder','A simple nudge to open Loom. No health or journal details appear in notifications.',dailyInsightReminder);
  appendGroup(prefs,'Appearance',null,label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),details('Layout options',toggle('Right-to-left layout preview','rtl','Layout saved')));

@@ -1,6 +1,7 @@
 import { floralIcon } from './floral-icons.js';
 import { mountMascot, resolveMascotAppearance, velvetBudSource } from './mascot.js';
 import { normalizeMemory } from './model.js';
+import {batterySettingsTitle,batterySettingsAction,batterySettingsBody,batterySettingsPath} from './loom-android-battery.js';
 
 const coreStops = [
  {
@@ -32,14 +33,16 @@ const bloomExamples = [
 ].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
 const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimated ovulation",Cosmos:"Luteal phase"};
 
-export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onPartnerSetup,onBackupSetup,onAiSetup,onNotificationsSetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onPartnerSetup,onBackupSetup,onAiSetup,onNotificationsSetup,onBatterySetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
  const setupStops=[
   {id:'backup',title:'Keep an encrypted backup',asset:'memory-notebook',color:'rose',action:'Set up Google backup',run:onBackupSetup,
    body:'Use Google to sign in, then create an encrypted backup or restore one you already made.',note:'Signing in does not upload anything. Loom encrypts your backup on this device before upload.'},
   {id:'ai',title:'Try AI follow-ups',asset:'follow-ups-bubbles',color:'lav',action:'Set up AI follow-ups',run:onAiSetup,
    body:'Loom works without AI. To add AI follow-ups, use an approved Google account or connect your own Gemini or OpenRouter key.',note:'Only a broad topic is sent for follow-ups. Your name, email, journal, messages and health logs are not sent.'},
   {id:'notifications',title:'Allow reminders',asset:'check-in-bubble',color:'sage',action:'Set up notifications',run:onNotificationsSetup,
-   body:'Allow notifications now if you want to set discreet reminders later.',note:'This does not create a reminder or show journal details on your lock screen.'}
+   body:'Allow notifications now if you want to set discreet reminders later.',note:'This does not create a reminder or show journal details on your lock screen.'},
+  {id:'battery',title:batterySettingsTitle,asset:'check-in-bubble',color:'lav',action:batterySettingsAction,run:onBatterySetup,
+   body:batterySettingsBody,note:batterySettingsPath,nextLabel:'Continue'}
  ].filter(item=>typeof item.run==='function');
  const pairStop={title:'Use Loom together',color:'rose',partnerChoice:true};
  const stops=[coreStops[0],...(onPartnerSetup?[pairStop]:[]),...coreStops.slice(1,-1),...setupStops,coreStops.at(-1)];
@@ -397,7 +400,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    slide=add(node('div',null,'loom-welcome-slide'),art,words);
    if(stop.detail)slide.dataset.tourDetail=stop.detail;
   }
-  const nextControl=primary(stop.id&&!optionalDone.has(stop.id)?'Skip for now':'Next',()=>{
+  const nextControl=primary(stop.id&&!optionalDone.has(stop.id)?(stop.nextLabel||'Skip for now'):'Next',()=>{
    if(stop.id&&!optionalDone.has(stop.id))onOptionalSkip?.(stop.id);
    if(stops[step]?.blooms&&nextBloom?.())return;
    if(step===stops.length-1){toName();return;}

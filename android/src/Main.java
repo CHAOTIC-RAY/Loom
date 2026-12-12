@@ -669,6 +669,20 @@ public final class Main extends Activity {
   }
   @JavascriptInterface public void cancel(){Reminder.cancel(Main.this);}
   @JavascriptInterface public void setDoseDate(String date){if(date!=null&&(date.isEmpty()||date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")))Reminder.doseDate(Main.this,date);}
+  @JavascriptInterface public boolean openBatterySettings(){
+   if(web!=previewView||booting||!nightUiResumed)return false;
+   runOnUiThread(()->{
+    if(!nightUiResumed||isFinishing()||!canUseReminderPermissionUi(previewView))return;
+    Intent appInfo=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+     Uri.fromParts("package",getPackageName(),null));
+    try{startActivity(appInfo);}
+    catch(ActivityNotFoundException|SecurityException unavailable){
+     try{startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}
+     catch(ActivityNotFoundException|SecurityException missing){notice("Open Android Settings, then Apps > Loom > Battery.");}
+    }
+   });
+   return true;
+  }
   @JavascriptInterface public void notificationSettings(){
    runOnUiThread(()->{
     if(!canUseReminderPermissionUi(previewView))return;
