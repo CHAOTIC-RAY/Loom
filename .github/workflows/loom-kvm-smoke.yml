@@ -1,0 +1,61 @@
+name: Accelerated Android smoke test
+
+on:
+  push:
+    branches:
+      - qa/loom-kvm-smoke-20261212
+
+permissions:
+  contents: read
+
+jobs:
+  public-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify KVM and prepare Android 14
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          manager="$(command -v sdkmanager || find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n1)"
+          "$manager" 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          "$sdk/emulator/emulator" -accel-check
+          printf 'no\n' | "$(dirname "$manager")/avdmanager" create avd --force --name loom_smoke --package 'system-images;android-34;google_apis;x86_64'
+      - name: Boot KVM, install public APK and smoke-test Loom
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          cd "$RUNNER_TEMP"
+          export PATH="$sdk/platform-tools:$PATH"
+          curl --fail --location --silent --show-error --retry 3 -o Loom.apk https://github.com/CHAOTIC-RAY/Loom/releases/download/android-test-0.1.74/Loom.apk
+          printf '%s  Loom.apk\n' 'bd4eb8656b305dbea97c6d279f6ac5d80005cdbc138907e174175916af03ed8b' | sha256sum -c -
+          "$sdk/emulator/emulator" @loom_smoke -accel on -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -port 5554 -memory 2048 -cores 2 > loom-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'status=$?; if ((status)); then tail -100 loom-emulator.log; adb -s emulator-5554 logcat -d -s AndroidRuntime || true; fi; adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true; exit "$status"' EXIT
+          timeout 300 adb -s emulator-5554 wait-for-device
+          booted=false
+          for _ in $(seq 1 90); do
+            if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then booted=true; break; fi
+            sleep 3
+          done
+          "$booted"
+          adb -s emulator-5554 shell getprop ro.build.version.sdk | grep -Fx 34
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 install Loom.apk
+          adb -s emulator-5554 shell dumpsys package com.chaosstudio.loom | grep -F 'versionName=0.1.74'
+          adb -s emulator-5554 shell am start -W -n com.chaosstudio.loom/.Main
+          sleep 8
+          adb -s emulator-5554 shell pidof com.chaosstudio.loom
+          adb -s emulator-5554 shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.chaosstudio.loom'
+          adb -s emulator-5554 shell uiautomator dump /sdcard/loom-window.xml
+          adb -s emulator-5554 shell cat /sdcard/loom-window.xml > loom-window.xml
+          grep -Eiq 'Welcome to Loom|Let.s get started|Get started|Set up Loom' loom-window.xml || { head -c 3000 loom-window.xml; exit 1; }
+          {
+            printf '%s\n' 'KVM-required Android 14 emulator booted and public Loom 0.1.74 passed package, Activity, and onboarding UI checks.'
+            printf '%s\n' 'No staged code, private APK, user account, partner data, or credentials were used.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
