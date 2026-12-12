@@ -8,11 +8,11 @@ import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const url='http://127.0.0.1:4527/';
-const port=39671;
+const url='http://127.0.0.1:4528/';
+const port=39672;
 const prof=await mkdtemp(path.join(os.tmpdir(),'loom-date-qa-'));
-const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:'4527'},stdio:'ignore',windowsHide:true});
-const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
+const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:'4528'},stdio:'ignore',windowsHide:true});
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
 async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
 let cdp;
 try{
@@ -20,7 +20,7 @@ try{
  cdp=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,x)=>{cdp.onopen=r;cdp.onerror=x});
  let id=0;const pending=new Map(), errors=[];
  cdp.onmessage=e=>{const d=JSON.parse(e.data);if(d.id){const h=pending.get(d.id);pending.delete(d.id);if(d.error)h.reject(Error(d.error.message));else h.resolve(d.result)}else if(d.method==='Runtime.exceptionThrown')errors.push(d.params.exceptionDetails.text)};
- const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++id,{resolve,reject});cdp.send(JSON.stringify({id,method,params}))});
+ const send=(method,params={})=>new Promise((resolve,reject)=>{const current=++id;const timer=setTimeout(()=>{pending.delete(current);reject(Error('CDP timed out: '+method))},10000);pending.set(current,{resolve:x=>{clearTimeout(timer);resolve(x)},reject:x=>{clearTimeout(timer);reject(x)}});cdp.send(JSON.stringify({id:current,method,params}))});
  const evalJs=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
 
   const pair=newShare(), relayData=new Map();
@@ -74,12 +74,12 @@ try{
   await mem('Turn on Memories');await until(()=>has('Waiting for your partner'),'Owner could not opt in');
   await evalJs('localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(getCode(pair))+')');
   await send('Page.navigate',{url});await loaded('PartnerToday');
-  await tap('[data-tab=Tools]');await loaded('PartnerTools');await tap('[data-tool=memories]');await loaded('PartnerMemories');
+  console.log('On owner and partner views.');await tap('[data-tab=Tools]');await loaded('PartnerTools');await tap('[data-tool=memories]');await loaded('PartnerMemories');
   await until(()=>has('Turn on Memories'),'Partner consent not visible');
   await mem('Turn on Memories');await until(()=>has('Take a photo'),'Partner could not opt in');
-  await mem('Take a photo');await until(()=>evalJs('!!document.querySelector(".loom-memory-editor input[type=file]")'),'Editor did not load');
-  await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-editor input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
-  await until(()=>evalJs('!![...document.querySelectorAll(".loom-memory-editor button")].find(b=>b.textContent==="Send to partner"&&!b.hidden&&!b.disabled)'),'Send control did not appear');
+  await mem('Take a photo');console.log('Opening partner camera.');await until(()=>evalJs('!!document.querySelector(".loom-memory-camera input[type=file]")'),'Editor did not load');
+  await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-camera input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
+  await until(()=>evalJs('!![...document.querySelectorAll(".loom-memory-editor button")].find(b=>b.textContent==="Done & send"&&!b.hidden&&!b.disabled)'),'Send control did not appear');
   if(process.env.LOOM_TEST_STICKER_FIXTURE!=='1'){
    await mem('Stickers');
    for(const group of ['Pia','Ember','Together']){
@@ -89,7 +89,7 @@ try{
    }
    await tap('.loom-memory-sticker-list button');
   }
-  await mem('Send to partner');try{await until(()=>has('Photo sent.'),'Partner could not send a synthetic photo')}catch(e){console.log(await evalJs('document.querySelector(".loom-memory").innerText'));throw e}
+  await tap('.loom-memory-send');try{await until(()=>has('Photo sent.'),'Partner could not send a synthetic photo')}catch(e){console.log(await evalJs('document.querySelector(".loom-memory").innerText'));throw e}
   assert.equal(await tile('From you'),true);assert.equal(await tile('From your partner'),false);
   await mem('Write an Open When note');
   await evalJs('(()=>{const t=document.querySelector(".loom-connected-envelope textarea");t.value="A small synthetic note.";})()');
@@ -111,9 +111,9 @@ try{
   await tap('.loom-memory-tile');assert.equal(await evalJs('document.querySelector(".loom-memory-photo").open'),true);
   await evalJs('window.loomBack()');await until(()=>evalJs('!document.querySelector(".loom-memory-photo")'),'Viewer did not close');
   await tap('.loom-memory-tile');await mem('Reply with photo');
-  await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-editor input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
-  await until(()=>evalJs('!![...document.querySelectorAll(" .loom-memory-editor button")].find(b=>b.textContent==="Send to partner"&&!b.hidden&&!b.disabled)'),'Reply Send did not appear');
-  await mem('Send to partner');await until(()=>has('Two sides of the same moment'),'Photo reply did not pair on this device');
+  await evalJs('(async()=>{const c=document.createElement("canvas");c.width=480;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#c9799b";ctx.fillRect(0,0,480,640);ctx.fillStyle="#21305a";ctx.fillRect(16,36,170,200);const b=await new Promise(resolve=>c.toBlob(resolve,"image/jpeg",.87));const file=new File([b],"synthetic.jpg",{type:"image/jpeg"});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector(".loom-memory-camera input[type=file]");input.files=dt.files;input.dispatchEvent(new Event("change"));})()');
+  await until(()=>evalJs('!![...document.querySelectorAll(" .loom-memory-editor button")].find(b=>b.textContent==="Done & send"&&!b.hidden&&!b.disabled)'),'Reply Send did not appear');
+  await tap('.loom-memory-send');await until(()=>has('Two sides of the same moment'),'Photo reply did not pair on this device');
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
   assert.equal(await evalJs('document.documentElement.scrollWidth'),320);
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});
