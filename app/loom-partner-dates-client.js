@@ -49,9 +49,13 @@ export function createPartnerDatesClient({getPair,exchange}){
  }
  async function readPair(pair){
   check(pair);
-  if(pair.owner)await exchange('dates-init',pair,{ciphertext:pair.access});
-  check(pair);
-  const r=await exchange('dates-read',pair);
+  let r;
+  try{r=await exchange('dates-read',pair)}catch(error){
+   if(!pair.owner||error?.code!=='not-ready')throw error;
+   check(pair);
+   await exchange('dates-init',pair,{ciphertext:pair.access});
+   check(pair);r=await exchange('dates-read',pair);
+  }
   if(!Number.isSafeInteger(r.revision)||r.revision<0)throw Error('Could not read shared dates.');
   const entries=r.calendar?await decryptPartnerDates(pair,r.calendar):[];
   check(pair);

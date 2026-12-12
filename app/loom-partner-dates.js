@@ -1,3 +1,4 @@
+import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {editableDateCard} from './loom-date-card-editor.js';
 import {mountDateInvite} from './loom-date-invite.js';
 import {createWebCalendarGrant} from './loom-partner-google-auth.js';
@@ -22,7 +23,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  const dock=add(node('div',null,'partner-date-dock'),addDate);
  dock.setAttribute('role','group');dock.setAttribute('aria-label','Date planner actions');
  root.append(add(node('div',null,'partner-date-top'),toolsBack),headline,privacy,live,area,dock);
- let entries=[],active=true,busy=false,invite=null,inviteId=null,editor=null,editorBack=null;
+ let entries=[],active=true,busy=false,confirming=false,loaded=false,changeEpoch=0,syncNotice=false,expiredScope=null,invite=null,inviteId=null,editor=null,editorBack=null;
  let google=null;
  const grant=pairScope?.()&&(globalThis.LoomAndroid?makeNativeCalendarGrant():createWebCalendarGrant());
  if(grant){
@@ -40,6 +41,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  const focus=x=>x?.focus({preventScroll:true});
  function edit(item,idea=null){
   if(busy)return;
+  changeEpoch++;
   const scope=pairScope?.(), privateOnly=Boolean(item?.privateDate||readPrivate&&!scope);
   live.textContent='';
   const form=node('form',null,'partner-date-editor');
@@ -98,7 +100,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  function findEdit(id){return [...area.querySelectorAll('[data-edit-date]')].find(b=>b.dataset.editDate===id)}
  function confirmRemoval(item){
   if(busy)return;
-  live.textContent='';dock.hidden=true;
+  changeEpoch++;confirming=true;live.textContent='';dock.hidden=true;
   const cancel=button('Keep date',()=>{render();focus(findEdit(item.id))});
   const drop=button('Remove date',async()=>{
    if(busy)return;
@@ -118,7 +120,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   const countdown=item.days===0?'Today':item.days===1?'Tomorrow':item.days>0?'In '+item.days+' days':'';
   const editButton=button('Edit',()=>edit(item));editButton.dataset.editDate=item.id;
   editButton.setAttribute('aria-label','Edit '+item.title);
-  const removeButton=button('Remove',()=>confirmRemoval(item));removeButton.setAttribute('aria-label','Remove '+item.title);
+  const removeButton=button('Remove',()=>confirmRemoval(item));removeButton.dataset.removeDate=item.id;removeButton.setAttribute('aria-label','Remove '+item.title);
   const repeat=partnerDateRepeat(item);
   const badge=add(node('div',null,'partner-date-meta'),node('span',partnerDateKinds[item.kind],'eyebrow'));
   if(item.privateDate)badge.append(node('span','Only on this device','muted partner-date-local'));
@@ -139,7 +141,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   privacy.textContent=linked?'Shared dates and notes are visible to your linked partner. Dates marked “Only on this device” stay private.':'No partner setup needed. Dates you add here stay on this device.';
  }
  function render(){
-  describeMode();
+  confirming=false;describeMode();
   editor?.stop();editor=editorBack=null;
   headline.hidden=privacy.hidden=false;if(google)google.root.hidden=false;
   toolsBack.setAttribute('aria-label','Back to Tools');toolsBack.title='Back to Tools';
@@ -160,10 +162,36 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  describeMode();area.replaceChildren();live.textContent='Loading your dates…';
  read().then(value=>{
   if(!active)return;
-  entries=value;live.textContent='';addDate.disabled=false;render();if(draft){const idea=draft;draft=null;edit(null,idea);}
+  entries=value;loaded=true;live.textContent='';addDate.disabled=false;render();if(draft){const idea=draft;draft=null;edit(null,idea);}sync.wake();
  }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
  }
  function handleBack(){if(editorBack){editorBack();return true}return closeInvite()}
+ async function refreshLinked(){
+  const scope=pairScope?.(),epoch=changeEpoch;if(!scope||editor||invite||confirming||busy)return;
+  let latest;
+  try{latest=await read()}catch(error){
+   if(active&&pairScope?.()===scope&&changeEpoch===epoch&&!editor&&!invite&&!confirming&&!busy){
+    syncNotice=true;
+    if(error?.code==='expired'){
+     expiredScope=scope;entries=readPrivate?.()||[];addDate.disabled=!readPrivate;render();
+    }
+    live.textContent=error.message||'Shared dates could not be updated.';
+   }
+   throw error;
+  }
+  // Never rebuild a screen under an unfinished date editor or invitation.
+  if(!active||pairScope?.()!==scope||changeEpoch!==epoch||busy||editor||invite||confirming)return;
+  if(syncNotice){live.textContent='';syncNotice=false;}
+  if(loaded&&JSON.stringify(latest)===JSON.stringify(entries))return;
+  const focused=document.activeElement;
+  const focusedKey=focused?.dataset.editDate||focused?.dataset.inviteDate||focused?.dataset.removeDate;
+  const target=focused?.dataset.editDate?'[data-edit-date]':focused?.dataset.inviteDate?'[data-invite-date]':'[data-remove-date]';
+  entries=latest;loaded=true;live.textContent='';addDate.disabled=false;render();
+  if(draft){const idea=draft;draft=null;edit(null,idea);return;}
+  if(focusedKey)focus([...area.querySelectorAll(target)].find(x=>Object.values(x.dataset).includes(focusedKey))||addDate);
+ }
+ const sync=startPartnerForegroundSync(refreshLinked,{initialDelayMs:8000,canRun:()=>active&&Boolean(pairScope?.())&&pairScope?.()!==expiredScope});
  load();
- return {root,handleBack,stop(){active=false;editor?.stop();google?.stop();invite?.stop();invite=null;}};
+ return {root,handleBack,stop(){active=false;sync.stop();editor?.stop();google?.stop();invite?.stop();invite=null;}};
+
 }

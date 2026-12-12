@@ -1,3 +1,4 @@
+import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {mountTools} from './loom-tools.js';
 import {applyPetalCosmetics} from './loom-petal-store.js';
 import {mountNightNowPlaying} from './loom-night-player-ui.js';
@@ -54,11 +55,11 @@ async function exchange(action,p,fields={}){
   status=response.status;
   if(response.ok&&response.headers.get('Content-Type')?.includes('application/json'))data=await response.json();
  }
- if(status===412)throw Error('Ask your partner to open Partner dates in Tools to set it up.');
+ if(status===412)throw Object.assign(Error('Ask your partner to open Partner dates in Tools to set it up.'),{code:'not-ready'});
  if(status===409&&action.startsWith('quiz-'))throw Error('A new question is ready. Close the quiz and reopen it.');
  if(status===409)throw Error('Your partner just changed a date. Try again to save against the latest version.');
  if(status===404){const e=Error('This sharing code has expired or was turned off.');e.code='expired';throw e}
- if(status===429)throw Error('Too many requests. Please try again in a minute.');
+ if(status===429)throw Object.assign(Error('Too many requests. Please try again in a minute.'),{code:'rate-limited'});
  if(status<200||status>=300||!data)throw Error('Partner sharing is unavailable right now.');
  return data;
 }
@@ -171,15 +172,25 @@ function energyCard(mine,theirs,action){
  return add(el('section',null,'panel partner-energy-card'),el('h2','Energy today'),
   add(el('div',null,'partner-energy-grid'),tile('mine','Your energy',mine),tile('theirs',"Your partner's energy",theirs)),action);
 }
-export function ownerEnergyInsights(settings,mine){
+export function ownerEnergyInsights(settings,mine,registerStop=()=>{}){
  const pair=activePublisherPair();
  if(!pair||settings?.demo||settings?.discreet)return null;
  const day=stamp(),card=energyCard(mine,null);
  const value=card.querySelector('#partner-energy-theirs');value.textContent='Checking…';
- void exchange('energy-read',pair).then(async response=>{
-  const energy=await decryptPartnerEnergy(pair,response.energy,day);
-  if(card.isConnected&&activePublisherPair()?.slot===pair.slot&&stamp()===day)value.textContent=energy||'Not shared';
- }).catch(error=>{if(card.isConnected)value.textContent=error.code==='expired'?'Link expired':'Unavailable'});
+ const stillLinked=()=>{const current=activePublisherPair();return current?.slot===pair.slot&&current?.key===pair.key};
+ const sync=startPartnerForegroundSync(async()=>{
+  if(!stillLinked()){value.textContent='Link expired';sync.stop();return}
+  try{
+   const energy=await decryptPartnerEnergy(pair,(await exchange('energy-read',pair)).energy,stamp());
+   if(card.isConnected)value.textContent=stillLinked()?(energy||'Not shared'):'Link expired';
+  }catch(error){
+   if(card.isConnected)value.textContent=error.code==='expired'||!stillLinked()?'Link expired':'Updates paused';
+   throw error;
+  }
+ },{canRun:()=>card.isConnected});
+ registerStop(sync.stop);
+ // The card is appended synchronously by the caller.
+ queueMicrotask(sync.wake);
  return card;
 }
 export function ownerPartnerDates(getSettings){
@@ -293,6 +304,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   root.querySelector(arrow?'[data-month-arrow="'+arrow+'"]':'.partner-shared-calendar [data-date="'+day+'"]')?.focus({preventScroll:true});
  }
  const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
+ let sharedSync=null,sharedDirty=false,linkEnded=false;
+ const stillLinked=()=>{const current=parseCode(get(readerKey));return current?.slot===p?.slot&&current?.key===p?.key};
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
  let memoryView=null,launchMemoryDestination=null,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
  const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Store','Settings'];
@@ -316,7 +329,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const switchPage=(name,guarded=false)=>{
   if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
   if(page==='GuideReader'){guideCleanup();guideCleanup=()=>{}}
-  personalTools?.closeSheet();page=name;render();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
+  personalTools?.closeSheet();page=name;render();sharedSync?.wake();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
  };
  let activeGuide=null,guideCleanup=()=>{};
  const guideState={};
@@ -577,19 +590,41 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(personalTools){const player=mountNightNowPlaying({node:el,add,button:btn,open:openNight});root.append(player.root);if(!devicePrefs.discreet)root.append(personalTools.foodShortcut(()=>openNutrition('Today')));stopTools=player.dispose;}
   if(!devicePrefs.discreet)root.append(renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
   root.append(linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview}));
-  if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh shared updates',()=>load());refresh.disabled=busy;root.append(add(el('footer',null,'partner-today-footer'),refresh,live))}
+  if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh shared updates',()=>sharedSync?.wake());refresh.disabled=busy||linkEnded;root.append(add(el('footer',null,'partner-today-footer'),refresh,live))}
+ }
+ function reconcileSharedView(){
+  if(!['Today','Insights'].includes(page))return;
+  const live=root.querySelector('.partner-today-footer .partner-status');
+  if(live&&live.textContent!==msg)live.textContent=msg;
+  if(sharedDirty&&!document.querySelector('dialog[open]')){sharedDirty=false;render()}
+ }
+ function applyShared(next,markers,entries,nextMessage){
+  const plans=entries===undefined?sharedPlans:partnerDateCalendar(entries);
+  if(JSON.stringify(next)!==JSON.stringify(snapshot)||JSON.stringify(markers)!==JSON.stringify(sharedRows)||plans.signature!==sharedPlans.signature||nextMessage!==msg)sharedDirty=true;
+  snapshot=next;sharedRows=markers;sharedPlans=plans;msg=nextMessage;reconcileSharedView();
  }
  async function load(){
-  if(busy)return;busy=true;const current=++generation;
-  try{const z=await exchange('read',p);const next=z.snapshot?await decryptUpdate(p,z.snapshot):null;if(current!==generation)return;
-   const markers=await readSharedMarkers(p,exchange).catch(()=>null);
-   const entries=await tracker.read().catch(()=>[]);
+  busy=true;const current=++generation;
+  try{
+   if(!stillLinked())throw Object.assign(Error('This sharing code is no longer active.'),{code:'expired'});
+   const z=await exchange('read',p);
+   const next=z.snapshot?await decryptUpdate(p,z.snapshot):null;
    if(current!==generation)return;
-   sharedPlans=partnerDateCalendar(entries);
-   sharedRows=markers;
-   snapshot=next;msg=next?.day===stamp()?'':'No current cycle or energy update has been shared.'}
-  catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=partnerDateCalendar([]);msg=err.message}
-  finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
+   const [markers,plans]=await Promise.allSettled([readSharedMarkers(p,exchange),tracker.read()]);
+   if(current!==generation)return;
+   if(!stillLinked())throw Object.assign(Error('This sharing code is no longer active.'),{code:'expired'});
+   for(const item of [markers,plans])if(item.status==='rejected'&&item.reason?.code==='expired')throw item.reason;
+   const failed=[markers,plans].find(item=>item.status==='rejected'&&item.reason?.code!=='not-ready');
+   applyShared(next,markers.status==='fulfilled'?markers.value:sharedRows,
+    plans.status==='fulfilled'?plans.value:plans.reason?.code==='not-ready'?[]:undefined,
+    failed?'Some shared updates are temporarily unavailable.':next?.day===stamp()?'':'No current cycle or energy update has been shared.');
+   if(failed)throw failed.reason;
+  }catch(error){
+   if(current!==generation)return;
+   if(error.code==='expired'){linkEnded=true;applyShared(null,null,[],error.message)}
+   else if(msg!=='Some shared updates are temporarily unavailable.')applyShared(snapshot,sharedRows,undefined,'Shared updates are paused. Loom will retry.');
+   if(!linkEnded)throw error;
+  }finally{if(current===generation){busy=false;const refresh=root.querySelector('.partner-today-footer button');if(refresh)refresh.disabled=linkEnded}}
  }
  const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
@@ -606,12 +641,16 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   switchPage('Today');return true;
  };
  if(!preview)window.loomOpenDailyInsight=openDailyInsight;
- const onVisible=()=>{if(!document.hidden)load()};
- let timer;
- if(!preview){document.addEventListener('visibilitychange',onVisible);timer=setInterval(onVisible,60_000)}
- render();if(!preview)load();
+ const onOffline=()=>applyShared(snapshot,sharedRows,undefined,'Offline. Shared updates will resume when you reconnect.');
+ const onConnectionStorage=event=>{if(event.key===readerKey&&!stillLinked()){generation++;linkEnded=true;applyShared(null,null,[],'This sharing code is no longer active.');}};
+ if(!preview){
+  sharedSync=startPartnerForegroundSync(load,{canRun:()=>!linkEnded&&['Today','Insights'].includes(page)});
+  window.addEventListener('offline',onOffline);window.addEventListener('storage',onConnectionStorage);
+  document.addEventListener('close',reconcileSharedView,true);
+ }
+ render();
  return ()=>{
-  disposed=true;stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
+  disposed=true;stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;sharedSync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onConnectionStorage);document.removeEventListener('close',reconcileSharedView,true);
   device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
   shortcut.remove();energyDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');

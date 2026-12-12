@@ -28,7 +28,7 @@ test('both partners can edit encrypted dates, an unlinked device cannot, and sta
  async function exchange(action,p,fields){
   const owner=['dates-read','dates-write'].includes(action)?p.access:p.owner;
   const response=await call({action,slot:p.slot,owner,...fields});
-  if(!response.ok)throw Error(String(response.status));
+  if(!response.ok)throw Object.assign(Error(String(response.status)),{code:response.status===412?'not-ready':undefined});
   return await response.json();
  }
  const owner=createPartnerDatesClient({getPair:()=>pair,exchange}), reader=createPartnerDatesClient({getPair:()=>partner,exchange});

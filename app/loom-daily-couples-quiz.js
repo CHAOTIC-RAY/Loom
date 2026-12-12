@@ -1,3 +1,4 @@
+import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {couplesQuestions} from './loom-couples-quiz-model.js';
 import {validDate} from './model.js';
 
@@ -52,10 +53,14 @@ export function mountDailyCouplesQuiz({node,add,button,read,submit,pair,role,sto
  dialog.setAttribute('aria-label','Daily couples quiz');
  const body=node('div',null,'loom-quiz-body');
  const close=button('Close',()=>dialog.close(),'quiet loom-quiz-close');
- let openEpoch=0,state=null,submitting=false,checking=null,poll=0,renderedState='';
- const open=button('Open daily quiz',()=>{if(dialog.open)return;openEpoch++;clearInterval(poll);state=null;renderedState='';dialog.showModal();void check();poll=setInterval(()=>{if((!state||state.submitted&&!state.ready)&&!document.hidden)void check({quiet:true})},6000)});
+ let openEpoch=0,state=null,submitting=false,checking=null,sync=null,renderedState='',expired=false;
+ const open=button('Open daily quiz',()=>{
+  if(dialog.open)return;
+  openEpoch++;state=null;expired=false;renderedState='';dialog.showModal();draw();
+  sync=startPartnerForegroundSync(()=>{if(!dialog.isConnected||!dialog.open){sync?.stop();return}return check({quiet:true})},{canRun:()=>!expired});
+ });
  open.setAttribute('aria-haspopup','dialog');
- dialog.addEventListener('close',()=>{if(dialog.open)return;openEpoch++;clearInterval(poll);body.replaceChildren();state=null;if(open.isConnected)open.focus({preventScroll:true})});
+ dialog.addEventListener('close',()=>{if(dialog.open)return;openEpoch++;sync?.stop();sync=null;body.replaceChildren();state=null;if(open.isConnected)open.focus({preventScroll:true})});
  dialog.append(close,body);
  add(root,node('h2','Daily couples quiz'),node('p','One question for both of you. See each other’s answers once you’ve both finished.'),open,dialog);
  const draftKey='loom-daily-quiz-draft-v1:'+role+':'+pair.slot;
@@ -64,11 +69,11 @@ export function mountDailyCouplesQuiz({node,add,button,read,submit,pair,role,sto
   body.replaceChildren();
   if(!state){
    body.append(node('h2','Daily couples quiz'),node('p',message||'Checking today’s question…','loom-quiz-status'));
-   if(message)body.append(button('Try again',()=>void check()));
+   if(message&&!expired)body.append(button('Try again',()=>sync?.wake()));
    return;
   }
   const question=dailyCouplesQuestion(state.day);
-  if(!question){body.append(node('p','Today’s question is not available. Try again.'),button('Refresh',()=>void check()));return}
+  if(!question){body.append(node('p','Today’s question is not available. Try again.'),button('Refresh',()=>sync?.wake()));return}
   body.append(node('p','DAILY COUPLES QUIZ','loom-quiz-eyebrow'),node('h2',question.prompt));
   if(state.ready){
    const side=(title,item)=>add(node('section',null,'loom-quiz-result'),node('h3',title),
@@ -78,7 +83,7 @@ export function mountDailyCouplesQuiz({node,add,button,read,submit,pair,role,sto
   }
   if(state.submitted){
    body.append(node('p','Your answer is in. When your partner finishes, you’ll both see what you picked and why.'),
-    button('Check again',()=>void check()));
+    button('Check again',()=>sync?.wake()));
    if(message)body.append(node('p',message,'loom-quiz-status'));
    return;
   }
@@ -122,16 +127,19 @@ export function mountDailyCouplesQuiz({node,add,button,read,submit,pair,role,sto
   }else if(openEpoch===epoch)state=next;
  }
  async function check({quiet=false}={}){
-  if(submitting||!dialog.open||checking===openEpoch)return;
+  if(submitting||!dialog.open||checking===openEpoch||(quiet&&state&&!state.submitted))return;
   const epoch=openEpoch;checking=epoch;
-  if(!state)draw();
   try{
    const next=await read();
    await ingest(next,epoch);
    if(!dialog.open||openEpoch!==epoch)return;
    const signature=JSON.stringify([state.day,state.ready,state.submitted]);
    if(!quiet||signature!==renderedState){renderedState=signature;draw()}
-  }catch(error){if(!quiet&&dialog.open&&openEpoch===epoch)draw(error.message)}
+  }catch(error){if(dialog.open&&openEpoch===epoch){
+   if(error?.code==='expired'){expired=true;state=null;draw(error.message);sync?.stop();return}
+   if(!quiet||!state)draw(error.message);
+   throw error;
+  }}
   finally{if(checking===epoch)checking=null}
  }
  dialog.addEventListener('cancel',event=>{if(close.disabled)event.preventDefault()});
