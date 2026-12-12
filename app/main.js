@@ -536,7 +536,7 @@ function showCheckin(){
  const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
  const controls=add(node('div',null,'loom-checkin-controls'),expand);
  layoutCheckin();
- disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,openNutritionDraft,datePlanning:(state.from==='Today'||state.topic==='date-plan')&&partnerDatesVisible(data.settings)?{
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,openNutritionDraft,connectAi:openAiConnection,datePlanning:(state.from==='Today'||state.topic==='date-plan')&&partnerDatesVisible(data.settings)?{
    initial:state.initialPlan,scope:()=>ownerPartnerDates(()=>data?.settings).pairScope(),
    save:async(record,scope)=>{
     if(!data||!partnerDatesVisible(data.settings))throw Error('Date planning isn’t available in this view.');
@@ -1267,7 +1267,7 @@ function showLoomChat(sec){
   add(mobileHistory,close,conversations);
   controls=toggle;
  }
- const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,casualSupported:topicFollowupsSupported()&&!data.settings.demo&&!data.settings.discreet,
+ const {body,shell}=mountLoomChat({main:host,node,add,button,state,back:exitLoomChat,getAvatar,getPresence,controls,connectAi:openAiConnection,casualSupported:topicFollowupsSupported()&&!data.settings.demo&&!data.settings.discreet,
   openPartnerDateDraft:partnerDatesVisible(data.settings)?openPartnerDateDraft:null,openNutritionDraft:nutritionVisible(data.settings)?openNutritionDraft:null,
   openHealthGuides:()=>enterLoomChat('guide',{focusSearch:true}),
   writeJournal:()=>{keepLoomChatDraft(state);checkin(today(),'journal')}});

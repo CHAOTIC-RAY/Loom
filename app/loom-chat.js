@@ -4,7 +4,7 @@ import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,pa
 import {animate} from './motion.js';
 import {createLoomLoader} from './loom-loader.js';
 import {chatMascot} from './loom-chat-mascot.js';
-import {casualTopic,topicFollowupsEnabled,setFollowupsEnabled,topicFollowupsSupported,topicFollowup,followupDisclosure,followupsCoolingDown} from './loom-casual-client.js';
+import {casualTopic,topicFollowupsEnabled,topicFollowupsSupported,topicFollowup,followupDisclosure,followupsCoolingDown} from './loom-casual-client.js';
 
 const prompts=[
  {label:"Name what you're feeling", lines:[
@@ -230,7 +230,7 @@ function usePrompt(session,focus,tone){
  deck.used.push(id);deck.last=id;
  return id;
 }
-export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,openNutritionDraft,openPartnerDateDraft,casualSupported=false}){
+export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPresence,writeJournal,controls,openHealthGuides,openNutritionDraft,openPartnerDateDraft,connectAi,casualSupported=false}){
  const isReflection=state.kind==='reflection';
  const shell=node('section',null,'loom-chat');shell.dataset.mode=state.kind;shell.dataset.session=String(state.token);
  const exit=backArrow(button,back,state.from==='Ask'?'Back to Ask Pia':'Back to '+state.from,'loom-chat-back');exit.id='loom-chat-back';
@@ -421,8 +421,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    if(preview.hidden){preview.open=false;return;}
    preview.append(node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'),
     button('Turn on AI follow-ups',()=>{
-     if(setFollowupsEnabled(true)){drawPreview();field.focus({preventScroll:true});}
-     else typedStatus.textContent='This device could not save your preference.';
+     connectAi?.(()=>{drawPreview();field.focus({preventScroll:true});});
     },'quiet'));
   }
   add(body,opening,available&&preview,thread,activity,typedStatus,composerDock);drawPreview();draw();

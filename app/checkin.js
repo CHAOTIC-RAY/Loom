@@ -3,7 +3,7 @@ import {nutritionVisible} from './loom-nutrition-model.js';
 import {floralIcon} from './floral-icons.js';
 import {choiceMotion} from './motion.js';
 import {automaticQuestionTopic,clinicalReflectionReply,localCheckinTurn,localReflectionTurn,reflectionIntent,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
-import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEnabled,topicFollowup,topicFollowupsEnabled,topicFollowupsSupported,webFollowup,webFollowupsSupported,webFollowupStatus} from './loom-casual-client.js';
+import {followupDisclosure,followupsEnabled,followupsCoolingDown,topicFollowup,topicFollowupsEnabled,topicFollowupsSupported,webFollowup,webFollowupsSupported,webFollowupStatus} from './loom-casual-client.js';
 import {createLoomLoader} from './loom-loader.js';
 import {guidedJournalDraft} from './guided-journal-drafts.js';
 import * as M from './model.js';
@@ -95,8 +95,16 @@ export function suggestCheckinLog(input,{isToday=true}={}){
  return null;
 }
 
+function pillBreakLog(input){
+ const text=normalizeReply(String(input??'')).replace(/[’]/gu,"'");
+ if(text.length>350||/[?]/u.test(input)||!/^(?:so[ ,]+)?i (?:just )?took (?:my|the) last (?:active )?(?:pill|tablet)\s+(?:on\s+)?(?:thursday|monday|tuesday|wednesday|friday|saturday|sunday|yesterday|today|\d{4}-\d{2}-\d{2})\b/u.test(text))return null;
+ if(!/\b(?:break|pill[- ]free|(?:next|new) (?:pill )?(?:pack|card)|waiting (?:for |the )?\d+[- ]day)\b/u.test(text))return null;
+ // Never infer a dose date, that bleeding started, or the next pack schedule.
+ return {key:'pill',values:['taken'],chooseDate:true};
+}
+
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,connectAi,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,onSettled=()=>{}}=H;
  const manualJournal=startTopic==='journal-manual';
  const journalMode=manualJournal||startTopic==='journal'||startTopic==='journal-guided';
  const isOtherBleeding=()=>Boolean(cycleMedicationForDates(getData(),date)),appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
@@ -322,9 +330,9 @@ export function launchCheckin(date,H,startTopic){
   const controls=replyChips;
   if(action!=='urgent'){
    controls.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null)},'talk-tile'));
-   if(supportsTalkFollowups()&&!topicFollowupsEnabled()&&action!=='clinical'){
+   if(connectAi&&supportsTalkFollowups()&&!topicFollowupsEnabled()&&action!=='clinical'){
     const choices=add(node('details',null,'checkin-followup-choice'),node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'));
-    choices.append(button('Turn on AI follow-ups',()=>{if(setFollowupsEnabled(true)){choices.remove();replyHelp.textContent=describeTalk();replyInput.focus({preventScroll:true});}},'quiet'));
+    choices.append(button('Turn on AI follow-ups',()=>connectAi(()=>{if(topicFollowupsEnabled()){choices.remove();replyHelp.textContent=describeTalk();replyInput.focus({preventScroll:true});}}),'quiet'));
     answers.append(choices);
    }
   }
@@ -370,7 +378,7 @@ export function launchCheckin(date,H,startTopic){
   echo(line);
   const names={mood:'your mood',energy:'your energy',symptoms:proposal.values?.length===1?'that symptom':'those symptoms',flow:'your flow',pill:'your pill',dates:isOtherBleeding()?'your bleeding dates':'your period start'};
   const subject=names[proposal.key];
-  display('Would you like to log '+subject+'?','talk');
+  display(proposal.chooseDate?'You took the last pill in your pack. Want to log the day you took it? I won’t log bleeding or change your schedule.':'Would you like to log '+subject+'?','talk');
   pendingLog=proposal;
   replyHelp.textContent='Nothing is saved until you confirm.';
   const review=()=>{if(pendingLog===proposal)reviewLog(proposal,'Yes, review')};
@@ -381,6 +389,7 @@ export function launchCheckin(date,H,startTopic){
   echo(reply);
   if(proposal.key==='food'){pendingLog=null;openNutritionDraft({...proposal.draft,day:date});return;}
   if(proposal.key==='dates'&&!initial)dateStart=dateEnd=date;
+  if(proposal.chooseDate){ask('pill',1,proposal.values);return;}
   if(proposal.key==='pill')pillDate=date;
   ask(proposal.key,0,proposal.values);
  }
@@ -471,7 +480,7 @@ export function launchCheckin(date,H,startTopic){
    replyChips.append(button('Keep talking',()=>casual('Keep talking',true),'quiet talk-tile'));return;
   }
   const explicit=isExplicitLog(line);
-  const proposal=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety&&!explicit?suggestCheckinLog(line,{isToday:date===M.dateKey()}):null;
+  const proposal=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety&&!explicit?(pillBreakLog(line)||suggestCheckinLog(line,{isToday:date===M.dateKey()})):null;
   if(proposal){offerLog(line,proposal);return;}
   const next=parseCheckinReply(line,replyTopic,canLogDesire());
   if(next?.key==='talk'&&!/^(?:hi|hey|hello)$/u.test(normalizeReply(line))){casual(line,true);return;}
@@ -562,8 +571,8 @@ export function launchCheckin(date,H,startTopic){
    const now=M.dateKey(),pack=M.packDay(getData(),pillDate),status=getData().pills[pillDate];
    if(part===1){
     display('Which day would you like to log?','pill');
-    const f=node('form',null,'talk-form'),input=field('date','dose-date',pillDate,{max:now,required:true}),next=node('button','Continue','primary');
-    next.type='submit';f.onsubmit=e=>{e.preventDefault();pillDate=input.value;echo(M.pretty(pillDate));ask('pill')};add(f,label('Pill date',input),next);answers.append(f);footer.append(button('Back',()=>ask('pill')));return;
+    const f=node('form',null,'talk-form'),input=field('date','dose-date',typedValues?'':pillDate,{max:now,required:true}),next=node('button','Continue','primary');
+    next.type='submit';f.onsubmit=e=>{e.preventDefault();pillDate=input.value;echo(M.pretty(pillDate));ask('pill',0,typedValues)};add(f,label('Pill date',input),next);answers.append(f);footer.append(button('Back',()=>{if(typedValues)choose();else ask('pill')}));return;
    }
    if(!pack){
     display('I don’t see a pack for that day.','pill');
