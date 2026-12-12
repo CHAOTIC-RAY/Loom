@@ -71,28 +71,44 @@ export const restore=(next,ensureActive=()=>{})=>state(true,(s,_raw,_sample,_pet
 export const recoverRaw=()=>state(false,(s,raw,sample)=>({journal:raw??null,sample:sample??null}));
 export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);s.delete(calendarMarksKey);s.delete(nutritionKey);s.delete('auto-cloud-backup-v1');s.delete('journal-revision-v1');return blank()});
 
-async function nutritionTransaction(change){
+const partnerNutritionKey='partner-nutrition-v1',partnerPetalsKey='partner-petals-v1';
+async function partnerPetalTransaction(write){
+ const database=await db;
+ return new Promise((resolve,reject)=>{
+  const tx=database.transaction('state',write?'readwrite':'readonly'),store=tx.objectStore('state'),request=store.get(partnerPetalsKey);
+  let days;
+  request.onsuccess=()=>{days=request.result??[];if(write){const result=earnPetal(days,dateKey());days=result.days;if(result.earned)store.put(days,partnerPetalsKey);}};
+  tx.oncomplete=()=>resolve(days);
+  tx.onabort=()=>reject(tx.error||Error('Unable to read your Petals.'));
+ });
+}
+export const readPartnerPetals=()=>partnerPetalTransaction(false);
+export const checkInPartnerPetal=()=>partnerPetalTransaction(true);
+async function nutritionTransaction(change,{partner=false,earn=false}={}){
  const database=await db;
  return new Promise((resolve,reject)=>{
   const tx=database.transaction('state',change?'readwrite':'readonly'),store=tx.objectStore('state');
-  const live=store.get('local'),sample=store.get('sample'),nutrition=store.get(nutritionKey);
+  const key=partner?partnerNutritionKey:nutritionKey;
+  const live=partner?null:store.get('local'),sample=partner?null:store.get('sample'),petals=partner&&earn?store.get(partnerPetalsKey):null,nutrition=store.get(key);
   let result,error;
   nutrition.onsuccess=()=>{
    try{
-    const current=live.result?.settings??{},visible=sample.result===undefined&&nutritionVisible(current);
+    const visible=partner||(sample.result===undefined&&nutritionVisible(live.result?.settings??{}));
     if(!visible){if(change)throw Error('The food log is unavailable in this view.');result=emptyNutrition();return;}
     result=nutrition.result??emptyNutrition();
-    if(change){change(result);store.put(result,nutritionKey);}
+    if(change){
+     change(result);store.put(result,key);
+     if(petals){const next=earnPetal(petals.result,dateKey());if(next.earned)store.put(next.days,partnerPetalsKey);}
+    }
    }catch(e){error=e;tx.abort();}
   };
   tx.oncomplete=()=>resolve(result);
   tx.onabort=()=>reject(error||tx.error||Error('Unable to access your food log.'));
  });
 }
-export const readNutrition=()=>nutritionTransaction();
-export const setNutritionEnabled=enabled=>nutritionTransaction(data=>{data.enabled=Boolean(enabled)});
+
 function requireNutrition(data){if(!data.enabled)throw Error('Enable the food log first.')}
-export const saveNutritionEntry=(value,id)=>nutritionTransaction(data=>{
+function saveFood(data,value,id){
  requireNutrition(data);
  const next=makeEntry(value),index=id?data.entries.findIndex(x=>x.id===id):-1;
  if(id&&index<0)throw Error('That entry is no longer available.');
@@ -101,12 +117,12 @@ export const saveNutritionEntry=(value,id)=>nutritionTransaction(data=>{
   if(data.entries.length>=12000)throw Error('The food log is full. Remove an older entry first.');
   data.entries.push({...next,id:crypto.randomUUID()});
  }
-});
-export const removeNutritionEntry=id=>nutritionTransaction(data=>{
+}
+function removeFood(data,id){
  requireNutrition(data);
  data.entries=data.entries.filter(x=>x.id!==id);
-});
-export const toggleNutritionFavorite=value=>nutritionTransaction(data=>{
+}
+function favoriteFood(data,value){
  requireNutrition(data);
  const food=makeFood(value),id=foodKey(food);
  if(data.favorites.some(x=>foodKey(x)===id))data.favorites=data.favorites.filter(x=>foodKey(x)!==id);
@@ -114,4 +130,15 @@ export const toggleNutritionFavorite=value=>nutritionTransaction(data=>{
   if(data.favorites.length>=60)throw Error('Remove a favourite before saving another.');
   data.favorites.push(food);
  }
-});
+}
+function nutritionAccess(partner){
+ return {
+  read:()=>nutritionTransaction(null,{partner}),
+  enable:enabled=>nutritionTransaction(data=>{data.enabled=Boolean(enabled)},{partner}),
+  save:(value,id)=>nutritionTransaction(data=>saveFood(data,value,id),{partner,earn:!id}),
+  remove:id=>nutritionTransaction(data=>removeFood(data,id),{partner}),
+  favorite:value=>nutritionTransaction(data=>favoriteFood(data,value),{partner})
+ };
+}
+export const {read:readNutrition,enable:setNutritionEnabled,save:saveNutritionEntry,remove:removeNutritionEntry,favorite:toggleNutritionFavorite}=nutritionAccess(false);
+export const partnerNutrition=Object.freeze(nutritionAccess(true));

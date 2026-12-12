@@ -65,8 +65,8 @@
 .loom-petals .primary {justify-self:start}
 
 /* Night Sounds is a regular route. Mixer state lives outside either screen. */
-#main[data-page=NightSounds]{min-block-size:100dvh;max-inline-size:none;padding:0}
-#app:has(>#main[data-page=NightSounds]){max-inline-size:none;padding:0}
+#main:is([data-page=NightSounds],[data-page=PartnerNightSounds]){min-block-size:100dvh;max-inline-size:none;padding:0}
+#app:has(>#main:is([data-page=NightSounds],[data-page=PartnerNightSounds])){max-inline-size:none;padding:0}
 .loom-night-page{display:grid;gap:16px;min-block-size:100dvh;width:min(100%,760px);margin-inline:auto;
  padding:clamp(16px,3vw,32px) max(16px,env(safe-area-inset-right)) max(26px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));align-content:start}
 .loom-night-page-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;padding-block:5px 4px}

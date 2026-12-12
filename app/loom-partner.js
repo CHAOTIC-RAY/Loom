@@ -1,3 +1,6 @@
+import {mountTools} from './loom-tools.js';
+import {applyPetalCosmetics} from './loom-petal-store.js';
+import {mountNightNowPlaying} from './loom-night-player-ui.js';
 import {createSharedMarkerPublisher,readSharedMarkers} from './loom-shared-calendar.js';
 import {createDailyInsightReminder} from './loom-daily-insight-reminder.js';
 import {sharedCalendarView} from './loom-shared-calendar-ui.js';
@@ -271,10 +274,10 @@ function previewToggle(active,run){
  const b=btn('Preview partner mode',run,'quiet partner-preview-toggle');
  b.setAttribute('role','switch');b.setAttribute('aria-checked',String(active));return b;
 }
-export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup}){
+export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup,personalTools}){
  const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
  delete tabs.dataset.storeNav;document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
- const previousBack=window.loomBack,previousDailyInsight=window.loomOpenDailyInsight,previousMemories=window.loomOpenPartnerMemories;
+ const previousBack=window.loomBack,previousDailyInsight=window.loomOpenDailyInsight,previousMemories=window.loomOpenPartnerMemories,previousNight=window.loomOpenNightSounds;
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
  let canLeaveJournal=()=>true,stopCalendar=()=>{},backCalendar=()=>false,stopNavBud=()=>{},stopHeroBud=()=>{};
@@ -290,11 +293,24 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  }
  const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
- let memoryView=null,launchMemoryCamera=false;
+ let memoryView=null,launchMemoryCamera=false,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
+ const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Store'];
+ const openNutrition=(from='Tools')=>{foodTrends=from==='Insights';foodReturn=from;switchPage('Nutrition')};
+ const goTools=()=>switchPage('Tools');
+ const openNight=()=>{
+  if(!personalTools)return false;
+  if(page==='NightSounds')return true;
+  if(shortcut.open)shortcut.close();
+  switchPage('NightSounds');return page==='NightSounds';
+ };
+ if(personalTools){
+  window.loomOpenNightSounds=openNight;
+  applyPetalCosmetics({},document.documentElement,personalTools.storage);
+ }
  const switchPage=(name,guarded=false)=>{
   if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
   if(page==='GuideReader'){guideCleanup();guideCleanup=()=>{}}
-  page=name;render();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
+  personalTools?.closeSheet();page=name;render();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
  };
  let activeGuide=null,guideCleanup=()=>{};
  const guideState={};
@@ -351,6 +367,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
      if(disposed||parseCode(get(readerKey))?.slot!==p.slot)throw Error('Your partner link changed.');
      await exchange(value?'energy-write':'energy-clear',{...p,access:await datesAccess(p)},blob);
      try{if(value)localStorage.setItem(energyKey,JSON.stringify({day,energy:value}));else remove(energyKey)}catch{}
+     if(value)void personalTools?.stamp();
     }
     energyDialog.close();if(!disposed)render();
    }catch(error){feedback.textContent=error.message}
@@ -409,9 +426,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    }));
    if(center){const host=tabs.querySelector('.loom-center-hit');host.setAttribute('aria-hidden','true');stopNavBud=attachBud(host,true)}
   }
-  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(['PartnerDates','Memories'].includes(page)?'Tools':page==='GuideReader'?'Guides':page)));
-  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(['PartnerDates','Memories'].includes(page)?'Tools':page==='GuideReader'?'Guides':page)?'page':'false');
-  floating.hidden=center||['Guides','GuideReader'].includes(page);tabs.hidden=page==='GuideReader';scheduleScroll();
+  tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)));
+  for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)?'page':'false');
+  floating.hidden=center||['Guides','GuideReader','NightSounds'].includes(page);tabs.hidden=['GuideReader','NightSounds'].includes(page);scheduleScroll();
  }
  const onLayoutChange=()=>{if(page==='Today')render();else paintNav()};
  desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
@@ -419,19 +436,22 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  function render(){
   if(page==='Today'&&root.querySelector('.loom-couples-quiz[open]'))return;
   stopCalendar();stopCalendar=()=>{};backCalendar=()=>false;stopHeroBud();stopHeroBud=()=>{};
-  memoryView?.stop();memoryView=null;
+  memoryView?.stop();memoryView=null;stopTools();stopTools=()=>{};
   paintNav();
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
   canLeaveJournal=()=>true;
   root.classList.toggle('partner-today-view',page==='Today');
-  if(page!=='GuideReader')root.append(floating);
+  if(!['GuideReader','NightSounds'].includes(page))root.append(floating);
+  if(personalTools&&page==='NightSounds'){const view=personalTools.mountNight(goTools);stopTools=view.stop;root.append(view.root);return;}
+  if(personalTools&&page==='Nutrition'){const view=personalTools.mountFood(()=>switchPage(foodReturn),foodTrends);stopTools=view.stop;root.append(view.root);return;}
+  if(personalTools&&page==='Store'){root.append(personalTools.mountStore(goTools,mascot));return;}
   if(preview)root.append(add(el('aside',null,'partner-preview-banner'),
    add(el('div'),el('strong','Partner preview'),el('p','Sample data only. Nothing is shared.','muted')),
    btn('Exit preview',exitPreview)));
   if(page==='Journal'){
    const journal=el('div',null,'companion-journal');root.append(journal);
-   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status});return;
+   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status,onNewEntry:personalTools?.stamp});return;
   }
   if(page==='Guides'){
    const searchView=mountGuideLibrary({main:root,getData:()=>({settings:{mode:'cycle'},goals:[],bookmarks}),today:stamp,
@@ -475,6 +495,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
     panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
     renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
+   if(personalTools)root.append(personalTools.foodShortcut(()=>openNutrition('Insights'),true));
    if(!preview)root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,
     selection:calendarDay,onSelect:selectSharedDay}),btn('Refresh update',()=>load()));
    return;
@@ -492,8 +513,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    const select=el('select');for(const mode of ['system','light','dark']){
     const o=el('option',mode[0].toUpperCase()+mode.slice(1));o.value=mode;select.append(o)}
    select.value=darkMode;select.onchange=()=>{darkMode=select.value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme()};
-   root.append(heading('PARTNER VIEW','Tools & settings','No access to your partner’s journal, memory, cycle logs or profile.'),
-    panel('Appearance',label('Theme',select)));
+   if(personalTools){
+    const cards=mountTools({node:el,add,button:btn,partner:true,openMeditation:personalTools.openMeditation,
+     openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,
+     openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openStore:()=>switchPage('Store'),
+     openSettings:()=>{const target=root.querySelector('#partner-tool-settings');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true});}});
+    stopTools=cards.stop;root.append(cards.root);
+   }else root.append(heading('PARTNER VIEW','Tools & settings','No access to your partner’s private journal or profile.'));
+   const prefs=panel('Appearance',label('Theme',select));prefs.id='partner-tool-settings';prefs.tabIndex=-1;root.append(prefs);
    const expression=el('select');expression.name='velvet-expression';
    for(const mood of velvetBudMoods){const o=el('option',mood);o.value=mood;expression.append(o)}
    expression.value=budMode;
@@ -503,11 +530,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    if(!preview&&window.LoomAndroid?.loomCompanionWidgetAvailable?.())root.append(panel('Pia & Ember widget',el('p','A separate home-screen companion with no shared photos.','muted'),btn('Add Pia & Ember widget',()=>window.LoomAndroid.pinLoomCompanionWidget?.(),'primary')));
    if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
    else{
-    root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
+    if(!personalTools)root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
      btn('Open partner dates',()=>switchPage('PartnerDates'),'primary')));
     const dailyReminder=createDailyInsightReminder();
     if(dailyReminder)root.append(panel('Daily reminder',el('p','A simple nudge to open Loom. No shared or personal details appear in notifications.','muted'),dailyReminder));
-    root.append(panel('Memories',el('p','Swap a photo, add stickers, and keep a copy on your device.','muted'),btn('Open Memories',()=>switchPage('Memories'),'primary')));
+    if(!personalTools)root.append(panel('Memories',el('p','Swap a photo, add stickers, and keep a copy on your device.','muted'),btn('Open Memories',()=>switchPage('Memories'),'primary')));
     root.append(panel('Connection',btn('Disconnect and return to my Loom',()=>{
      if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
      memoryRuntime?.sync.clearWidget();remove(readerKey);location.reload();
@@ -527,6 +554,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     el('p',recorded?'Your partner logged a period for today.':'Shared records don’t predict how someone feels.','muted')));
   if(heroBud)stopHeroBud=attachBud(heroBud);
   root.append(energyCard(readOwnEnergy(),energy,btn('Log my energy',openEnergy,'primary')));
+  if(personalTools){const player=mountNightNowPlaying({node:el,add,button:btn,open:openNight});root.append(player.root,personalTools.foodShortcut(()=>openNutrition('Today')));stopTools=player.dispose;}
   root.append(renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
   root.append(linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview}));
   if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh shared updates',()=>load());refresh.disabled=busy;root.append(add(el('footer',null,'partner-today-footer'),refresh,live))}
@@ -543,7 +571,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   catch(err){if(current!==generation)return;snapshot=null;sharedRows=null;sharedPlans=partnerDateCalendar([]);msg=err.message}
   finally{if(current===generation){busy=false;if(page==='Today'||page==='Insights')render()}}
  }
- const back=()=>{if(closeOpenCouplesQuiz())return true;if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(page==='NightSounds'||page==='Store'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const openMemories=(destination='camera')=>{
   if(!memoryRuntime)return false;
@@ -562,7 +590,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  if(!preview){document.addEventListener('visibilitychange',onVisible);timer=setInterval(onVisible,60_000)}
  render();if(!preview)load();
  return ()=>{
-  disposed=true;guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
+  disposed=true;stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);
   device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
   shortcut.remove();energyDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
@@ -570,6 +598,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(window.loomBack===back)window.loomBack=previousBack;
   if(window.loomOpenDailyInsight===openDailyInsight)window.loomOpenDailyInsight=previousDailyInsight;
   if(window.loomOpenPartnerMemories===openMemories)window.loomOpenPartnerMemories=previousMemories;
+  if(window.loomOpenNightSounds===openNight)window.loomOpenNightSounds=previousNight;
+  if(personalTools)delete document.documentElement.dataset.petalCosmetic;
   delete document.documentElement.dataset.loomPartner;
  };
 }

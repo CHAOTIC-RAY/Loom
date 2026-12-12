@@ -237,14 +237,14 @@ export function readColoringPageState(raw,page=simplePage){
 }
 
 const coloringKey=page=>page===simplePage?COLOR_HISTORY_KEY:COLOR_HISTORY_KEY+':'+page.id;
-function resumeColoring(page){
- try{return readColoringPageState(localStorage.getItem(coloringKey(page)),page)}
+function resumeColoring(page,storage){
+ try{return readColoringPageState(storage.getItem(coloringKey(page)),page)}
  catch{return readColoringPageState(null,page)}
 }
-function preserveColoring(history,compacted,page,finished,completedAt){
+function preserveColoring(history,compacted,page,finished,completedAt,storage){
  try{
-  if(history.length)localStorage.setItem(coloringKey(page),JSON.stringify({edits:history,compacted,updatedAt:Date.now(),finished,completedAt}));
-  else localStorage.removeItem(coloringKey(page));
+  if(history.length)storage.setItem(coloringKey(page),JSON.stringify({edits:history,compacted,updatedAt:Date.now(),finished,completedAt}));
+  else storage.removeItem(coloringKey(page));
   return true;
  }catch{return false}
 }
@@ -357,8 +357,8 @@ async function saveColoringVideo(blob,signal){
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
 }
-function coloringEditor({page,node,add,button,onPlay,onComplete,onNext}){
- let {history,compacted,count,finished,completedAt}=resumeColoring(page),regions=[];
+function coloringEditor({page,node,add,button,onPlay,onComplete,onNext,storage}){
+ let {history,compacted,count,finished,completedAt}=resumeColoring(page,storage),regions=[];
  let color=COLORING[0],action=null,confirmClear=false,gesture=null;
  const palette=uiBoard(node,'quiet-games-palette','Coloring palette');
  const status=liveLine(node,finished?'Saved in your finished gallery. You can still edit it.':history.length?'Pick up where you left off.':'Pick a color, then tap the picture.');
@@ -390,7 +390,7 @@ function coloringEditor({page,node,add,button,onPlay,onComplete,onNext}){
  const finish=button('Finish',()=>{
   if(!count||action)return;
   const next=!finished,stamp=next?Date.now():0;
-  const saved=preserveColoring(history,compacted,page,next,stamp);
+  const saved=preserveColoring(history,compacted,page,next,stamp,storage);
   if(saved){finished=next;completedAt=stamp;confirmClear=false;if(finished)onComplete?.()}
   status.textContent=saved?(next?'Finished. See it in your gallery.':'Moved back to Continue coloring.'):'Couldn’t update the gallery on this device.';
   updateTools();
@@ -404,7 +404,7 @@ function coloringEditor({page,node,add,button,onPlay,onComplete,onNext}){
   else if(!finished&&before<page.regions.length&&count===page.regions.length){
    finished=true;completedAt=Date.now();
   }
-  const saved=preserveColoring(history,compacted,page,finished,completedAt);
+  const saved=preserveColoring(history,compacted,page,finished,completedAt,storage);
   if(saved&&finished&&!wasFinished)onComplete?.();
   return saved;
  }
@@ -519,7 +519,7 @@ export function coloringThumbnail(page,fills=null){
 }
 
 function coloringLibrary(deps){
- const {node,add,button,onColorStage}=deps;
+ const {node,add,button,onColorStage,storage}=deps;
  const root=node('div',null,'quiet-games-color-stage');
  const shelf=node('div',null,'quiet-games-color-library');
  const filters=uiBoard(node,'quiet-games-color-filters','Coloring library categories');
@@ -551,17 +551,17 @@ function coloringLibrary(deps){
   filter.dataset.colorCategory=group.id;
   filters.append(filter);
  }
- const getProgress=()=>new Map(availablePages.map(page=>[page.id,resumeColoring(page)]));
- const endlessIndex=()=>{try{return loadEndlessColorIndex(localStorage,COLOR_HISTORY_KEY)}catch{return []}};
+ const getProgress=()=>new Map(availablePages.map(page=>[page.id,resumeColoring(page,storage)]));
+ const endlessIndex=()=>{try{return loadEndlessColorIndex(storage,COLOR_HISTORY_KEY)}catch{return []}};
  function currentLevel(rows){
   let level=sessionLevel;
-  try{level=Math.max(level,readEndlessColorLevel(localStorage));}catch{}
+  try{level=Math.max(level,readEndlessColorLevel(storage));}catch{}
   for(const row of rows)level=Math.max(level,row.finished?nextEndlessColorLevel(row.level):row.level);
   return level;
  }
  function unlock(level){
   sessionLevel=Math.max(sessionLevel,level);
-  try{markEndlessColorLevel(localStorage,sessionLevel);}catch{}
+  try{markEndlessColorLevel(storage,sessionLevel);}catch{}
  }
  const thumbnail=(src,size)=>Object.assign(node('img'),{src,alt:'',loading:'lazy',decoding:'async',width:size,height:size});
  function showGallery(){
@@ -583,7 +583,7 @@ function coloringLibrary(deps){
   if(completed.length)gallery.append(cards);
   for(const record of completed.slice(galleryPage*galleryPageSize,(galleryPage+1)*galleryPageSize)){
    const page=record.page||endlessColoringPage(record.level);
-   const {fills}=progress.get(page.id)||resumeColoring(page);
+   const {fills}=progress.get(page.id)||resumeColoring(page,storage);
    const choose=button('',()=>open(page,'gallery'),'quiet-games-color-card');
    choose.dataset.finishedColorPage=page.id;
    choose.setAttribute('aria-label','Open finished '+page.title);
@@ -601,7 +601,7 @@ function coloringLibrary(deps){
   }
  }
  function endlessCard(rows){
-  const page=endlessColoringPage(currentLevel(rows)),saved=resumeColoring(page);
+  const page=endlessColoringPage(currentLevel(rows)),saved=resumeColoring(page,storage);
   const start=button('',()=>open(page,'endless'),'quiet quiet-color-endless');
   start.dataset.endlessColorPage=page.id;
   start.setAttribute('aria-label',(saved.count?'Continue ':'Start ')+page.title+' in Endless garden');
@@ -630,7 +630,7 @@ function coloringLibrary(deps){
     const section=add(node('section',null,'quiet-games-color-category quiet-games-color-continue'),
      add(node('header',null,'quiet-games-color-category-head'),heading),cards);
     for(const page of recent){
-     const {count,fills}=progress.get(page.id)||resumeColoring(page),resume=button('',()=>open(page,'resume'),'quiet-games-color-resume');
+     const {count,fills}=progress.get(page.id)||resumeColoring(page,storage),resume=button('',()=>open(page,'resume'),'quiet-games-color-resume');
      const summary=count+' area'+(count===1?'':'s')+' colored';
      resume.dataset.resumeColorPage=page.id;
      resume.setAttribute('aria-label','Continue '+page.title+', '+summary);
@@ -780,6 +780,7 @@ function pairsView({node,add,button,onPlay}){
 }
 
 export function mountQuietGames(deps){
+ deps={...deps,storage:deps.storage??globalThis.localStorage};
  const {node,add,button,mountShadeGame,mountDreamGrove}=deps;
  const root=node('section',null,'loom-quiet-games'),menu=node('div',null,'quiet-games-menu');
  const intro=node('p','A collection of quiet games, at your own pace.','quiet-games-note');

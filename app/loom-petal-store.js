@@ -4,13 +4,13 @@ import {petalRewardPreview} from './loom-petal-reward-pages.js';
 import {petalRewards,readPetalRewards,savePetalCosmetic,clearPetalRewards} from './loom-petal-rewards.js';
 
 export {readPetalRewards,clearPetalRewards};
-export function applyPetalCosmetics(settings,root=globalThis.document.documentElement){
- const equipped=petalsAllowed(settings)?readPetalRewards().equipped:null;
+export function applyPetalCosmetics(settings,root=globalThis.document.documentElement,storage){
+ const equipped=petalsAllowed(settings)?readPetalRewards(undefined,{storage}).equipped:null;
  if(equipped)root.dataset.petalCosmetic=equipped;
  else delete root.dataset.petalCosmetic;
 }
-export const syncPetalStoreRewards=days=>readPetalRewards(petalsSummary(days).best);
-export function mountPetalStore({node,add,button,primary,settings,read,openColoring,openStreak}){
+export const syncPetalStoreRewards=(days,storage)=>readPetalRewards(petalsSummary(days).best,{storage});
+export function mountPetalStore({node,add,button,primary,settings,read,openColoring,openStreak,storage,avatar='./assets/peony.webp'}){
  const root=node('section',null,'loom-petal-store');
  const heading=node('h1','Store');
  const accent=add(node('span',null,'petal-store-symbol'),floralIcon('Store'));
@@ -46,7 +46,7 @@ export function mountPetalStore({node,add,button,primary,settings,read,openColor
    const preview=node('span',null,'petal-store-preview');preview.setAttribute('aria-hidden','true');
    if(item.kind==='cosmetic'){
     preview.dataset.showCosmetic=item.id;
-    preview.append(Object.assign(node('img'),{src:'./assets/peony.webp',alt:'',width:160,height:160}));
+    preview.append(Object.assign(node('img'),{src:avatar,alt:'',width:160,height:160}));
    }else{
     preview.append(Object.assign(node('img'),{src:petalRewardPreview(item.id),alt:'',width:160,height:160}));
    }
@@ -56,8 +56,8 @@ export function mountPetalStore({node,add,button,primary,settings,read,openColor
     const action=(item.kind==='cosmetic'&&!equipped?primary:button)(equipped?'Remove':item.kind==='cosmetic'?'Equip':'Open in coloring',()=>{
      if(item.kind==='coloring'){openColoring(item.id==='secret-garden'?'petal-rewards':'reward-moonlit-bloom');return}
      try{
-      const wearing=savePetalCosmetic(equipped?null:item.id);
-      applyPetalCosmetics(settings);
+      const wearing=savePetalCosmetic(equipped?null:item.id,{storage});
+      applyPetalCosmetics(settings,document.documentElement,storage);
       live.textContent=equipped?'Cosmetic removed.':item.title+' equipped.';
       draw(days,wearing,item.id);
      }catch{live.textContent='Could not save your cosmetic. Try again.'}
@@ -72,11 +72,11 @@ export function mountPetalStore({node,add,button,primary,settings,read,openColor
  let refreshed=false;
  root.addEventListener('loom:petals-change',event=>{
   if(!Array.isArray(event.detail))return;
-  refreshed=true;draw(event.detail,syncPetalStoreRewards(event.detail));live.textContent='';
+  refreshed=true;draw(event.detail,syncPetalStoreRewards(event.detail,storage));live.textContent='';
  });
  read().then(days=>{
   if(!root.isConnected||refreshed)return;
-  draw(days,syncPetalStoreRewards(days));live.textContent='';
+  draw(days,syncPetalStoreRewards(days,storage));live.textContent='';
  }).catch(()=>{live.textContent='Could not load your streak. Leave Store and try again.'});
  root.append(node('p','A check-in is enough. You never need to log anything personal. Rewards you earn stay unlocked on this device.','muted petal-store-fine'));
  return root;

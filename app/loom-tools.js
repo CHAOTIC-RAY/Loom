@@ -1,9 +1,9 @@
 import {floralIcon} from './floral-icons.js';
 import {getNightSoundStatus,subscribeNightSounds} from './loom-night-sounds.js';
 
-export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openMemories,openStore,openSettings}){
+export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openMemories,openStore,openSettings,openPetals,partner=false}){
  const root=node('div',null,'loom-tools');
- const header=add(node('header',null,'loom-tools-intro'),node('p','YOUR LOOM','eyebrow'),node('h1','Tools'),node('p','A few quiet ways to take care of yourself.','muted'));
+ const header=add(node('header',null,'loom-tools-intro'),node('p',partner?'WITH EMBER':'YOUR LOOM','eyebrow'),node('h1','Tools'),node('p',partner?'Tools for you, plus the plans and moments you share.':'A few quiet ways to take care of yourself.','muted'));
  const grid=node('div',null,'loom-tools-grid');
  const cards=[
   ['meditate','today','Meditation','Follow a blooming flower at a gentle pace.','1, 3 or 5 min',openMeditation],
@@ -13,10 +13,12 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
   ...(openDates?[['dates','dates','Partner dates','Plan dates and save milestones together.','Shared date tracker',openDates]]:[]),
   ...(openMemories?[['memories','dates','Memories','Swap little photo moments with your partner.','Partner photos',openMemories]]:[]),
   ['store','Store','Store','Unlock cosmetics and coloring pages with your Petals Streak.','Petal rewards',openStore],
+  ...(openPetals?[['petals','today','Petals Streak','Take a moment to check in.','Personal streak',openPetals]]:[]),
   ['settings','settings','Settings','Appearance, tracking, privacy, and more.','Preferences',openSettings],
  ];
  let nightLabel;
  for(const [id,icon,name,description,detail,action] of cards){
+  if(typeof action!=='function')continue;
   const item=button('',e=>{e.currentTarget.focus({preventScroll:true});action()},'loom-tool-card loom-tool-'+id);
   item.dataset.tool=id;
   item.setAttribute('aria-label',name);
@@ -29,7 +31,7 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
  }
  function updateSound(){
   const {playing}=getNightSoundStatus();
-  nightLabel.textContent=playing?'Mix playing':'Sound mixer';
+  if(nightLabel)nightLabel.textContent=playing?'Mix playing':'Sound mixer';
   root.dataset.soundPlaying=String(playing);
  }
  updateSound();

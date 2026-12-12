@@ -14,6 +14,7 @@ import {clearPrivateDates} from './loom-private-dates.js';
 import {partnerDateCalendar,partnerDatesVisible} from './loom-partner-dates-model.js';
 import {mountNutrition,mountNutritionShortcut} from './loom-nutrition.js';
 import {nutritionVisible} from './loom-nutrition-model.js';
+import {partnerNutrition,readPartnerPetals,checkInPartnerPetal} from './storage.js';
 import {mountNightSounds} from './loom-night-sounds.js';
 import {mountNightScene} from './loom-night-scene.js';
 import {mountNightNowPlaying} from './loom-night-player-ui.js';
@@ -116,33 +117,34 @@ window.loomOpenNightSounds=()=>openNightSounds();
 window.addEventListener('popstate',()=>{
  if(route==='NightSounds'&&window.history.state?.loomNight!==activeNightRoute)returnFromNightSounds();
 });
-function showNightSounds(){
- const back=backArrow(button,backFromNightSounds,'Back to '+nightReturn,'loom-night-page-back');
+function nightSoundPage(goBack,to){
+ const back=backArrow(button,goBack,'Back to '+to,'loom-night-page-back');
  const label=node('p','LOOM TOOLS','eyebrow');
  const heading=node('h1','Night Sounds');heading.id='loom-night-page-title';
  const scene=mountNightScene({node});
  const {root,stop,controls}=mountNightSounds({node,add,button,primary,scene,floatingControls:true});
  const header=add(node('header',null,'loom-night-page-head'),back,add(node('div'),label,heading));
  const playback=add(node('div',null,'loom-night-player-float'),controls);
- disposeTools=stop;
  const screen=add(node('section',null,'loom-night-page'),header,root,playback);
- screen.setAttribute('aria-labelledby',heading.id);main.append(screen);
+ screen.setAttribute('aria-labelledby',heading.id);return {root:screen,stop};
 }
+function showNightSounds(){const view=nightSoundPage(backFromNightSounds,nightReturn);disposeTools=view.stop;main.append(view.root);}
 let toolOpenSequence=0;
-async function openGames({coloring=false}={}){
- const from=route;
+async function openGames({coloring=false,partner=null}={}){
+ const from=route,active=partner?.active??(()=>route===from&&['Tools','Store'].includes(route));
  const seq=++toolOpenSequence;
  try{
   const [feature,shade,dream]=await Promise.all([import('./loom-quiet-games.js'),import('./loom-shade-game.js'),import('./loom-dream-grove.js')]);
-  const petalRewards=petalsAllowed(data?.settings)?syncPetalStoreRewards(await readPetals().catch(()=>[])):null;
-  if(seq!==toolOpenSequence||route!==from||!['Tools','Store'].includes(route)||sheet.open)return;
-  const {root,stop,back}=feature.mountQuietGames({node,add,button,primary,openColoring:coloring,petalRewards,mountShadeGame:shade?.mountShadeGame,mountDreamGrove:dream?.mountDreamGrove,onGamePlayed:game=>recordGamePlayed(game,data?.settings)});
+  const settings=partner?{}:data?.settings;
+  const petalRewards=petalsAllowed(settings)?syncPetalStoreRewards(await (partner?readPartnerPetals():readPetals()).catch(()=>[]),partner?.storage):null;
+  if(seq!==toolOpenSequence||!active()||sheet.open)return;
+  const {root,stop,back}=feature.mountQuietGames({node,add,button,primary,openColoring:coloring,petalRewards,mountShadeGame:shade?.mountShadeGame,mountDreamGrove:dream?.mountDreamGrove,storage:partner?.storage,onGamePlayed:game=>recordGamePlayed(game,settings,{storage:partner?.storage})});
   openSheet('LOOM TOOLS','Quiet Games',root);
   const intercept=back?()=>root.isConnected&&back():null;
   sheetBack=intercept;
   const cleanup=e=>{if(e.type==='close'&&sheet.open&&root.isConnected)return;stop?.();if(sheetBack===intercept)sheetBack=null;sheet.removeEventListener('close',cleanup);sheet.removeEventListener('loom:switch-sheet',cleanup)};
   sheet.addEventListener('close',cleanup);sheet.addEventListener('loom:switch-sheet',cleanup);
- }catch{if(seq===toolOpenSequence&&route===from)toast('Could not open this tool. Try again.')}
+ }catch{if(seq===toolOpenSequence&&active())toast('Could not open this tool. Try again.')}
 }
 function openPetalStreak(){
  if(!petalsAllowed(data?.settings))return;
@@ -155,6 +157,45 @@ function openPetalStreak(){
  };
  const content=mountPetals({node,add,primary,read:readPetals,stamp});
  openSheet('DAILY CHECK-IN','Petals Streak',content);
+}
+function partnerToolViews(){
+ const scope='loom-partner-tools:';
+ const keys=()=>Array.from({length:localStorage.length},(_,index)=>localStorage.key(index)).filter(key=>key?.startsWith(scope));
+ const storage=Object.freeze({
+  get length(){return keys().length},key:index=>keys()[index]?.slice(scope.length)??null,
+  getItem:key=>localStorage.getItem(scope+key),
+  setItem:(key,value)=>localStorage.setItem(scope+key,value),
+  removeItem:key=>localStorage.removeItem(scope+key)
+ });
+ const openStreak=()=>{
+  const stamp=async()=>{
+   const days=await checkInPartnerPetal();
+   syncPetalStoreRewards(days,storage);
+   main.querySelector('.loom-petal-store')?.dispatchEvent(new CustomEvent('loom:petals-change',{detail:days}));
+   return days;
+  };
+  const view=mountPetals({node,add,primary,read:readPartnerPetals,stamp});
+  openSheet('DAILY CHECK-IN','Petals Streak',view);
+ };
+ const isActive=()=>document.documentElement.dataset.loomPartner==='true'&&['PartnerTools','PartnerStore'].includes(main.dataset.page);
+ const openPartnerGames=(coloring=false)=>openGames({coloring,partner:{storage,active:isActive}});
+ return {
+  storage,openMeditation,openStreak,openGames:()=>openPartnerGames(),stamp:()=>checkInPartnerPetal().catch(()=>null),
+  sheetBack:()=>sheet.open&&ownerBackForTool(),
+  closeSheet:()=>{if(sheet.open)sheet.close();},
+  mountNight:back=>nightSoundPage(back,'Tools'),
+  mountFood:(back,insights=false)=>mountNutrition({node,add,button,primary,...partnerNutrition,openSheet,closeSheet:()=>sheet.close(),isSheetOpen:()=>sheet.open,back,openInsights:insights}),
+  foodShortcut:(open,insights=false)=>mountNutritionShortcut({node,add,button,read:partnerNutrition.read,open,insights}),
+  mountStore:(back,avatar)=>{
+   const view=mountPetalStore({node,add,button,primary,settings:{},read:readPartnerPetals,openColoring:openPartnerGames,openStreak,storage,avatar});
+   view.prepend(backArrow(button,back,'Back to Tools','petal-store-back'));
+   return view;
+  }
+ };
+}
+function ownerBackForTool(){
+ if(!sheet.open)return false;
+ const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true;
 }
 function petalsShortcut(){
  return mountPetalsShortcut({settings:data.settings,node,add,button,read:readPetals,open:openPetalStreak});
@@ -1380,7 +1421,7 @@ window.loomOpenPartnerMemories=(destination='camera')=>{
  if(route==='PartnerMemories')return true;
  launchMemoryCamera=destination==='camera';page('PartnerMemories');return true;
 };
-const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
+const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,personalTools:partnerToolViews(),makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
 if(!inPartnerView){ownerMemoryRuntime();boot();if(!onNative())watchWebUpdates(toast,{canWatch:()=>Boolean(data&&!data.settings.demo&&!stopPartnerPreview)});}
 // Only poll in a visible native Loom window. The bridge enforces the six-hour network interval.
 if(!inPartnerView&&onNative())setInterval(()=>{if(!document.hidden)checkUpdates()},15*60*1000);

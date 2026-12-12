@@ -6,7 +6,7 @@ const prompts=[
  'What’s one small thing you’d like to make room for tomorrow?'
 ];
 const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'long'});
-export function mountCompanionJournal({mount,preview,el,add,btn,heading,status}){
+export function mountCompanionJournal({mount,preview,el,add,btn,heading,status,onNewEntry}){
  const scope=preview?'preview':'paired', sections=el('div',null,'companion-journal-workspace');
  const notice=status();notice.classList.add('companion-journal-status');
  let entries=[], loaded=false, composer=null, promptIndex=0, pristine='', saving=false;
@@ -28,7 +28,7 @@ export function mountCompanionJournal({mount,preview,el,add,btn,heading,status})
    e.preventDefault();if(!input.value.trim())return;
    saving=save.disabled=cancel.disabled=next.disabled=input.disabled=true;notice.textContent='';
    try{
-    entries=await saveCompanionNote(scope,input.value,entry?.id);composer=null;render();notice.textContent='Entry saved on this device.';
+    entries=await saveCompanionNote(scope,input.value,entry?.id);if(!entry)void onNewEntry?.();composer=null;render();notice.textContent='Entry saved on this device.';
     document.getElementById(trigger)?.focus();
    }catch(err){notice.textContent=err.message;save.disabled=cancel.disabled=next.disabled=input.disabled=false;input.focus()}
    finally{saving=false}

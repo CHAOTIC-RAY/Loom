@@ -37,3 +37,7 @@
  .petal-store-shelf{gap:16px}.petal-store-streak,.petal-store-copy{padding:18px}
  .petal-store-preview>img{height:100%;width:60%}
 }
+
+:root[data-loom-partner=true][data-petal-cosmetic] :is(.partner-bud-stage,.loom-center-hit,.partner-loom-float)::after{
+ content:'';position:absolute;inset:0;z-index:3;background:var(--petal-asset) center/contain no-repeat;pointer-events:none;
+}
