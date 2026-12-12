@@ -49,13 +49,14 @@
   color: var(--shade-tile-ink);
   background: var(--shade-color);
   box-shadow: inset 0 1px 0 #ffffff48;
-  transition: box-shadow .24s ease, translate .22s ease;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.loom-shade-game button.loom-shade-tile:hover { translate: 0 -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .loom-shade-game button.loom-shade-tile:hover { box-shadow: inset 0 0 0 1px var(--shade-tile-ink); }
+}
 .loom-shade-game button.loom-shade-tile[aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--shade-tile-ink), 0 0 0 2px #fff9fa;
-  translate: 0 -2px;
   position: relative;
   z-index: 1;
 }
@@ -81,5 +82,4 @@
 }
 .loom-shade-actions [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; }
 .loom-shade-game[data-complete="true"] .loom-shade-board { box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 27%, transparent); }
-@media (prefers-reduced-motion: reduce) { .loom-shade-game .loom-shade-tile { transition: none; translate: none !important; } }
-[data-reduced="true"] .loom-shade-game .loom-shade-tile { transition: none; translate: none !important; }
+

@@ -110,7 +110,7 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
   } catch {}
   const memory = new Map(shadePalettes.map(palette => [palette.id, restoreShadeLevel(palette, saved.palettes?.[palette.id])]));
   let palette = shadePalettes.find(item => item.id === saved.active) || shadePalettes[0];
-  let state, selected = -1, focusTile = 1, hinted = null, cues = Boolean(saved.cues), tiles = [];
+  let state, selected = -1, focusTile = 1, hinted = null, cues = Boolean(saved.cues), tiles = [], ink = [];
   const position = i => 'row ' + (Math.floor(i / state.side) + 1) + ', column ' + (i % state.side + 1);
   const save = () => {
     const palettes = Object.fromEntries([...memory].map(([id, {level,attempt,order,undo}]) => [id,{level,attempt,order,undo}]));
@@ -157,6 +157,7 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
 
   const selectTile = i => {
     if (state.anchors.has(i) || solved()) return;
+    const changed = new Set([focusTile, selected, i, ...(hinted ?? [])]);
     focusTile = i;
     if (selected === i) selected = -1;
     else if (selected < 0) {
@@ -172,7 +173,7 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
       save();
       say(solved() ? 'Gradient complete. Your next level is ready.' : 'Tiles swapped.');
     }
-    paint();
+    paint(changed);
   };
   const key = (event, i) => {
     if (event.key === 'Escape' && selected >= 0) {
@@ -196,7 +197,7 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
     paint();
     tiles[next].focus();
   };
-  function paint() {
+  function paint(changed = tiles.keys()) {
     const n = state.order.length;
     const finished = solved();
     view.dataset.complete = String(finished);
@@ -204,13 +205,14 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
     advance.hidden = !finished;
     reshuffle.hidden = finished;
     undo.disabled = !state.undo.length;
-    tiles.forEach((tile, slot) => {
-      const color = state.colors[state.order[slot]];
+    for (const slot of changed) {
+      const tile = tiles[slot];
+      if (!tile) continue;
+      const swatch = state.order[slot], color = state.colors[swatch];
       const anchor = state.anchors.has(slot);
       const active = selected === slot;
-      const luminance = rgb(color).reduce((s, c, i) => s + c * [0.299, 0.587, 0.114][i], 0);
       tile.style.setProperty('--shade-color', color);
-      tile.style.setProperty('--shade-tile-ink', luminance > 141 ? '#261b35' : '#fff8ff');
+      tile.style.setProperty('--shade-tile-ink', ink[swatch]);
       tile.classList.toggle('is-hinted', Boolean(hinted?.includes(slot)));
       tile.firstElementChild.textContent = cues ? String(state.order[slot] + 1) : anchor ? '\u2022' : '';
       if (!anchor) {
@@ -221,12 +223,13 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
         + (cues ? ', swatch ' + (state.order[slot] + 1) + ' of ' + n : '')
         + (hinted?.includes(slot) ? ', suggested swap' : '');
       tile.setAttribute('aria-label', tileLabel);
-    });
+    }
   }
   function reset(nextPalette, nextState) {
     palette = nextPalette;
     if (nextState) memory.set(palette.id, nextState);
     state = memory.get(palette.id);
+    ink = state.colors.map(color => rgb(color).reduce((s, c, i) => s + c * [0.299, 0.587, 0.114][i], 0) > 141 ? '#261b35' : '#fff8ff');
     selected = -1;
     hinted = null;
     focusTile = 1;
@@ -239,7 +242,10 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
       const anchor = state.anchors.has(slot);
       const tile = anchor ? node('span', null, 'loom-shade-tile is-anchor') : button('', () => selectTile(slot), 'loom-shade-tile');
       if (anchor) tile.setAttribute('role', 'img');
-      else tile.addEventListener('keydown', event => key(event, slot));
+      else {
+        tile.dataset.shadeSlot = String(slot);
+        tile.addEventListener('keydown', event => key(event, slot));
+      }
       const mark = node('span', '', 'loom-shade-mark');
       mark.setAttribute('aria-hidden', 'true');
       tile.append(mark);
@@ -248,6 +254,41 @@ export function mountShadeGame({ node, add, button, onPlay, storage }) {
     board.replaceChildren(...tiles);
     paint();
   }
+  // Touch activates on a deliberate release, not on the compatibility click.
+  // Mouse and virtual/keyboard clicks keep the native button path.
+  const hit = target => target?.closest?.('button[data-shade-slot]');
+  const ended = new WeakMap();
+  let touch = null;
+  board.addEventListener('pointerdown', event => {
+    const tile = hit(event.target);
+    if (event.pointerType !== 'touch') { if (tile) ended.delete(tile); return; }
+    if (event.isPrimary === false || !tile) { touch = null; return; }
+    touch = { tile, id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  const far = (event, p) => Math.hypot(event.clientX - p.x, event.clientY - p.y) > 12;
+  board.addEventListener('pointermove', event => {
+    if (touch?.id === event.pointerId && far(event, touch)) touch.dragged = true;
+  });
+  board.addEventListener('pointercancel', event => {
+    if (touch?.id === event.pointerId) touch = null;
+  });
+  board.addEventListener('pointerup', event => {
+    if (touch?.id !== event.pointerId) return;
+    const p = touch; touch = null;
+    ended.set(p.tile, performance.now());
+    // Implicit touch capture can still target the starting tile after a drag.
+    const under = hit(board.ownerDocument.elementFromPoint(event.clientX, event.clientY));
+    if (p.dragged || far(event, p) || under !== p.tile) return;
+    selectTile(Number(p.tile.dataset.shadeSlot));
+  });
+  board.addEventListener('click', event => {
+    if (!event.detail) return; // Enter, Space, assistive technology, and programmatic buttons.
+    const tile = hit(event.target);
+    if (!tile) return;
+    const compatibilityClick = event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents ||
+      (!event.pointerType && performance.now() - (ended.get(tile) ?? -Infinity) < 700);
+    if (compatibilityClick) { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
   picker.addEventListener('change', () => {
     const chosen = shadePalettes.find(item => item.id === picker.value);
     if (!chosen) return;
