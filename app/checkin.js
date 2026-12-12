@@ -15,9 +15,9 @@ const topics=[
  ['energy','Energy','ϟ','How much energy do you have today?'],
  ['symptoms','Symptoms','✧','Have you noticed any symptoms today?'],
  ['flow','Flow','◒','How would you describe your flow?'],
- ['notes','A private note','✎','What would you like to remember?'],
  ['pill','Pill','⊞','Did you take your pill?'],
- ['dates','Period dates','▦','When did the bleeding start?']
+ ['dates','Period dates','▦','When did the bleeding start?'],
+ ['notes','A private note','✎','What would you like to remember?']
 ];
 const desireTopic=['desire','Sex drive','personal','How is your sex drive today, compared with usual?'];
 const choices={mood:M.moods,energy:['Low','Medium','High'],flow:M.flows,desire:['Lower than usual','About usual','Higher than usual']};
@@ -264,11 +264,8 @@ export function launchCheckin(date,H,startTopic){
  }
  function choose(prompt='What would you like to log right now?'){
   display(prompt,'home');
-  answers.append(node('p','Anything on your mind? Tell me in your own words, or choose a quick reply.','checkin-choice-intro'));
+  answers.append(node('p','Choose what to log, or type whatever’s on your mind.','checkin-choice-intro'));
   const tiles=replyChips;
-  const talk=button('Just talk',()=>casual('Just talk',true),'talk-tile checkin-just-talk');
-  talk.prepend(floralIcon('journal','talk-glyph'));tiles.append(talk);
-  if(openMeditation){const meditate=button('Meditate with Loom',openMeditation,'talk-tile meditation');meditate.prepend(floralIcon('today','talk-glyph'));tiles.append(meditate)}
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
    const t=title==='Period dates'&&isOtherBleeding()?'Bleeding dates':title;
@@ -280,6 +277,7 @@ export function launchCheckin(date,H,startTopic){
    const t=button('Private date markers',()=>ask('calendar'),'talk-tile calendar');
    t.prepend(floralIcon('calendar','talk-glyph'));tiles.append(t);
   }
+  if(openMeditation){const meditate=button('Meditate with Loom',openMeditation,'talk-tile meditation');meditate.prepend(floralIcon('today','talk-glyph'));tiles.append(meditate)}
   footer.append(button(changed?'Done':'Not now',close,'quiet'));
   if(Object.keys(current).length)footer.append(button('Remove check-in…',()=>{
    if(pending)return;
@@ -408,6 +406,7 @@ export function launchCheckin(date,H,startTopic){
   const proposal=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety&&!explicit?suggestCheckinLog(line,{isToday:date===M.dateKey()}):null;
   if(proposal){offerLog(line,proposal);return;}
   const next=parseCheckinReply(line,replyTopic,canLogDesire());
+  if(next?.key==='talk'&&!/^(?:hi|hey|hello)$/u.test(normalizeReply(line))){casual(line,true);return;}
   if(replyTopic==='talk'&&next?.key==='home'){echo(line);backToLogging();return;}
   // In talk mode, a feeling in ordinary speech is not consent to log it.
   // Explicit commands can still put a reviewable log form in this same chat.

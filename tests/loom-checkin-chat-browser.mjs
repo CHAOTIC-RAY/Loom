@@ -59,7 +59,10 @@ try{
  assert.deepEqual(await js('(()=>{const r=document.querySelector(".checkin-reply-dock .loom-suggestion-rail"),f=document.querySelector(".checkin-reply-form");return [r.scrollWidth>r.clientWidth,new Set([...r.children].map(b=>Math.round(b.getBoundingClientRect().top))).size===1,r.getBoundingClientRect().bottom<=f.getBoundingClientRect().top]})()'),[true,true,true]);
  await js('window.originalCheckin=document.querySelector(".checkin-page");window.originalComposer=document.querySelector(".checkin-reply-input");window.inPlaceRequests=[];const originalFetch=window.fetch;window.fetch=(url,init)=>{if(url!=="/api/loom-personal-followup")return originalFetch(url,init);window.inPlaceRequests.push(JSON.parse(init.body));return Promise.resolve(Response.json({kind:"reply",reply:"What would make today feel a little easier?"}));}');
  await value('.checkin-reply-input','A synthetic unsent draft');
- await button('Just talk');await page('Checkin');
+ const quickReplies=await js('[...document.querySelectorAll(".checkin-quick-replies .talk-tile")].map(b=>b.getAttribute("aria-label")||b.textContent.trim())');
+ assert.deepEqual(quickReplies.slice(0,4),['Mood','Energy','Symptoms','Flow']);
+ assert.equal(quickReplies.at(-1),'Meditate with Loom');
+ assert.ok(!quickReplies.includes('Just talk'));
  assert.equal(await js('document.querySelector(".checkin-reply-input").value'),'A synthetic unsent draft');
  assert.ok(await js('document.querySelector(".checkin-page")===originalCheckin&&document.querySelector(".checkin-reply-input")===originalComposer&&!document.querySelector(".loom-chat")'));
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
@@ -122,7 +125,7 @@ try{
  await button('Back to check-in');
  // Firsthand logging offers are local and do not disturb the conversation,
  // send the inferred details anywhere or save before explicit confirmation.
- await button('Just talk');
+ await reply('Can we talk?');
  const beforeLogRequests=await js('window.inPlaceRequests.length');
  await reply('I have cramps and a headache today');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/log those symptoms/);
@@ -203,7 +206,7 @@ try{
  await button('Close check-in');await page('Journal');assert.equal((await record()).entries[date].notes,note);
  await button('Today');await page('Today');await click('.bloom-stage');await page('Checkin');
  await js('window.desktopCheckin=document.querySelector(".checkin-page");window.desktopInput=document.querySelector(".checkin-reply-input")');
- await value('.checkin-reply-input','Desktop unsent thought');await button('Just talk');
+ await reply('Can we talk?');await value('.checkin-reply-input','Desktop unsent thought');
  await click('.loom-chat-veil');
  assert.ok(await js('document.querySelector(".loom-checkin-window").hidden'));
  await click('.bloom-stage');

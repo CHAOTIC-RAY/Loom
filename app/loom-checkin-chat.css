@@ -79,7 +79,6 @@
 }
 .checkin-page .checkin-quick-replies button.talk-tile:hover {border-color:var(--plum);background:var(--lav)}
 .checkin-page .checkin-quick-replies button .talk-glyph {width:14px;height:14px;padding:3px}
-.checkin-page .checkin-quick-replies .checkin-just-talk {background:var(--lav);border-color:var(--rule)}
 @media(max-height:470px) {
  .checkin-page .checkin-header {position:relative}
  .checkin-page .checkin-reply-dock {padding-block-start:5px}
