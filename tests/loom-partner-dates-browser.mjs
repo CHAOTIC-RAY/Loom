@@ -24,7 +24,7 @@ try{
 
   const pair=newShare(), relayData=new Map();
   const worker=new PartnerShare({blockConcurrencyWhile:fn=>fn(),storage:{get:k=>relayData.get(k),put:(k,v)=>relayData.set(k,v),setAlarm:()=>{},deleteAll:()=>relayData.clear()}});
-  let failClear=false,mapRequests=0;
+  let failClear=false,mapRequests=0,partnerRequests=0;
   cdp.addEventListener('message',async event=>{
    const d=JSON.parse(event.data);if(d.method!=='Fetch.requestPaused')return;
    const {requestId,request}=d.params;
@@ -36,6 +36,7 @@ try{
      await send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify(fixture)).toString('base64')});
      return;
     }
+    partnerRequests++;
     if(failClear&&JSON.parse(request.postData).action==='revoke'){
      await send('Fetch.failRequest',{requestId,errorReason:'InternetDisconnected'});
      return;
@@ -52,15 +53,30 @@ try{
   await send('Page.navigate',{url:url+'manifest.webmanifest'});
   await until(()=>evalJs('location.href.startsWith('+JSON.stringify(url)+')'),'Origin not loaded');
   const consentId=crypto.randomUUID();
-  const day=await evalJs('(async()=>{const s=await import("/storage.js");const m=await import("/model.js");await s.dismissWelcomeTour();await s.transact(d=>d.settings.profile={completed:true,goals:[],context:[],pillTracking:null,checkinStyle:null});const day=m.dateKey();await s.saveCalendarMarks(day,{sex:true,ovulationEstimate:false});localStorage.setItem("loom-partner-publisher-v1",'+JSON.stringify(JSON.stringify({...pair,consentId,startedAt:Date.now()}))+');localStorage.setItem("loom-partner-auto-consent-v2",'+JSON.stringify(JSON.stringify({slot:pair.slot,id:consentId,energy:false}))+');return day})()');
+  const day=await evalJs('(async()=>{const s=await import("/storage.js");const m=await import("/model.js");await s.dismissWelcomeTour();await s.transact(d=>d.settings.profile={completed:true,goals:[],context:[],pillTracking:null,checkinStyle:null});const day=m.dateKey();await s.saveCalendarMarks(day,{sex:true,ovulationEstimate:false});return day})()');
   await send('Page.navigate',{url});
   const loaded=page=>until(()=>evalJs('document.querySelector("#main")?.dataset.page==='+JSON.stringify(page)),page+' did not open');
   const tap=sel=>evalJs('document.querySelector('+JSON.stringify(sel)+').click()');
   const labelled=async(text,parent='.loom-partner-dates')=>evalJs('Array.from(document.querySelectorAll('+JSON.stringify(parent+' button')+')).find(b=>b.textContent.trim()==='+JSON.stringify(text)+').click()');
+  await loaded('Today');await tap('[data-tab=Tools]');await loaded('Tools');
+  await tap('[data-tool=dates]');await loaded('PartnerDates');
+  await until(()=>evalJs('document.querySelector(".partner-date-empty")&&document.querySelector("#partner-dates-title").textContent==="Date planner"'),'Unlinked date planner did not open');
+  await labelled('Plan with Loom');await labelled('Sunset walk');
+  await evalJs('(async()=>{const m=await import("/model.js");const f=document.querySelector(".partner-date-editor");f.elements.title.value="Private sunset";f.elements.day.value=m.shift(m.dateKey(),1);f.elements.note.value="Unshared note";f.elements.repeat.value="weekly";f.requestSubmit()})()');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Private sunset"'),'Private date did not save');
+  assert.match(await evalJs('document.querySelector(".partner-date-card").textContent'),/Only on this device|Every week/);
+  assert.equal(partnerRequests,0,'Unlinked planning must not call the partner relay');
+  await tap('[data-invite-date]');
+  assert.match(await evalJs('document.querySelector(".loom-invite-card h3").textContent'),/Private sunset/);
+  await evalJs('window.loomBack()');
+  await send('Page.navigate',{url});await loaded('Today');await tap('[data-tab=Tools]');await tap('[data-tool=dates]');await loaded('PartnerDates');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Private sunset"'),'Private date did not survive reload');
+  await evalJs('localStorage.setItem("loom-partner-publisher-v1",'+JSON.stringify(JSON.stringify({...pair,consentId,startedAt:Date.now()}))+');localStorage.setItem("loom-partner-auto-consent-v2",'+JSON.stringify(JSON.stringify({slot:pair.slot,id:consentId,energy:false}))+')');
+  await send('Page.navigate',{url});
   await loaded('Today');await until(()=>relayData.get('share'),'Owner did not establish pairing');
   await tap('[data-tab=Tools]');await loaded('Tools');
   await tap('[data-tool=dates]');await loaded('PartnerDates');
-  await until(()=>evalJs('!!document.querySelector(".partner-date-empty")'),'Shared date tracker did not load');
+  await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Private sunset"'),'Linked owner did not retain private plans');
   await labelled('Plan with Loom');await labelled('Dinner together');
   assert.equal(await evalJs('document.querySelector("[name=title]").value'),'Dinner together');
   await evalJs('document.querySelector("[name=repeat]").value="weekly";document.querySelector(".partner-date-editor").requestSubmit()');
@@ -135,6 +151,7 @@ try{
   await labelled('Open partner dates','.loom-partner-view');await loaded('PartnerPartnerDates');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Dinner together"'),'Linked partner did not receive the saved date');
   assert.match(await evalJs('document.querySelector(".partner-date-card").textContent'),/Every week/);
+  assert.equal(await evalJs('document.querySelector(".loom-partner-dates").textContent.includes("Private sunset")'),false,'Private plans must not appear for the linked partner');
   await tap('[data-invite-date]');
   assert.equal(await evalJs('document.querySelector(".loom-invite-card h3").textContent'),'Dinner together');
   assert.equal(await evalJs('window.loomBack()'),true);await loaded('PartnerPartnerDates');

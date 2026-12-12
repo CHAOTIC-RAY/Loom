@@ -10,6 +10,7 @@ import {mountPartnerDates} from './loom-partner-dates.js';
 import {readWebBuild,checkWebBuild,webUpdateAlerts,setWebUpdateAlerts,watchWebUpdates} from './loom-about-update.js';
 import {makePartnerMemoryRuntime,mountPartnerMemories} from './loom-partner-memories.js';
 import {createPartnerMemoryStore} from './loom-partner-memory-store.js';
+import {clearPrivateDates} from './loom-private-dates.js';
 import {partnerDateCalendar,partnerDatesVisible} from './loom-partner-dates-model.js';
 import {mountNutrition,mountNutritionShortcut} from './loom-nutrition.js';
 import {nutritionVisible} from './loom-nutrition-model.js';
@@ -195,7 +196,7 @@ async function syncPartnerDateMarkers(){
  try{
   const rows=await ownerPartnerDates(()=>data?.settings).read();
   if(partnerDatesVisible(data?.settings))partnerDateDays=partnerDateCalendar(rows);
- }catch{partnerDateDays=partnerDateCalendar([])}
+ }catch{try{partnerDateDays=partnerDateCalendar(ownerPartnerDates(()=>data?.settings).readPrivate())}catch{partnerDateDays=partnerDateCalendar([])}}
  finally{
   partnerDateBusy=false;
   if(['Today','Insights'].includes(route)&&!sheet.open)updatePartnerDateMarkers();
@@ -873,7 +874,7 @@ function showSettings(){
  const details=(name,...rows)=>rows.some(Boolean)&&add(node('details',null,'settings-details'),node('summary',name),actions(...rows));
  const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h3',name),detail&&node('p',detail,'settings-note'),rows.some(Boolean)&&actions(...rows));where.append(panel);return panel};
  const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
- const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();memoryRuntime?.sync.clearWidget();const memoriesCleared=await createPartnerMemoryStore().clear().then(()=>true).catch(()=>false);try{writeQuizDraft(localStorage,{role:'owner',scope:'device-main'},{});}catch{}const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=clearGameHistory();clearPetalRewards();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();window.LoomAndroid.setDailyInsightReminder?.('');reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared&&memoriesCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
+ const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{data=await erase();memoryRuntime?.sync.clearWidget();const memoriesCleared=await createPartnerMemoryStore().clear().then(()=>true).catch(()=>false);try{writeQuizDraft(localStorage,{role:'owner',scope:'device-main'},{});}catch{}const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=clearGameHistory(),privateDatesCleared=clearPrivateDates(localStorage);partnerDateDays=partnerDateCalendar([]);clearPetalRewards();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();window.LoomAndroid.setDailyInsightReminder?.('');reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared&&memoriesCleared&&privateDatesCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
  main.append(backArrow(button,()=>page('Tools'),'Back to Tools','loom-tools-back'),title('YOUR LOOM','Settings'),jumps,stack);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';

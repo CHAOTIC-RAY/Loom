@@ -8,6 +8,7 @@ import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {makePartnerMemoryRuntime,mountPartnerMemories} from './loom-partner-memories.js';
 import {createPartnerDatesClient} from './loom-partner-dates-client.js';
+import {createOwnerDateActions} from './loom-private-dates.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
 import {mountVelvetBud,velvetBudMoods,velvetBudSource} from './mascot.js';
@@ -178,7 +179,10 @@ export function ownerEnergyInsights(settings,mine){
  return card;
 }
 export function ownerPartnerDates(getSettings){
- return calendarActions(()=>partnerDatesVisible(getSettings())?activePublisherPair():null);
+ const allowed=()=>partnerDatesVisible(getSettings());
+ const pair=()=>allowed()?activePublisherPair():null;
+ return createOwnerDateActions({allowed,getLink:()=>pair()?.slot||null,shared:calendarActions(pair),
+  storage:{getItem:get,setItem:(...args)=>localStorage.setItem(...args)}});
 }
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),

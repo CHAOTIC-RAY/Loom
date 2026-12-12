@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createOwnerDateActions,clearPrivateDates} from '../app/loom-private-dates.js';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
 import {datesAccess,encryptPartnerDates,decryptPartnerDates,createPartnerDatesClient} from '../app/loom-partner-dates-client.js';
 import {groupPartnerDates,makePartnerDate,partnerDateCalendar,parsePartnerDateRequest,updatePartnerDates} from '../app/loom-partner-dates-model.js';
@@ -102,4 +103,38 @@ test('calendar resolves private date-only rules far away and expands only a boun
  assert.equal(calendar.has('2025-02-30'),false);
  assert.deepEqual([...calendar.between('2025-03-10','2025-04-01')],['2025-03-14','2025-03-21','2025-03-28','2025-03-31']);
  assert.throws(()=>calendar.between('2025-01-01','2027-01-01'),/range/i);
+});
+
+test('unlinked dates read, edit and repeat locally, and linking cannot upload them',async()=>{
+ const kv=new Map(),storage={getItem:k=>kv.get(k),setItem:(k,v)=>kv.set(k,v),removeItem:k=>kv.delete(k)};
+ let link=null,visible=true,sharedTouches=0,sharedRows=[];
+ const actions=createOwnerDateActions({storage,getLink:()=>link,allowed:()=>visible,withLock:fn=>fn(),shared:{
+  read:async()=>{sharedTouches++;return sharedRows},
+  save:async(value,id)=>{sharedTouches++;sharedRows=updatePartnerDates(sharedRows,value,id,()=>crypto.randomUUID());return sharedRows},
+  remove:async id=>sharedRows=sharedRows.filter(x=>x.id!==id),
+ }});
+ assert.deepEqual(await actions.read(),[]);
+ let [local]=await actions.save({...date,repeat:'weekly'});
+ assert.equal(local.privateDate,true);
+ assert.equal(partnerDateCalendar([local]).has('2026-12-27'),true);
+ assert.equal(sharedTouches,0);
+ link='sample-link';
+ const again=await actions.read();
+ assert.deepEqual(again,[local]);
+ assert.deepEqual(await actions.readShared(),[]);
+ let combined=await actions.save({...date,title:'Shared plan'});
+ assert.deepEqual(combined.map(x=>x.title),['Picnic','Shared plan']);
+ assert.deepEqual((await actions.readShared()).map(x=>x.title),['Shared plan']);
+ combined=await actions.save({...date,title:'Still private',note:'private fixture only'},local.id,{scope:link,privateOnly:true});
+ assert.equal(combined[0].title,'Still private');
+ assert.ok(!JSON.stringify(await actions.readShared()).includes('private fixture only'));
+ link=null;
+ await assert.rejects(actions.save(date,undefined,{scope:'sample-link',privateOnly:false}),/link changed/i);
+ assert.deepEqual((await actions.read()).map(x=>x.title),['Still private']);
+ visible=false;
+ assert.deepEqual(await actions.read(),[]);
+ await assert.rejects(actions.save(date),/unavailable/i);
+ visible=true;
+ assert.deepEqual(await actions.remove(local.id),[]);
+ assert.ok(clearPrivateDates(storage));
 });
