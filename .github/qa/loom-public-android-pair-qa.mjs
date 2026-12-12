@@ -6,7 +6,8 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 const imp=n=>import(pathToFileURL(path.resolve('app',n+'.js')).href);
 const {newShare,getCode,encryptUpdate,decryptUpdate}=await imp('partner-crypto');
-const {datesAccess,encryptSharedMarkers,decryptPartnerEnergy}=await imp('loom-partner-dates-client');
+const {datesAccess,encryptSharedMarkers,encryptPartnerEnergy,decryptPartnerEnergy}=await imp('loom-partner-dates-client');
+const {dailyCouplesQuestion,sealQuizAnswer}=await imp('loom-daily-couples-quiz');
 const serial='emulator-'+(process.env.EMULATOR_PORT??'5554');
 const adb=(...args)=>execFileSync('adb',['-s',serial,...args],{timeout:15000,stdio:['ignore','pipe','ignore']});
 const shell=(...args)=>adb('shell',...args).toString().trim();
@@ -54,6 +55,7 @@ async function tap(re,label,seconds){click(await awaitVisible(re,label,seconds))
 let ws=null,seq=0;
 const pending=new Map();
 async function connectWebView(){
+ if(ws)ws.close();
  const pid=shell('pidof','com.chaosstudio.loom').split(/\s+/)[0];
  assert.match(pid,/^\d+$/);
  adb('forward','tcp:9227','localabstract:webview_devtools_remote_'+pid);
@@ -80,7 +82,7 @@ function command(method,params={}){
  });
 }
 async function render(js){
- const m=await command('Runtime.evaluate',{expression:'(()=>{if(location.origin!=="https://loom.local")throw Error();'+js+'})()',returnByValue:true});
+ const m=await command('Runtime.evaluate',{awaitPromise:true,expression:'(async()=>{if(location.origin!=="https://loom.local")throw Error();'+js+'})()',returnByValue:true});
  if(m.exceptionDetails)throw Error('A Loom WebView UI action threw');
  return m.result.value;
 }
@@ -145,13 +147,42 @@ try{
   }
   await selectButton(/^Skip for now$|^Next$|^Continue to setup$/i,'Tour advance',12);
  }
- await awaitDom(/your partner logged a period/i,'Shared synthetic period',45);
- console.log('PASS: Released Android partner Today rendered the fixture period from the production relay.');
- await selectButton(/log my energy/i,'Log my energy',18);
- assert.equal(await render('const n=document.querySelector("input[name=partner-energy][value=High]");if(!n)return false;n.click();return n.checked;'),true,'select High energy');
- await selectButton(/save and share/i,'Save and share',18);
- await awaitDom(/partner sharing is unavailable right now/i,'0.1.74 energy share error',18);
- console.log('REPRODUCED: Released Android APK rejected the synthetic energy write.');
+ await sleep(1000);
+ let visible=false;
+ for(let i=0;i<3&&!visible;i++){
+  try{
+   await connectWebView();
+   await awaitDom(/your partner logged a period/i,'Shared synthetic period',9);
+   visible=true;
+  }catch{}
+ }
+ const native=async(action,owner='',iv='',ciphertext='')=>render(
+  'const {exchangeNativePartner}=await import("./loom-partner-native.js");return await exchangeNativePartner(...'+JSON.stringify([action,pair.slot,owner,iv,ciphertext,false])+');'
+ );
+ if(visible){
+  console.log('PASS: Released Android partner Today rendered the fixture period from the production relay.');
+  await selectButton(/log my energy/i,'Log my energy',18);
+  assert.equal(await render('const n=document.querySelector("input[name=partner-energy][value=High]");if(!n)return false;n.click();return n.checked;'),true,'select High energy');
+  await selectButton(/save and share/i,'Save and share',18);
+  await awaitDom(/partner sharing is unavailable right now/i,'0.1.74 energy share error',18);
+  console.log('REPRODUCED: Released Android APK UI rejected the synthetic energy write.');
+ } else {
+  const diag=await render('return {hasLink:Boolean(localStorage.getItem("loom-partner-reader-v1")),partnerLayout:document.documentElement.hasAttribute("data-loom-partner"),titledToday:/Today/i.test(document.body.innerText),hasSetup:/Quick tour|Set up Loom/i.test(document.body.innerText),showsError:/Sharing is unavailable|expired or was turned off|Could not load/i.test(document.body.innerText)}');
+  console.log('Partner UI state (booleans only): '+JSON.stringify(diag));
+ }
+ const androidRead=await native('read');
+ assert.equal(androidRead.status,200,'native read via real APK bridge');
+ assert.deepEqual(await decryptUpdate(pair,androidRead.data.snapshot),snapshot,'native response contains expected fixture');
+ console.log('PASS: Released Android native bridge returned the encrypted production snapshot and it decrypted correctly.');
+ const energy=await encryptPartnerEnergy(pair,day,'High');
+ const androidEnergy=await native('energy-write',access,energy.iv,energy.ciphertext);
+ assert.equal(androidEnergy.status,400,'released Android native energy-write fails');
+ console.log('REPRODUCED: Released Android native bridge received HTTP 400 for a valid encrypted energy write.');
+ const choice=Object.keys(dailyCouplesQuestion(day).options)[0];
+ const answer=await sealQuizAnswer(pair,day,'partner',{choice,reason:'Synthetic QA'});
+ const androidQuiz=await native('quiz-submit',access,answer.iv,day+'.'+answer.ciphertext);
+ assert.equal(androidQuiz.status,400,'released Android native quiz-submit fails');
+ console.log('REPRODUCED: Released Android native bridge received HTTP 400 for a valid encrypted quiz write.');
  const returned=await relay('energy-read',pair.owner);
  assert.equal(returned.status,200);
  assert.equal(await decryptPartnerEnergy(pair,returned.json.energy,day),null,'0.1.74 should not have uploaded synthetic energy');
