@@ -51,6 +51,60 @@ async function awaitVisible(re,label,seconds=32){
  throw Error(label+' was not visible');
 }
 async function tap(re,label,seconds){click(await awaitVisible(re,label,seconds));await sleep(750);}
+let ws=null,seq=0;
+const pending=new Map();
+async function connectWebView(){
+ const pid=shell('pidof','com.chaosstudio.loom').split(/\s+/)[0];
+ assert.match(pid,/^\d+$/);
+ adb('forward','tcp:9227','localabstract:webview_devtools_remote_'+pid);
+ const end=Date.now()+15000;
+ while(Date.now()<end){
+  let views;try{views=await (await fetch('http://127.0.0.1:9227/json/list',{signal:AbortSignal.timeout(3000)})).json()}catch{}
+  const page=views?.find(p=>p.url?.startsWith('https://loom.local/')&&p.webSocketDebuggerUrl);
+  if(page){
+   const url=new URL(page.webSocketDebuggerUrl);
+   url.hostname='127.0.0.1';url.port='9227';
+   ws=new WebSocket(url);
+   await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error('WebView DevTools could not open')),5000);ws.addEventListener('open',()=>{clearTimeout(t);ok()},{once:true});ws.addEventListener('error',()=>{clearTimeout(t);no(Error('WebView DevTools connection failed'))},{once:true});});
+   ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(!m.id||!pending.has(m.id))return;const {resolve,reject,t}=pending.get(m.id);clearTimeout(t);pending.delete(m.id);if(m.error)reject(Error('WebView diagnostic command failed'));else resolve(m.result)});
+   return;
+  }
+  await sleep(500);
+ }
+ throw Error('No Loom-local page published to the isolated WebView debugger');
+}
+function command(method,params={}){
+ return new Promise((resolve,reject)=>{
+  const id=++seq,t=setTimeout(()=>{pending.delete(id);reject(Error('Android WebView diagnostic timed out'));},5000);
+  pending.set(id,{resolve,reject,t});ws.send(JSON.stringify({id,method,params}));
+ });
+}
+async function render(js){
+ const m=await command('Runtime.evaluate',{expression:'(()=>{if(location.origin!=="https://loom.local")throw Error();'+js+'})()',returnByValue:true});
+ if(m.exceptionDetails)throw Error('A Loom WebView UI action threw');
+ return m.result.value;
+}
+async function awaitDom(re,label,seconds=35){
+ const end=Date.now()+seconds*1000;
+ while(Date.now()<end){
+  try{if(await render('return '+re+'.test(document.body.innerText)'))return;}catch{}
+  await sleep(450);
+ }
+ throw Error(label+' was not visible in Android WebView');
+}
+async function selectButton(re,label,seconds=20){
+ const end=Date.now()+seconds*1000;
+ while(Date.now()<end){
+  const found=await render('const b=[...document.querySelectorAll("button")].find(n=>!n.disabled&&n.getClientRects().length&&'+re+'.test(n.innerText.trim())); if(!b)return false;b.click();return true;');
+  if(found){await sleep(350);return;}
+  await sleep(450);
+ }
+ throw Error(label+' was not actionable in Android WebView');
+}
+async function fillDom(selector,value){
+ const ok=await render('const n=document.querySelector('+JSON.stringify(selector)+');if(!n||!n.getClientRects().length)return false;n.focus();n.value='+JSON.stringify(value)+';n.dispatchEvent(new Event("input",{bubbles:true}));return true;');
+ if(!ok)throw Error('Expected input not found in Android WebView');
+}
 const pair=newShare(),access=await datesAccess(pair);
 const day=shell('date','+%F');
 const endpoint='https://loom.chaoticstudio.workers.dev/api/partner-share';
@@ -63,8 +117,10 @@ let published=false;
 try{
  await awaitVisible(/Welcome to Loom|Quick tour/i,'Loom first-launch tour',50);
  console.log('PASS: Freshly installed released Android APK rendered the Loom tour.');
- await tap(/^Next$/i,'Next');
- await tap(/continue as a partner/i,'Continue as a partner');
+ await connectWebView();
+ assert.equal(await render('return typeof window.LoomAndroid?.requestPartnerShare==="function"'),true,'real native partner bridge');
+ await selectButton(/^Next$/i,'Next');
+ await selectButton(/continue as a partner/i,'Continue as a partner');
  const snapshot={v:2,day,cycleDay:2,stage:'period-recorded',energy:'Low'};
  const enc=await encryptUpdate(pair,snapshot);
  assert.equal((await relay('publish',pair.owner,{protocol:2,...enc})).status,200,'prepare synthetic pair');
@@ -75,34 +131,27 @@ try{
  assert.equal((await relay('dates-init',pair.owner,{ciphertext:access})).status,200);
  const marks=await encryptSharedMarkers(pair,[[day,['period','sex']]]);
  assert.equal((await relay('dates-markers-set',pair.owner,marks)).status,200);
- await tap(/paste your partner.s code|^partner code$/i,'Partner code field');
- try { shell('input','text',getCode(pair)); } catch { throw Error('Could not enter the synthetic join code.'); }
- if(/mInputShown=true|mIsInputViewShown=true/.test(shell('dumpsys','input_method')))shell('input','keyevent','4');
- await tap(/verify partner code/i,'Verify partner code');
- await awaitVisible(/get to know your cycle/i,'Next tour step after native partner verification',42);
- console.log('PASS: Actual release accepted synthetic partner code via native Android verification.');
+ await fillDom('input.partner-code',getCode(pair));
+ await selectButton(/verify partner code/i,'Verify partner code');
+ await awaitDom(/get to know your cycle/i,'Next tour step after native partner verification',42);
+ console.log('PASS: Actual release verified a synthetic partner code via the native Android bridge.');
  for(let i=0;i<15;i++){
-  const nodes=view();
-  const home=find(nodes,/your partner logged a period/i);
-  if(home)break;
-  const name=find(nodes,/first name/i);
-  if(name){
-    click(name);shell('input','text','SyntheticQA');if(/mInputShown=true|mIsInputViewShown=true/.test(shell('dumpsys','input_method')))shell('input','keyevent','4');
-    await tap(/open partner mode/i,'Open Partner mode',12);break;
+  const status=await render('if(/your partner logged a period/i.test(document.body.innerText))return "home";if(document.querySelector("#loom-welcome-first-name"))return "name";return "tour";');
+  if(status==='home')break;
+  if(status==='name'){
+   await fillDom('#loom-welcome-first-name','SyntheticQA');
+   await selectButton(/open partner mode/i,'Open Partner mode',12);
+   break;
   }
-  const btn=find(nodes,/^Skip for now$|^Next$|^Continue to setup$/i);
-  if(!btn)throw Error('Tour stalled after native code verification');
-  click(btn);await sleep(900);
+  await selectButton(/^Skip for now$|^Next$|^Continue to setup$/i,'Tour advance',12);
  }
- await awaitVisible(/your partner logged a period/i,'Shared synthetic period',45);
- console.log('PASS: Android partner Today displayed a synthetic period from the production relay.');
- await tap(/log my energy/i,'Log my energy',18);
- await tap(/^High$/i,'High energy',18);
- await tap(/save and share/i,'Save and share',18);
- try{
-  await awaitVisible(/partner sharing is unavailable right now/i,'Expected 0.1.74 energy error',12);
-  console.log('REPRODUCED: The actual public Android APK rejected sharing a new energy value.');
- }catch{}
+ await awaitDom(/your partner logged a period/i,'Shared synthetic period',45);
+ console.log('PASS: Released Android partner Today rendered the fixture period from the production relay.');
+ await selectButton(/log my energy/i,'Log my energy',18);
+ assert.equal(await render('const n=document.querySelector("input[name=partner-energy][value=High]");if(!n)return false;n.click();return n.checked;'),true,'select High energy');
+ await selectButton(/save and share/i,'Save and share',18);
+ await awaitDom(/partner sharing is unavailable right now/i,'0.1.74 energy share error',18);
+ console.log('REPRODUCED: Released Android APK rejected the synthetic energy write.');
  const returned=await relay('energy-read',pair.owner);
  assert.equal(returned.status,200);
  assert.equal(await decryptPartnerEnergy(pair,returned.json.energy,day),null,'0.1.74 should not have uploaded synthetic energy');
@@ -114,5 +163,7 @@ try{
    assert.equal((await relay('read')).status,404,'revocation verified');
    console.log('PASS: Synthetic pair revoked; backend read returned 404.');
  }
+ if(ws)ws.close();
+ try{adb('forward','--remove','tcp:9227')}catch{}
  rmSync(path.dirname(image),{recursive:true,force:true});
 }
