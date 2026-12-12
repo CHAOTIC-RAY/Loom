@@ -173,7 +173,8 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
    if(active&&pairScope?.()===scope&&changeEpoch===epoch&&!editor&&!invite&&!confirming&&!busy){
     syncNotice=true;
     if(error?.code==='expired'){
-     expiredScope=scope;entries=readPrivate?.()||[];addDate.disabled=!readPrivate;render();
+     expiredScope=scope;try{entries=readPrivate?.()||[]}catch{entries=[]}
+     addDate.disabled=!readPrivate;render();
     }
     live.textContent=error.message||'Shared dates could not be updated.';
    }

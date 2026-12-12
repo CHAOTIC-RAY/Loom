@@ -225,7 +225,17 @@ function showNutrition(){
  disposeTools=()=>{view.stop();sheet.removeEventListener('close',cancel);sheet.removeEventListener('loom:switch-sheet',cancel);};
  main.append(view.root);
 }
-let partnerMarkerSync=null;
+let partnerMarkerSync=null,partnerDateScope=null,expiredPartnerDateScope=null;
+const currentPartnerDateScope=()=>partnerDatesVisible(data?.settings)?ownerPartnerMemoryPair()?.slot||null:null;
+function privatePartnerDateDays(){
+ try{return partnerDateCalendar(ownerPartnerDates(()=>data?.settings).readPrivate())}
+ catch{return partnerDateCalendar([])}
+}
+function resetPartnerDateScope(scope){
+ if(partnerDateScope===scope)return;
+ partnerDateScope=scope;expiredPartnerDateScope=null;
+ partnerDateDays=privatePartnerDateDays();
+}
 let partnerDateDraft=null, partnerDateDays=partnerDateCalendar([]), partnerDatePoll=0, partnerDateBusy=false;
 function openPartnerDateDraft(draft){
  if(!partnerDatesVisible(data?.settings))return;
@@ -236,12 +246,16 @@ function openPartnerDateDraft(draft){
 async function syncPartnerDateMarkers(){
  if(!data||!['Today','Insights'].includes(route)||document.querySelector('dialog[open]')||document.hidden||partnerDateBusy)return;
  // Cache only day flags in memory. Titles, notes and the partner code never go to AI or health storage.
+ const scope=currentPartnerDateScope();
+ resetPartnerDateScope(scope);
  partnerDateBusy=true;
  try{
   const rows=await ownerPartnerDates(()=>data?.settings).read();
-  if(partnerDatesVisible(data?.settings))partnerDateDays=partnerDateCalendar(rows);
+  if(currentPartnerDateScope()===scope&&partnerDatesVisible(data?.settings))partnerDateDays=partnerDateCalendar(rows);
  }catch(error){
-  if(error?.code==='expired')try{partnerDateDays=partnerDateCalendar(ownerPartnerDates(()=>data?.settings).readPrivate())}catch{partnerDateDays=partnerDateCalendar([])}
+  if(error?.code==='expired'&&currentPartnerDateScope()===scope){
+   expiredPartnerDateScope=scope;partnerDateDays=privatePartnerDateDays();
+  }
   throw error;
  }
  finally{
@@ -260,9 +274,10 @@ function updatePartnerDateMarkers(){
 function queuePartnerDateMarkers(){
  clearTimeout(partnerDatePoll);
  if(!['Today','Insights'].includes(route))return;
+ const scope=currentPartnerDateScope();resetPartnerDateScope(scope);
  if(data&&partnerDatesVisible(data.settings))Object.defineProperty(data,'partnerDateDays',
   {value:partnerDateDays,enumerable:false,configurable:true});
- if(ownerPartnerMemoryPair())partnerMarkerSync?.wake();
+ if(scope)partnerMarkerSync?.wake();
  else partnerDatePoll=setTimeout(()=>syncPartnerDateMarkers().catch(()=>{}),400);
 }
 let partnerDateBack=()=>false;
@@ -1461,7 +1476,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted&&!inPartnerView)read().the
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopPartnerPreview)checkUpdates();if(!document.hidden&&!inPartnerView&&!stopPartnerPreview){queuePartnerDateMarkers();if(!sheet.open)read().then(x=>{if(data&&(JSON.stringify(x)!==JSON.stringify(data)||JSON.stringify(x.calendarMarks)!==JSON.stringify(data.calendarMarks))){data=x;render();checkUpdates()}}).catch(()=>{})}});
 
 if(!inPartnerView){
- partnerMarkerSync=startPartnerForegroundSync(syncPartnerDateMarkers,{canRun:()=>Boolean(data&&!stopPartnerPreview&&['Today','Insights'].includes(route)&&ownerPartnerMemoryPair())});
+ partnerMarkerSync=startPartnerForegroundSync(syncPartnerDateMarkers,{canRun:()=>Boolean(data&&!stopPartnerPreview&&['Today','Insights'].includes(route)&&currentPartnerDateScope()&&currentPartnerDateScope()!==expiredPartnerDateScope)});
  const syncOpen=force=>{if(data&&!stopPartnerPreview&&!document.hidden)read().then(current=>syncPartnerSharing(current,force)).catch(()=>{})};
  window.addEventListener('online',()=>syncOpen(true));
  window.addEventListener('focus',()=>syncOpen(false));
