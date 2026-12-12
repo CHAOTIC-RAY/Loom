@@ -61,7 +61,10 @@ try{
   await loaded('Today');await tap('[data-tab=Tools]');await loaded('Tools');
   await tap('[data-tool=dates]');await loaded('PartnerDates');
   await until(()=>evalJs('document.querySelector(".partner-date-empty")&&document.querySelector("#partner-dates-title").textContent==="Date planner"'),'Unlinked date planner did not open');
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evalJs('(()=>{const dock=document.querySelector(".partner-date-dock"),r=dock.getBoundingClientRect(),tab=document.querySelector("#tabs").getBoundingClientRect();return dock.parentElement.lastElementChild===dock&&r.bottom<=tab.top&&r.left>=0&&r.right<=innerWidth&&[...dock.children].every(b=>b.getBoundingClientRect().height>=44)})()'));
   await labelled('Plan with Loom');await labelled('Sunset walk');
+  assert.ok(await evalJs('document.querySelector(".partner-date-dock").hidden'));
   await evalJs('(async()=>{const m=await import("/model.js");const f=document.querySelector(".partner-date-editor");f.elements.title.value="Private sunset";f.elements.day.value=m.shift(m.dateKey(),1);f.elements.note.value="Unshared note";f.elements.repeat.value="weekly";f.requestSubmit()})()');
   await until(()=>evalJs('document.querySelector(".partner-date-card h3")?.textContent==="Private sunset"'),'Private date did not save');
   assert.match(await evalJs('document.querySelector(".partner-date-card").textContent'),/Only on this device|Every week/);

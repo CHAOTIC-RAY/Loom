@@ -183,3 +183,22 @@
 .partner-date-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .partner-date-status{color:var(--quiet);font-size:.85rem;margin:0}
 .partner-date-status:empty{display:none}
+
+/* Keep the two planning actions within thumb reach, clear of the tab bar. */
+.loom-partner-dates:has(.partner-date-dock:not([hidden])){padding-block-end:88px;scroll-padding-block-end:88px}
+.partner-date-dock{
+ position:fixed;z-index:5;inset-inline:0;margin-inline:auto;inline-size:min(100% - 28px,548px);
+ inset-block-end:calc(73px + env(safe-area-inset-bottom));padding:5px;
+ display:grid;grid-template-columns:1fr 1fr;gap:7px;border:1px solid var(--rule);border-radius:23px;
+ background:color-mix(in srgb,var(--white) 92%,transparent);backdrop-filter:blur(12px);
+ box-shadow:0 6px 24px #23142626;
+}
+.partner-date-dock[hidden]{display:none}
+.partner-date-dock button{min-width:0;min-height:44px;padding-inline:7px;border-radius:18px;font-size:clamp(.8rem,3.3vw,.95rem)}
+@media(min-width:900px){
+ .partner-date-dock{
+  inset-inline-start:auto;
+  inset-inline-end:max(22px,calc((100vw - var(--loom-desktop-rail) - var(--loom-desktop-main))/2 + var(--loom-desktop-gutter)));
+  inset-block-end:max(18px,env(safe-area-inset-bottom));inline-size:min(370px,calc(100vw - var(--loom-desktop-rail) - 50px));
+ }
+}

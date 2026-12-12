@@ -19,8 +19,9 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  const plan=button('Plan with Loom',()=>edit(null,{planning:true}));plan.disabled=true;
  const addDate=primary('Add a date',()=>edit());addDate.disabled=true;
  const toolsBack=backArrow(button,back,'Back to Tools');
- root.append(add(node('div',null,'partner-date-top'),toolsBack,add(node('div',null,'partner-date-actions'),plan,addDate)),headline,
-  privacy,live,area);
+ const dock=add(node('div',null,'partner-date-dock'),plan,addDate);
+ dock.setAttribute('role','group');dock.setAttribute('aria-label','Date planner actions');
+ root.append(add(node('div',null,'partner-date-top'),toolsBack),headline,privacy,live,area,dock);
  let entries=[],active=true,busy=false,invite=null,inviteId=null;
  let google=null;
  const grant=pairScope?.()&&(globalThis.LoomAndroid?makeNativeCalendarGrant():createWebCalendarGrant());
@@ -32,7 +33,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  const closeInvite=()=>{if(!invite)return false;const id=inviteId;render();const target=[...area.querySelectorAll('[data-invite-date]')].find(b=>b.dataset.inviteDate===id);target?.focus({preventScroll:true});return true;};
  function openInvite(item){
   if(busy)return;
-  plan.hidden=addDate.hidden=true;area.replaceChildren();inviteId=item.id;
+  dock.hidden=true;area.replaceChildren();inviteId=item.id;
   invite=mountDateInvite(area,{title:item.title,date:item.occurrence,onClose:closeInvite,codec:()=>import('./loom-invite-gif.js').then(()=>globalThis.LoomGif)});
   invite.root.querySelector('h2').tabIndex=-1;invite.root.querySelector('h2').focus();
  }
@@ -71,7 +72,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
    ].map(([name,detail])=>button(name,()=>{titleInput.value=name;note.value=detail;focus(day)})));
    form.insertBefore(add(node('div',null,'stack'),node('p','Pick an idea or make it your own.','muted'),suggestions),form.children[1]);
   }
-  plan.hidden=addDate.hidden=true;area.replaceChildren(form);focus(titleInput);
+  dock.hidden=true;area.replaceChildren(form);focus(titleInput);
   form.addEventListener('submit',async event=>{
    event.preventDefault();
    if(busy)return;
@@ -89,7 +90,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  function findEdit(id){return [...area.querySelectorAll('[data-edit-date]')].find(b=>b.dataset.editDate===id)}
  function confirmRemoval(item){
   if(busy)return;
-  live.textContent='';plan.hidden=addDate.hidden=true;
+  live.textContent='';dock.hidden=true;
   const cancel=button('Keep date',()=>{render();focus(findEdit(item.id))});
   const drop=button('Remove date',async()=>{
    if(busy)return;
@@ -131,7 +132,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  function render(){
   describeMode();
   invite?.stop();invite=null;inviteId=null;
-  plan.hidden=addDate.hidden=false;area.replaceChildren();google?.update(sharedEntries());
+  dock.hidden=false;area.replaceChildren();google?.update(sharedEntries());
   const {upcoming,past}=groupPartnerDates(entries,today());
   const group=(caption,items)=>add(node('section',null,'partner-date-group'),node('h2',caption),add(node('ul'),...items.map(card)));
   if(!entries.length){
