@@ -1,3 +1,4 @@
+import {logDateTopic,logDatePrompt,cleanLogDateQuestion} from '../app/loom-log-followup.js';
 import { validGuide } from '../knowledge/validate.mjs';
 import { draftTopics } from '../app/loom-ai-guide.js';
 import { composeGuideDraft,guideDraftEvidence,guideDraftPrompt } from './guide-draft.mjs';
@@ -25,6 +26,7 @@ const CACHE_OBJECT = 'loom-public-followup-cache-v1';
 const OWNER_CODE = /^[A-Za-z0-9_-]{43}$/u;
 const enc = new TextEncoder();
 const REFLECTION = Object.freeze({
+  [logDateTopic]:'a generic app offers to review an entry date',
   pressure:'competing demands in a fictional everyday scene',
   focus:'one place to start among ordinary tasks',
   next:'a fictional small next step after a pause',
@@ -144,6 +146,7 @@ async function reserve(env,signal=AbortSignal.timeout(2400)) {
   } catch { return 503; }
 }
 export function personalPromptFor(topic){
+ if(topic===logDateTopic)return logDatePrompt;
  if(topic==='general'||!Object.hasOwn(REFLECTION,topic))return null;
  return REFLECTION_PROMPT+' Fictional scenario: '+REFLECTION[topic]+'.';
 }
@@ -165,7 +168,7 @@ async function generate(env,mode,scene,fetchImpl,signal=AbortSignal.timeout(1050
       reasoning:{effort:'minimal',exclude:true},
       provider:{only:[ENDPOINT],allow_fallbacks:false,data_collection:'deny',zdr:true,require_parameters:true,
         max_price:{prompt:0,completion:0}},
-      messages:[{role:'system',content:reflection?REFLECTION_PROMPT:mode==='guide-draft'?guideDraftPrompt:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
+      messages:[{role:'system',content:reflection?(scene.fictionalScenario===REFLECTION[logDateTopic]?logDatePrompt:REFLECTION_PROMPT):mode==='guide-draft'?guideDraftPrompt:GUIDE_PROMPT},{role:'user',content:JSON.stringify(scene)}],
     }),
   });
   }catch(error){return upstreamFailure(error?.name==='TimeoutError'?'provider_timeout':'provider_connection');}
@@ -214,7 +217,7 @@ async function cachedQuestion(env,topic,line) {
     });
     const response=await budget.get(budget.idFromName(CACHE_OBJECT)).fetch(request);
     if(line||response.status!==200)return null;
-    return cleanQuestion(await boundedText(response,330));
+    return (topic===logDateTopic?cleanLogDateQuestion:cleanQuestion)(await boundedText(response,330));
   } catch { return null; }
 }
 async function publicFollowupReply(env,topic,fetchImpl) {
@@ -222,6 +225,7 @@ async function publicFollowupReply(env,topic,fetchImpl) {
   // timeout; never retry the same provider or relax the free-route constraint.
   const deadline=AbortSignal.timeout(9400);
   const within=ms=>AbortSignal.any([deadline,AbortSignal.timeout(ms)]);
+  const clean=topic===logDateTopic?cleanLogDateQuestion:cleanQuestion;
   const remember=async reply=>{await cachedQuestion(env,topic,reply);return json({kind:'reply',reply});};
   let reason='provider_unavailable',retry=null,originalStatus=503;
   if(configured(env)&&await eligibleNow(fetchImpl,within(1600))){
@@ -229,15 +233,15 @@ async function publicFollowupReply(env,topic,fetchImpl) {
     if(reserved!==204)return quotaResponse(reserved);
     let result;
     try { result=await generate(env,'reflection',{fictionalScenario:REFLECTION[topic]},fetchImpl,within(3750)); } catch {}
-    const reply=cleanQuestion(result);
+    const reply=clean(result);
     if(reply)return remember(reply);
     originalStatus=502;reason=result?.reason||'provider_question_unusable';
     if(result?.retryType===UPSTREAM_THROTTLED)retry=result.after;
   }
-  const secondary=cleanQuestion(await nvidiaSyntheticFollowup(env,topic,fetchImpl,deadline));
+  const secondary=clean(await nvidiaSyntheticFollowup(env,topic,fetchImpl,deadline));
   if(secondary)return remember(secondary);
   const cached=await cachedQuestion(env,topic);
-  if(cached)return json({kind:'reply',reply:cached});
+  if(clean(cached))return json({kind:'reply',reply:cached});
   if(retry!==null)return json({error:'provider_rate_limited'},429,{'Retry-After':String(retry)});
   return json({error:'provider_unavailable',...(originalStatus===502?{reason}:{})},originalStatus);
 }

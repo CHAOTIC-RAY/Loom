@@ -1,3 +1,4 @@
+import {logDateTopic,cleanLogDateQuestion} from './loom-log-followup.js';
 import {draftTopics} from './loom-ai-guide.js';
 const key='loom-casual-preview-consent-v1';
 const codePattern=/^[A-Za-z0-9_-]{43}$/u;
@@ -230,7 +231,7 @@ export async function webFollowup(topic,signal){
 let nativeFollowupInFlight=null;
 export async function topicFollowup(topic,signal){
  const connection=aiConnection;
- if(!topicFollowupsEnabled()||followupsCoolingDown()||!topics.has(topic)||topic==='general'||signal?.aborted)return null;
+ if(!topicFollowupsEnabled()||followupsCoolingDown()||(!topics.has(topic)&&topic!==logDateTopic)||topic==='general'||signal?.aborted)return null;
  try{
   let r;
   if(globalThis.LoomAndroid){
@@ -250,7 +251,7 @@ export async function topicFollowup(topic,signal){
   const body=await r.json().catch(()=>null);
   if(r.status===429){delayFollowup(Object.hasOwn(followupStatusText,body?.error)?body.error:'unavailable',r.headers.get('Retry-After'));return null;}
   if(!r.ok){delayFollowup('unavailable');return null;}
-  if(body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300)return {reply:body.reply};
+  if(body?.kind==='reply'&&typeof body.reply==='string'&&body.reply.length<=300&&(topic!==logDateTopic||cleanLogDateQuestion(body.reply)))return {reply:body.reply};
   delayFollowup('unavailable');
  }catch{if(!signal?.aborted&&topicFollowupsEnabled())delayFollowup('unavailable');}
  return null;

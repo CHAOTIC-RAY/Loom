@@ -67,3 +67,24 @@ test('new Google auth keys can request an anonymous generic greeting deck; no ot
  assert.equal(result.status,200);assert.deepEqual(await result.json(),{kind:'greetings',greetings});
  assert.equal(calls,1);
 });
+
+test('Gemini receives only generic date-log copy instructions, never pill or identity details',async()=>{
+ const path='/api/loom-personal-followup',key='A'.repeat(39);
+ const body={provider:'gemini',topic:'log-date',consent:true};
+ let seen=0;
+ const run=reply=>async(url,opts)=>{
+  seen++;
+  const msg=JSON.parse(opts.body).contents[0].parts[0].text;
+  assert.match(msg,/choosing the date of an entry/);
+  assert.doesNotMatch(msg,/pill|period|Thursday|Z917|@/i);
+  return Response.json({candidates:[{content:{parts:[{text:reply}]}}]});
+ };
+ assert.equal((await handleConfiguredAi(request(path,key,{...body,note:'private marker Z917'}),env,{fetcher:run('not called')})).status,400);
+ assert.equal(seen,0);
+ const good='Would you like to pick a day for the entry?';
+ const response=await handleConfiguredAi(request(path,key,body),env,{fetcher:run(good)});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{kind:'reply',reply:good});
+ const fail=await handleConfiguredAi(request(path,key,body),env,{fetcher:run('Would you like to change your pill schedule?')});
+ assert.equal(fail.status,502);
+});

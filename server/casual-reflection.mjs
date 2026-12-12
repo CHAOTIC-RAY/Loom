@@ -1,3 +1,4 @@
+import {logDateTopic,logDatePrompt,cleanLogDateQuestion} from '../app/loom-log-followup.js';
 import { nvidiaVoice } from './loom-nvidia-voice.mjs';
 
 // Owner-only generative copy. User text does not reach this endpoint.
@@ -12,6 +13,7 @@ const QUESTION_CACHE_AGE = 8*60*1000;
 const SECRET = /^[A-Za-z0-9_-]{43}$/u;
 const encoder = new TextEncoder();
 const scenarios = Object.freeze({
+  [logDateTopic]:'a generic app offers to review an entry date',
   pressure: 'a fictional busy day with competing everyday demands',
   focus: 'a fictional person looking for one place to start among everyday tasks',
   next: 'a generic example about a small, manageable next step',
@@ -153,7 +155,7 @@ async function generate(env, topic, fetchImpl, greetings, signal=AbortSignal.tim
       model: MODEL, temperature: 0.65, max_tokens: greetings ? 180 : 64, stream: false,
       chat_template_kwargs: { enable_thinking: false },
       messages: [
-        { role: 'system', content: greetings ? GREETING_RULES : RULES },
+        { role: 'system', content: greetings ? GREETING_RULES : topic===logDateTopic ? logDatePrompt : RULES },
         { role: 'user', content: greetings ? GREETING_FIXED_REQUEST : JSON.stringify({ fictionalScenario: scenarios[topic] }) },
       ],
     }),
@@ -166,7 +168,7 @@ async function generate(env, topic, fetchImpl, greetings, signal=AbortSignal.tim
   const choice = choices[0], message = choice?.message;
   if (choice?.finish_reason !== 'stop' || message?.role !== 'assistant' || message.refusal ||
       (message.tool_calls != null && (!Array.isArray(message.tool_calls) || message.tool_calls.length))) return null;
-  return greetings ? cleanGreetings(message.content) : cleanReply(message.content);
+  return greetings ? cleanGreetings(message.content) : topic===logDateTopic ? cleanLogDateQuestion(message.content) : cleanReply(message.content);
 }
 
 const budgetBinding=env=>typeof env?.LOOM_CASUAL_REFLECTION_BUDGET?.idFromName==='function'&&
@@ -245,12 +247,12 @@ export class CasualReflectionBudget {
     if(request.method==='PUT')return this.putQuestion(request,topic);
     if(request.body!==null)return new Response(null,{status:404});
     const row=this.sql.exec('SELECT line FROM synthetic_followup_cache WHERE topic=? AND expires>?',topic,Date.now()).toArray()[0];
-    const line=cleanReply(row?.line);
+    const line=(topic===logDateTopic?cleanLogDateQuestion:cleanReply)(row?.line);
     return line?new Response(line,{headers:{'Cache-Control':'no-store'}}):new Response(null,{status:404});
   }
   async putQuestion(request,topic) {
     if(request.headers.get('Content-Type')!=='text/plain')return new Response(null,{status:415});
-    const line=cleanReply(await boundedText(request,330));
+    const line=(topic===logDateTopic?cleanLogDateQuestion:cleanReply)(await boundedText(request,330));
     if(!line)return new Response(null,{status:400});
     this.sql.exec('INSERT INTO synthetic_followup_cache (topic,line,expires) VALUES (?,?,?) ON CONFLICT(topic) DO UPDATE SET line=excluded.line, expires=excluded.expires',topic,line,Date.now()+QUESTION_CACHE_AGE);
     return new Response(null,{status:204});

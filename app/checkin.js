@@ -1,3 +1,4 @@
+import {logDateTopic,cleanLogDateQuestion} from './loom-log-followup.js';
 import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {nutritionVisible} from './loom-nutrition-model.js';
 import {floralIcon} from './floral-icons.js';
@@ -384,6 +385,19 @@ export function launchCheckin(date,H,startTopic){
   const review=()=>{if(pendingLog===proposal)reviewLog(proposal,'Yes, review')};
   const decline=()=>{if(pendingLog===proposal)casual('Keep talking',true)};
   replyChips.append(button('Review log',review,'primary talk-tile'),button('Keep talking',decline,'quiet talk-tile'));
+  if(proposal.chooseDate&&talkFollowupsOn()&&!followupsCoolingDown()&&globalThis.navigator?.onLine!==false)void phraseLogOffer(proposal);
+ }
+ async function phraseLogOffer(proposal){
+  const request=new AbortController(),revision=screenRevision;
+  reflectionAbort=request;
+  const loader=createLoomLoader('Pia is phrasing a follow-up.',{compact:true});answers.prepend(loader);
+  let result;try{result=await topicFollowup(logDateTopic,request.signal);}catch{}
+  finally{if(reflectionAbort===request)reflectionAbort=null;loader.remove();}
+  if(!scene.isConnected||request.signal.aborted||screenRevision!==revision||pendingLog!==proposal||!talkFollowupsOn())return;
+  const followup=cleanLogDateQuestion(result?.reply);
+  if(!followup)return;
+  showTalkReply('You took the last pill in your pack. '+followup+' I won’t log bleeding or change your schedule.','ai');
+  replyHelp.textContent='AI phrased the question. Your health details stayed on this device. Nothing is saved until you confirm.';
  }
  function reviewLog(proposal,reply){
   echo(reply);

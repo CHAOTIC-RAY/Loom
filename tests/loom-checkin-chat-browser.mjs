@@ -72,10 +72,12 @@ try{
  const reply=async text=>{await value('.checkin-reply-input',text);await button('Send')};
  await reply('hi');assert.match(await js('document.querySelector("#talk-question").textContent'),/How are you feeling today/);
  const testAi='import("./loom-casual-client.js").then(m=>m.configurePersonalAi("gemini","A".repeat(39))&&m.setFollowupsEnabled(true))';
- await js('window.nativeFollowups=[];window.LoomAndroid={requestConfiguredAi(id,key,kind,mode,topic){if(kind!=="shared"||key!=="fixture-id-token")return false;if(mode==="access"){queueMicrotask(()=>loomAiPreviewResult(id,200,JSON.stringify({available:true})));return true;}if(mode!=="reflection")return false;nativeFollowups.push([id,topic]);return true;}}');
+ await js('window.nativeFollowups=[];window.LoomAndroid={requestConfiguredAi(id,key,kind,mode,topic){if(kind!=="shared"||key!=="fixture-id-token")return false;if(mode==="access"){queueMicrotask(()=>loomAiPreviewResult(id,200,JSON.stringify({available:true})));return true;}if(mode!=="reflection")return false;if(topic==="log-date"){window.logDateCalls=(window.logDateCalls||0)+1;queueMicrotask(()=>loomAiPreviewResult(id,200,JSON.stringify({kind:"reply",reply:"Would you like to pick a day for the entry?"})));return true;}nativeFollowups.push([id,topic]);return true;}}');
  assert.ok(await js('import("./loom-casual-client.js").then(m=>m.configureApprovedAi({uid:()=>"fixture-google-user",token:async()=>"fixture-id-token",remember:async()=>{},forget:async()=>{}}))'));
- await reply("So I took my last pill on Thursday and now I am waiting for the 7-day break before I start my next pill pack.");
- assert.match(await js('document.querySelector("#talk-question").textContent'),/log the day you took it/);
+ await reply(process.env.LOOM_PRIVATE_QA_INPUT||"So I took my last pill on Thursday and now I am waiting for the 7-day break before I start my next pill pack. Synthetic marker Z917.");
+ await wait(()=>js('document.querySelector("#talk-question[data-reply-source=ai]")?.textContent.includes("Would you like to pick a day for the entry?")'));
+ assert.equal(await js("logDateCalls"),1);
+ assert.equal(await js('document.querySelectorAll(".checkin-active .is-loom").length'),1);
  assert.equal(await js('nativeFollowups.length'),0);
  assert.deepEqual((await record()).pills,{});
  assert.equal((await record()).periods.length,0);

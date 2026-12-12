@@ -1,3 +1,4 @@
+import {logDateTopic,cleanLogDateQuestion} from '../app/loom-log-followup.js';
 import { cleanGreetings, GREETING_FIXED_REQUEST, GREETING_RULES } from './casual-reflection.mjs';
 import { loomFirebaseConfig } from '../app/loom-firebase-config.js';
 import { personalPromptFor, cleanQuestion } from './openrouter-loom.mjs';
@@ -102,7 +103,7 @@ export async function handleConfiguredAi(request,env,{shared,fetcher=fetch}={}){
    const deck=cleanGreetings(text);
    return deck?json(request,{kind:'greetings',greetings:deck}):json(request,{error:'provider_unavailable'},502);
   }
-  const reply=cleanQuestion(text);
+  const reply=(data.topic===logDateTopic?cleanLogDateQuestion:cleanQuestion)(text);
   return reply?json(request,{kind:'reply',reply}):json(request,{error:'provider_unavailable'},502);
  }catch{return json(request,{error:'provider_unavailable'},502)}
 }
