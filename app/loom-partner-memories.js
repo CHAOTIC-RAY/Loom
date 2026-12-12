@@ -32,16 +32,17 @@ export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAnd
  document.addEventListener('visibilitychange',onVisible);window.addEventListener('online',onVisible);
  const timer=window.setInterval(()=>poll(),10_000);
  poll(true);
- return {sync,native,poll,moments,subscribe(fn){observers.add(fn);return()=>observers.delete(fn)},dispose(){
+ return {sync,native,poll,moments,role,subscribe(fn){observers.add(fn);return()=>observers.delete(fn)},dispose(){
   clearInterval(timer);observers.clear();window.removeEventListener('online',onVisible);document.removeEventListener('visibilitychange',onVisible)
  }};
 }
 export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}){
- const {sync,native,moments}=runtime;
+ const {sync,native,moments,role}=runtime;
  const root=document.createElement('section');
  root.className='loom-memory';
  let stopped=false,editorStop=null,preview=null,state={rows:[]},busy=false;
  let imageURLs=[],momentRows=[],momentsView=null;
+ const displayedNudges=new Set();
  const el=(tag,text,cl)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cl)n.className=cl;return n};
  const add=(parent,...items)=>{parent.append(...items.filter(Boolean));return parent};
  const button=(name,fn,cls='quiet')=>{const b=el('button',name,cls);b.type='button';b.addEventListener('click',fn);return b};
@@ -168,7 +169,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    for(const item of [...group.received,...group.sent])tiles.append(memoryTile(item));
    shelf.append(add(row,tiles));
   }
-  if(moments&&state.ready){momentsView=renderConnectedMoments({moments,events:momentRows,media:state.rows??[],onPhoto:openPhoto,onChanged:()=>refreshMoments(false),canSend:()=>!stopped&&!busy&&samePair()&&state.ready});body.append(momentsView.root)}
+  if(moments&&state.ready){momentsView=renderConnectedMoments({moments,role,displayedNudges,events:momentRows,media:state.rows??[],onPhoto:openPhoto,onChanged:()=>refreshMoments(false),canSend:()=>!stopped&&!busy&&samePair()&&state.ready});body.append(momentsView.root)}
   add(body,shelf,state.enabled&&widgetSettings());
  }
  async function action(fn,done){
@@ -225,7 +226,14 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   };
   editorStop=mountPartnerMemoryEditor({mount:body,stickers:partnerMemoryStickerGroups,onSend,onSendClip,replyTo,onBack:backInside});
  }
+ function openNudge(){
+  if(stopped||busy||editorStop||preview?.open)return false;
+  if(momentsView?.openNudge())return true;
+  if(!state.ready||!samePair())update('Both of you need to be connected and have Memories on before sending a nudge.');
+  return false;
+ }
  function openFromWidget(target){
+  if(target==='nudge'){openNudge();return;}
   if(stopped||busy||editorStop||preview?.open||!samePair()||!state.ready)return;
   if(target==='camera'){void openEditor();return;}
   if(target!=='latest'||sync.hideWidget())return;

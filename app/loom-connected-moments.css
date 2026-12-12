@@ -10,3 +10,15 @@
 .loom-connected-envelope button{min-height:2.75rem;margin:.25rem}
 .loom-connected-note{white-space:pre-wrap;overflow-wrap:anywhere}
 .loom-connected-nudge{font-weight:650}
+
+.loom-nudge-received{display:flex;align-items:center;gap:.65rem;padding:.45rem .65rem;border-radius:1rem;background:var(--rose);color:var(--ink);font-weight:650;min-inline-size:0}
+.loom-nudge-avatar{position:relative;inline-size:3.25rem;block-size:3.25rem;flex:none}
+.loom-nudge-avatar img{display:block;inline-size:100%;block-size:100%;object-fit:contain}
+.loom-nudge-wave{position:absolute;inset:auto -.16rem 0 auto;font-size:.95rem;line-height:1;transform-origin:center bottom}
+.loom-nudge-received[data-wave=true] .loom-nudge-wave{animation:loom-nudge-wave 1s ease-in-out 1}
+@keyframes loom-nudge-wave{0%,100%{transform:rotate(0deg)}25%,65%{transform:rotate(22deg)}45%,85%{transform:rotate(-13deg)}}
+@media(prefers-reduced-motion:reduce){.loom-nudge-received[data-wave=true] .loom-nudge-wave{animation:none}}
+:root[data-reduced=true] .loom-nudge-received[data-wave=true] .loom-nudge-wave{animation:none}
+.loom-nudge-status:empty{display:none}
+.loom-nudge-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-block-start:.7rem}
+.loom-nudge-actions button{min-inline-size:5rem;min-block-size:44px}

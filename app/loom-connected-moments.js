@@ -1,4 +1,5 @@
 import {openWhenThemes,pairedMemoryMoments,validateMoment} from './loom-connected-moment-model.js';
+import {createNudgeReceiver,createNudgeSheet,recentPartnerNudge} from './loom-widget-nudge.js';
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const scopePattern=/^(owner|partner):[A-Za-z0-9_-]{22}$/u;
 const safeId=x=>typeof x==='string'&&idPattern.test(x);
@@ -70,21 +71,24 @@ export function createConnectedMoments({client,scopeNow,store=createConnectedMom
    },
  };
 }
-export function renderConnectedMoments({doc=document,moments,events,media,onPhoto,onChanged,canSend}){
- let selected=null,working=false;const urls=[];
+export function renderConnectedMoments({doc=document,moments,events,media,onPhoto,onChanged,canSend,role,displayedNudges=new Set()}){
+ let selected=null,working=false,nudgeSheet=null;const urls=[];
  const el=(tag,label='',cls='')=>{const n=doc.createElement(tag);n.textContent=label;n.className=cls;return n};
  const action=(label,run,cls='quiet')=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',run);return b};
  const root=el('section','','loom-connected-moments'),header=el('h2','Little moments'),status=el('p','','muted');
  status.setAttribute('role','status');root.append(header);
  function set(message){status.textContent=message}
  const openWhen=action('Write an Open When note',()=>showEditor());
- const nudge=action('Send “Thinking of you”',async()=>{
-  if(working||!canSend())return;
-  nudge.disabled=true;working=true;
-  try{await moments.send('nudge',{});set('Nudge sent.');onChanged?.()}
-  catch(error){set(error.message)}
-  finally{nudge.disabled=false;working=false}
- });
+ const nudge=action('Send "Thinking of you"',openNudge);
+ function openNudge(){
+  if(working||selected||nudgeSheet||!canSend()||!root.isConnected)return false;
+  const nudgeId=crypto.randomUUID();
+  nudgeSheet=createNudgeSheet({doc,canSend,send:()=>moments.send('nudge',{},nudgeId),onSent:set,onClose:()=>{
+   nudgeSheet=null;
+   if(nudge.isConnected)nudge.focus({preventScroll:true});
+  }});
+  root.append(nudgeSheet.dialog);nudgeSheet.open();return true;
+ }
  root.append(openWhen,nudge,status);
  function showEditor(){
   if(selected||!canSend())return;
@@ -130,7 +134,13 @@ export function renderConnectedMoments({doc=document,moments,events,media,onPhot
   const text=openWhenThemes[event.data.theme];
   root.append(action((event.direction==='sent'?'Sent: ':event.opened?'':'✉  ')+text,()=>showEnvelope(event),'loom-connected-note-preview'));
  }}
- const last=events.find(x=>x.kind==='nudge'&&x.direction==='received');
- if(last&&Date.now()-last.createdAt<86_400_000)root.append(el('p','Your partner is thinking of you.','loom-connected-nudge'));
- return {root,modalOpen:()=>Boolean(selected?.open),close(){if(!working&&selected?.open)selected.close();return true},stop(){if(selected?.open)selected.close();urls.forEach(URL.revokeObjectURL);}};
+ const last=recentPartnerNudge(events);
+ if(last){
+  const animate=!displayedNudges.has(last.id);
+  displayedNudges.add(last.id);
+  root.append(createNudgeReceiver({doc,role,animate}));
+ }
+ return {root,openNudge,modalOpen:()=>Boolean(selected?.open||nudgeSheet?.dialog.open),
+  close(){if(nudgeSheet?.dialog.open)nudgeSheet.close();else if(!working&&selected?.open)selected.close();return true},
+  stop(){nudgeSheet?.stop();if(selected?.open)selected.close();urls.forEach(URL.revokeObjectURL);}};
 }
