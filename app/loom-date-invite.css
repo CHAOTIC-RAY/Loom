@@ -1,3 +1,37 @@
 .loom-invite-studio{display:grid;gap:1rem;min-width:0;margin:1rem 0}.loom-invite-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem}.loom-invite-header h2{margin:0}.loom-invite-layout{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);align-items:start;gap:1rem}.loom-invite-card,.loom-invite-controls{min-width:0}.loom-invite-card{overflow:hidden;background:var(--invite-bg);color:var(--invite-text);border:1px solid var(--invite-line);border-radius:18px;box-shadow:0 12px 35px #190f231a}.loom-invite-hero{display:block;width:100%;aspect-ratio:1.7;object-fit:cover;background:#3b2542}.loom-invite-hero[hidden],.loom-invite-map[hidden],.loom-invite-options label[hidden],.loom-invite-location [hidden]{display:none}.loom-invite-hero.is-pixel{image-rendering:pixelated}.loom-invite-hero.is-fluffy{object-fit:contain;padding:8px;background:radial-gradient(ellipse,#ffdfec,#efaac4)}.loom-invite-paper{padding:1rem;border-top:3px solid var(--invite-accent);overflow-wrap:anywhere}.loom-invite-paper .eyebrow{color:var(--invite-accent);margin:0 0 .45rem}.loom-invite-paper h3{font-size:clamp(1.3rem,4vw,1.8rem);margin:0 0 .5rem}.loom-invite-paper p:not(.eyebrow){color:var(--invite-muted);margin:.5rem 0}.loom-invite-map{margin-top:1rem;border-radius:10px;overflow:hidden;background:var(--invite-line)}.loom-invite-map img,.loom-invite-map iframe{display:block;width:100%;border:0}.loom-invite-map img{max-height:240px;object-fit:contain}.loom-invite-map iframe{height:205px}.loom-invite-controls,.loom-invite-options{display:grid;gap:.8rem}.loom-invite-values{display:grid;gap:.7rem;grid-template-columns:repeat(2,minmax(0,1fr))}.loom-invite-values label:nth-child(1),.loom-invite-values label:nth-child(6){grid-column:1/-1}.loom-invite-controls label{display:grid;min-width:0;gap:.25rem}.loom-invite-controls label span{font-size:.88em;font-weight:650}.loom-invite-controls :is(input,select,textarea){min-width:0;width:100%;box-sizing:border-box}.loom-invite-art-options{display:grid;gap:.75rem}.loom-invite-art-group h3{margin:0 0 .35rem;font-size:.85rem}.loom-invite-thumbs{display:grid;gap:.4rem;grid-template-columns:repeat(3,minmax(0,1fr))}.loom-invite-thumb{min-width:0;min-height:44px;display:grid;align-content:start;text-align:left;gap:.25em;border-radius:.55em;padding:4px;overflow-wrap:anywhere;font-size:.75rem}.loom-invite-thumb img{width:100%;aspect-ratio:1.65;object-fit:cover;image-rendering:pixelated;border-radius:.35em}.loom-invite-thumb[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px}.loom-invite-location{padding:.7rem;border:1px solid var(--line,#ccb8c3);border-radius:12px}.loom-invite-location summary{cursor:pointer;font-weight:650}.loom-invite-location label{margin:.65rem 0}.loom-invite-location p{font-size:.84rem}.loom-invite-export{display:flex;gap:.7rem;flex-wrap:wrap}.loom-invite-status{margin:0;color:var(--accent)}@media(max-width:690px){.loom-invite-layout{grid-template-columns:minmax(0,1fr)}.loom-invite-card{max-width:460px;width:100%;justify-self:center}}
 
 .loom-invite-map canvas{display:block;width:100%;height:auto}.loom-invite-location>a{display:inline-block;margin-top:.4rem}
+
+/* The plan is edited on the invitation paper instead of in a separate form. */
+.loom-card-date-form.partner-date-editor{background:none;border:0;padding:0;gap:11px}
+.loom-card-date-form .loom-date-card-editor{width:min(100%,460px);justify-self:center;max-width:none}
+.loom-date-card-editor .loom-invite-hero{height:auto;aspect-ratio:2.15;max-height:185px}
+.loom-date-card-editor [hidden],.loom-partner-dates .partner-date-header[hidden],.loom-partner-dates .partner-date-privacy[hidden]{display:none}
+.loom-date-card-editor .loom-invite-paper{display:grid;gap:10px;padding:clamp(12px,4vw,20px)}
+.loom-date-card-editor[data-invite-theme=midnight],.loom-date-card-editor[data-invite-theme=cherry]{color-scheme:dark}
+.loom-date-card-editor[data-invite-theme=petal],.loom-date-card-editor[data-invite-theme=ivory]{color-scheme:light}
+.loom-date-card-editor label>span{color:var(--invite-muted);font-size:.73rem;font-weight:650}
+.loom-date-card-editor label input{
+ background:color-mix(in srgb,var(--invite-text) 6%,transparent);border:1px solid var(--invite-line);
+ color:var(--invite-text);border-radius:12px;padding:6px 9px;
+}
+.loom-date-card-editor label input::placeholder{color:var(--invite-muted);opacity:1}
+.loom-date-card-editor label input:focus-visible{outline:2px solid var(--invite-accent);outline-offset:1px}
+.loom-date-card-editor .loom-date-card-name input{
+ border:0;border-radius:0;border-bottom:1px dashed var(--invite-line);background:transparent;
+ color:var(--invite-text);padding:0 0 2px;font-family:Georgia,serif;font-size:clamp(1.45rem,6.3vw,2.1rem);font-weight:500;
+}
+.loom-date-card-when{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.loom-date-card-customize{background:color-mix(in srgb,var(--invite-text) 5%,transparent);border-top:1px solid var(--invite-line);padding-inline:12px}
+.loom-date-card-customize summary,.loom-date-card-more summary{min-height:44px;align-content:center;cursor:pointer;font-size:.82rem;font-weight:650}
+.loom-date-card-customize[open]{padding-bottom:12px}
+.loom-date-card-palettes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px}
+.loom-date-card-editor .loom-date-card-swatch{color:var(--invite-text);border-color:var(--invite-line);background:transparent;min-height:36px;padding:5px;font-size:.7rem}
+.loom-date-card-swatch::before{content:'';display:inline-block;width:.68em;height:.68em;border-radius:50%;background:var(--date-swatch);margin-inline-end:4px}
+.loom-date-card-editor .loom-date-card-swatch[aria-pressed=true],.loom-date-card-editor .loom-invite-thumb[aria-pressed=true]{outline:2px solid var(--invite-accent);outline-offset:0}
+.loom-date-card-editor .loom-invite-thumb{background:transparent;color:var(--invite-text);border-color:var(--invite-line)}
+.loom-date-card-more{border:1px solid var(--rule);border-radius:14px;padding:0 12px}
+.loom-date-card-more[open]{padding-bottom:10px}
+.loom-date-card-more[open]>label{margin-top:8px}
+.loom-date-card-when input{padding-inline:6px;font-variant-numeric:tabular-nums}
+.partner-date-dock.loom-date-card-save{grid-template-columns:1fr 1.45fr}

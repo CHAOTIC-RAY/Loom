@@ -155,4 +155,7 @@ test('date planning understands a typed request and validates date, time, and pl
  const item=plannedDate({title:'Dinner',day:today,time:'19:30',place:'Harbor steps'});
  assert.equal(item.time,'19:30');assert.equal(item.place,'Harbor steps');
  assert.deepEqual(makePartnerDate(item),item);
+ const decorated=makePartnerDate({...item,inviteArt:'lagoon-swim',inviteTheme:'cherry'});
+ assert.equal(decorated.inviteArt,'lagoon-swim');assert.equal(decorated.inviteTheme,'cherry');
+ assert.equal(makePartnerDate({...item,inviteArt:'https://example.org/my-photo',inviteTheme:'constructor'}).inviteArt,undefined);
 });

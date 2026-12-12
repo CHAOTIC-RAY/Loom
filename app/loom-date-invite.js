@@ -1,3 +1,5 @@
+import {inviteArtList,inviteThemes as themes,defaultInviteArt as defaultArt,isInviteArt,isInviteTheme,paintInvitePalette} from './loom-date-card-style.js';
+export {inviteArtList} from './loom-date-card-style.js';
 import {inviteMapPoint,openInviteMapUrl,renderInviteMap} from './loom-invite-map.js';
 export function inviteGoogleLink(input){
  const raw=String(input||'').trim();
@@ -9,18 +11,6 @@ export function inviteGoogleLink(input){
  if(google&&(/^\/maps(?:\/|$)/.test(u.pathname)||u.hostname==='maps.google.com'&&u.pathname==='/'))return u.href;
  return null;
 }
-export const inviteArtList=[
- ['candlelight-for-two','Candlelight for Two',true],['beach-date','Beach Date',true],['lagoon-swim','Lagoon Swim',true],
- ['two-cocoa-cups','Two Cocoa Cups',true],['lantern-steps','Lantern Steps',true],['lagoon-picnic','Lagoon Picnic',true],
- ['after-the-rain','After the Rain',false],['moon-ferry','Moon Ferry',false],['peach-hour','Peach Hour',false]
-];
-const themes={
- midnight:{name:'Midnight',bg:'#251b37',text:'#fff3ee',muted:'#e1c6de',accent:'#f5a8c0',line:'#563a60'},
- petal:{name:'Petal pink',bg:'#fff4f3',text:'#482441',muted:'#71465f',accent:'#984566',line:'#eccbd7'},
- ivory:{name:'Warm ivory',bg:'#fcf1de',text:'#3b2d43',muted:'#634d58',accent:'#8d4c59',line:'#e3c9b5'},
- cherry:{name:'Black cherry',bg:'#391e30',text:'#fff4ed',muted:'#e6c8c9',accent:'#ffb7a8',line:'#684356'}
-};
-const defaultArt=id=>({preview:'./assets/date-invites/'+id+'.webp',gif:'./assets/date-invites/'+id+'.gif',still:'./assets/date-invites/'+id+'-still.webp'});
 const n=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 const add=(e,...child)=>{e.append(...child.filter(Boolean));return e};
 const btn=(text,fn,cls='quiet')=>Object.assign(n('button',text,cls),{type:'button',onclick:fn});
@@ -99,7 +89,7 @@ export function inviteCanvas(context,art,data,palette,pixel,mapPhoto=null){
   c.drawImage(mapPhoto,Math.round((360-w)/2),detailsY+2+Math.round((184-h)/2),w,h);
  }
 }
-export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite-map?lat='+pin.lat+'&lon='+pin.lon,{signal,cache:'no-store'}),title='',date='',initialTime='',initialPlace='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
+export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite-map?lat='+pin.lat+'&lon='+pin.lon,{signal,cache:'no-store'}),title='',date='',initialTime='',initialPlace='',initialArt='',initialTheme='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
  const wrap=n('section',null,'loom-invite-studio'),mediaQuery=matchMedia('(prefers-reduced-motion: reduce)');
  const heading=n('h2','Make an invitation');
  const titleIn=input(title),day=input(date,10,'date'),time=input(sample?'19:30':initialTime,5,'time'),from=input(sample?'Pia':'',36),venue=input(sample?'Marigold Café':initialPlace,120);
@@ -134,7 +124,8 @@ export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite
   add(n('div',null,'partner-date-actions'),chosenMedia,removeMap,mapLink,copy),mapMessage,mapCredits);
  const values=add(n('div',null,'loom-invite-values'),
   field('Invite title',titleIn),field('Date',day),field('Time (optional)',time),field('From (optional)',from),field('Venue (optional)',venue),field('Message (optional)',note));
- let artId=inviteArtList[0][0],photo=null,mapPhoto=null,mapData=null,mapPoint=null,mapRequest=null,fluffy='peony',working=false,stopped=false;
+ if(isInviteTheme(initialTheme))palette.value=initialTheme;
+ let artId=isInviteArt(initialArt)?initialArt:inviteArtList[0][0],photo=null,mapPhoto=null,mapData=null,mapPoint=null,mapRequest=null,fluffy='peony',working=false,stopped=false;
  function clearMap(){
   mapRequest?.abort();mapRequest=null;mapData=mapPoint=mapPhoto=null;
   mapPhotoCard.replaceChildren();mapPhotoCard.hidden=true;removeMap.hidden=true;chosenMedia.disabled=false;mapMessage.textContent='';
@@ -166,8 +157,8 @@ export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite
   mapLink.hidden=!u;copy.hidden=!u;if(u)mapLink.href=u;else mapLink.removeAttribute('href');
  }
  function render(){
-  const d=snapshot(),p=themes[palette.value],a=currentArt(),isPixel=kind.value==='pixel';
-  for(const [k,v] of Object.entries(p))if(k!=='name')card.style.setProperty('--invite-'+k,v);
+  const d=snapshot(),a=currentArt(),isPixel=kind.value==='pixel';
+  paintInvitePalette(card,palette.value);
   const src=(isPixel&&mediaQuery.matches?a.still:null)||a.preview;
   if(src){if(hero.getAttribute('src')!==src)hero.src=src;hero.hidden=false}else{hero.removeAttribute('src');hero.hidden=true}
   hero.classList.toggle('is-pixel',isPixel);hero.classList.toggle('is-fluffy',kind.value==='fluffy');

@@ -1,3 +1,5 @@
+import {isInviteArt,isInviteTheme} from './loom-date-card-style.js';
+
 export function parsePartnerDateRequest(input,today){
  const text=String(input??'').trim();
  const m=/^(?:please\s+)?(plan|log|add|save)\s+(?:a\s+|our\s+|my\s+)?(?:partner\s+)?date(?:\s+night)?\b[\s:,-]*(.*)$/iu.exec(text);
@@ -41,9 +43,11 @@ export function makePartnerDate(value){
  const place=typeof value?.place==='string'?value.place.trim():'';
  if(time&&!/^([01]\d|2[0-3]):[0-5]\d$/u.test(time))throw Error('Choose a valid time.');
  if(place.length>120||/[\u0000-\u001f\u007f]/u.test(place))throw Error('Keep the place to 120 characters on one line.');
+ const inviteArt=isInviteArt(value?.inviteArt)?value.inviteArt:'';
+ const inviteTheme=isInviteTheme(value?.inviteTheme)?value.inviteTheme:'';
  const repeat=partnerDateRepeat(value);
  // Keep the legacy flag for older versions reading yearly plans.
- return {title,day,kind,note,repeat,yearly:repeat==='yearly',...(time?{time}:{}),...(place?{place}:{})};
+ return {title,day,kind,note,repeat,yearly:repeat==='yearly',...(time?{time}:{}),...(place?{place}:{}),...(inviteArt?{inviteArt}:{}),...(inviteTheme?{inviteTheme}:{})};
 }
 export function updatePartnerDates(entries,record,id,makeId){
  const index=id===undefined?-1:entries.findIndex(item=>item.id===id);
