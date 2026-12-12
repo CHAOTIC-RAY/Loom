@@ -597,6 +597,7 @@ public final class Main extends Activity {
     try{startActivity(settings);}catch(ActivityNotFoundException ignored){}
    });
   }
+  @JavascriptInterface public boolean automaticUpdateChecks(){return updates.automatic();}
   @JavascriptInterface public void setAutomaticUpdateChecks(boolean enabled){updates.setAutomatic(enabled);}
   @JavascriptInterface public boolean automaticUpdateDownloads(){return updates.autoDownload();}
   @JavascriptInterface public void setAutomaticUpdateDownloads(boolean enabled){updates.setAutoDownload(enabled);}

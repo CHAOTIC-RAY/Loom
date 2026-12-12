@@ -190,10 +190,49 @@ try{
  await evalJs('window.loomBack()');await ready('PartnerTools');
  await click('[data-tool=memories]');await ready('PartnerMemories');
  await evalJs('window.loomBack()');await ready('PartnerTools');
- await click('[data-tool=settings]');
- assert.equal(await evalJs('document.activeElement.id'),'partner-tool-settings');
+ await click('[data-tool=settings]');await ready('PartnerSettings');
+ assert.ok(await evalJs('document.querySelector(".loom-update-controls")'));
+ assert.match(await evalJs('document.querySelector("#main").textContent'),/About Loom/);
+ await textButton('Reduce motion');
+ assert.equal(await evalJs('document.documentElement.dataset.reduced'),'true');
+ await textButton('Right-to-left layout preview');
+ assert.equal(await evalJs('document.documentElement.dir'),'rtl');
+ await textButton('Right-to-left layout preview');
+ await textButton('Discreet Home');
+ await click('[data-tab=Today]');await ready('PartnerToday');
+ assert.match(await evalJs('document.querySelector(".partner-hero").textContent'),/Shared details are hidden/);
+ assert.equal(await evalJs('!!document.querySelector("[data-nutrition-shortcut]")'),false);
  assert.equal(await evalJs('localStorage.getItem("loom-partner-reader-v1")'),readerCode);
  await send('Fetch.disable');
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+   window.updateCalls=[];
+   let status='idle',auto=true,preview=false,download=false;
+   window.LoomAndroid={
+     requestPartnerShare:()=>false,
+     installedVersion:()=>'0.1.70', updatesSupported:()=>true,
+     automaticUpdateChecks:()=>auto,setAutomaticUpdateChecks:value=>{auto=value},
+     automaticUpdateDownloads:()=>download,setAutomaticUpdateDownloads:value=>{download=value},
+     availableVersion:()=>status==='idle'?'':'0.1.72',availableIsPreview:()=>true,
+     updatePreviews:()=>preview,setUpdatePreviews:value=>{preview=value;return true},
+     updateDownloadState:()=>status,
+     checkForUpdates:manual=>{updateCalls.push(manual?'manual':'automatic');setTimeout(()=>{status='available';window.loomUpdateResult('available','0.1.72')},1);return 'started'},
+     downloadAvailableUpdate:()=>{updateCalls.push('download');setTimeout(()=>{status='ready';window.loomUpdateResult('ready','0.1.72')},1);return 'started'},
+     installAvailableUpdate:()=>{updateCalls.push('installer');return 'started'}
+   };
+ `});
+ await send('Page.navigate',{url});await ready('PartnerToday');
+ assert.deepEqual(await evalJs('updateCalls'),['automatic']);
+ await click('[data-tab=Tools]');await ready('PartnerTools');await click('[data-tool=settings]');await ready('PartnerSettings');
+ assert.ok(await evalJs('document.querySelector(".loom-update-controls").textContent.includes("Loom 0.1.70")'));
+ await textButton('Check for updates');
+ await until(()=>evalJs('!document.querySelector("#loom-update-download").hidden'),'Download not offered');
+ await click('#loom-update-download');
+ await until(()=>evalJs('!document.querySelector("#loom-update-install").hidden'),'Install not offered');
+ await click('#loom-update-install');
+ await textButton('Check automatically');
+ await evalJs('document.dispatchEvent(new Event("visibilitychange"))');
+ assert.deepEqual(await evalJs('updateCalls'),['automatic','manual','download','installer']);
+ assert.equal(await evalJs('localStorage.getItem("loom-partner-reader-v1")'),readerCode);
  assert.deepEqual(errors,[]);
  console.log('Chrome verified the Ember UI, spaced Partner cards, energy log/cancel, shared guide layouts, and both daily quiz reveals through the actual relay.');
 }finally{cdp?.close();chrome.kill();server.kill();}

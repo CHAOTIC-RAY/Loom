@@ -59,6 +59,7 @@ final class LoomUpdates {
  }
  static File cache(Context context){return new File(context.getCacheDir(),"loom-release-apks");}
  boolean supported(){return supported;}
+ boolean automatic(){return supported&&prefs.getBoolean("automatic",false);}
  void setAutomatic(boolean enabled){prefs.edit().putBoolean("automatic",enabled&&supported).apply();}
  boolean autoDownload(){return supported&&prefs.getBoolean("autoDownload",false);}
  void setAutoDownload(boolean allowed){prefs.edit().putBoolean("autoDownload",allowed&&supported).apply();}
