@@ -1,0 +1,5 @@
+# Partner invite QR guide
+
+The existing partner invite is still available as text. Select **Show QR code** next to **Copy code** in Partner sharing or in the walkthrough. A trusted partner can use **Scan QR code**, open the camera, or choose a previously saved image. Scanning never links automatically: it fills the existing invite field, and the user decides whether to continue. Browser downloads and Android’s document picker save a PNG. The application doesn't transmit the QR or image to a server, or turn the invite into a URL.
+
+This QR gives the exact same access as the text code. Share it privately. If an unintended person saw the image, disconnect the link before making a new one. Opening the scanner does not start the camera; camera access is requested only after tapping **Use camera**. On Android, this uses the existing local still-photo capture/gallery bridge. On a compatible web browser it runs through live video, with photo or manual text entry as fallbacks. Images are decoded on-device using Loom's existing ZXing bundle.

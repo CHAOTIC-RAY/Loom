@@ -1,0 +1,10 @@
+.loom-partner-qr-share,.loom-partner-qr-scan{margin-block:8px}
+.loom-partner-qr-preview,.loom-partner-qr-tools{display:grid;gap:8px;justify-items:start;margin-block-start:8px}
+.loom-partner-qr-preview[hidden],.loom-partner-qr-tools[hidden],.loom-partner-qr-tools [hidden]{display:none}
+.loom-partner-qr-preview canvas{display:block;inline-size:min(256px,100%);block-size:auto;max-inline-size:100%;image-rendering:pixelated;background:white}
+.loom-partner-qr-preview p,.loom-partner-qr-status{margin:0}
+.loom-partner-qr-status:not(:empty){margin-block-start:8px}
+.loom-partner-qr-status:empty{display:none}
+.loom-partner-qr-actions{display:flex;flex-wrap:wrap;gap:8px}
+.loom-partner-qr-tools video{inline-size:min(100%,360px);max-block-size:270px;object-fit:contain;border-radius:14px;background:#171717}
+.loom-partner-qr-share button,.loom-partner-qr-scan button{min-block-size:44px}

@@ -23,6 +23,9 @@ function scriptApi(name,path){
  return pending;
 }
 
+export const loadZxing=()=>scriptApi('ZXing','zxing.min.js');
+export const scanImageCanvas=(input,maxEdge)=>imageCanvas(input,maxEdge);
+
 async function imageCanvas(input,maxEdge){
  let bitmap=null,img,release=()=>{};
  try{

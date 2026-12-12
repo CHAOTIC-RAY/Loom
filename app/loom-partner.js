@@ -29,6 +29,7 @@ import {mountAskEmber} from './loom-ask-ember.js';
 import {floralIcon,tabIcon,backArrow} from './floral-icons.js';
 import {mountCompanionJournal} from './loom-companion-journal.js';
 import {nativePartnerSupported,exchangeNativePartner} from './loom-partner-native.js';
+import {createPartnerQrShare,createPartnerQrScanner} from './loom-partner-qr.js';
 const readerKey='loom-partner-reader-v1';
 const relay='/api/partner-share', production='https://loom.chaoticstudio.workers.dev/';
 const stamp=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -87,7 +88,7 @@ export function createPartnerJoinForm({onVerified}={}){
  if(onVerified)submit.textContent='Verify partner code';
  input.autocomplete='off';input.spellcheck=false;input.autocapitalize='none';input.maxLength=80;input.required=true;input.placeholder='Paste your partner’s code';
  feedback.setAttribute('aria-live','polite');submit.type='submit';
- form.append(label('Partner code',input),submit,feedback);
+ form.append(label('Partner code',input),createPartnerQrScanner(input,{confirmLabel:submit.textContent}),submit,feedback);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(submit.disabled)return;
   const p=parseCode(input.value);
@@ -118,7 +119,7 @@ export function mountWalkthroughPartnerShare(getData){
   if(state.revoking){root.append(el('p','This link is disconnecting. Try again in Settings.','muted'));return;}
   if(state.code&&state.active&&consent.enabled){
    const code=Object.assign(el('input',null,'partner-code'),{value:state.code,readOnly:true,spellcheck:false,autocomplete:'off'});
-   root.append(label('Your partner code',code),btn('Copy code',()=>copied(code,feedback),'primary'),
+   root.append(label('Your partner code',code),btn('Copy code',()=>copied(code,feedback),'primary'),createPartnerQrShare(code.value),
     el('p','Share privately. Anyone with this code can join until you disconnect or it expires after 14 days.','muted'),feedback);
    return;
   }
@@ -260,7 +261,7 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   if(state.code&&!state.revoking){
    const code=el('input',null,'partner-code');code.readOnly=true;code.value=state.code;code.spellcheck=false;code.autocomplete='off';
    shareBox.append(panel('Your partner code',el('p','Share privately. Anyone with this code can read your shared updates until you turn it off or it expires after 14 days.','muted'),
-    label('Sharing code',code),btn('Copy code',()=>copied(code,info))));
+    label('Sharing code',code),btn('Copy code',()=>copied(code,info)),createPartnerQrShare(code.value)));
   }
  };
  const join=createPartnerJoinForm();

@@ -25,7 +25,8 @@ for(const name of names){
   :raw.replace(/(\b(?:from|import)\s*(?:\(\s*)?)(['"])(\.\/[\w./-]+\.js)\2/g,(_,prefix,q,asset)=>prefix+q+versioned(asset)+q);
  await writeFile(file,content);
 }
-const keys=['./','./knowledge-catalog.json',...names.filter(n=>!n.startsWith('assets/food-scanners-v1/')).map(n=>versioned('./'+n))];
+// Partner QRs reuse the local ZXing engine, including in offline mode.
+const keys=['./','./knowledge-catalog.json','./assets/food-scanners-v1/zxing.min.js',...names.filter(n=>!n.startsWith('assets/food-scanners-v1/')).map(n=>versioned('./'+n))];
 const sw=`const version=${JSON.stringify(version)},keys=${JSON.stringify(keys)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(keys.map(key=>new Request(new URL(key,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('loom-')&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
