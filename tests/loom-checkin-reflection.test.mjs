@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.matchMedia??=()=>({matches:false});
-const {localCheckinTurn,reflectionIntent,automaticQuestionTopic}=await import('../app/loom-chat.js');
+const {localCheckinTurn,localReflectionTurn,reflectionIntent,automaticQuestionTopic}=await import('../app/loom-chat.js');
 test('ambiguous continuations address the current context rather than all getting one script',()=>{
  const recent=[];
  let previousCue=null;
@@ -122,4 +122,30 @@ test('discussion, questions, third-person, negated mood, and mismatched dates ar
  ])assert.equal(suggestCheckinLog(input),null,input);
  assert.equal(suggestCheckinLog('I have cramps today',{isToday:false}),null);
  assert.equal(suggestCheckinLog('My period started',{isToday:false}),null);
+});
+test('unclear messages get one local question grounded in a recognized phrase',()=>{
+ for(const [input,pattern] of [
+  ['After the night shfit it all went sideways, not sure where this fits.',/work shift/i],
+  ['The pill brk bit... and then what?',/pill break/i],
+  ['The sleep part and that stuff with my partner, what now?',/sleep or your partner/i],
+ ]){
+  const picked=reflectionIntent(input);
+  assert.equal(picked,null,input);
+  for(const f of [localCheckinTurn,localReflectionTurn]){
+   const first=f(input,{picked});
+   assert.match(first.reply,pattern);
+   assert.equal(first.reply.match(/\?/gu)?.length,1);
+   assert.equal(automaticQuestionTopic(picked,first,input),null);
+   assert.notEqual(f(input,{picked,recent:[first.reply]}).reply,first.reply);
+  }
+ }
+});
+test('fallback does not quote private strings, claim a condition, or override safety routing',()=>{
+ const input='Pill pack, orchid@example.test, reference 3924, thats the bit.';
+ const turn=localCheckinTurn(input);
+ assert.match(turn.reply,/pill pack/i);
+ assert.doesNotMatch(turn.reply,/orchid|3924|you took|you missed|saving/i);
+ assert.equal(localCheckinTurn('My work shift finished and I want to die').action,'urgent');
+ assert.equal(localCheckinTurn('Pill break: which medication should I take?').action,'clinical');
+ assert.equal(localCheckinTurn('Unexpected unrelated message').clarification,undefined);
 });

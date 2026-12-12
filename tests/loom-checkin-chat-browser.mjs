@@ -98,6 +98,15 @@ try{
  await reply('Tell me how u feel');
  assert.match(await js('document.querySelector("#talk-question").textContent'),/don't have feelings/);
  assert.equal(await js('nativeFollowups.length'),0);
+ const unclear='The night shfit bit... orchid@example.test, ref 3924.';
+ await reply(unclear);
+ const clarification=await js('document.querySelector("#talk-question[data-reply-source=local]")?.textContent');
+ assert.match(clarification,/work shift/i);
+ assert.doesNotMatch(clarification,/orchid|3924/i);
+ await reply(unclear);
+ assert.notEqual(await js('document.querySelector("#talk-question").textContent'),clarification);
+ assert.equal(await js('nativeFollowups.length'),0);
+ assert.deepEqual((await record()).entries,{});
  await reply('I feel happy about the news');
  await wait(()=>js('nativeFollowups.length===1'));
  assert.equal(await js('document.querySelector("#talk-question").textContent'),'');

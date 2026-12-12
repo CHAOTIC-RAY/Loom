@@ -144,7 +144,7 @@ export function automaticQuestionTopic(picked,turn,original=''){
  // A direct question about Loom needs a direct answer, not an unrelated
  // reflection question. An unclear or carry-over cue likewise isn't a
  // reliable topic to send. Health/safety checks above still take priority.
- if(turn?.social||turn?.smallTalk||turn?.action||turn?.cue==='unwell')return null;
+ if(turn?.social||turn?.smallTalk||turn?.clarification||turn?.action||turn?.cue==='unwell')return null;
  if(picked===null){
   const text=toSmallTalkText(original);
   return /^(?:meh|ugh|a bit of a mixed day|its been a mixed day|a mixed day)$/u.test(text)?'feelings':null;
@@ -153,7 +153,44 @@ export function automaticQuestionTopic(picked,turn,original=''){
  const topic=casualTopic({cue:picked.cue==='relationship'?'support':picked.cue});
  return topic==='general'?null:topic;
 }
-export function localReflectionTurn(value,{picked=reflectionIntent(value),previousCue=null,repeat=false}={}){
+// A low-confidence match only frames a question. Use fixed labels, never
+// republish raw input or treat a phrase as a fact, log command or AI topic.
+const clarificationClues=[
+ ['pill','the pill break',/\b(?:pill (?:break|brk|free break)|break (?:between|from) (?:my |the )?pill packs?|placebo week)\b/u,
+  'Are you asking about the timing of your pill break or when to start the next pack?'],
+ ['pill','the pill pack',/\b(?:pill (?:packs?|pck)|birth control pills?|contraceptive pills?)\b/u,
+  'Which part of the pill pack are you asking about: the schedule or something else?'],
+ ['cycle','your cycle',/\b(?:periods?|cycle dates?|menstrual cycle|late cycle|ovulation|spotting)\b/u,
+  'Is this about when something happened in your cycle, or what you noticed?'],
+ ['symptoms','the symptoms',/\b(?:cramps?|headaches?|nausea|bloating|symptoms?)\b/u,
+  'Are you asking about a symptom you noticed, or trying to find a guide about it?'],
+ ['sleep','sleep',/\b(?:sleep|slept|insomnia|bedtime|waking up|cant get to sleep)\b/u,
+  'Is this about getting to sleep, waking up, or how rested you feel?'],
+ ['partner','your partner',/\b(?:partner|wife|husband|spouse|boyfriend|girlfriend|marriage|relationship)\b/u,
+  'Is this about something that happened with your partner, or what to say next?'],
+ ['work','the work shift',/\b(?:(?:night|day|work|late|early) sh(?:ift|fit)|work schedule)\b/u,
+  'Was it something during the work shift, or how things felt afterward?'],
+ ['work','work',/\b(?:work|deadline|meetings?|coworker|colleague|boss)\b/u,
+  'Is this about what happened at work, or what comes next?'],
+ ['food','food',/\b(?:meal|calories|food log|nutrition label|breakfast|lunch|dinner)\b/u,
+  'Is this about what you ate, or how to add it to your food log?'],
+ ['journal','the journal',/\b(?:journal|journaling|journal entry|private note)\b/u,
+  'Is this about something you wrote, or how to start a journal entry?'],
+];
+function phraseClarification(value,recent){
+ const text=toSmallTalkText(String(value??'').slice(0,1200).replace(/https?:\/\/\S+|\S+@\S+/giu,' ')),hits=new Map();
+ for(const [group,label,pattern,question] of clarificationClues){
+  const index=text.search(pattern);
+  if(index>=0&&!hits.has(group))hits.set(group,{index,label,question});
+ }
+ const [first,second]=[...hits.values()].sort((a,b)=>a.index-b.index);
+ if(!first)return null;
+ const replies=second
+  ?['Would you like to start with '+first.label+' or '+second.label+'?',first.question]
+  :[first.question,'What would you like me to understand about '+first.label+'?'];
+ return replies.find(reply=>!recent.includes(reply))??null;
+}
+export function localReflectionTurn(value,{picked=reflectionIntent(value),previousCue=null,repeat=false,recent=[]}={}){
  const text=String(value??'').normalize('NFKC').toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
  if(['urgent','clinical','journal','enough'].includes(picked))return {action:picked};
  if(/^(?:(?:i (?:really )?(?:like|appreciate) (?:you|talking to you|chatting with you|loom)|you(?:re| are) (?:so )?(?:nice|sweet|kind|helpful))(?: loom)?|(?:thank(?:s| you))(?: loom| for listening)?)$/u.test(toSmallTalkText(value))){
@@ -180,6 +217,10 @@ export function localReflectionTurn(value,{picked=reflectionIntent(value),previo
  if(picked&&typeof picked==='object'&&Object.hasOwn(followups,picked.cue))
   return {cue:picked.cue,focus:picked.focus,reply:followups[picked.cue][repeat?1:0]};
  if(Number.isInteger(picked)||['another','gentle','practical'].includes(picked))return {action:'prompt',picked};
+ if(picked===null){
+  const reply=phraseClarification(value,recent);
+  if(reply)return {cue:previousCue,clarification:true,reply};
+ }
  return {cue:previousCue,reply:repeat
   ? "You don't have to figure it out right now. I'm listening."
   : "I'm listening. What would you like me to understand about it?"};
@@ -194,7 +235,7 @@ const checkinFallbacks=[
 export function localCheckinTurn(value,{picked=reflectionIntent(value),previousCue=null,recent=[]}={}){
  const typed=String(value??'').normalize('NFKC').trim();
  const text=typed.toLowerCase().replace(/[’']/gu,'').replace(/[.!?,]+/gu,' ').trim();
- const base=localReflectionTurn(typed,{picked,previousCue,repeat:Boolean(picked?.cue&&picked.cue===previousCue)});
+ const base=localReflectionTurn(typed,{picked,previousCue,recent,repeat:Boolean(picked?.cue&&picked.cue===previousCue)});
  if(base.action)return base;
  if(base.greeting)return recent.includes(base.reply)?{...base,reply:"Hey, I'm listening. What's on your mind?"}:base;
  if(base.social)return recent.includes(base.reply)?{...base,reply:"You're welcome. We can keep chatting if you'd like."}:base;
@@ -378,7 +419,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    if(picked==='urgent'||picked==='clinical')nutritionPending=null;
    field.value='';session.clinical=false;typedStatus.textContent='';
    const repeated=picked&&typeof picked==='object'&&picked.cue===session.lastCue;
-   const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,repeat:(repeated||picked===null)&&!session.lastWasFollowup});
+   const turn=localReflectionTurn(message,{picked,previousCue:session.lastCue,recent:session.turns.map(item=>item.reply),repeat:(repeated||picked===null)&&!session.lastWasFollowup});
    if(turn.action==='journal'){putTurn({user:message,reply:'Opening your private Journal.'});writeJournal();return}
    if(turn.action==='urgent'){
     putTurn({user:message,reply:urgentReflectionReply});
