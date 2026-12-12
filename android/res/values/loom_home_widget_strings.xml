@@ -1,0 +1,5 @@
+<resources>
+ <string name="loom_home_widget_title">Loom Home</string>
+ <string name="loom_home_widget_description">Your decorated Loom Home, updated from the app.</string>
+ <string name="loom_home_widget_open">Open Loom Home</string>
+</resources>

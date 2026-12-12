@@ -52,6 +52,8 @@ public final class Main extends Activity {
  private volatile boolean nightUiResumed;
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  private boolean dailyInsightRouteRequest;
+ private volatile WebView homeWidgetTrustedView;
+ private long homeWidgetTap,homeWidgetPending,homeWidgetInFlight;
  private static final int PARTNER_MEMORY_CAMERA_PERMISSION=43;
  private final AtomicReference<String> partnerMemoryRouteRequest=new AtomicReference<>();
  private static final int PARTNER_MEMORY_PICK_REQUEST=17;
@@ -65,6 +67,7 @@ public final class Main extends Activity {
   rememberNightSoundsIntent(getIntent());
   rememberDailyInsightIntent(getIntent());
   rememberPartnerMemoryIntent(getIntent());
+  rememberHomeWidgetIntent(getIntent());
   setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
   setScreenshotProtection(!allowScreenshots());
   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
@@ -248,11 +251,14 @@ public final class Main extends Activity {
     if(!bootIsCurrent(opening,attempt))return;
     if("true".equals(result)){
      booting=false;inlineOwner=null;inlinePayload=null;
+     homeWidgetTrustedView=opening;
+     opening.evaluateJavascript("if(typeof window.loomHomeWidgetTrusted==='function')window.loomHomeWidgetTrusted()",null);
      removeBootCover();
      applyScreenshotPreference();
      offerNightSoundsRoute();
      offerDailyInsightRoute();
      offerPartnerMemoryRoute();
+     offerHomeWidgetRoute();
     }else root.postDelayed(()->checkBootReady(opening,attempt),300);
    });
   }catch(RuntimeException e){bootFailed(opening,"B-CHECK");}
@@ -308,6 +314,7 @@ public final class Main extends Activity {
  private void showStartupFailure(String explanation){
   if(isDestroyed())return;
   booting=false;inlineOwner=null;inlinePayload=null;bootGeneration++;
+  homeWidgetTrustedView=null;homeWidgetInFlight=0;
   removeBootCover();
   if(web!=null)web.setVisibility(View.GONE);
   if(loadFailure!=null)root.removeView(loadFailure);
@@ -346,6 +353,7 @@ public final class Main extends Activity {
   catch(ActivityNotFoundException e){notice("No browser available.");}
  }
  private void disposeWebView(){
+  homeWidgetTrustedView=null;homeWidgetInFlight=0;
   if(googleCalendar!=null){googleCalendar.close();googleCalendar=null;}
   partnerMemoryCameraUntil=0;partnerMemoryCameraOwner=null;
   if(pendingMemoryPick!=null){pendingMemoryPick.close(this);pendingMemoryPick=null;pendingMemoryPickOwner=null;}
@@ -425,6 +433,9 @@ public final class Main extends Activity {
  public final class Bridge {
   private final WebView previewView;
   Bridge(WebView previewView){this.previewView=previewView;}
+  @JavascriptInterface public boolean setHomeWidgetScene(String dataUrl){
+   return nightUiResumed&&previewView==homeWidgetTrustedView&&LoomHomeWidget.setScene(Main.this,dataUrl);
+  }
   @JavascriptInterface public boolean loomCompanionWidgetAvailable(){
    return web==previewView&&!booting&&LoomCompanionWidget.canPin(Main.this);
   }
@@ -904,13 +915,30 @@ public final class Main extends Activity {
    if(web==expected&&"true".equals(answer))partnerMemoryRouteRequest.compareAndSet(destination,null);
   });
  }
+ private void rememberHomeWidgetIntent(Intent intent){
+  if(intent!=null&&LoomHomeWidget.OPEN.equals(intent.getAction()))homeWidgetPending=++homeWidgetTap;
+ }
+ private void offerHomeWidgetRoute(){
+  if(homeWidgetPending==0||homeWidgetInFlight!=0||!nightUiResumed||homeWidgetTrustedView!=web||!canUseReminderPermissionUi(web))return;
+  final WebView expected=web;
+  final long tap=homeWidgetPending;
+  homeWidgetInFlight=tap;
+  expected.evaluateJavascript("typeof window.loomHomeWidgetOpen==='function' && window.loomHomeWidgetOpen() === true",result->{
+   if(homeWidgetInFlight!=tap)return;
+   homeWidgetInFlight=0;
+   if(web!=expected)return;
+   if(homeWidgetPending!=tap){offerHomeWidgetRoute();return;}
+   if("true".equals(result))homeWidgetPending=0;
+  });
+ }
  @Override protected void onNewIntent(Intent intent){
   super.onNewIntent(intent);setIntent(intent);rememberNightSoundsIntent(intent);offerNightSoundsRoute();
   rememberDailyInsightIntent(intent);offerDailyInsightRoute();
   rememberPartnerMemoryIntent(intent);offerPartnerMemoryRoute();
+  rememberHomeWidgetIntent(intent);offerHomeWidgetRoute();
  }
  @Override protected void onResume(){
-  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();offerPartnerMemoryRoute();reminderPermissionEvent(web,false);
+  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();offerPartnerMemoryRoute();offerHomeWidgetRoute();reminderPermissionEvent(web,false);
  }
  @Override protected void onPause(){nightUiResumed=false;partnerMemoryCameraUntil=0;super.onPause();}
  @Override protected void onDestroy(){

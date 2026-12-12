@@ -1,0 +1,10 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+ android:minWidth="190dp" android:minHeight="110dp"
+ android:minResizeWidth="150dp" android:minResizeHeight="90dp"
+ android:targetCellWidth="4" android:targetCellHeight="2"
+ android:maxResizeWidth="500dp" android:maxResizeHeight="290dp"
+ android:initialLayout="@layout/loom_home_widget" android:previewLayout="@layout/loom_home_widget"
+ android:previewImage="@drawable/loom_home_widget_preview"
+ android:description="@string/loom_home_widget_description"
+ android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
+ android:updatePeriodMillis="0"/>

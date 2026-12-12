@@ -538,7 +538,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   if(page==='Tools'&&personalTools){
    const cards=mountTools({node:el,add,button:btn,partner:true,openMeditation:personalTools.openMeditation,
-    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,openPets:personalTools.openPets,
+    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,openPets:personalTools.openPets,openHome:personalTools.openHome,
     openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openStore:()=>switchPage('Store'),
     openSettings:()=>switchPage('Settings')});
    stopTools=cards.stop;root.append(cards.root);return;

@@ -108,7 +108,7 @@ export function mountStreakPets({remote,read,role}){
  function current(){return remote?.enabled()===true}
  function update(next){
   if(!save({collection:next})){status.textContent='This device could not save your pet. Free up storage and try again.';return false}
-  state=next;return true;
+  state=next;window.dispatchEvent(new CustomEvent('loom:pets-changed',{detail:{role}}));return true;
  }
  function mode(page){
   tab=page;editing=false;choice=null;render();
