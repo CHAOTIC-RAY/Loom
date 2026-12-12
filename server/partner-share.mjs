@@ -18,6 +18,8 @@ async function smallJson(request){
  }return JSON.parse(raw+decoder.decode())}finally{reader.releaseLock()}
 }
 const matches=(v,pattern)=>typeof v==='string'&&pattern.test(v);
+const petActions=['pets-read','pets-write','pets-clear'];
+const validPetBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,6100}$/u);
 const validBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,640}$/u);
 async function digest(secret){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret)))].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const same=(a,b)=>typeof a==='string'&&a.length===b.length&&[...a].reduce((v,x,i)=>v|(x.charCodeAt(0)^b.charCodeAt(i)),0)===0;
@@ -34,15 +36,16 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit'].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit',...petActions].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
-    ['revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','quiz-read'].includes(b.action)?['action','slot','owner']:
+    ['revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','quiz-read','pets-read','pets-clear'].includes(b.action)?['action','slot','owner']:
   b.action==='dates-init'?['action','slot','owner','ciphertext']:
-  ['dates-write','dates-markers-set','energy-write','quiz-submit'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
+  ['dates-write','dates-markers-set','energy-write','quiz-submit','pets-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
  if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
  if(b.action==='dates-markers-set'&&(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,10000}$/u)))return err('invalid_request',400);
+ if(b.action==='pets-write'&&!validPetBlob(b))return err('invalid_request',400);
  if(b.action==='energy-write'&&!validBlob(b))return err('invalid_request',400);
  let quizDay,quizCipher;
  if(b.action==='quiz-submit'){
@@ -66,7 +69,7 @@ export async function handlePartnerShare(request,env){
   const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
   if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
   if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
-  if(b.action==='dates-markers-set'||b.action==='energy-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
+  if(b.action==='dates-markers-set'||b.action==='energy-write'||b.action==='pets-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
   if(b.action==='quiz-submit')Object.assign(data,{day:quizDay,ciphertext:quizCipher,iv:b.iv});
   if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext;data.protocol=2;data.resumeOnly=b.resumeOnly===true}
   const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
@@ -87,6 +90,26 @@ export class PartnerShare {
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
     return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
+   }
+   if(petActions.includes(action.slice(1))){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    const owner=same(r.ownerHash,b.ownerHash);
+    const role=owner?'owner':same(r.datesHash,b.ownerHash)?'partner':null;
+    if(!role)return err('not_found',404);
+    if(owner&&!r.datesHash&&action!=='/pets-clear')return err('dates_not_ready',412);
+    const next={...r.pets};
+    if(action==='/pets-clear'){
+     delete next[role];
+     await store.put('share',{...r,pets:next});
+     return reply({ok:true});
+    }
+    if(action==='/pets-write'){
+     if(!validPetBlob(b))return err('invalid_request',400);
+     next[role]={iv:b.iv,ciphertext:b.ciphertext};
+     await store.put('share',{...r,pets:next});
+    }
+    const other=role==='owner'?'partner':'owner';
+    return reply({mine:next[role]??null,theirs:next[role]?next[other]??null:null});
    }
    if(action==='/quiz-read'||action==='/quiz-submit'){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);

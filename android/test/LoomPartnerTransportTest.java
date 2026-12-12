@@ -54,6 +54,13 @@ public final class LoomPartnerTransportTest {
   result(energyWrite,"energy-write",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
   verifyHeaders(energyWrite);
   check(energyWrite.body().equals("{\"action\":\"energy-write\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\",\"iv\":\""+IV+"\",\"ciphertext\":\""+BLOB+"\"}"));
+  Fixture petWrite=new Fixture(200,"{\"mine\":null,\"theirs\":null}");
+  result(petWrite,"pets-write",OWNER,IV,BLOB,false,200,"{\"mine\":null,\"theirs\":null}");
+  check(petWrite.body().contains("\"iv\":\""+IV+"\"")&&petWrite.body().contains("\"ciphertext\":\""+BLOB+"\""));
+  check(LoomPartnerTransport.allowed("pets-read",SLOT,OWNER,"","",false));
+  check(LoomPartnerTransport.allowed("pets-clear",SLOT,OWNER,"","",false));
+  check(!LoomPartnerTransport.allowed("pets-write",SLOT,OWNER,IV,"",false));
+  check(!LoomPartnerTransport.allowed("pets-clear",SLOT,OWNER,IV,BLOB,false));
   Fixture quizSubmit=new Fixture(200,"{\"submitted\":true}");
   String quizBlob="2026-12-12."+BLOB;
   result(quizSubmit,"quiz-submit",OWNER,IV,quizBlob,false,200,"{\"submitted\":true}");

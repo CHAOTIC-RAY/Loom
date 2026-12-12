@@ -1,0 +1,30 @@
+.loom-streak-pets{display:grid;gap:12px;min-width:0;padding:3px 0 8px}
+.loom-pet-view{display:grid;gap:10px;min-width:0}
+.loom-pet-view :is(h3,p){margin:0}
+.loom-pet-view h3{margin-top:3px;line-height:1.22;font-size:clamp(1.25rem,6vw,1.7rem);letter-spacing:-.035em}
+.loom-pet-view h3:focus{outline:none}
+.loom-pet-tabs,.loom-pet-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.loom-pet-tabs button{border-radius:99px;padding:10px 15px}
+.loom-pet-tabs button[aria-pressed="true"]{background:var(--ink,#342230);color:var(--paper,#fff7ef)}
+.loom-pet-progress{border:1px solid color-mix(in srgb,currentColor 14%,transparent);padding:9px 12px;border-radius:14px;font-weight:700}
+.loom-pet-today,.loom-pet-next,.loom-pet-status,.loom-pet-subtitle{font-size:.85rem;line-height:1.45}
+.loom-pet-status{margin:0;min-height:0}
+.loom-pet-status:empty{display:none}
+.loom-pet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:8px}
+.loom-pet-tile{display:grid;justify-items:start;gap:2px;min-width:0;padding:7px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);background:transparent;border-radius:16px;color:inherit;text-align:left}
+.loom-pet-tile:is(:hover,:focus-visible){border-color:currentColor}
+.loom-pet-tile strong,.loom-pet-tile small{max-width:100%;overflow-wrap:anywhere;padding-inline:3px}
+.loom-pet-tile small{opacity:.75}
+.loom-pet-thumb{width:100%;height:auto;aspect-ratio:1.12;object-fit:contain;background:#f9e1d7;border-radius:11px}
+.loom-pet-scene{display:grid;gap:9px;min-width:0}
+.loom-pet-stage{isolation:isolate;position:relative;overflow:hidden;aspect-ratio:1.62;background:radial-gradient(ellipse at 50% 46%,#fbe4dc 42%,#f7d7cd 78%);border-radius:20px}
+.loom-pet-portrait{position:absolute;inset:3% 5%;height:94%;width:90%;object-fit:contain;transform-origin:50% 84%;scale:var(--pet-grow,1);mask-image:radial-gradient(ellipse 68% 64% at 50% 50%,black 63%,transparent 100%);animation:loom-pet-breathe 3.05s ease-in-out infinite}
+.loom-pet-action-frame{position:absolute;inset:5% 12%;width:76%;height:90%;object-fit:contain;opacity:0;pointer-events:none;filter:drop-shadow(0 7px 5px #7c41362c)}
+.loom-pet-hearts{position:absolute;right:19%;top:25%;font-size:1.9rem;color:var(--pet-tone,#a43f64);pointer-events:none}
+.loom-pet-form{display:grid;gap:10px}
+.loom-pet-form :is(input,select){width:100%;min-width:0}
+.loom-pet-name-art{display:block;max-width:min(100%,210px);max-height:180px;object-fit:contain;border-radius:16px}
+.loom-pet-optout{justify-self:start;font-size:.82rem;opacity:.85}
+.loom-pet-open{margin-top:5px}
+@keyframes loom-pet-breathe{0%,100%{transform:scale(1)}50%{transform:scale(.995,1.013)}}
+@media (prefers-reduced-motion:reduce){.loom-pet-portrait{animation:none}}

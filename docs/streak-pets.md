@@ -1,0 +1,6 @@
+# Streak Pets
+Open **Tools → Streak Pets** on either side of Loom. Both partners opt in to sharing encrypted check-in dates from that day onward. When you both check in for three days in a row, each of you can choose a cat, duck, puppy, or cockatiel and give it your own name. Later gifts offer a choice of up to three unowned species at a time. Check in together to earn more gifts and grow the pets you have adopted. Missing a day resets the current streak, not your best streak, accumulated rewards, or adopted pets.
+
+The collection has 20 species. Starter appearances include breed, coat, feather, palette, and marking variants. Names and appearance choices are stored locally on this device and are not included in the shared check-in payload. Controls for each pet include a signature trick, play, and settling down; reduced-motion settings disable those animations.
+
+The existing partner link controls relay access and expiration. Pair records contain encrypted date-only payloads with separate owner and partner roles. A partner who has not opted in cannot read the other person's pet check-ins through this endpoint. Stopping sharing removes your relay copy when connected. Renew a link when it expires to continue sharing; your existing local pets and earned milestones remain on the device.

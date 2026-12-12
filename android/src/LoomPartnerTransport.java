@@ -81,6 +81,8 @@ final class LoomPartnerTransport {
     ciphertext.matches(PHOTO_ID+"\\.(photo-reply|open-when|nudge)\\.[A-Za-z0-9_-]{24,4096}")&&!resumeOnly;
    case "photos-send":return exact(owner,43)&&exact(iv,16)&&mediaWrite(ciphertext,PHOTO_CIPHER_MAX)&&!resumeOnly;
 
+   case "pets-read":case "pets-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "pets-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=6100&&ciphertext.matches("[A-Za-z0-9_-]{24,6100}")&&!resumeOnly;
    case "quiz-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "quiz-submit":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=1035&&
     ciphertext.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[A-Za-z0-9_-]{24,1024}")&&!resumeOnly;
@@ -132,13 +134,13 @@ final class LoomPartnerTransport {
    }
    if("dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
    // These actions use the same prevalidated encrypted envelope as the web relay.
-   if("energy-write".equals(action)||"quiz-submit".equals(action))
+   if("energy-write".equals(action)||"quiz-submit".equals(action)||"pets-write".equals(action))
     body+=",\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
    if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
    if((ENCLOSURE+"send").equals(action)||(ENCLOSURE+"read").equals(action)||(ENCLOSURE+"ack").equals(action)||"photos-moment-send".equals(action)||"photos-moment-read".equals(action)||"photos-moment-ack".equals(action)||"photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
     body+=",\"ciphertext\":\""+ciphertext+"\"";
    if("photos-send".equals(action)||"photos-moment-send".equals(action)||(ENCLOSURE+"send").equals(action))body+=",\"iv\":\""+iv+"\"";
-   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:(ENCLOSURE+"read").equals(action)?ENCLOSURE_READ_CAP:action.startsWith("dates-")?61024:action.startsWith("quiz-")?4096:MAX_RESPONSE_BYTES;
+   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:(ENCLOSURE+"read").equals(action)?ENCLOSURE_READ_CAP:action.startsWith("dates-")?61024:action.startsWith("quiz-")?4096:action.startsWith("pets-")?12400:MAX_RESPONSE_BYTES;
    if(clip){
     conn.setRequestProperty("X-Loom-Clip-Slot",slot);
     conn.setRequestProperty("X-Loom-Clip-Token",owner);

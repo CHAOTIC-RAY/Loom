@@ -1,3 +1,4 @@
+import {createPetSync} from './loom-streak-pets-sync.js';
 import {batterySettingsTitle,batterySettingsControl} from './loom-android-battery.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {mountTools} from './loom-tools.js';
@@ -46,7 +47,7 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
- const owner=action.startsWith('quiz-')?(p.owner||p.access):action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
+ const owner=(action.startsWith('quiz-')||action.startsWith('pets-'))?(p.owner||p.access):action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
  if(window.LoomAndroid){
   ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
@@ -56,6 +57,7 @@ async function exchange(action,p,fields={}){
   status=response.status;
   if(response.ok&&response.headers.get('Content-Type')?.includes('application/json'))data=await response.json();
  }
+ if(status===412&&action.startsWith('pets-'))throw Object.assign(Error('Waiting for your partner to set up Streak Pets.'),{code:'not-ready'});
  if(status===412)throw Object.assign(Error('Ask your partner to open Partner dates in Tools to set it up.'),{code:'not-ready'});
  if(status===409&&action.startsWith('quiz-'))throw Error('A new question is ready. Close the quiz and reopen it.');
  if(status===409)throw Error('Your partner just changed a date. Try again to save against the latest version.');
@@ -156,6 +158,10 @@ function activePublisherPair(allowPending=false){
  return code&&saved?.slot===code.slot?{...code,owner:saved.owner}:null;
 }
 export const ownerPartnerMemoryPair=()=>activePublisherPair();
+export function linkedStreakPets(role,settings){
+ if(settings?.demo||settings?.discreet||window.LoomAndroid&&!nativePartnerSupported())return null;
+ return createPetSync({role,getPair:role==='owner'?activePublisherPair:()=>parseCode(get(readerKey)),exchange});
+}
 export function linkedDailyQuiz(role,settings,p=activePublisherPair()){
  if(!p||settings?.demo||settings?.discreet)return null;
  async function authorized(){
@@ -532,7 +538,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   if(page==='Tools'&&personalTools){
    const cards=mountTools({node:el,add,button:btn,partner:true,openMeditation:personalTools.openMeditation,
-    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,
+    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,openPets:personalTools.openPets,
     openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openStore:()=>switchPage('Store'),
     openSettings:()=>switchPage('Settings')});
    stopTools=cards.stop;root.append(cards.root);return;
