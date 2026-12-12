@@ -16,10 +16,9 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  root.setAttribute('aria-labelledby',title.id);
  const headline=add(node('header',null,'partner-date-header'),art,add(node('div'),
   node('p','YOUR LOOM','eyebrow'),title,tagLine));
- const plan=button('Plan with Loom',()=>edit(null,{planning:true}));plan.disabled=true;
  const addDate=primary('Add a date',()=>edit());addDate.disabled=true;
  const toolsBack=backArrow(button,back,'Back to Tools');
- const dock=add(node('div',null,'partner-date-dock'),plan,addDate);
+ const dock=add(node('div',null,'partner-date-dock'),addDate);
  dock.setAttribute('role','group');dock.setAttribute('aria-label','Date planner actions');
  root.append(add(node('div',null,'partner-date-top'),toolsBack),headline,privacy,live,area,dock);
  let entries=[],active=true,busy=false,invite=null,inviteId=null;
@@ -34,7 +33,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  function openInvite(item){
   if(busy)return;
   dock.hidden=true;area.replaceChildren();inviteId=item.id;
-  invite=mountDateInvite(area,{title:item.title,date:item.occurrence,onClose:closeInvite,codec:()=>import('./loom-invite-gif.js').then(()=>globalThis.LoomGif)});
+  invite=mountDateInvite(area,{title:item.title,date:item.occurrence,initialTime:item.time,initialPlace:item.place,onClose:closeInvite,codec:()=>import('./loom-invite-gif.js').then(()=>globalThis.LoomGif)});
   invite.root.querySelector('h2').tabIndex=-1;invite.root.querySelector('h2').focus();
  }
  const focus=x=>x?.focus({preventScroll:true});
@@ -45,6 +44,8 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   const form=node('form',null,'partner-date-editor');
   const titleInput=Object.assign(node('input'),{name:'title',type:'text',maxLength:80,required:true,value:item?.title||idea?.title||'',placeholder:'Dinner by the sea'});
   const day=Object.assign(node('input'),{name:'day',type:'date',min:'1900-01-01',max:'9999-12-31',required:true,value:item?.day||idea?.day||today()});
+  const time=Object.assign(node('input'),{name:'time',type:'time',value:item?.time||idea?.time||''});
+  const place=Object.assign(node('input'),{name:'place',type:'text',maxLength:120,value:item?.place||idea?.place||'',placeholder:'A venue or meeting spot'});
   const kind=Object.assign(node('select'),{name:'kind'});
   for(const [key,label] of Object.entries(partnerDateKinds))kind.append(Object.assign(node('option',label),{value:key}));
   kind.value=item?.kind||'date';
@@ -60,8 +61,8 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   const done=Object.assign(node('button',item?'Save changes':'Save date','primary'),{type:'submit'});
   const cancel=button('Cancel',()=>{render();focus(item?findEdit(item.id):addDate)});
   form.append(node('h2',item?'Edit date':'Add a date'),labeled('Title',titleInput),
-   add(node('div',null,'partner-date-fields'),labeled('Date',day),labeled('Type',kind)),
-   labeled('Repeat',repeat),repeatHint,labeled('Note (optional)',note),
+   add(node('div',null,'partner-date-fields'),labeled('Date',day),labeled('Time (optional)',time)),
+   labeled('Place (optional)',place),labeled('Type',kind),labeled('Repeat',repeat),repeatHint,labeled('Note (optional)',note),
    add(node('div',null,'partner-date-actions'),cancel,done));
   form.insertBefore(node('p',privateOnly?'Saved on this device only.':'This date and its note are shared with your linked partner.','muted'),form.children[1]);
   if(idea?.planning){
@@ -79,7 +80,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
    busy=true;done.disabled=cancel.disabled=true;live.textContent='';
    const id=item?.id;
    try{
-    const saved=await save({title:titleInput.value,day:day.value,kind:kind.value,note:note.value,repeat:repeat.value},id,{scope,privateOnly});
+    const saved=await save({title:titleInput.value,day:day.value,time:time.value,place:place.value,kind:kind.value,note:note.value,repeat:repeat.value},id,{scope,privateOnly});
     if(!active)return;
     entries=saved;render();google?.update(sharedEntries(),true);live.textContent=id?'Changes saved.':'Date saved.';
     focus(id?findEdit(id):addDate);
@@ -117,7 +118,8 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   if(countdown)badge.append(node('span',countdown,'partner-date-countdown'));
   const time=Object.assign(node('time',formatPartnerDate(item.occurrence)),{dateTime:item.occurrence});
   const card=add(node('li',null,'partner-date-card'),badge,node('h3',item.title),
-   add(node('div',null,'partner-date-time'),time,...(repeat!=='none'?[node('span',partnerDateRepeatLabels[repeat],'muted')]:[])));
+   add(node('div',null,'partner-date-time'),time,item.time&&node('span',item.time,'muted'),...(repeat!=='none'?[node('span',partnerDateRepeatLabels[repeat],'muted')]:[])));
+  if(item.place)card.append(node('p',item.place,'partner-date-note'));
   if(item.note)card.append(node('p',item.note,'partner-date-note'));
   const inviteButton=button('Make invitation',()=>openInvite(item));inviteButton.dataset.inviteDate=item.id;
   card.append(add(node('div',null,'partner-date-actions'),inviteButton,editButton,removeButton));return card;
@@ -148,7 +150,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  describeMode();area.replaceChildren();live.textContent='Loading your dates…';
  read().then(value=>{
   if(!active)return;
-  entries=value;live.textContent='';plan.disabled=addDate.disabled=false;render();if(draft){const idea=draft;draft=null;edit(null,idea);}
+  entries=value;live.textContent='';addDate.disabled=false;render();if(draft){const idea=draft;draft=null;edit(null,idea);}
  }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
  }
  load();

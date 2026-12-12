@@ -1,9 +1,11 @@
 import {backArrow,floralIcon} from './floral-icons.js';
+import {dateKey,pretty} from './model.js';
+import {datePlanningRequest,datePlanChoices,planPrompts,planningSteps,resolvePlanDetail,plannedDate} from './loom-date-planning.js';
 import {searchLoomGuides} from './loom-guide-search.js';
 
 // This partner conversation runs on the device. Only explicitly shared data
 // reaches it; input is never written to logs or sent to a provider.
-export function mountAskEmber({node,add,button,avatar,onAction,readContext,preview}){
+export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveDatePlan,preview}){
  const dialog=node('dialog',null,'loom-chat partner-ember-chat');
  dialog.setAttribute('aria-labelledby','partner-ember-title');
  const thread=node('div',null,'loom-chat-reflection-thread');
@@ -35,7 +37,7 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,previ
  };
  const go=(label,id,detail)=>button(label,()=>{if(onAction(id,detail)!==false)dialog.close()},'quiet loom-chat-choice');
  actions.append(go('Log my energy','energy'),go('See shared insights','Insights'),go('Browse guides','Guides'),go('Open my private journal','Journal'));
- if(!preview)actions.append(go('Plan a date night','plan'),go('Log a date night','log'));
+ if(!preview)actions.append(go('Log a date night','log'));
  let opener=null;
  const open=(element)=>{if(dialog.open)return;opener=element?.focus?element:document.activeElement;dialog.showModal();close.focus()};
  dialog.addEventListener('close',()=>{if(opener?.isConnected&&!opener.hidden)opener.focus({preventScroll:true})});
@@ -45,9 +47,57 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,previ
   if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
  });
  append('Hey, I’m Ember. Ask what your partner shared, find a guide, or tell me what you’d like help with.');
+ let draft=null,step=null,picker=null,editing=false,savingDate=false;
+ const cancelDate=()=>{
+  draft=null;picker?.remove();picker=null;append('No date was saved.');
+ };
+ function planReply(value,echo=true){
+  if(!draft||savingDate)return;
+  if(/^(?:cancel|never mind|nevermind|stop)[.!?]?$/iu.test(value)){cancelDate();return}
+  if(!step){append('Use Save shared plan or choose a detail to change.');return;}
+  let finalValue;
+  try{finalValue=['place','time'].includes(step)&&/^(?:decide later|skip|not sure yet)[.!?]?$/iu.test(value)?'':resolvePlanDetail(step,value,dateKey());}
+  catch(problem){append(problem.message);drawPlan(false);return}
+  if(echo)append(value,'is-you');draft[step]=finalValue;
+  const next=planningSteps.indexOf(step)+1;step=editing?null:planningSteps[next]||null;
+  if(step==='day'&&draft.day)step='time';
+  editing=false;drawPlan();
+ }
+ function drawPlan(prompt=true){
+  picker?.remove();
+  const cancel=button('Cancel plan',cancelDate);
+  if(step){
+   if(prompt)append(planPrompts[step]);
+   picker=add(node('div',null,'loom-chat-choices'),...datePlanChoices(step,draft.title).map(x=>button(x,()=>planReply(x))),cancel);
+  }else{
+   append('Does this look right? This plan will be shared with your linked partner when you save.');
+   picker=node('div',null,'loom-date-plan-review');
+   const values={title:draft.title,place:draft.place||'Decide later',day:pretty(draft.day,{weekday:'short',month:'short',day:'numeric'}),time:draft.time||'Decide later'};
+   const labels={title:'Date idea',place:'Place',day:'Date',time:'Time'};
+   for(const key of planningSteps)picker.append(add(node('div',null,'loom-date-plan-detail'),
+    add(node('span'),node('small',labels[key],'eyebrow'),node('strong',values[key])),
+    button('Edit '+labels[key].toLowerCase(),()=>{step=key;editing=true;drawPlan()})));
+   const status=node('p',null,'error');status.setAttribute('role','alert');
+   const save=button('Save shared plan',async()=>{
+    if(savingDate)return;savingDate=true;
+    const controls=[...picker.querySelectorAll('button'),send,close];for(const control of controls)control.disabled=true;
+    try{await saveDatePlan(plannedDate(draft));draft=null;picker?.remove();picker=null;append('Date saved. You can find it in Tools, under Partner dates.');}
+    catch(problem){status.textContent=problem.message||'Could not save this date.';}
+    finally{savingDate=false;for(const control of controls)control.disabled=false}
+   },'primary');
+   picker.append(add(node('div',null,'loom-chat-choices'),cancel,save),status);
+  }
+  thread.append(picker);
+ }
  form.addEventListener('submit',event=>{
-  event.preventDefault();const text=input.value.trim();if(!text)return;
+  event.preventDefault();const text=input.value.trim();if(!text||savingDate)return;
   input.value='';append(text,'is-you');
+  if(draft){planReply(text,false);return;}
+  const request=saveDatePlan&&datePlanningRequest(text,dateKey());
+  if(request){
+   draft=request;if(draft.day<dateKey())draft.day='';
+   step=!draft.title?'title':!draft.place?'place':!draft.day?'day':'time';editing=false;drawPlan();return;
+  }
   const {mine,theirs,period,cycleDay,tip}=readContext(),q=text.toLowerCase();
   if(/\b(?:their|partner|she|he)\b/u.test(q)&&/\b(?:journal|mood|memory|notes)\b/u.test(q))append("I can’t see your partner’s mood, journal, or private notes.");
   else if(/\b(?:energy|tired|exhausted)\b/u.test(q)){
@@ -58,10 +108,9 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,previ
   }else if(/\b(?:support|help|what can i do)\b/u.test(q)&&!/\b(?:find|guide)\b/u.test(q))append(tip);
   else if(/\b(?:period|cycle)\b/u.test(q)&&/\b(?:today|partner|cycle day)\b/u.test(q))
    append(period?'Your partner logged a period for today.'+ (cycleDay?' It’s cycle day '+cycleDay+'.':''):cycleDay?'Your partner shared cycle day '+cycleDay+'.':'Your partner hasn’t shared a cycle update for today.');
-  else if(/\b(?:plan|log|record)\b/u.test(q)&&/\bdate(?: night)?\b/u.test(q)&&!preview){
-   const log=/\b(?:log|record)\b/u.test(q);
-   append(log?'You can add that to your shared dates.':'Let’s start a date plan. You can review it before saving.');
-   thread.append(go(log?'Log a date night':'Plan a date night',log?'log':'plan'));
+  else if(/\b(?:log|record)\b/u.test(q)&&/\bdate(?: night)?\b/u.test(q)&&!preview){
+   append('You can add that to your shared dates.');
+   thread.append(go('Log a date night','log'));
   }else {
    const matches=searchLoomGuides(text).slice(0,3);
    if(matches.length){

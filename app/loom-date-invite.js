@@ -99,10 +99,10 @@ export function inviteCanvas(context,art,data,palette,pixel,mapPhoto=null){
   c.drawImage(mapPhoto,Math.round((360-w)/2),detailsY+2+Math.round((184-h)/2),w,h);
  }
 }
-export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite-map?lat='+pin.lat+'&lon='+pin.lon,{signal,cache:'no-store'}),title='',date='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
+export function mountDateInvite(host,{fetchMap=(pin,signal)=>fetch('./api/invite-map?lat='+pin.lat+'&lon='+pin.lon,{signal,cache:'no-store'}),title='',date='',initialTime='',initialPlace='',sample=false,pickArt=defaultArt,fluffyArt=id=>'./assets/'+id+'.webp',codec=()=>globalThis.LoomGif,onClose}={}){
  const wrap=n('section',null,'loom-invite-studio'),mediaQuery=matchMedia('(prefers-reduced-motion: reduce)');
  const heading=n('h2','Make an invitation');
- const titleIn=input(title),day=input(date,10,'date'),time=input(sample?'19:30':'',5,'time'),from=input(sample?'Pia':'',36),venue=input(sample?'Marigold Café':'',110);
+ const titleIn=input(title),day=input(date,10,'date'),time=input(sample?'19:30':initialTime,5,'time'),from=input(sample?'Pia':'',36),venue=input(sample?'Marigold Café':initialPlace,120);
  const dress=input('',64),bring=input('',80);dress.placeholder='e.g. Smart casual';bring.placeholder='e.g. A towel and sunscreen';
  const note=Object.assign(n('textarea'),{maxLength:132,rows:2,value:sample?'Save me the seat next to you.':''});
  const placeLink=input('',1800,'text');placeLink.placeholder='Map link or 4.17550, 73.50930';placeLink.autocapitalize='none';placeLink.spellcheck=false;

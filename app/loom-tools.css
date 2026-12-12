@@ -189,7 +189,7 @@
 .partner-date-dock{
  position:fixed;z-index:5;inset-inline:0;margin-inline:auto;inline-size:min(100% - 28px,548px);
  inset-block-end:calc(73px + env(safe-area-inset-bottom));padding:5px;
- display:grid;grid-template-columns:1fr 1fr;gap:7px;border:1px solid var(--rule);border-radius:23px;
+ display:grid;grid-template-columns:1fr;gap:7px;border:1px solid var(--rule);border-radius:23px;
  background:color-mix(in srgb,var(--white) 92%,transparent);backdrop-filter:blur(12px);
  box-shadow:0 6px 24px #23142626;
 }

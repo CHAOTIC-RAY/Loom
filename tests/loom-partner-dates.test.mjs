@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {datePlanningRequest,planningDay,planningTime,resolvePlanDetail,plannedDate} from '../app/loom-date-planning.js';
 import {createOwnerDateActions,clearPrivateDates} from '../app/loom-private-dates.js';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
 import {datesAccess,encryptPartnerDates,decryptPartnerDates,createPartnerDatesClient} from '../app/loom-partner-dates-client.js';
@@ -137,4 +138,21 @@ test('unlinked dates read, edit and repeat locally, and linking cannot upload th
  visible=true;
  assert.deepEqual(await actions.remove(local.id),[]);
  assert.ok(clearPrivateDates(storage));
+});
+
+test('date planning understands a typed request and validates date, time, and place',()=>{
+ const today='2026-12-12';
+ assert.equal(datePlanningRequest('What is my next period date?',today),null);
+ assert.equal(datePlanningRequest('Help me plan a date tonight',today).day,today);
+ assert.equal(datePlanningRequest('Plan a date: Picnic tomorrow',today).title,'Picnic');
+ assert.equal(planningDay('next Saturday',today),'2026-12-19');
+ assert.equal(planningDay('tomorrow',today),'2026-12-13');
+ assert.equal(planningTime('7:30 PM'),'19:30');
+ assert.equal(planningTime('12 am'),'00:00');
+ assert.equal(planningTime('7'),'');
+ assert.equal(planningTime('24:00'),'');
+ assert.throws(()=>resolvePlanDetail('day','2026-12-11',today),/future/);
+ const item=plannedDate({title:'Dinner',day:today,time:'19:30',place:'Harbor steps'});
+ assert.equal(item.time,'19:30');assert.equal(item.place,'Harbor steps');
+ assert.deepEqual(makePartnerDate(item),item);
 });

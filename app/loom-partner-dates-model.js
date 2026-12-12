@@ -37,9 +37,13 @@ export function makePartnerDate(value){
  if(!Object.hasOwn(labels,kind))throw Error('Choose a date type.');
  if(note.length>240)throw Error('Keep the note to 240 characters or less.');
  if(value.repeat!==undefined&&!Object.hasOwn(partnerDateRepeatLabels,value.repeat))throw Error('Choose a repeat schedule.');
+ const time=typeof value?.time==='string'?value.time.trim():'';
+ const place=typeof value?.place==='string'?value.place.trim():'';
+ if(time&&!/^([01]\d|2[0-3]):[0-5]\d$/u.test(time))throw Error('Choose a valid time.');
+ if(place.length>120||/[\u0000-\u001f\u007f]/u.test(place))throw Error('Keep the place to 120 characters on one line.');
  const repeat=partnerDateRepeat(value);
  // Keep the legacy flag for older versions reading yearly plans.
- return {title,day,kind,note,repeat,yearly:repeat==='yearly'};
+ return {title,day,kind,note,repeat,yearly:repeat==='yearly',...(time?{time}:{}),...(place?{place}:{})};
 }
 export function updatePartnerDates(entries,record,id,makeId){
  const index=id===undefined?-1:entries.findIndex(item=>item.id===id);

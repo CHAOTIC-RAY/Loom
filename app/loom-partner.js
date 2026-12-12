@@ -364,6 +364,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   energyDialog.showModal();
  }
  const {dialog:shortcut,open:openShortcuts}=mountAskEmber({node:el,add,button:btn,avatar:mascot,preview,
+  saveDatePlan:!preview?async record=>{sharedPlans=partnerDateCalendar(await tracker.save(record));}:null,
   readContext:()=>{
    const current=snapshot?.day===stamp()?snapshot:null;
    return {mine:readOwnEnergy(),theirs:current?.energy,period:current?.stage==='period-recorded',cycleDay:current?.cycleDay,

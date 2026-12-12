@@ -7,6 +7,7 @@ import {followupDisclosure,followupsEnabled,followupsCoolingDown,setFollowupsEna
 import {createLoomLoader} from './loom-loader.js';
 import {guidedJournalDraft} from './guided-journal-drafts.js';
 import * as M from './model.js';
+import {datePlanningRequest,datePlanChoices,planPrompts,planningSteps,resolvePlanDetail,plannedDate} from './loom-date-planning.js';
 import {cycleDateKind,cycleMedicationForDates} from './ovulation-estimate.js';
 import {mountMascot,resolveMascotAppearance} from './mascot.js';
 
@@ -95,12 +96,12 @@ export function suggestCheckinLog(input,{isToday=true}={}){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,openNutritionDraft,saveDateMarkers,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,onSettled=()=>{}}=H;
  const manualJournal=startTopic==='journal-manual';
  const journalMode=manualJournal||startTopic==='journal'||startTopic==='journal-guided';
  const isOtherBleeding=()=>Boolean(cycleMedicationForDates(getData(),date)),appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
  let initial=M.periodOn(getData(),date),dateKindChoice=null,journalDraft=null,journalEditing=false,guidedJournal=null,screenRevision=0;
- let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null;
+ let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null,datePlan=null,planStep=null,editingPlan=false,planScope=null;
  const recentTalkReplies=[];
  let current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
@@ -383,9 +384,76 @@ export function launchCheckin(date,H,startTopic){
   if(proposal.key==='pill')pillDate=date;
   ask(proposal.key,0,proposal.values);
  }
+ function startDatePlan(draft){
+  planScope=datePlanning.scope();datePlan={title:'',place:'',day:'',time:'',...draft};
+  if(datePlan.day<M.dateKey())datePlan.day='';
+  editingPlan=false;
+  planStep=!datePlan.title?'title':!datePlan.place?'place':!datePlan.day?'day':'time';
+  showDatePlan();
+ }
+ function cancelDatePlan(){
+  datePlan=null;planStep=null;editingPlan=false;choose('No date was saved. What else is on your mind?');
+ }
+ function datePlanAnswer(value){
+  if(pending||!datePlan)return;
+  if(/^(?:cancel|never mind|nevermind|stop)(?:[.!?])?$/iu.test(value)){cancelDatePlan();return}
+  if(!planStep){replyNotice.textContent='Use Save date or choose a detail to change. Nothing has been saved yet.';return;}
+  let detail;
+  try{
+   detail=['place','time'].includes(planStep)&&/^(?:decide later|skip|not sure yet)[.!?]?$/iu.test(value)?'':resolvePlanDetail(planStep,value,M.dateKey());
+  }catch(validation){replyNotice.textContent=validation.message;replyInput.focus({preventScroll:true});return;}
+  echo(value);datePlan[planStep]=detail;
+  const next=planningSteps.indexOf(planStep)+1;
+  planStep=editingPlan?null:planningSteps[next]||null;
+  if(planStep==='day'&&datePlan.day)planStep='time';
+  editingPlan=false;showDatePlan();
+ }
+ function showDatePlan(){
+  const step=planStep;
+  display(step?planPrompts[step]:'Does this look right?','date-plan');
+  replyHelp.textContent=planScope?'This plan only shares with your linked partner if you save it.':'This plan stays on this device if you save it.';
+  const chip=(value,action=()=>datePlanAnswer(value))=>button(value,action,'talk-tile');
+  const cancel=button('Cancel plan',cancelDatePlan);
+  if(step){
+   replyChips.append(...datePlanChoices(step,datePlan.title).map(x=>chip(x)));
+   if(step==='day'||step==='time'){
+    const picker=Object.assign(node('input'),{type:step==='day'?'date':'time',value:datePlan[step]||''});
+    if(step==='day')picker.min=M.dateKey();
+    const form=add(node('form',null,'talk-form loom-date-plan-picker'),label(step==='day'?'Pick a date':'Pick a time',picker),
+     Object.assign(node('button',step==='day'?'Use this date':'Use this time','quiet'),{type:'submit'}));
+    picker.required=true;
+    form.onsubmit=event=>{event.preventDefault();if(picker.value)datePlanAnswer(picker.value)};
+    answers.append(form);
+   }
+   footer.append(cancel);return;
+  }
+  const values={title:datePlan.title,place:datePlan.place||'Decide later',day:M.pretty(datePlan.day,{weekday:'long',month:'short',day:'numeric'}),time:datePlan.time||'Decide later'};
+  const labels={title:'Date idea',place:'Place',day:'Date',time:'Time'};
+  const review=node('div',null,'loom-date-plan-review');
+  for(const key of planningSteps){
+   const editDetail=button('Edit '+labels[key].toLowerCase(),()=>{planStep=key;editingPlan=true;showDatePlan()});
+   review.append(add(node('div',null,'loom-date-plan-detail'),add(node('span'),node('small',labels[key],'eyebrow'),node('strong',values[key])),editDetail));
+  }
+  answers.append(review);
+  const savePlan=primary(planScope?'Save shared plan':'Save date',async()=>{
+   if(pending)return;
+   pending=true;closeButton.disabled=savePlan.disabled=cancel.disabled=true;scene.setAttribute('aria-busy','true');
+   try{
+    await datePlanning.save(plannedDate(datePlan),planScope);
+    if(!scene.isConnected)return;
+    datePlan=null;planStep=null;display('Date saved. You can find it in Tools, under Partner dates.','date-plan-saved');
+    replyDock.hidden=true;scene.classList.remove('has-reply');footer.append(primary('Done',close));
+   }catch(problem){error.textContent=problem.message||'Could not save this date.'}
+   finally{pending=false;closeButton.disabled=savePlan.disabled=cancel.disabled=false;scene.setAttribute('aria-busy','false');onSettled()}
+  });
+  footer.append(cancel,savePlan);
+ }
  async function handleReply(line){
   const intent=reflectionIntent(line);
   if(intent==='urgent'||intent==='clinical'){casual(line);return;}
+  if(replyTopic==='date-plan'){datePlanAnswer(line);return;}
+  const request=datePlanning&&!journalMode?datePlanningRequest(line,M.dateKey()):null;
+  if(request){echo(line);startDatePlan(request);return;}
   if(pendingLog){
    const answer=normalizeReply(line).replace(/,\s*/gu,' ');
    if((pendingLog.key==='food'&&acceptsNutritionDraft(line))||/^(?:yes(?: please| log it| review)?|yeah(?: please)?|sure|review(?: log)?|log it)$/u.test(answer)){reviewLog(pendingLog,line);return;}
@@ -429,10 +497,11 @@ export function launchCheckin(date,H,startTopic){
  }
  function display(prompt,key='home'){
   pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  meta.textContent=key.startsWith('date-plan')?'Date planning · Review before saving':M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device';
   replyTopic=key;replyDock.hidden=journalMode||key==='notes'||key==='calendar';
   replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';
   scene.classList.toggle('has-reply',!replyDock.hidden);
-  scene.classList.toggle('quick-checkin',key==='home'||key==='talk');
+  scene.classList.toggle('quick-checkin',key==='home'||key==='talk'||key==='date-plan');
   question.textContent=prompt;question.dataset.replySource=prompt?'local':'';activeMessage.style.display=prompt?'':'none';replyChips.replaceChildren();answers.replaceChildren();footer.replaceChildren();error.textContent='';replyNotice.textContent='';
   answers.className='talk-answers';
   if(scene.isConnected){updateMascot();if(prompt){question.focus({preventScroll:true});choiceMotion(question);}
@@ -599,7 +668,7 @@ export function launchCheckin(date,H,startTopic){
  const events=new AbortController();
  const startGuided=startTopic==='journal-guided';
  if(startGuided)display('Opening Write with Pia…','notes');
- else if(journalMode)journalComposer(undefined,manualJournal);else if(startTopic)ask(startTopic);else choose();
+ else if(journalMode)journalComposer(undefined,manualJournal);else if(startTopic==='date-plan'&&datePlanning)startDatePlan(datePlanning.initial||{});else if(startTopic)ask(startTopic);else choose();
  main.append(scene);
  if(startGuided)void openGuidedJournal(null,()=>journalComposer(undefined,true),()=>journalComposer(undefined,true),'Write on my own');
  const release=mountMascot(stage,()=>mood,reduce,{getSkin:()=>skin});

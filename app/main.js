@@ -187,6 +187,7 @@ let partnerDateDraft=null, partnerDateDays=partnerDateCalendar([]), partnerDateP
 function openPartnerDateDraft(draft){
  if(!partnerDatesVisible(data?.settings))return;
  if(route==='Ask'&&chatState){keepLoomChatDraft(chatState);}
+ if(draft.planning){checkin(today(),'date-plan',draft);return;}
  partnerDateDraft=draft;page('PartnerDates');
 }
 async function syncPartnerDateMarkers(){
@@ -455,7 +456,7 @@ function periodEditor(p,date=today()){const now=today();formSheet('CALENDAR',p?'
   if(p)f.append(button(cycleMedicationForDates(data,date)?'Log separate bleeding':'Log a separate period',()=>periodEditor(null,''),'quiet'),button('Remove dates…',()=>confirmSheet('Remove these dates?', 'This removes only this date range. Check-ins and pill entries stay.',()=>save(x=>x.periods=x.periods.filter(s=>s.id!==p.id),'Dates removed',{close:true})),'danger'));
  })}
 let checkinState=null,checkinSequence=0;
-function checkin(date,topic){
+function checkin(date,topic,initialPlan=null){
  if(route==='Checkin'){
   if(checkinState?.minimized){
    if(checkinState.date===date&&checkinState.topic===topic){checkinState.minimized=false;layoutCheckin();main.querySelector('#talk-question')?.focus({preventScroll:true});}
@@ -464,7 +465,7 @@ function checkin(date,topic){
   return;
  }
  const trigger=sheet.open?modalReturn:document.activeElement;
- checkinState={date,topic,from:route,trigger,scrollY:window.scrollY,token:++checkinSequence};
+ checkinState={date,topic,initialPlan,from:route,trigger,scrollY:window.scrollY,token:++checkinSequence};
  try{window.history.pushState({...window.history.state,loomCheckin:checkinState.token},'');}catch{}
  page('Checkin',true);
  if(loomDesktop.matches)window.scrollTo(0,checkinState.scrollY);
@@ -535,7 +536,14 @@ function showCheckin(){
  const expand=chatIcon('Expand check-in','expand',()=>{state.expanded=!state.expanded;layoutCheckin();if(!state.expanded)window.scrollTo(0,state.scrollY);});expand.classList.add('loom-checkin-size');
  const controls=add(node('div',null,'loom-checkin-controls'),expand);
  layoutCheckin();
- disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,openNutritionDraft,saveDateMarkers:async (date,marks)=>{data=await saveCalendarMarks(date,marks);void syncPartnerSharing(data)},
+ disposeCheckin=launchCheckin(state.date,{main:panel,sheet,node,button,primary,add,save,field,label,getData:()=>data,confirmSheet,packEditor,controls,openMeditation,openNutritionDraft,datePlanning:(state.from==='Today'||state.topic==='date-plan')&&partnerDatesVisible(data.settings)?{
+   initial:state.initialPlan,scope:()=>ownerPartnerDates(()=>data?.settings).pairScope(),
+   save:async(record,scope)=>{
+    if(!data||!partnerDatesVisible(data.settings))throw Error('Date planning isn’t available in this view.');
+    const saved=await ownerPartnerDates(()=>data?.settings).save(record,undefined,{scope,privateOnly:!scope});
+    partnerDateDays=partnerDateCalendar(saved);
+   }
+  }:null,saveDateMarkers:async (date,marks)=>{data=await saveCalendarMarks(date,marks);void syncPartnerSharing(data)},
   onExit:exitCheckin,onSettled:()=>{if(checkinState===state&&state.returnWhenReady)returnFromCheckin()}},state.topic);
  layoutCheckin();
  panel.addEventListener('keydown',e=>{
