@@ -77,7 +77,7 @@ try{
  await wait(()=>shown('#sheet .quiet-games-choice'));
  assert.equal(await js('window.loomBack()'),true);
  await wait(()=>js('!document.querySelector("#sheet").open'));
- for(const level of [0,8,20]){
+ for(const level of [0,1,2,8,20]){
   await js('localStorage.setItem("loom-puzzle-level-v1:balls",'+JSON.stringify(String(level))+')');
   await click('[data-tool=play]');await wait(()=>shown("#sheet .quiet-games-choice"));await openBallSort();
   const sizes=[[280,520],[320,568],[360,640],[393,852],[568,320],[667,375],[1024,768]];
@@ -89,5 +89,5 @@ try{
   }
   assert.equal(await js('window.loomBack()'),true);assert.equal(await js('window.loomBack()'),true);
  }
- console.log('Ball Sort: tap, undo, restart, solve, advance, history, Android back handler, and 21 layout checks passed.');
+ console.log('Ball Sort: tap, undo, restart, solve, advance, history, Android back handler, and 35 layout checks passed.');
 }finally{ws?.close();chrome.kill();server.kill()}

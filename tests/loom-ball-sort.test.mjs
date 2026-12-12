@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ballSortSolved,makeBallSort,moveBall,tubeCapacity} from '../app/loom-ball-sort.js';
+import {ballSortMoveFloor,ballSortSolved,makeBallSort,moveBall,tubeCapacity} from '../app/loom-ball-sort.js';
 
 test('Ball Sort moves only the top ball, never into a full or non-matching tube',()=>{
  const board=[[0,1],[1,1,1],[],[2,2,2,2],[2]];
@@ -30,8 +30,10 @@ test('Every tested level is scrambled, deterministic, and comes with a legal sol
   assert.ok(ballSortSolved(next),'Solution did not finish level '+level);
  }
 });
-test('Difficulty increases from three to six colors and later levels have varied layouts',()=>{
- assert.deepEqual([0,3,7,14].map(level=>makeBallSort(level).board.length),[5,6,7,8]);
+test('Ball Sort keeps the tutorial, then ramps up and varies later layouts',()=>{
+ assert.deepEqual([0,1,2,5].map(level=>makeBallSort(level).board.length),[5,6,7,8]);
+ assert.deepEqual(makeBallSort(0).board,[[0,0],[1,1,2],[2,2,2,1],[],[0,0,1]]);
+ for(const [round,min] of [[1,8],[2,10],[3,10],[4,10],[5,12]])assert.ok(ballSortMoveFloor(makeBallSort(round).board)>=min, 'Level '+(round+1)+' should demand more moves');
  const layouts=new Set(Array.from({length:80},(_,i)=>JSON.stringify(makeBallSort(i+60).board)));
  assert.ok(layouts.size>70);
 });

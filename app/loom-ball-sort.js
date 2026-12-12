@@ -16,14 +16,41 @@ export function moveBall(board,from,to){
 const complete=tube=>tube.length===tubeCapacity&&tube.every(color=>color===tube[0]);
 export const ballSortSolved=board=>board.every(tube=>!tube.length||complete(tube));
 
+// Every ball above a tube's original bottom run must move at least once.
+export function ballSortMoveFloor(board){
+ const longest=[];
+ let balls=0;
+ for(const tube of board){
+  if(!tube.length)continue;
+  const split=tube.findIndex(ball=>ball!==tube[0]);
+  const run=split<0?tube.length:split;
+  // Only one tube starting with this color can keep its bottom run.
+  longest[tube[0]]=Math.max(longest[tube[0]]??0,run);
+  balls+=tube.length;
+ }
+ return balls-longest.reduce((sum,run)=>sum+run,0);
+}
+
 export function makeBallSort(round=0){
  round=safeRound(round);
- const count=round<3?3:round<7?4:round<14?5:6;
+ const count=round===0?3:round===1?4:round<5?5:6;
  const random=gameRandom(round,0x51b8a11);
+ if(round===0)return scramble(count,6,random);
+ const target=count===4?10:count===5?13:15+Number(round>=15);
+ let best=null,bestFloor=-1;
+ for(let attempt=0;attempt<32;attempt++){
+  const candidate=scramble(count,36,random);
+  const floor=ballSortMoveFloor(candidate.board);
+  if(floor>bestFloor){best=candidate;bestFloor=floor}
+  if(floor>=target)return candidate;
+ }
+ return best;
+}
+
+function scramble(count,steps,random){
  let board=Array.from({length:count+2},(_,i)=>i<count?Array(tubeCapacity).fill(i):[]);
  const signature=tubes=>tubes.map(t=>t.join('')).sort().join('|');
  const visited=new Set([signature(board)]),solution=[];
- const steps=round===0?6:Math.min(10+round*2,42);
  for(let i=0;i<steps;i++){
   const options=[];
   for(let from=0;from<board.length;from++){
