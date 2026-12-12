@@ -19,3 +19,9 @@
 .loom-quiz-preview{box-sizing:border-box;inline-size:100%;resize:vertical;min-block-size:5rem;padding:8px;color:inherit;background:transparent;border:1px solid var(--rule,currentColor);border-radius:12px}
 .loom-quiz-sr{position:absolute;clip-path:inset(50%);inline-size:1px;block-size:1px;overflow:hidden;white-space:nowrap}
 @media(max-width:360px){.loom-couples-quiz{padding:12px}}
+
+.loom-daily-couples-quiz form,.loom-quiz-result{display:grid;gap:10px}
+.loom-daily-couples-quiz form .field{margin:0}
+.loom-daily-couples-quiz form>.primary{justify-self:end}
+.loom-quiz-result{gap:4px;padding:12px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
+.loom-quiz-result h3{margin:0;font-size:.88rem;color:var(--quiet)}

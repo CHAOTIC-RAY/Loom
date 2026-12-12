@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {newShare,encryptUpdate} from '../app/partner-crypto.js';
+import {datesAccess} from '../app/loom-partner-dates-client.js';
+import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 import {spawn} from 'node:child_process';
 import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
@@ -15,7 +18,16 @@ try{
  const t=await until(async()=>{const l=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return l.find(x=>x.type==='page')},'No browser target');
  cdp=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,x)=>{cdp.onopen=r;cdp.onerror=x});
  let id=0;const pending=new Map(), errors=[];
- cdp.onmessage=e=>{const d=JSON.parse(e.data);if(d.id){const h=pending.get(d.id);pending.delete(d.id);if(d.error)h.reject(Error(d.error.message));else h.resolve(d.result)}else if(d.method==='Runtime.exceptionThrown')errors.push(d.params.exceptionDetails.text)};
+ cdp.onmessage=e=>{const d=JSON.parse(e.data);if(d.id){const h=pending.get(d.id);pending.delete(d.id);if(d.error)h.reject(Error(d.error.message));else h.resolve(d.result)}else if(d.method==='Runtime.exceptionThrown')errors.push(d.params.exceptionDetails.text);
+ else if(d.method==='Fetch.requestPaused'){
+  const {requestId,request}=d.params;
+  void api(JSON.parse(request.postData)).then(async res=>send('Fetch.fulfillRequest',{requestId,responseCode:res.status,
+    responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(await res.text()).toString('base64')})).catch(error=>errors.push(error.message));
+ }};
+ const records=new Map(),storage={get:k=>records.get(k),put:(k,v)=>records.set(k,v),setAlarm:()=>{},deleteAll:()=>records.clear()};
+ const relay=new PartnerShare({storage,blockConcurrencyWhile:fn=>fn()});
+ const serverEnv={LOOM_PARTNER_RATE:{limit:async()=>({success:true})},LOOM_PARTNER_SHARE:{idFromName:x=>x,get:()=>relay}};
+ async function api(payload){return handlePartnerShare(new Request(url+'api/partner-share',{method:'POST',headers:{Origin:new URL(url).origin,'Content-Type':'application/json'},body:JSON.stringify(payload)}),serverEnv)}
  const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++id,{resolve,reject});cdp.send(JSON.stringify({id,method,params}))});
  const evalJs=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
 
@@ -41,6 +53,10 @@ try{
  await textButton('Partner sharing');await ready('Partner');await textButton('Preview partner mode');await ready('PartnerToday');
  const visibleVelvet=async(sel)=>until(()=>evalJs('document.querySelector('+JSON.stringify(sel)+')?.dataset.rendered==="velvet" && !document.querySelector('+JSON.stringify(sel+' canvas')+').hidden'),'Velvet Bud did not render: '+sel);
  await visibleVelvet(dock);
+ for(const width of [320,390]){
+  await metrics(width,760,true);
+  assert.ok(await evalJs('(()=>{const boxes=[...document.querySelectorAll(".partner-today-view > :is(.partner-energy-card,.loom-daily-insight,.loom-couples-quiz-card)")].map(x=>x.getBoundingClientRect());return boxes.length===3&&boxes.every(x=>Math.abs(x.left-boxes[0].left)<1&&Math.abs(x.right-boxes[0].right)<1)&&boxes.slice(1).every((x,i)=>x.top-boxes[i].bottom>=11)&&document.documentElement.scrollWidth<=innerWidth})()'));
+ }
  assert.equal(await evalJs('document.querySelector("#tabs [data-tab=Today]").getAttribute("aria-label")'),'Today, ask Ember');
  await click('#tabs [data-tab=Today]');
  assert.equal(await evalJs('document.querySelector(".partner-ember-chat[open] h1").textContent'),'Ask Ember');
@@ -85,6 +101,53 @@ try{
  await metrics(390,844,true);await click('[data-tab=Today]');await ready('Today');
  assert.match(await evalJs('document.querySelector("#tabs img.loom-center-art").src'),/peony\.webp/);
  assert.equal(await evalJs('document.documentElement.hasAttribute("data-loom-partner")'),false);
+ const pair=newShare(),access=await datesAccess(pair),day=new Date().toISOString().slice(0,10),{owner,slot,key}=pair;
+ await api({action:'publish',slot,owner,protocol:2,...await encryptUpdate(pair,{v:2,day,cycleDay:2,stage:'period-recorded',energy:'Low'})});
+ await api({action:'dates-init',slot,owner,ciphertext:access});
+ await send('Fetch.enable',{patterns:[{urlPattern:url+'api/partner-share'}]});
+ await evalJs(`(async()=>{const {mountDailyCouplesQuiz}=await import('/loom-daily-couples-quiz.js');
+  const add=(p,...els)=>{p.append(...els);return p};
+  const node=(t,s,c)=>{const n=document.createElement(t);if(s)n.textContent=s;if(c)n.className=c;return n};
+  const button=(s,fn,c)=>Object.assign(node('button',s,c),{type:'button',onclick:fn});
+  const pair=${JSON.stringify({slot,key})},root=node('div');
+  root.id='quiz-qa-fixture';document.body.append(root);
+  for(const [role,auth] of Object.entries(${JSON.stringify({owner,partner:access})})){
+   const req=async (action,extra={})=>{
+    const r=await fetch('/api/partner-share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,slot:pair.slot,owner:auth,...extra})});
+    if(!r.ok)throw Error('Relay '+r.status);return r.json();
+   };
+   const app=mountDailyCouplesQuiz({node,add,button,pair,role,read:()=>req('quiz-read'),
+    submit:(day,packet)=>req('quiz-submit',{iv:packet.iv,ciphertext:day+'.'+packet.ciphertext})});
+   app.id='quiz-'+role;root.append(app);
+  }
+ })()`);
+ const quizOpen=async role=>{
+  await click('#quiz-'+role+' > button');
+  return until(()=>evalJs('document.querySelector("#quiz-'+role+' dialog[open] form")&&document.querySelector("#quiz-'+role+' dialog h2").textContent'),'Daily quiz did not load');
+ };
+ async function answer(role,i,reason){
+  await evalJs(`(()=>{const f=document.querySelector('#quiz-${role} form');f.querySelectorAll('input')[${i}].click();f.querySelector('textarea').value=${JSON.stringify(reason)};f.requestSubmit()})()`);
+ }
+ async function quizClose(role){await click('#quiz-'+role+' .loom-quiz-close');}
+ const question=await quizOpen('owner');
+ await answer('owner',0,'I would like a quiet moment.');
+ await until(()=>evalJs('document.querySelector("#quiz-owner dialog").textContent.includes("Your answer is in")'),'Waiting screen not shown');
+ assert.equal(await evalJs('document.querySelectorAll("#quiz-owner .loom-quiz-result").length'),0);
+ await quizClose('owner');
+ assert.equal(await quizOpen('partner'),question);
+ assert.equal(await evalJs('document.querySelector("#quiz-partner dialog").textContent.includes("I would like a quiet moment")'),false);
+ await answer('partner',1,'That sounds like us.');
+ await until(()=>evalJs('document.querySelector("#quiz-partner dialog").textContent.includes("I would like a quiet moment")'),'Partner reveal not shown');
+ await quizClose('partner');
+ await click('#quiz-owner > button');
+ try{
+  await until(()=>evalJs('document.querySelector("#quiz-owner dialog").textContent.includes("That sounds like us")'),'Owner reveal not shown');
+ }catch(error){
+  console.error(await evalJs('JSON.stringify([...document.querySelectorAll("#quiz-qa-fixture dialog")].map(d=>({open:d.open,txt:d.textContent})))'));
+  throw error;
+ }
+ await quizClose('owner');
+ await send('Fetch.disable');
  assert.deepEqual(errors,[]);
- console.log('Chrome verified Partner red palette, live Velvet Bud, all six expressions, reduced motion and unchanged main Peony.');
+ console.log('Chrome verified the Ember UI, spaced Partner cards, energy log/cancel, shared guide layouts, and both daily quiz reveals through the actual relay.');
 }finally{cdp?.close();chrome.kill();server.kill();}

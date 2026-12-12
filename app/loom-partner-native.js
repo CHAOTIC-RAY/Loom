@@ -20,7 +20,7 @@ function nativeRequest(action,slot,owner='',iv='',ciphertext='',resumeOnly=false
   const id=crypto.randomUUID();
   const cancel=()=>{pending.delete(id);clearTimeout(timer);no(failure())};
   const timer=setTimeout(cancel,deadline);
-  pending.set(id,{ok,no,timer,cap:action==='photos-read'?262678:action.startsWith('dates-')?61024:2048});
+  pending.set(id,{ok,no,timer,cap:action==='photos-read'?262678:action.startsWith('dates-')?61024:action.startsWith('quiz-')?4096:2048});
   try{if(window.LoomAndroid.requestPartnerShare(id,action,slot,owner,iv,ciphertext,resumeOnly)!==true)cancel()}
   catch{cancel()}
  });

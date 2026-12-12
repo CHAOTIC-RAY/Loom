@@ -53,6 +53,9 @@ final class LoomPartnerTransport {
     return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
    case "photos-send":return exact(owner,43)&&exact(iv,16)&&photoWrite(ciphertext)&&!resumeOnly;
 
+   case "quiz-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "quiz-submit":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=1035&&
+    ciphertext.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[A-Za-z0-9_-]{24,1024}")&&!resumeOnly;
    case "energy-read":case "energy-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "energy-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=640&&ciphertext.matches("[A-Za-z0-9_-]{24,640}")&&!resumeOnly;
    case "dates-markers-read":case "dates-markers-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
@@ -103,7 +106,7 @@ final class LoomPartnerTransport {
    if("photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
     body+=",\"ciphertext\":\""+ciphertext+"\"";
    if("photos-send".equals(action))body+=",\"iv\":\""+iv+"\"";
-   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:action.startsWith("dates-")?61024:MAX_RESPONSE_BYTES;
+   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:action.startsWith("dates-")?61024:action.startsWith("quiz-")?4096:MAX_RESPONSE_BYTES;
    byte[] bytes=(body+"}").getBytes(StandardCharsets.UTF_8);
    conn.setFixedLengthStreamingMode(bytes.length);
    try(OutputStream out=conn.getOutputStream()){out.write(bytes);}

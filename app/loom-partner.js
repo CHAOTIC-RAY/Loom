@@ -3,6 +3,7 @@ import {createDailyInsightReminder} from './loom-daily-insight-reminder.js';
 import {sharedCalendarView} from './loom-shared-calendar-ui.js';
 import {partnerDateCalendar} from './loom-partner-dates-model.js';
 import {partnerDailyInsight,renderDailyInsight} from './loom-daily-insight.js';
+import {mountDailyCouplesQuiz} from './loom-daily-couples-quiz.js';
 import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {makePartnerMemoryRuntime,mountPartnerMemories} from './loom-partner-memories.js';
@@ -38,7 +39,7 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
- const owner=action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
+ const owner=action.startsWith('quiz-')?(p.owner||p.access):action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
  if(window.LoomAndroid){
   ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
@@ -49,6 +50,7 @@ async function exchange(action,p,fields={}){
   if(response.ok&&response.headers.get('Content-Type')?.includes('application/json'))data=await response.json();
  }
  if(status===412)throw Error('Ask your partner to open Partner dates in Tools to set it up.');
+ if(status===409&&action.startsWith('quiz-'))throw Error('A new question is ready. Close the quiz and reopen it.');
  if(status===409)throw Error('Your partner just changed a date. Try again to save against the latest version.');
  if(status===404){const e=Error('This sharing code has expired or was turned off.');e.code='expired';throw e}
  if(status===429)throw Error('Too many requests. Please try again in a minute.');
@@ -147,6 +149,17 @@ function activePublisherPair(allowPending=false){
  return code&&saved?.slot===code.slot?{...code,owner:saved.owner}:null;
 }
 export const ownerPartnerMemoryPair=()=>activePublisherPair();
+export function linkedDailyQuiz(role,settings,p=activePublisherPair()){
+ if(!p||settings?.demo||settings?.discreet)return null;
+ async function authorized(){
+  const current=role==='owner'?activePublisherPair():parseCode(get(readerKey));
+  if(current?.slot!==p.slot||current?.key!==p.key)throw Error('Your partner link changed. Reopen the quiz.');
+  return role==='owner'?current:{...current,access:await datesAccess(current)};
+ }
+ return mountDailyCouplesQuiz({pair:p,role,node:el,add,button:btn,
+  read:async()=>exchange('quiz-read',await authorized()),
+  submit:async(day,packet)=>exchange('quiz-submit',await authorized(),{iv:packet.iv,ciphertext:day+'.'+packet.ciphertext})});
+}
 function energyCard(mine,theirs,action){
  const tile=(key,title,value)=>add(el('div',null,'partner-energy-value'),el('span',title,'eyebrow'),
   Object.assign(el('strong',value||(key==='mine'?'Not logged':'Not shared')),{id:'partner-energy-'+key}));
@@ -406,6 +419,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   main.dataset.page='Partner'+page;
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
   canLeaveJournal=()=>true;
+  root.classList.toggle('partner-today-view',page==='Today');
   if(page!=='GuideReader')root.append(floating);
   if(preview)root.append(add(el('aside',null,'partner-preview-banner'),
    add(el('div'),el('strong','Partner preview'),el('p','Sample data only. Nothing is shared.','muted')),
@@ -507,12 +521,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     el('h2',cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
     el('p',recorded?'Your partner logged a period for today.':'Shared records don’t predict how someone feels.','muted')));
   if(heroBud)stopHeroBud=attachBud(heroBud);
-  if(!preview)root.append(add(el('div',null,'partner-action-row'),btn('Open shared calendar',()=>switchPage('Insights'))));
   root.append(energyCard(readOwnEnergy(),energy,btn('Log my energy',openEnergy,'primary')));
   root.append(renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
-  root.append(createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview}));
-  root.append(add(el('div',null,'partner-action-row partner-today-links'),btn('Browse guides',()=>switchPage('Guides')),btn('See shared insights',()=>switchPage('Insights')),btn('Open my journal',()=>switchPage('Journal'))));
-  if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh update',()=>load());refresh.disabled=busy;root.append(add(el('div',null,'toolbar'),refresh,live))}
+  root.append(linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview}));
+  if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh shared updates',()=>load());refresh.disabled=busy;root.append(add(el('footer',null,'partner-today-footer'),refresh,live))}
  }
  async function load(){
   if(busy)return;busy=true;const current=++generation;

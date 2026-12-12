@@ -132,3 +132,15 @@ dialog.partner-ember-chat::backdrop,dialog.partner-energy-editor::backdrop{backg
  dialog.partner-ember-chat:not([data-expanded]){inset:auto 20px 20px auto;width:min(440px,90vw);height:min(690px,calc(100dvh - 40px));border:1px solid var(--rule);border-radius:23px}
  .partner-ember-expand{display:grid;place-items:center}
 }
+
+/* One continuous Today stack, with the same horizontal insets on each card. */
+.partner-today-view{display:grid;gap:12px}
+.partner-today-view>.title{margin:12px 0 2px}
+.partner-today-view>:is(.partner-energy-card,.loom-daily-insight,.loom-couples-quiz-card){margin:0;padding:clamp(12px,4vw,18px);border-radius:22px}
+.partner-today-view>.partner-hero{border-radius:22px}
+.partner-today-view .loom-couples-quiz-card h2{font-size:clamp(1.18rem,4.8vw,1.6rem);line-height:1.15}
+.partner-today-view .loom-couples-quiz-card p{font-size:.88rem;line-height:1.4;color:var(--quiet)}
+.partner-today-footer{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0;padding:0 2px}
+.partner-today-view .partner-today-footer .partner-status{margin:0;min-height:0}
+.partner-today-footer .partner-status:empty{display:none}
+@media(min-width:900px){.partner-today-view{gap:16px}}

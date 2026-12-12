@@ -20,7 +20,7 @@ import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
 import {createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-backup.js';
 import {createPartnerBackupSettings} from './partner-backup-settings.js';
-import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,ownerEnergyInsights,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
+import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,ownerEnergyInsights,linkedDailyQuiz,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {configureApprovedAi,configurePersonalAi,restoreApprovedAi,signOutSharedAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
@@ -433,7 +433,7 @@ function showToday(){
  const player=mountNightNowPlaying({node,add,button,open:()=>openNightSounds('Today')});
  disposeTools=player.dispose;
  const dailyInsight=renderDailyInsight(ownerDailyInsight(data,now),node,add);
- const quiz=!discreet&&createCouplesQuiz({role:'owner',scope:'device-main',sample:data.settings.demo});
+ const quiz=!discreet&&(linkedDailyQuiz('owner',data.settings)||createCouplesQuiz({role:'owner',scope:'device-main',sample:data.settings.demo}));
  add(main,hero,weekPanel,viewing,garden,summary,dailyInsight,petalsShortcut(),nutritionShortcut(),insightsCard,player.root,featuredCard,quiz,more,dock);
  queueCenterSticker();
  if(loomDesktop.matches){

@@ -33,16 +33,23 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear'].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit'].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
-    ['revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear'].includes(b.action)?['action','slot','owner']:
+    ['revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','quiz-read'].includes(b.action)?['action','slot','owner']:
   b.action==='dates-init'?['action','slot','owner','ciphertext']:
-  ['dates-write','dates-markers-set','energy-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
+  ['dates-write','dates-markers-set','energy-write','quiz-submit'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
  if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
  if(b.action==='dates-markers-set'&&(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,10000}$/u)))return err('invalid_request',400);
  if(b.action==='energy-write'&&!validBlob(b))return err('invalid_request',400);
+ let quizDay,quizCipher;
+ if(b.action==='quiz-submit'){
+  if(typeof b.ciphertext!=='string'||!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u))return err('invalid_request',400);
+  const part=/^(\d{4}-\d{2}-\d{2})\.([A-Za-z0-9_-]{24,1024})$/u.exec(b.ciphertext);
+  if(!part)return err('invalid_request',400);
+  [,quizDay,quizCipher]=part;
+ }
  let revision,ciphertext;
  if(b.action==='dates-write'){
   if(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||typeof b.ciphertext!=='string')return err('invalid_request',400);
@@ -59,6 +66,7 @@ export async function handlePartnerShare(request,env){
   if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
   if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
   if(b.action==='dates-markers-set'||b.action==='energy-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
+  if(b.action==='quiz-submit')Object.assign(data,{day:quizDay,ciphertext:quizCipher,iv:b.iv});
   if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext;data.protocol=2;data.resumeOnly=b.resumeOnly===true}
   const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
   return await stub.fetch(new Request('https://partner.internal/'+b.action,{
@@ -78,6 +86,25 @@ export class PartnerShare {
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
     return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
+   }
+   if(action==='/quiz-read'||action==='/quiz-submit'){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    const role=same(r.ownerHash,b.ownerHash)?'owner':same(r.datesHash,b.ownerHash)?'partner':null;
+    if(!role)return err('not_found',404);
+    const date=new Date(now).toISOString().slice(0,10);
+    let quiz=r.quiz?.day===date?r.quiz:{day:date,until:Math.min(now-now%day+day,r.expires)};
+    if(action==='/quiz-submit'){
+     if(b.day!==date)return err('day_changed',409);
+     if(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,1024}$/u))return err('invalid_request',400);
+     if(!quiz[role]){
+      quiz={...quiz,[role]:{iv:b.iv,ciphertext:b.ciphertext}};
+      const next={...r,quiz};
+      await store.setAlarm(nextPartnerAlarm(next,await store.get('photos'),now));
+      await store.put('share',next);
+     }
+    }
+    const ready=Boolean(quiz.owner&&quiz.partner);
+    return reply({day:date,submitted:Boolean(quiz[role]),ready,...(ready?{owner:quiz.owner,partner:quiz.partner}:{})});
    }
    if(action.startsWith('/energy-')){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
@@ -145,9 +172,10 @@ export class PartnerShare {
   return this.state.blockConcurrencyWhile(async()=>{
   const store=this.state.storage,now=Date.now(),r=await store.get('share');
   if(!r||r.expires<=now){await store.deleteAll();return}
-  if(r.snapshot?.until<=now||r.partnerEnergy?.until<=now){
+  if(r.snapshot?.until<=now||r.partnerEnergy?.until<=now||r.quiz?.until<=now){
    if(r.snapshot?.until<=now)delete r.snapshot;
    if(r.partnerEnergy?.until<=now)delete r.partnerEnergy;
+   if(r.quiz?.until<=now)delete r.quiz;
    await store.put('share',r);
   }
   const photos=await cleanupPartnerPhotos(store,await store.get('photos'),now);

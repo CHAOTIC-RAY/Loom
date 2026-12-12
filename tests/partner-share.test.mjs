@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newShare,getCode,parseCode,encryptUpdate,decryptUpdate } from '../app/partner-crypto.js';
+import {dailyCouplesQuestion,sealQuizAnswer,openQuizAnswer} from '../app/loom-daily-couples-quiz.js';
 import {datesAccess,encryptPartnerEnergy,decryptPartnerEnergy} from '../app/loom-partner-dates-client.js';
 import { PartnerShare,handlePartnerShare } from '../server/partner-share.mjs';
 const origin='https://loom.test';
@@ -155,4 +156,37 @@ test('partner can share and remove an encrypted energy level; only owner reads i
  assert.equal((await call({action:'revoke',slot,owner})).status,200);
  assert.equal((await call(read)).status,404);
  assert.equal((await call(write)).status,404);
+});
+
+test('daily quiz never reveals ciphertext until both roles submit the same day',async()=>{
+ const {call,objects}=fixture(),p=newShare(),viewer=parseCode(getCode(p)),access=await datesAccess(viewer);
+ const {slot,owner}=p,day=new Date().toISOString().slice(0,10);
+ const [first,second]=Object.keys(dailyCouplesQuestion(day).options);
+ const ownerAnswer={choice:first,reason:'I want a little time together.'},partnerAnswer={choice:second,reason:'It feels more relaxing.'};
+ const envelopeA=await sealQuizAnswer(p,day,'owner',ownerAnswer),envelopeB=await sealQuizAnswer(viewer,day,'partner',partnerAnswer);
+ const bodyA={action:'quiz-submit',slot,owner,iv:envelopeA.iv,ciphertext:day+'.'+envelopeA.ciphertext};
+ const bodyB={action:'quiz-submit',slot,owner:access,iv:envelopeB.iv,ciphertext:day+'.'+envelopeB.ciphertext};
+ const readA={action:'quiz-read',slot,owner},readB={...readA,owner:access};
+ assert.equal((await call({action:'publish',slot,owner,protocol:2,...await encryptUpdate(p,update)})).status,200);
+ assert.equal((await call({action:'dates-init',slot,owner,ciphertext:access})).status,200);
+ assert.deepEqual(await (await call(readA)).json(),{day,submitted:false,ready:false});
+ assert.equal((await call({...bodyA,ciphertext:'2000-01-01.'+envelopeA.ciphertext})).status,409);
+ assert.deepEqual(await (await call(bodyA)).json(),{day,submitted:true,ready:false});
+ assert.deepEqual(await (await call(readB)).json(),{day,submitted:false,ready:false});
+ assert.equal((await call({...readB,owner:newShare().owner})).status,404);
+ const row=objects.get(slot).records.get('share').quiz;
+ assert.ok(!JSON.stringify(row).includes(ownerAnswer.reason));
+ const revealed=await (await call(bodyB)).json();
+ assert.equal(revealed.ready,true);
+ assert.deepEqual(await openQuizAnswer(viewer,day,'owner',revealed.owner),{id:dailyCouplesQuestion(day).id,...ownerAnswer});
+ assert.deepEqual(await openQuizAnswer(p,day,'partner',revealed.partner),{id:dailyCouplesQuestion(day).id,...partnerAnswer});
+ await assert.rejects(openQuizAnswer(p,day,'owner',revealed.partner));
+ const instead=await sealQuizAnswer(p,day,'owner',partnerAnswer);
+ await call({...bodyA,iv:instead.iv,ciphertext:day+'.'+instead.ciphertext});
+ assert.deepEqual((await (await call(readA)).json()).owner,envelopeA);
+ const record=objects.get(slot).records.get('share');
+ record.quiz.day='2000-01-01';
+ assert.deepEqual(await (await call(readA)).json(),{day,submitted:false,ready:false});
+ await call({action:'revoke',slot,owner});
+ assert.equal((await call(readB)).status,404);
 });
