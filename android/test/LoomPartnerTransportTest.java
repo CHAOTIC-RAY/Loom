@@ -75,6 +75,17 @@ public final class LoomPartnerTransportTest {
   check(photoSend.body().contains("\"ciphertext\":\""+envelope+"\"")&&photoSend.body().contains("\"iv\":\""+IV+"\""));
   Fixture photoRead=new Fixture(200,"{\"ciphertext\":\""+repeat('a',262166)+"\"}");
   result(photoRead,"photos-read",OWNER,"",photoId,false,200,new String(photoRead.data,StandardCharsets.UTF_8));
+  Fixture momentSend=new Fixture(200,"{\"ok\":true}");
+  String momentPacket=photoId+".open-when."+BLOB;
+  result(momentSend,"photos-moment-send",OWNER,IV,momentPacket,false,200,"{\"ok\":true}");
+  verifyHeaders(momentSend);
+  check(momentSend.body().contains("\"iv\":\""+IV+"\"")&&momentSend.body().contains("\"ciphertext\":\""+momentPacket+"\""));
+  Fixture momentRead=new Fixture(200,"{\"envelope\":{\"iv\":\""+IV+"\",\"ciphertext\":\""+repeat('a',4096)+"\"}}");
+  result(momentRead,"photos-moment-read",OWNER,"",photoId,false,200,new String(momentRead.data,StandardCharsets.UTF_8));
+  Fixture momentInvalid=new Fixture(200,"{}");
+  result(momentInvalid,"photos-moment-send",OWNER,IV,photoId+".url."+BLOB,false,0,"{}");
+  result(momentInvalid,"photos-moment-send",OWNER,IV,photoId+".nudge."+repeat('a',4097),false,0,"{}");
+  result(momentInvalid,"photos-moment-ack",OWNER,IV,photoId,false,0,"{}");
   Fixture photoOver=new Fixture(200,"{\"ciphertext\":\""+repeat('a',LoomPartnerTransport.PHOTO_READ_CAP)+"\"}");
   result(photoOver,"photos-read",OWNER,"",photoId,false,0,"{}");
   Fixture photoInvalid=new Fixture(200,"{}");
