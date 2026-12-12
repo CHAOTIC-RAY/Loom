@@ -102,6 +102,9 @@ final class LoomPartnerTransport {
     if(resumeOnly)body+=",\"resumeOnly\":true";
    }
    if("dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
+   // These actions use the same prevalidated encrypted envelope as the web relay.
+   if("energy-write".equals(action)||"quiz-submit".equals(action))
+    body+=",\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
    if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
    if("photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
     body+=",\"ciphertext\":\""+ciphertext+"\"";

@@ -50,6 +50,15 @@ public final class LoomPartnerTransportTest {
   check(LoomPartnerTransport.allowed("energy-write",SLOT,OWNER,IV,BLOB,false));
   check(LoomPartnerTransport.allowed("energy-clear",SLOT,OWNER,"","",false));
   check(!LoomPartnerTransport.allowed("energy-clear",SLOT,OWNER,IV,BLOB,false));
+  Fixture energyWrite=new Fixture(200,"{\"ok\":true}");
+  result(energyWrite,"energy-write",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
+  verifyHeaders(energyWrite);
+  check(energyWrite.body().equals("{\"action\":\"energy-write\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\",\"iv\":\""+IV+"\",\"ciphertext\":\""+BLOB+"\"}"));
+  Fixture quizSubmit=new Fixture(200,"{\"submitted\":true}");
+  String quizBlob="2026-12-12."+BLOB;
+  result(quizSubmit,"quiz-submit",OWNER,IV,quizBlob,false,200,"{\"submitted\":true}");
+  verifyHeaders(quizSubmit);
+  check(quizSubmit.body().equals("{\"action\":\"quiz-submit\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\",\"iv\":\""+IV+"\",\"ciphertext\":\""+quizBlob+"\"}"));
   Fixture shared=new Fixture(200,"{\"ok\":true}");
   result(shared,"dates-markers-set",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
   check(shared.body().contains("\"iv\":\""+IV+"\"")&&shared.body().contains("\"ciphertext\":\""+BLOB+"\""));
