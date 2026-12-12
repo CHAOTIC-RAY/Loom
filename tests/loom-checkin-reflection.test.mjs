@@ -187,3 +187,10 @@ test('confidence checks keep guidance, other people and writes separate from rec
  assert.equal(privateReply.answer.locked,true);
  assert.equal(privateReply.context,'');
 });
+
+test('a rising-tone pill question must not enter a dose review',async()=>{
+ const {parseCheckinReply}=await import('../app/checkin.js');
+ for(const q of ['I took my pill?','I took my pill？','Happy?','Log energy?'])assert.equal(parseCheckinReply(q,'home'),null,q);
+ assert.equal(parseCheckinReply('I took my pill','home').key,'pill');
+ assert.equal(parseCheckinReply('note: What happened?','home').key,'notes');
+});

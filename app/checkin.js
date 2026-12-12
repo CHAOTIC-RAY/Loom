@@ -41,6 +41,7 @@ export function parseCheckinReply(input,key,allowDesire=false){
  if(key==='talk'&&/^(?:no|done|not now|go back|back|nothing)$/u.test(text))return {key:'home'};
  const note=/^(?:(?:save|add|write|log) )?(?:a )?(?:private )?note:\s*(.+)$/isu.exec(raw);
  if(note)return {key:'notes',draft:note[1].trim()};
+ if(raw.normalize('NFKC').includes('?'))return null;
  const bare=text.replace(/^(?:i(?:'d| would) like to |i (?:want|need) to |can i |please )?/u,'').replace(/^(?:log|track|record|add|edit|write|save) (?:my |a )?/u,'');
  for(const [topic,aliases] of Object.entries(typedTopics))if((topic!=='desire'||allowDesire)&&aliases.includes(bare))return {key:topic};
  if(/^(?:i |i've |i have )?(?:took|taken|skipped|missed|didn't take|did not take) (?:my |the )?pill(?: today)?$/u.test(text)||key==='pill'&&/^(?:taken|skipped)$/u.test(text))return {key:'pill'};
@@ -97,9 +98,15 @@ export function suggestCheckinLog(input,{isToday=true}={}){
  return null;
 }
 
+const pillStatement=/^(?:so[ ,]+)?i (?:(?:just |think i )?took|(?:have |'ve )taken|may have taken) (?:my|the) (?:(?:last |active ){0,2})(?:pill|tablet)\b/u;
+const pillCorrection=/\b(?:no[ ,]+wait|wait[ ,]+no|scratch that|i take that back|i (?:didn't|did not|never) (?:take|actually take|have)|(?:i )?(?:skipped|missed) (?:it|my|the|that)|not sure (?:if|whether)|actually (?:no|not)|maybe i (?:didn't|did not|never)|i (?:haven't|have not) (?:taken|had))\b/u;
+function uncertainPillStatement(input){
+ const raw=String(input??'').normalize('NFKC'),text=normalizeReply(raw).replace(/\u2019/gu,"'");
+ return pillStatement.test(text)&&(raw.includes('?')||pillCorrection.test(text)||/\b(?:think i|may have)\b/u.test(text));
+}
 function pillBreakLog(input){
  const text=normalizeReply(String(input??'')).replace(/[’]/gu,"'");
- if(text.length>350||/[?]/u.test(input)||!/^(?:so[ ,]+)?i (?:just )?took (?:my|the) last (?:active )?(?:pill|tablet)\s+(?:on\s+)?(?:thursday|monday|tuesday|wednesday|friday|saturday|sunday|yesterday|today|\d{4}-\d{2}-\d{2})\b/u.test(text))return null;
+ if(text.length>350||uncertainPillStatement(input)||!/^(?:so[ ,]+)?i (?:just )?took (?:my|the) last (?:active )?(?:pill|tablet)\s+(?:on\s+)?(?:thursday|monday|tuesday|wednesday|friday|saturday|sunday|yesterday|today|\d{4}-\d{2}-\d{2})\b/u.test(text))return null;
  if(!/\b(?:break|pill[- ]free|(?:next|new) (?:pill )?(?:pack|card)|waiting (?:for |the )?\d+[- ]day)\b/u.test(text))return null;
  // Never infer a dose date, that bleeding started, or the next pack schedule.
  return {key:'pill',values:['taken'],chooseDate:true};
@@ -501,6 +508,10 @@ export function launchCheckin(date,H,startTopic){
    if((pendingLog.key==='food'&&acceptsNutritionDraft(line))||/^(?:yes(?: please| log it| review)?|yeah(?: please)?|sure|review(?: log)?|log it)$/u.test(answer)){reviewLog(pendingLog,line);return;}
    if(/^(?:no(?: thanks| thank you)?|not now|keep talking|just talk)$/u.test(answer)){casual(line,true);return;}
    pendingLog=null; // A different message makes the old offer stale.
+  }
+  if((replyTopic==='home'||replyTopic==='talk'||replyTopic==='pill')&&!talkSafety&&uncertainPillStatement(line)){
+   showUnderstanding({kind:'notice',message:"Would you like me to check what's already in your pill log, or were you telling me about the pill break? Nothing was saved."});
+   return;
   }
   if(!journalMode&&!talkSafety&&(replyTopic==='home'||replyTopic==='talk')){
    const result=checkinUnderstanding(line,{data:getData(),now:M.dateKey(),lastTopic:lastLookupTopic});
