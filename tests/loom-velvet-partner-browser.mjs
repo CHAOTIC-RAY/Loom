@@ -12,7 +12,7 @@ const port=39772;
 const prof=await mkdtemp(path.join(os.tmpdir(),'loom-partner-bud-qa-'));
 const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:'4427'},stdio:'ignore',windowsHide:true});
 const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
-async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
+async function until(fn,label,attempts=100){for(let i=0;i<attempts;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
 let cdp;
 try{
  const t=await until(async()=>{const l=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return l.find(x=>x.type==='page')},'No browser target');
@@ -101,7 +101,7 @@ try{
  await metrics(390,844,true);await click('[data-tab=Today]');await ready('Today');
  assert.match(await evalJs('document.querySelector("#tabs img.loom-center-art").src'),/peony\.webp/);
  assert.equal(await evalJs('document.documentElement.hasAttribute("data-loom-partner")'),false);
- const pair=newShare(),access=await datesAccess(pair),day=new Date().toISOString().slice(0,10),{owner,slot,key}=pair;
+ const pair=newShare(),access=await datesAccess(pair),day=await evalJs('import("/model.js").then(m=>m.dateKey())'),{owner,slot,key}=pair;
  await api({action:'publish',slot,owner,protocol:2,...await encryptUpdate(pair,{v:2,day,cycleDay:2,stage:'period-recorded',energy:'Low'})});
  await api({action:'dates-init',slot,owner,ciphertext:access});
  await send('Fetch.enable',{patterns:[{urlPattern:url+'api/partner-share'}]});
@@ -133,15 +133,15 @@ try{
  await answer('owner',0,'I would like a quiet moment.');
  await until(()=>evalJs('document.querySelector("#quiz-owner dialog").textContent.includes("Your answer is in")'),'Waiting screen not shown');
  assert.equal(await evalJs('document.querySelectorAll("#quiz-owner .loom-quiz-result").length'),0);
- await quizClose('owner');
  assert.equal(await quizOpen('partner'),question);
  assert.equal(await evalJs('document.querySelector("#quiz-partner dialog").textContent.includes("I would like a quiet moment")'),false);
  await answer('partner',1,'That sounds like us.');
  await until(()=>evalJs('document.querySelector("#quiz-partner dialog").textContent.includes("I would like a quiet moment")'),'Partner reveal not shown');
  await quizClose('partner');
- await click('#quiz-owner > button');
+ const revealStart=Date.now();
  try{
-  await until(()=>evalJs('document.querySelector("#quiz-owner dialog").textContent.includes("That sounds like us")'),'Owner reveal not shown');
+  await until(()=>evalJs('document.querySelector("#quiz-owner dialog").textContent.includes("That sounds like us")'),'The already-open quiz did not automatically reveal the partner response',260);
+  console.log('Automatic two-role quiz reveal: '+(Date.now()-revealStart)+' ms after partner reveal');
  }catch(error){
   console.error(await evalJs('JSON.stringify([...document.querySelectorAll("#quiz-qa-fixture dialog")].map(d=>({open:d.open,txt:d.textContent})))'));
   throw error;
@@ -152,6 +152,12 @@ try{
  await evalJs('(async()=>{const s=await import("/storage.js");await s.setNutritionEnabled(true);await s.saveNutritionEntry({name:"OWNER FOOD FIXTURE",kcal:60,basis:"serving",meal:"Lunch",qty:1,day:'+JSON.stringify(day)+'});localStorage.setItem("loom-partner-reader-v1",'+JSON.stringify(readerCode)+')})()');
  await send('Page.navigate',{url});await ready('PartnerToday');
  await metrics(390,844,true);
+ const heroHas=text=>evalJs('document.querySelector(".partner-hero")?.textContent.includes('+JSON.stringify(text)+')');
+ await until(()=>heroHas('Cycle day 2'),'Initial partner data not shown');
+ assert.equal((await api({action:'publish',slot,owner,protocol:2,...await encryptUpdate(pair,{v:2,day,cycleDay:5,stage:'cycle-day',energy:'High'})})).status,200);
+ const syncStart=Date.now();
+ await until(()=>heroHas('Cycle day 5'),'Partner Today did not refresh while left open',260);
+ console.log('Automatic owner-to-partner cycle refresh: '+(Date.now()-syncStart)+' ms');
  await click('[data-tab=Tools]');await ready('PartnerTools');
  assert.deepEqual(await evalJs('[...document.querySelectorAll(".loom-tool-card")].map(x=>x.dataset.tool)'),
   ['meditate','night','play','nutrition','dates','memories','store','petals','settings']);

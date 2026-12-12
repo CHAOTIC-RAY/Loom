@@ -175,7 +175,7 @@ function energyCard(mine,theirs,action){
 export function ownerEnergyInsights(settings,mine,registerStop=()=>{}){
  const pair=activePublisherPair();
  if(!pair||settings?.demo||settings?.discreet)return null;
- const day=stamp(),card=energyCard(mine,null);
+ const card=energyCard(mine,null);
  const value=card.querySelector('#partner-energy-theirs');value.textContent='Checking…';
  const stillLinked=()=>{const current=activePublisherPair();return current?.slot===pair.slot&&current?.key===pair.key};
  const sync=startPartnerForegroundSync(async()=>{
@@ -185,6 +185,7 @@ export function ownerEnergyInsights(settings,mine,registerStop=()=>{}){
    if(card.isConnected)value.textContent=stillLinked()?(energy||'Not shared'):'Link expired';
   }catch(error){
    if(card.isConnected)value.textContent=error.code==='expired'||!stillLinked()?'Link expired':'Updates paused';
+   if(error.code==='expired'){sync.stop();return}
    throw error;
   }
  },{canRun:()=>card.isConnected});
