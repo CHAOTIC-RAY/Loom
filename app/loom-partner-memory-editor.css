@@ -93,3 +93,15 @@ dialog.loom-memory-editor[open]{
 @media(min-height:720px){.loom-memory-view{width:min(100%,34rem,56dvh)}}
 @media(max-height:520px) and (orientation:landscape){.loom-memory-view{width:min(100%,17rem,52dvh)}}
 @media(prefers-reduced-motion:reduce){.loom-memory-editor button{transition:none}}
+
+/* Keep the primary action reachable even with a large sticker tray. */
+.loom-memory-editor[data-phase=edit]{padding-bottom:calc(5.8rem + env(safe-area-inset-bottom))}
+.loom-memory-editor[data-phase=edit] .loom-memory-editor-footer{
+ position:fixed;z-index:3;inset-inline:0;inset-block-end:0;justify-content:center;
+ padding:.7rem max(clamp(1rem,5vw,2rem),env(safe-area-inset-right)) calc(.8rem + env(safe-area-inset-bottom)) max(clamp(1rem,5vw,2rem),env(safe-area-inset-left));
+ background:linear-gradient(180deg,#20121d10 0%,#20121df3 26%,#20121d 100%);
+}
+.loom-memory-editor[data-phase=edit] .loom-memory-send{width:min(100%,34rem);min-height:46px;font-weight:800}
+dialog.loom-memory-editor[open],.loom-memory-editor .loom-memory-sticker-list{scrollbar-width:thin;scrollbar-color:#885673 transparent}
+.loom-memory-editor button.loom-memory-camera-control.quiet{background:transparent;border-color:transparent}
+.loom-memory-editor .loom-memory-shutter-core{aspect-ratio:1;height:auto}
