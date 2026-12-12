@@ -31,9 +31,9 @@ test('Every tested level is scrambled, deterministic, and comes with a legal sol
  }
 });
 test('Ball Sort keeps the tutorial, then ramps up and varies later layouts',()=>{
- assert.deepEqual([0,1,2,5].map(level=>makeBallSort(level).board.length),[5,6,7,8]);
+ assert.deepEqual([0,1,2,5,10,17].map(level=>makeBallSort(level).board.length),[5,6,7,8,9,10]);
  assert.deepEqual(makeBallSort(0).board,[[0,0],[1,1,2],[2,2,2,1],[],[0,0,1]]);
- for(const [round,min] of [[1,8],[2,10],[3,10],[4,10],[5,12]])assert.ok(ballSortMoveFloor(makeBallSort(round).board)>=min, 'Level '+(round+1)+' should demand more moves');
+ for(const [round,min] of [[1,8],[2,10],[3,10],[4,10],[5,12],[10,14],[17,16]])assert.ok(ballSortMoveFloor(makeBallSort(round).board)>=min, 'Level '+(round+1)+' should demand more moves');
  const layouts=new Set(Array.from({length:80},(_,i)=>JSON.stringify(makeBallSort(i+60).board)));
  assert.ok(layouts.size>70);
 });

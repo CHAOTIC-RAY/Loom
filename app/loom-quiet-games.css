@@ -443,3 +443,15 @@
  .loom-ball-stage[data-tubes="5"] .loom-ball-tube{grid-column:span 2}
  .loom-ball-stage[data-tubes="5"] .loom-ball-tube:nth-child(4){grid-column:2 / span 2}
 }
+
+/* Give advanced levels two balanced rows without shrinking tap targets. */
+.loom-sort-ball[data-color="6"]{--orb-hi:#ffdfca;--orb-lo:#e78460}
+.loom-sort-ball[data-color="7"]{--orb-hi:#cdf8ef;--orb-lo:#349c9d}
+.loom-ball-stage:is([data-tubes="9"],[data-tubes="10"]){--orb:clamp(16px,min(6.7vw,4.05dvh),35px)}
+.loom-ball-stage[data-tubes="9"]{grid-template-columns:repeat(10,minmax(19px,max-content));column-gap:calc(var(--tube-gap) / 2)}
+.loom-ball-stage[data-tubes="9"] .loom-ball-tube{grid-column:span 2}
+.loom-ball-stage[data-tubes="9"] .loom-ball-tube:nth-child(6){grid-column:2 / span 2}
+.loom-ball-stage[data-tubes="10"]{grid-template-columns:repeat(5,minmax(44px,max-content))}
+@media(orientation:landscape) and (max-height:520px){
+ .quiet-games-view[data-game=balls] .loom-ball-stage:is([data-tubes="9"],[data-tubes="10"]){--orb:clamp(14px,3.9dvh,22px)}
+}

@@ -2,7 +2,8 @@ import {gameRandom,nextRound,readPuzzleRound,rememberPuzzleWin,safeRound} from '
 
 export const tubeCapacity=4;
 const colors=[
- ['Rose','♥'],['Mint','◆'],['Lilac','✦'],['Gold','▲'],['Ocean','✚'],['Berry','☾']
+ ['Rose','♥'],['Mint','◆'],['Lilac','✦'],['Gold','▲'],['Ocean','✚'],['Berry','☾'],
+ ['Peach','\u25b2'],['Teal','\u271a']
 ];
 
 export function moveBall(board,from,to){
@@ -33,10 +34,10 @@ export function ballSortMoveFloor(board){
 
 export function makeBallSort(round=0){
  round=safeRound(round);
- const count=round===0?3:round===1?4:round<5?5:6;
+ const count=round===0?3:round===1?4:round<5?5:round<10?6:round<17?7:8;
  const random=gameRandom(round,0x51b8a11);
  if(round===0)return scramble(count,6,random);
- const target=count===4?10:count===5?13:15+Number(round>=15);
+ const target=count===4?10:count===5?13:2*count+3;
  let best=null,bestFloor=-1;
  for(let attempt=0;attempt<32;attempt++){
   const candidate=scramble(count,36,random);
