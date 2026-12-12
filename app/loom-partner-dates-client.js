@@ -72,6 +72,22 @@ export function createPartnerDatesClient({getPair,exchange}){
 }
 
 const markersKey=async (pair,mode)=>crypto.subtle.importKey('raw',await material(pair,'shared cycle and sex markers'),'AES-GCM',false,[mode]);
+const energyContext=slot=>encoder.encode('loom-partner-energy-v1:'+slot);
+const energyKey=async (pair,mode)=>crypto.subtle.importKey('raw',await material(pair,'partner energy encryption'),'AES-GCM',false,[mode]);
+export const partnerEnergyLevels=['Low','Medium','High'];
+export async function encryptPartnerEnergy(pair,day,energy){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!partnerEnergyLevels.includes(energy))throw Error('Choose a valid energy level.');
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const bytes=encoder.encode(JSON.stringify({day,energy}));
+ return {iv:enc(iv),ciphertext:enc(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:energyContext(pair.slot)},await energyKey(pair,'encrypt'),bytes))};
+}
+export async function decryptPartnerEnergy(pair,blob,day){
+ if(!blob)return null;
+ if(!/^[A-Za-z0-9_-]{16}$/.test(blob.iv)||!/^[A-Za-z0-9_-]{24,640}$/.test(blob.ciphertext))throw Error('Could not open shared energy.');
+ const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(blob.iv),additionalData:energyContext(pair.slot)},await energyKey(pair,'decrypt'),dec(blob.ciphertext));
+ const result=JSON.parse(new TextDecoder().decode(bytes));
+ return result?.day===day&&partnerEnergyLevels.includes(result.energy)?result.energy:null;
+}
 export async function encryptSharedMarkers(pair,rows){
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const bytes=encoder.encode(JSON.stringify(rows));

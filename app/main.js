@@ -20,7 +20,7 @@ import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
 import {createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-backup.js';
 import {createPartnerBackupSettings} from './partner-backup-settings.js';
-import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
+import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,ownerEnergyInsights,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {configureApprovedAi,configurePersonalAi,restoreApprovedAi,signOutSharedAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
@@ -1287,7 +1287,8 @@ function showInsightsDashboard(sec){
  renderDashboard(sec);
  const streak=petalsShortcut();
  const food=nutritionShortcut(true);
- if(streak||food)main.querySelector('.insight-bento')?.after(...[streak,food].filter(Boolean));
+ const energy=ownerEnergyInsights(data.settings,data.entries[today()]?.energy);
+ if(streak||food||energy)main.querySelector('.insight-bento')?.after(...[energy,streak,food].filter(Boolean));
  mountInsightReader({main,node,add,button,getAvatar:()=>resolveMascotAppearance(data,selected).src,
   openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch,resume:true})});
 }

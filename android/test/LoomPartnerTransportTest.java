@@ -43,6 +43,10 @@ public final class LoomPartnerTransportTest {
   Fixture markers=new Fixture(200,"{\"markers\":null}");
   result(markers,"dates-markers-read",OWNER,"","",false,200,"{\"markers\":null}");
   check(markers.body().contains("\"action\":\"dates-markers-read\""));
+  check(LoomPartnerTransport.allowed("energy-read",SLOT,OWNER,"","",false));
+  check(LoomPartnerTransport.allowed("energy-write",SLOT,OWNER,IV,BLOB,false));
+  check(LoomPartnerTransport.allowed("energy-clear",SLOT,OWNER,"","",false));
+  check(!LoomPartnerTransport.allowed("energy-clear",SLOT,OWNER,IV,BLOB,false));
   Fixture shared=new Fixture(200,"{\"ok\":true}");
   result(shared,"dates-markers-set",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
   check(shared.body().contains("\"iv\":\""+IV+"\"")&&shared.body().contains("\"ciphertext\":\""+BLOB+"\""));

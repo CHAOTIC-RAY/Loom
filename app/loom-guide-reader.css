@@ -1,8 +1,8 @@
-#app:has(#main[data-page=GuideReader]) {
+#app:has(#main:is([data-page=GuideReader],[data-page=PartnerGuideReader])) {
  --reading-gutter:clamp(16px,5vw,60px);
  display:block;width:100%;max-width:none;min-height:100dvh;padding:0;
 }
-#app>#main[data-page=GuideReader] {width:100%;max-width:none;min-height:100dvh;margin:0;padding:0}
+#app>#main:is([data-page=GuideReader],[data-page=PartnerGuideReader]) {width:100%;max-width:none;min-height:100dvh;margin:0;padding:0}
 .loom-guide-reader-bar {
  position:sticky;inset-block-start:0;z-index:4;
  background:var(--paper);border-block-end:1px solid var(--rule);

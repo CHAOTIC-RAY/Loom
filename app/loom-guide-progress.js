@@ -41,14 +41,14 @@ export function clearGuideReading(storage=fromBrowser()){
  try{storage?.removeItem(KEY);return true}catch{return false}
 }
 
-export function attachGuideReading({id,sheet,header,paragraphs,finish,resume=null,onFinish=()=>{}}){
+export function attachGuideReading({id,sheet,header,paragraphs,finish,resume=null,onFinish=()=>{},storage=fromBrowser()}){
  if(!bundledGuide(id)||paragraphs.length===0||(!finish&&!resume))return;
  const scrollHost=sheet||globalThis;
  const mounted=()=>paragraphs[0].isConnected&&(!sheet||sheet.open);
  const scrollOffset=()=>sheet?sheet.scrollTop:globalThis.scrollY;
  const goTo=y=>{if(sheet)sheet.scrollTop=y;else globalThis.scrollTo(0,y);};
  const readingLine=()=>sheet?sheet.getBoundingClientRect().top+Math.min(72,sheet.clientHeight*.15):(header?.getBoundingClientRect().bottom||0)+12;
- const started=finish?rememberGuideReading(id):null, events=new AbortController(), {signal}=events;
+ const started=finish?rememberGuideReading(id,{}, {storage}):null, events=new AbortController(), {signal}=events;
  let pending=null, frame=0, timer=0, restoreFrame=0, restoring=Boolean(resume&&!resume.finished);
  const drawFinished=()=>{
   finish.disabled=true;
@@ -58,7 +58,7 @@ export function attachGuideReading({id,sheet,header,paragraphs,finish,resume=nul
  function flush(){
   if(timer)clearTimeout(timer);
   timer=0;
-  if(pending){rememberGuideReading(id,pending);pending=null}
+  if(pending){rememberGuideReading(id,pending,{storage});pending=null}
  }
  function capture(){
   if(restoring||!mounted())return;
@@ -90,7 +90,7 @@ export function attachGuideReading({id,sheet,header,paragraphs,finish,resume=nul
  globalThis.addEventListener('pagehide',end,{once:true,signal});
  finish?.addEventListener('click',()=>{
   flush();
-  const row=finishGuideReading(id);
+  const row=finishGuideReading(id,{storage});
   if(row)drawFinished();
   onFinish(Boolean(row));
  },{signal});

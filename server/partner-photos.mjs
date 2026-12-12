@@ -84,6 +84,7 @@ const pendingLimit=12, sendLimit=128;
 export function nextPartnerAlarm(share, photos, now){
  const pending=photos?.pending??[];
  return Math.min(share.expires,share.snapshot?.until?Math.max(now+1,share.snapshot.until):Infinity,
+  share.partnerEnergy?.until?Math.max(now+1,share.partnerEnergy.until):Infinity,
   ...pending.filter(item=>item.until>now).map(item=>item.until));
 }
 export async function cleanupPartnerPhotos(store,photos,now,{all=false,remove=false}={}){

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newShare,getCode,parseCode,encryptUpdate,decryptUpdate } from '../app/partner-crypto.js';
+import {datesAccess,encryptPartnerEnergy,decryptPartnerEnergy} from '../app/loom-partner-dates-client.js';
 import { PartnerShare,handlePartnerShare } from '../server/partner-share.mjs';
 const origin='https://loom.test';
 const update={v:2,day:'2026-12-10',cycleDay:2,stage:'period-recorded',energy:'Low'};
@@ -124,4 +125,34 @@ test('old publish payloads are rejected, old stored updates are withheld, and re
  const newKey=newShare();
  assert.equal((await call({action:'revoke',slot:newKey.slot,owner:newKey.owner})).status,200);
  assert.equal((await call({...ready,slot:newKey.slot,owner:newKey.owner})).status,404);
+});
+
+test('partner can share and remove an encrypted energy level; only owner reads it',async()=>{
+ const {call,objects}=fixture(),p=newShare(),viewer=parseCode(getCode(p)),access=await datesAccess(viewer);
+ const {slot,owner}=p,day='2026-12-10';
+ const read={action:'energy-read',slot,owner},write={action:'energy-write',slot,owner:access,...await encryptPartnerEnergy(viewer,day,'High')};
+ const clear={action:'energy-clear',slot,owner:access};
+ assert.equal((await call({action:'publish',slot,owner,protocol:2,...await encryptUpdate(p,update)})).status,200);
+ assert.equal((await call(write)).status,412);
+ assert.equal((await call({action:'dates-init',slot,owner,ciphertext:access})).status,200);
+ assert.equal((await call({...write,owner})).status,404);
+ assert.equal((await call({...write,journal:'should not be accepted'})).status,400);
+ assert.equal((await call({...write,ciphertext:'x'.repeat(641)})).status,400);
+ assert.equal((await call(write)).status,200);
+ const record=objects.get(slot).records.get('share');
+ assert.ok(!JSON.stringify(record.partnerEnergy).includes('High'));
+ assert.equal((await call({...read,owner:access})).status,404);
+ const packet=(await (await call(read)).json()).energy;
+ assert.equal(await decryptPartnerEnergy(p,packet,day),'High');
+ assert.equal(await decryptPartnerEnergy(p,packet,'2026-12-11'),null);
+ await assert.rejects(decryptPartnerEnergy(newShare(),packet,day));
+ record.partnerEnergy.until=0;
+ assert.equal((await (await call(read)).json()).energy,null);
+ assert.equal((await call(write)).status,200);
+ assert.equal((await call(clear)).status,200);
+ assert.equal((await (await call(read)).json()).energy,null);
+ assert.equal((await call(write)).status,200);
+ assert.equal((await call({action:'revoke',slot,owner})).status,200);
+ assert.equal((await call(read)).status,404);
+ assert.equal((await call(write)).status,404);
 });

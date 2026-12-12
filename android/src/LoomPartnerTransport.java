@@ -53,6 +53,8 @@ final class LoomPartnerTransport {
     return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
    case "photos-send":return exact(owner,43)&&exact(iv,16)&&photoWrite(ciphertext)&&!resumeOnly;
 
+   case "energy-read":case "energy-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "energy-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=640&&ciphertext.matches("[A-Za-z0-9_-]{24,640}")&&!resumeOnly;
    case "dates-markers-read":case "dates-markers-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "dates-markers-set":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=10000&&
     ciphertext.matches("[A-Za-z0-9_-]{24,10000}")&&!resumeOnly;

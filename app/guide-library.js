@@ -24,10 +24,11 @@ const guideMotifs=Object.freeze({
  questions:'guides','mood-and-cycle':'mood','pcos-pmos-basics':'insights','changes-in-sex-drive':'personal',
  intimacy:'mood',fertility:'cycle',
 });
-const shelfOffsets=new Map();
-let query='',savedOnly=false,activeReadingPath='';
+const ownerViewState={query:'',savedOnly:false,activeReadingPath:'',shelfOffsets:new Map()};
 
-export function mountGuideLibrary({main,getData,today,node,add,button,field,article}){
+export function mountGuideLibrary({main,getData,today,node,add,button,field,article,viewState=ownerViewState,pathsFor=messageCards}){
+ let {query='',savedOnly=false,activeReadingPath='',shelfOffsets=new Map()}=viewState;
+ viewState.shelfOffsets=shelfOffsets;
  const shell=node('div',null,'guides-library'),head=node('header',null,'guide-library-head');
  const list=node('div',null,'guide-library-list');list.id='guide-library-results';
  const input=field('search','search',query,{placeholder:'Search guides',id:'guide-search',autocomplete:'off',dir:'auto',enterKeyHint:'search',maxLength:160});
@@ -38,7 +39,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  const search=add(node('div',null,'loom-reading-search-pill'),searchIcon,input,clear);
  search.setAttribute('role','search');search.setAttribute('aria-label','Find in Guides');
  search.addEventListener('click',event=>{if(event.target===search)input.focus({preventScroll:true})});
- const saved=add(button('',()=>{savedOnly=!savedOnly;draw();scrollResults()},'guide-library-saved'),floralIcon('bookmark','guide-library-bookmark-icon'));
+ const saved=add(button('',()=>{viewState.savedOnly=savedOnly=!savedOnly;draw();scrollResults()},'guide-library-saved'),floralIcon('bookmark','guide-library-bookmark-icon'));
  saved.setAttribute('aria-label','Saved guides');saved.setAttribute('aria-controls',list.id);
  search.append(saved);
  const status=node('span','','guide-library-sr');status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
@@ -80,7 +81,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  }
 
  function readingPaths(){
-  const paths=messageCards(getData(),today());
+  const paths=pathsFor(getData(),today());
   const area=node('section',null,'guide-reading-paths');
   const heading=node('h2','Reading paths','guide-library-section-title');heading.id='guide-reading-paths-title';
   area.setAttribute('aria-labelledby',heading.id);
@@ -88,7 +89,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   picker.setAttribute('role','group');picker.setAttribute('aria-label','Choose a reading path');
   const details=node('section',null,'guide-reading-path-detail');details.id='guide-reading-path-detail';
   function select(path){
-   activeReadingPath=path.id;
+   viewState.activeReadingPath=activeReadingPath=path.id;
    for(const choice of picker.children)choice.setAttribute('aria-pressed',String(choice.dataset.readingPath===path.id));
    const title=node('h3',path.title);title.id='guide-active-path-title';
    details.setAttribute('aria-labelledby',title.id);
@@ -219,7 +220,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
    list.scrollIntoView({block:'start',behavior:'instant'});
  }
  function searchChanged(){
-  const start=!query.trim();query=input.value;draw();
+  const start=!query.trim();viewState.query=query=input.value;draw();
   if(start&&query.trim())scrollResults();
  }
  input.addEventListener('input',searchChanged);
