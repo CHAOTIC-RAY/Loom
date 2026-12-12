@@ -85,6 +85,22 @@ public final class LoomPartnerTransportTest {
   result(photoInvalid,"photos-send",OWNER,IV,envelope,true,0,"{}");
   check(photoInvalid.count==0);
 
+  Fixture clipSend=new Fixture(200,"{\"ok\":true}");
+  String clipEnvelope=photoId+"."+repeat('A',LoomPartnerTransport.CLIP_CIPHER_MAX);
+  result(clipSend,"clips-send",OWNER,IV,clipEnvelope,false,200,"{\"ok\":true}");verifyHeaders(clipSend);
+  check(LoomPartnerTransport.CLIPS_ENDPOINT.equals(clipSend.conn.getURL().toExternalForm()));
+  check("clips-send".equals(clipSend.conn.getRequestProperty("X-Loom-Clip-Action")));
+  check(OWNER.equals(clipSend.conn.getRequestProperty("X-Loom-Clip-Token")));
+  check(SLOT.equals(clipSend.conn.getRequestProperty("X-Loom-Clip-Slot")));
+  check(!clipSend.body().contains(OWNER)&&clipSend.body().contains(clipEnvelope));
+  Fixture clipRead=new Fixture(200,"{\"ciphertext\":\""+repeat('a',LoomPartnerTransport.CLIP_CIPHER_MAX)+"\"}");
+  result(clipRead,"clips-read",OWNER,"",photoId,false,200,new String(clipRead.data,StandardCharsets.UTF_8));
+  Fixture clipOver=new Fixture(200,"{\"ciphertext\":\""+repeat('a',LoomPartnerTransport.CLIP_READ_CAP)+"\"}");
+  result(clipOver,"clips-read",OWNER,"",photoId,false,0,"{}");
+  Fixture clipBad=new Fixture(200,"{}");
+  result(clipBad,"clips-send",OWNER,IV,clipEnvelope+"aa",false,0,"{}");
+  result(clipBad,"clips-ack",OWNER,"",photoId+"extra",false,0,"{}");
+  check(clipBad.count==0);
   Fixture bad=new Fixture(200,"{}");
   result(bad,"read",OWNER,"","",false,0,"{}");
   result(bad,"read","","","",true,0,"{}");
@@ -137,7 +153,7 @@ public final class LoomPartnerTransportTest {
   Connection conn;
   Fixture(int code,String body){status=code;data=body.getBytes(StandardCharsets.UTF_8);}
   @Override public HttpsURLConnection open(URL url){
-   check(LoomPartnerTransport.ENDPOINT.equals(url.toExternalForm())||LoomPartnerTransport.PHOTOS_ENDPOINT.equals(url.toExternalForm()));count++;return conn=new Connection(url,this);
+   check(LoomPartnerTransport.ENDPOINT.equals(url.toExternalForm())||LoomPartnerTransport.PHOTOS_ENDPOINT.equals(url.toExternalForm())||LoomPartnerTransport.CLIPS_ENDPOINT.equals(url.toExternalForm()));count++;return conn=new Connection(url,this);
   }
   String body(){return new String(conn.body.toByteArray(),StandardCharsets.UTF_8);}
  }

@@ -105,3 +105,9 @@ dialog.loom-memory-editor[open]{
 dialog.loom-memory-editor[open],.loom-memory-editor .loom-memory-sticker-list{scrollbar-width:thin;scrollbar-color:#885673 transparent}
 .loom-memory-editor button.loom-memory-camera-control.quiet{background:transparent;border-color:transparent}
 .loom-memory-editor .loom-memory-shutter-core{aspect-ratio:1;height:auto}
+
+.loom-memory-short-help{margin:0;text-align:center;font-size:.78rem;color:var(--memory-muted)}
+.loom-memory-editor .loom-memory-shutter{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.loom-memory-editor .loom-memory-shutter[data-recording=true]{outline:2px solid var(--memory-petal);outline-offset:3px;background:conic-gradient(var(--memory-petal) calc(var(--clip-progress,0)*100%),#8b466a 0)}
+.loom-memory-editor[data-phase=clip] .loom-memory-clip-preview{background:transparent;border-color:var(--memory-edge);color:var(--memory-ink)}
+.loom-memory-editor[data-phase=clip] .loom-memory-clip-player{width:100%;max-height:56dvh}

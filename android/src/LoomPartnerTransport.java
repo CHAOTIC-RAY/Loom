@@ -15,6 +15,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class LoomPartnerTransport {
  static final String ENDPOINT="https://loom.chaoticstudio.workers.dev/api/partner-share";
  static final String PHOTOS_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/partner-photos";
+ static final String CLIPS_ENDPOINT="https://loom.chaoticstudio.workers.dev/api/partner-clips";
  private static final String ORIGIN="https://loom.local";
  static final int MAX_RESPONSE_BYTES=2048;
  private static final int CONNECT_MS=4000, READ_MS=8500;
@@ -33,8 +34,10 @@ final class LoomPartnerTransport {
  private static final String PHOTO_ID="[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
  private static final int PHOTO_CIPHER_MAX=262166;
  static final int PHOTO_READ_CAP=PHOTO_CIPHER_MAX+512;
- private static boolean photoWrite(String value){
-  if(value==null||value.length()<64||value.length()>37+PHOTO_CIPHER_MAX||value.charAt(36)!='.'||
+ static final int CLIP_CIPHER_MAX=415096;
+ static final int CLIP_READ_CAP=CLIP_CIPHER_MAX+512;
+ private static boolean mediaWrite(String value,int cap){
+  if(value==null||value.length()<64||value.length()>37+cap||value.charAt(36)!='.'||
     !value.substring(0,36).matches(PHOTO_ID)||(value.length()-37)%4==1)return false;
   for(int i=37;i<value.length();i++){
    char c=value.charAt(i);
@@ -46,12 +49,17 @@ final class LoomPartnerTransport {
  static boolean allowed(String action,String slot,String owner,String iv,String ciphertext,boolean resumeOnly){
   if(action==null||!exact(slot,22))return false;
   switch(action){
+   case "clips-list":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "clips-read":case "clips-ack":
+    return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
+   case "clips-send":
+    return exact(owner,43)&&exact(iv,16)&&mediaWrite(ciphertext,CLIP_CIPHER_MAX)&&ciphertext.length()>=107&&!resumeOnly;
    case "photos-status":case "photos-enable":case "photos-disable":case "photos-list":
     return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "photos-init":return exact(owner,43)&&empty(iv)&&exact(ciphertext,43)&&!resumeOnly;
    case "photos-read":case "photos-ack":
     return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()==36&&ciphertext.matches(PHOTO_ID)&&!resumeOnly;
-   case "photos-send":return exact(owner,43)&&exact(iv,16)&&photoWrite(ciphertext)&&!resumeOnly;
+   case "photos-send":return exact(owner,43)&&exact(iv,16)&&mediaWrite(ciphertext,PHOTO_CIPHER_MAX)&&!resumeOnly;
 
    case "quiz-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "quiz-submit":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=1035&&
@@ -84,7 +92,8 @@ final class LoomPartnerTransport {
   long deadline=System.nanoTime()+14000000000L;
   try{
    if(CookieHandler.getDefault()!=null)return failed();
-   conn=factory.open(new URL(action.startsWith("photos-")?PHOTOS_ENDPOINT:ENDPOINT));
+   boolean clip=action.startsWith("clips-");
+   conn=factory.open(new URL(clip?CLIPS_ENDPOINT:action.startsWith("photos-")?PHOTOS_ENDPOINT:ENDPOINT));
    conn.setInstanceFollowRedirects(false);
    conn.setUseCaches(false);
    conn.setConnectTimeout(CONNECT_MS);conn.setReadTimeout(READ_MS);
@@ -110,6 +119,15 @@ final class LoomPartnerTransport {
     body+=",\"ciphertext\":\""+ciphertext+"\"";
    if("photos-send".equals(action))body+=",\"iv\":\""+iv+"\"";
    int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:action.startsWith("dates-")?61024:action.startsWith("quiz-")?4096:MAX_RESPONSE_BYTES;
+   if(clip){
+    conn.setRequestProperty("X-Loom-Clip-Slot",slot);
+    conn.setRequestProperty("X-Loom-Clip-Token",owner);
+    conn.setRequestProperty("X-Loom-Clip-Action",action);
+    body="{";responseCap="clips-read".equals(action)?CLIP_READ_CAP:MAX_RESPONSE_BYTES;
+    if("clips-read".equals(action)||"clips-ack".equals(action)||"clips-send".equals(action))
+     body+="\"ciphertext\":\""+ciphertext+"\"";
+    if("clips-send".equals(action))body+=",\"iv\":\""+iv+"\"";
+   }
    byte[] bytes=(body+"}").getBytes(StandardCharsets.UTF_8);
    conn.setFixedLengthStreamingMode(bytes.length);
    try(OutputStream out=conn.getOutputStream()){out.write(bytes);}

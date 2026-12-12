@@ -5,6 +5,7 @@ import {newShare,parseCode,getCode,encryptUpdate} from '../app/partner-crypto.js
 import {encryptMemoryPhoto,decryptMemoryPhoto,createPartnerMemoriesClient,partnerMemoryPhotoMaxBytes} from '../app/loom-partner-memories-client.js';
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 import {handlePartnerPhotos,photoRequestMaxBytes,photoTtlMs} from '../server/partner-photos.mjs';
+import {handlePartnerClips} from '../server/partner-clips.mjs';
 const origin='https://loom.test', endpoint=origin+'/api/partner-photos';
 const request=(body,headers={},url=endpoint)=>new Request(url,{method:'POST',headers:{
  Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',...headers},body:typeof body==='string'?body:JSON.stringify(body)});
@@ -155,4 +156,51 @@ test('retained relay copies expire within 72h or share expiry, whichever comes f
   await alarm();
   assert.equal(db.size,0);
  }finally{Date.now=original}
+});
+
+test('clip uploads require preauthorization and mutual consent without changing photo reads',async()=>{
+ const {env,publisher}=fixture(),{a,c,p,db,post}=await publisher();
+ const clipEndpoint=origin+'/api/partner-clips';
+ const call=(action,body={},token=p.owner,headers={})=>request(body,{
+  'X-Loom-Clip-Slot':p.slot,'X-Loom-Clip-Token':token,'X-Loom-Clip-Action':action,...headers
+ },clipEndpoint);
+ const uid=crypto.randomUUID();
+ const envelope={iv:'a'.repeat(16),ciphertext:uid+'.'+'a'.repeat(280000)};
+ const outsider=call('clips-send',envelope,newShare().owner);
+ const disabled=call('clips-send',envelope);
+ assert.ok([404,412].includes((await handlePartnerClips(outsider,env)).status));
+ assert.equal(outsider.bodyUsed,false);
+ assert.equal((await handlePartnerClips(disabled,env)).status,412);
+ assert.equal(disabled.bodyUsed,false);
+ await a.enable();await c.enable();
+ const outsiderWithConsent=call('clips-send',envelope,newShare().owner);
+ assert.equal((await handlePartnerClips(outsiderWithConsent,env)).status,404);
+ assert.equal(outsiderWithConsent.bodyUsed,false);
+ const oversize=call('clips-send',{...envelope,ciphertext:uid+'.'+'a'.repeat(500000)});
+ assert.equal((await handlePartnerClips(oversize,env)).status,413);
+ const crossSite=call('clips-send',envelope,p.owner,{'Sec-Fetch-Site':'cross-site'});
+ assert.equal((await handlePartnerClips(crossSite,env)).status,403);
+ assert.equal(crossSite.bodyUsed,false);
+ const sent=await handlePartnerClips(call('clips-send',envelope),env);
+ assert.equal(sent.status,200);const first=await sent.json();
+ assert.equal(db.get('photo:'+uid).ciphertext.length,280000);
+ assert.deepEqual(await (await handlePartnerClips(call('clips-send',envelope),env)).json(),first);
+ assert.deepEqual(await c.receive(),[]);
+ await assert.rejects(()=>c.ack(uid));assert.ok(db.has('photo:'+uid));
+ assert.equal((await handlePartnerClips(call('clips-read',{ciphertext:uid}),env)).status,404);
+ let token;const recording=createPartnerMemoriesClient({
+  getPair:()=>parseCode(getCode(p)),exchange:(action,_pair,auth)=>{token=auth;return Promise.resolve({enabled:true,partnerEnabled:true,ready:true})}
+ });
+ await recording.status();
+ assert.deepEqual((await (await handlePartnerClips(call('clips-list',{},token),env)).json()).items.map(x=>x.id),[uid]);
+ const received=await handlePartnerClips(call('clips-read',{ciphertext:uid},token),env);
+ assert.equal(received.status,200);assert.equal(received.headers.get('Cache-Control'),'no-store');
+ assert.equal((await received.json()).envelope.ciphertext.length,280000);
+ assert.equal((await handlePartnerClips(call('clips-ack',{ciphertext:uid},token),env)).status,200);
+ assert.ok(!db.has('photo:'+uid));
+ const newId=crypto.randomUUID();
+ assert.equal((await handlePartnerClips(call('clips-send',{...envelope,ciphertext:newId+envelope.ciphertext.slice(36)}),env)).status,200);
+ await post('revoke');
+ assert.ok(!db.has('photo:'+newId));
+ assert.equal((await handlePartnerClips(call('clips-list',{},token),env)).status,404);
 });

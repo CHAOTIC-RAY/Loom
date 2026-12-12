@@ -1,3 +1,4 @@
+import {validateMemoryClip} from './loom-partner-memory-clip.js';
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const scopePattern=/^(owner|partner):[0-9a-z_-]{16,64}$/i;
 export const maxMemoryBytes=196608;
@@ -57,15 +58,15 @@ export function createPartnerMemoryStore(factory=globalThis.indexedDB){
     req.onsuccess=()=>done(req.result.filter(x=>!x.deleted).sort((a,b)=>b.createdAt-a.createdAt));
    });
   },
-  async save(scope,{id,blob,direction,createdAt}){
+  async save(scope,{id,blob,direction,createdAt,kind,clip,durationMs}){
    const key=rowKey(scope,id);
    if(!['sent','received'].includes(direction)||!Number.isSafeInteger(createdAt)||createdAt<0||createdAt>Date.now()+86_400_000)throw Error('Photo details could not be read.');
-   await validateMemoryJPEG(blob);
+   const media=kind==='clip'?await validateMemoryClip({clip,blob,durationMs}):{blob:await validateMemoryJPEG(blob)};
    return transaction('readwrite',(rows,done)=>{
     const req=rows.get(key);
     req.onsuccess=()=>{
      if(req.result){done(false);return}
-     rows.add({scope,id,direction,createdAt,blob});done(true);
+     rows.add({scope,id,direction,createdAt,...media});done(true);
     };
    });
   },

@@ -1,6 +1,7 @@
 import {
   charcoal,clamp,drawMemory,exportMemory,loadSticker,moveSticker,newLayer,resizeSticker,stickerHandle,stickerRect
 } from './loom-partner-memory-canvas.js';
+import {mountShortClipPreview} from './loom-partner-memory-short-preview.js';
 import {createMemoryCamera} from './loom-partner-memory-camera.js';
 
 const pens=[
@@ -9,7 +10,7 @@ const pens=[
 ];
 const MAX_STICKERS=20,MAX_STROKES=48,MAX_POINTS=400;
 
-export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePhoto,replyTo=null}={}) {
+export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onSendClip,onBack,takePhoto,replyTo=null}={}) {
   if (!mount?.ownerDocument || typeof onSend!=='function') throw TypeError('The photo editor needs a mount and send callback.');
   const doc=mount.ownerDocument,win=doc.defaultView;
   const el=(tag,text,cls)=>{
@@ -37,7 +38,25 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
   const canvas=el('canvas',null,'loom-memory-canvas');
   canvas.tabIndex=0;canvas.setAttribute('aria-label','Photo canvas');
   canvas.setAttribute('aria-describedby','loom-memory-edit-hint');
-  const camera=createMemoryCamera({root,doc,el,button,takePhoto,ready:prepare,say,onMemories:()=>onBack?.()});
+  let disposeClip=null,clipSending=false;
+  const closeClip=()=>{
+    if(clipSending)return;
+    disposeClip?.();disposeClip=null;
+    if(photo){leaveCamera();return;}
+    root.dataset.phase='camera';heading.textContent='Shared moments';
+    camera.frame.hidden=false;void camera.open();
+  };
+  function prepareClip(item){
+    if(disposed)return;
+    root.dataset.phase='clip';heading.textContent='Review your clip';root.scrollTop=0;
+    camera.frame.hidden=true;edit.hidden=true;say('');
+    disposeClip?.();
+    disposeClip=mountShortClipPreview({root,doc,el,button,send:async data=>{
+      clipSending=true;
+      try{await onSendClip(data);}finally{clipSending=false;}
+    },say,item,back:closeClip});
+  }
+  const camera=createMemoryCamera({root,doc,el,button,takePhoto,ready:prepare,say,onMemories:()=>onBack?.(),onClip:onSendClip?prepareClip:null});
   const stage=el('div',null,'loom-memory-stage');stage.append(canvas);
   const edit=el('section',null,'loom-memory-edit');edit.hidden=true;
   const actions=el('div',null,'loom-memory-actions');
@@ -54,6 +73,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     edit.hidden=false;root.dataset.phase='edit';heading.textContent='Make it yours';root.scrollTop=0;
   }
   function leaveCamera(){
+    if(disposeClip){closeClip();return;}
     if(sending)return;
     if(photo&&captureOpen){enterDraft();sync();paint();heading.focus({preventScroll:true})}
     else onBack?.();
@@ -131,6 +151,7 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
   }
   function prepare(next){
     if(disposed)return;
+    disposeClip?.();disposeClip=null;
     loadToken++;
     photo=next;ink=newLayer(doc,next);canvas.width=photo.width;canvas.height=photo.height;
     canvas.style.setProperty('--photo-ratio',String(photo.width/photo.height));
@@ -272,12 +293,13 @@ export function mountPartnerMemoryEditor({mount,stickers=[],onSend,onBack,takePh
     finally{if(!disposed){sending=false;tray.inert=actions.inert=false;sync();}}
   }
   function dispose(){
-    disposed=true;loadToken++;camera.dispose();
+    disposed=true;loadToken++;disposeClip?.();disposeClip=null;camera.dispose();
     if(renderFrame)win.cancelAnimationFrame(renderFrame);
     root.close();root.remove();
   }
   dispose.handleBack=()=>{
-    if(sending)return true;
+    if(sending||clipSending)return true;
+    if(disposeClip){closeClip();return true;}
     if(photo&&captureOpen){leaveCamera();return true;}
     return false;
   };

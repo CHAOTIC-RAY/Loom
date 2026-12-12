@@ -15,3 +15,11 @@
 .loom-memory-photo{color:inherit;background:var(--paper,#fff9fb);width:min(35rem,calc(100% - 2rem));border:none;border-radius:1.25rem;padding:1rem}.loom-memory-photo::backdrop{background:#211121ad}
 .loom-memory-photo img{display:block;max-height:65dvh;max-width:100%;margin:auto;object-fit:contain;border-radius:.7rem}
 [data-theme="dark"] .loom-memory-photo{background:#251820;color:#fbecf3}
+.loom-memory-tile[data-clip=true]{position:relative}
+.loom-memory-tile .loom-memory-clip-indicator{position:absolute;z-index:1;inset:0 0 auto;top:40%;margin-inline:auto;border-radius:50%;
+ width:38px;height:38px;display:grid;place-items:center;background:#211524de;color:#fff;font-size:15px;pointer-events:none}
+.loom-memory-clip-player{display:block;width:100%;height:auto;max-height:65dvh;object-fit:contain;background:#26172a;border-radius:14px}
+.loom-memory-clip-preview{display:grid;gap:10px;margin-block:10px}
+.loom-memory-clip-preview h3,.loom-memory-clip-preview p{margin:0}
+.loom-memory-shutter{touch-action:manipulation;-webkit-touch-callout:none;user-select:none}
+.loom-memory-shutter[data-recording=true]{outline:3px solid #f56e8f;outline-offset:4px}

@@ -112,6 +112,9 @@ export async function photosForActivePartner(store,share,now,action,b){
   await store.put('photos',p);
   return reply(status(p,role));
  }
+ const clip=action.startsWith('/clips-');
+ const sameKind=item=>Boolean(item.clip)===clip;
+ if(action==='/clips-check')return p.owner&&p.partner?reply({ok:true}):err('photos_not_enabled',412);
  if(action==='/photos-status')return reply(status(p,role));
  if(action==='/photos-enable'){
   if(!p.accessHash)return err('photos_not_configured',412);
@@ -129,12 +132,12 @@ export async function photosForActivePartner(store,share,now,action,b){
  if(p.owner&&p.partner){
   p=await cleanupPartnerPhotos(store,p,now);
   const seen=p.seen.find(item=>item.id===b.id);
-  const match=p.pending.find(item=>item.id===b.id);
-  if(action==='/photos-send'){
-   if(seen)return seen.sender===role?reply({ok:true,createdAt:seen.createdAt}):err('photo_conflict',409);
-   if(p.pending.filter(item=>item.sender===role).length>=pendingLimit)return err('photos_inbox_full',409);
-   if(p.seen.filter(item=>item.sender===role).length>=sendLimit)return err('photos_send_limit',429);
-   const data={id:b.id,sender:role,createdAt:now};
+  const match=p.pending.find(item=>item.id===b.id&&sameKind(item));
+  if(action==='/photos-send'||action==='/clips-send'){
+   if(seen)return seen.sender===role&&sameKind(seen)?reply({ok:true,createdAt:seen.createdAt}):err('photo_conflict',409);
+   if(p.pending.filter(item=>item.sender===role&&sameKind(item)).length>=(clip?3:pendingLimit))return err('photos_inbox_full',409);
+   if(p.seen.filter(item=>item.sender===role&&sameKind(item)).length>=(clip?48:sendLimit))return err('photos_send_limit',429);
+   const data={id:b.id,sender:role,createdAt:now,...(clip?{clip:true}:{})};
    const row={...data,until:Math.min(now+photoTtlMs,share.expires)};
    p={...p,pending:[...p.pending,row],seen:[...p.seen,data]};
    await Promise.all([
@@ -144,14 +147,14 @@ export async function photosForActivePartner(store,share,now,action,b){
    ]);
    return reply({ok:true,createdAt:now});
   }
-  if(action==='/photos-list')return reply({items:p.pending.filter(item=>item.sender!==role).map(({id,createdAt})=>({id,createdAt}))});
-  if(action==='/photos-read'){
+  if(action==='/photos-list'||action==='/clips-list')return reply({items:p.pending.filter(item=>item.sender!==role&&sameKind(item)).map(({id,createdAt})=>({id,createdAt}))});
+  if(action==='/photos-read'||action==='/clips-read'){
    if(!match||match.sender===role)return err('photo_missing',404);
    const envelope=await store.get(rowKey(b.id));
    return envelope?reply({envelope}):err('photo_missing',404);
   }
-  if(action==='/photos-ack'){
-   if(!seen||seen.sender===role)return err('photo_missing',404);
+  if(action==='/photos-ack'||action==='/clips-ack'){
+   if(!seen||seen.sender===role||!sameKind(seen))return err('photo_missing',404);
    if(match){
     p={...p,pending:p.pending.filter(item=>item.id!==b.id)};
     await Promise.all([store.delete(rowKey(b.id)),store.put('photos',p),store.setAlarm(nextPartnerAlarm(share,p,now))]);
@@ -159,6 +162,6 @@ export async function photosForActivePartner(store,share,now,action,b){
    return reply({ok:true});
   }
  }
- if(action==='/photos-list')return reply({items:[]});
+ if(action==='/photos-list'||action==='/clips-list')return reply({items:[]});
  return err('photos_not_enabled',412);
 }

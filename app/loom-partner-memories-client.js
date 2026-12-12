@@ -1,3 +1,4 @@
+import {clipCipherMaxChars,clipResponseLimit,packMemoryClip,unpackMemoryClip} from './loom-partner-memory-clip.js';
 const encoder=new TextEncoder(), maximumDimension=1200;
 export const partnerMemoryPhotoMaxBytes=192*1024;
 const cipherMaxChars=Math.ceil((partnerMemoryPhotoMaxBytes+16)*4/3), responseLimit=cipherMaxChars+512;
@@ -16,17 +17,17 @@ const mode=p=>p.owner?'owner':'partner';
 const pairIsValid=p=>typeof p?.slot==='string'&&slotRe.test(p.slot)&&typeof p?.key==='string'&&secretRe.test(p.key)
  &&enc(dec(p.slot))===p.slot&&enc(dec(p.key))===p.key
  &&(p.owner===undefined||typeof p.owner==='string'&&secretRe.test(p.owner)&&enc(dec(p.owner))===p.owner);
-function identity(p,role,id){
+function identity(p,role,id,kind='photo'){
  if(!pairIsValid(p)||!['owner','partner'].includes(role)||typeof id!=='string'||!idRe.test(id))
   throw Error('Invalid partner photo.');
- return encoder.encode('loom-partner-memory-photo-v1:'+p.slot+':'+role+':'+id);
+ return encoder.encode('loom-partner-memory-'+kind+'-v1:'+p.slot+':'+role+':'+id);
 }
 async function material(p,label){
  const raw=await crypto.subtle.importKey('raw',dec(p.key),'HKDF',false,['deriveBits']);
  return crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:encoder.encode('loom-partner-memories-v1:'+p.slot),
   info:encoder.encode(label)},raw,256);
 }
-const cryptoKey=async(p,role,usage)=>crypto.subtle.importKey('raw',await material(p,'photo encryption '+role),'AES-GCM',false,[usage]);
+const cryptoKey=async(p,role,usage,kind='photo')=>crypto.subtle.importKey('raw',await material(p,kind+' encryption '+role),'AES-GCM',false,[usage]);
 const access=async p=>enc(await material(p,'photo recipient relay authorization'));
 /** Accept only flattened camera/editor JPEGs, not original images with EXIF/geotags. */
 function flattenedJpeg(bytes,{stripCanvasProfile=false}={}){
@@ -97,12 +98,35 @@ export async function decryptMemoryPhoto(p,role,id,envelope){
   return new Blob([bytes],{type:'image/jpeg'});
  }catch{throw Error('Could not open this partner photo.');}
 }
+async function cleanPoster(blob,{stripCanvasProfile=false}={}){
+ const result=flattenedJpeg(new Uint8Array(await blob.arrayBuffer()),{stripCanvasProfile});
+ if(!result)throw Error('The clip preview could not be read.');
+ return result;
+}
+export async function encryptMemoryClip(p,role,id,item){
+ const aad=identity(p,role,id,'clip');
+ const bytes=await packMemoryClip(item,blob=>cleanPoster(blob,{stripCanvasProfile:true}));
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},await cryptoKey(p,role,'encrypt','clip'),bytes);
+ return {iv:enc(iv),ciphertext:enc(encrypted)};
+}
+export async function decryptMemoryClip(p,role,id,envelope){
+ const aad=identity(p,role,id,'clip');
+ if(!ivRe.test(envelope?.iv)||typeof envelope?.ciphertext!=='string'||envelope.ciphertext.length<70||
+   envelope.ciphertext.length>clipCipherMaxChars||!/^[A-Za-z0-9_-]+$/u.test(envelope.ciphertext))
+  throw Error('Could not open this clip.');
+ try{
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(envelope.iv),additionalData:aad},await cryptoKey(p,role,'decrypt','clip'),dec(envelope.ciphertext));
+  return await unpackMemoryClip(bytes,cleanPoster);
+ }catch{throw Error('Could not open this clip.');}
+}
 const errors={
  not_found:'This partner connection is no longer available.',
  photos_not_configured:'Ask your partner to turn on photo sharing first.',
  photos_not_enabled:'Both partners need to turn on photo sharing.',
  photo_missing:'This photo is no longer waiting to be delivered.',
  photo_too_large:'Try a smaller photo.',
+ clip_too_large:'Try recording a shorter clip.',
  photos_inbox_full:'Their inbox is full. Try again after they open Loom.',
  photos_send_limit:'The photo limit for this connection was reached.',
  photo_conflict:'This photo could not be sent. Open it again from the editor.',
@@ -129,10 +153,12 @@ async function defaultExchange(action,pair,owner,fields={}){
    const {exchangeNativePartner}=await import('./loom-partner-native.js');
    ({status,data}=await exchangeNativePartner(action,pair.slot,owner,fields.iv,fields.ciphertext,false));
   }else{
-   const r=await fetch('/api/partner-photos',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
-    signal:AbortSignal.timeout(12_000),headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action,slot:pair.slot,owner,...fields})});
-   status=r.status;data=await responseJson(r,action==='photos-read'?responseLimit:2048);
+   const isClip=action.startsWith('clips-');
+   const scope=isClip?{'X-Loom-Clip-Slot':pair.slot,'X-Loom-Clip-Token':owner,'X-Loom-Clip-Action':action}:{};
+   const r=await fetch(isClip?'/api/partner-clips':'/api/partner-photos',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+    signal:AbortSignal.timeout(12_000),headers:{'Content-Type':'application/json',...scope},
+    body:JSON.stringify(isClip?fields:{action,slot:pair.slot,owner,...fields})});
+   status=r.status;data=await responseJson(r,action==='clips-read'?clipResponseLimit:action==='photos-read'?responseLimit:2048);
   }
  }catch{throw Error('Could not connect to photo sharing. Check your connection and try again.');}
  if(status<200||status>=300||!data||typeof data!=='object'||Array.isArray(data)){
@@ -189,31 +215,37 @@ export function createPartnerMemoriesClient({getPair,exchange=defaultExchange}){
    if(!r?.ok||!Number.isSafeInteger(r.createdAt)||r.createdAt<=0)throw Error('Loom could not confirm that the photo was sent.');
    return {id,createdAt:r.createdAt};
   },
-  async receive({limit=4}={}){
+  async sendClip({id,...item}={}){
+   const p=await active(), envelope=await encryptMemoryClip(p.pair,p.role,id,item);
+   const r=await run(p,'clips-send',{iv:envelope.iv,ciphertext:id+'.'+envelope.ciphertext});
+   if(!r?.ok||!Number.isSafeInteger(r.createdAt)||r.createdAt<=0)throw Error('Loom could not confirm that the clip was sent.');
+   return {id,createdAt:r.createdAt};
+  },
+  async receive({limit=4,kind='photo'}={}){
    if(!Number.isInteger(limit)||limit<1||limit>12)throw RangeError('Receive between 1 and 12 photos at a time.');
-   const p=await active();
+   const p=await active(), clip=kind==='clip', prefix=clip?'clips':'photos';
    let response;
-   try{response=await run(p,'photos-list')}catch(e){if(e.code==='photos_not_configured')return [];throw e;}
+   try{response=await run(p,prefix+'-list')}catch(e){if(e.code==='photos_not_configured')return [];throw e;}
    const items=response?.items;
    if(!Array.isArray(items)||items.length>12||!items.every(x=>typeof x?.id==='string'&&idRe.test(x.id)&&Number.isSafeInteger(x.createdAt)&&x.createdAt>0)||
       new Set(items.map(x=>x.id)).size!==items.length)throw Error('Could not check for new photos.');
    const received=[];
    for(const {id,createdAt} of items){
     let r;
-    try{r=await run(p,'photos-read',{ciphertext:id})}catch(e){if(e.code==='photo_missing')continue;throw e;}
-    let blob;
-    try{blob=await decryptMemoryPhoto(p.pair,other(p.role),id,r.envelope)}catch{continue;}
+    try{r=await run(p,prefix+'-read',{ciphertext:id})}catch(e){if(e.code==='photo_missing')continue;throw e;}
+    let item;
+    try{item=clip?await decryptMemoryClip(p.pair,other(p.role),id,r.envelope):{blob:await decryptMemoryPhoto(p.pair,other(p.role),id,r.envelope)}}catch{continue;}
     assertCurrent(p.pair);
-    received.push({id,blob,direction:'received',createdAt,receivedAt:Date.now()});
+    received.push({id,...item,direction:'received',createdAt,receivedAt:Date.now()});
     if(received.length===limit)break;
    }
    return received;
   },
   /** Call only after the received Blob is durably saved locally. */
-  async ack(id){
+  async ack(id,kind='photo'){
    if(typeof id!=='string'||!idRe.test(id))throw Error('Invalid partner photo.');
    const p=await active();
-   if(!(await run(p,'photos-ack',{ciphertext:id}))?.ok)throw Error('Could not confirm the saved photo.');
+   if(!(await run(p,kind==='clip'?'clips-ack':'photos-ack',{ciphertext:id}))?.ok)throw Error('Could not confirm the saved photo.');
   },
  });
 }

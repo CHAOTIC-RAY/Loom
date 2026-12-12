@@ -81,7 +81,7 @@ export class PartnerShare {
   let b;try{b=await request.json()}catch{return err('invalid_request',400)}
   return this.state.blockConcurrencyWhile(async()=>{
    const store=this.state.storage,now=Date.now(),r=await store.get('share');
-   if(action.startsWith('/photos-'))return photosForActivePartner(store,r,now,action,b);
+   if(action.startsWith('/photos-')||action.startsWith('/clips-'))return photosForActivePartner(store,r,now,action,b);
    if(action==='/read'){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});

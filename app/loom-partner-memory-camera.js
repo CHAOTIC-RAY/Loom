@@ -1,3 +1,4 @@
+import {bindShortClipShutter,supportsShortClips} from './loom-partner-memory-short-recording.js';
 import {captureFrame,loadPhoto} from './loom-partner-memory-canvas.js';
 
 const svgNS='http://www.w3.org/2000/svg';
@@ -16,7 +17,7 @@ function glyph(doc,name){
  const p=doc.createElementNS(svgNS,'path');p.setAttribute('d',paths[name]);s.append(p);return s;
 }
 
-export function createMemoryCamera({root,doc,el,button,takePhoto,ready,say,onMemories}){
+export function createMemoryCamera({root,doc,el,button,takePhoto,ready,say,onMemories,onClip}){
  let stream=null,generation=0,closed=false,finishPermission=null,resetPicker=null,capturePending=false;
  let facing='environment';
  const win=doc.defaultView,native=win?.LoomAndroid;
@@ -51,11 +52,19 @@ export function createMemoryCamera({root,doc,el,button,takePhoto,ready,say,onMem
  shutter.setAttribute('aria-label','Take photo');shutter.title='Take photo';
  shutter.append(el('span',null,'loom-memory-shutter-core'));
  shutter.disabled=true;
+ const shortHelp=el('p','Tap for a photo. Hold to record a short clip.','loom-memory-short-help');shortHelp.hidden=true;
+ const hold=onClip&&bindShortClipShutter(shutter,{getVideo:()=>video,available:()=>!closed&&!!stream&&frame.dataset.state==='live',
+  mirrored:()=>facing==='user',
+  onStart:()=>{shutter.dataset.recording='true';say('Recording. Release to preview.');},
+  onProgress:value=>shutter.style.setProperty('--clip-progress',String(value)),
+  onClip:item=>{stop();onClip(item);},
+  onError:error=>{delete shutter.dataset.recording;say(error);}
+ });
  const fallback=button('Open phone camera',()=>pickPhoto(true),'quiet loom-memory-phone-camera');fallback.hidden=true;
  const controls=el('div',null,'loom-memory-camera-controls');controls.append(pick,shutter,flip);
  const shelf=button('',()=>onMemories?.(),'quiet loom-memory-camera-gallery');
  shelf.append(glyph(doc,'memories'),el('span','Memories'),glyph(doc,'next'));
- frame.append(view,controls,fallback,shelf,file);
+ frame.append(view,controls,shortHelp,fallback,shelf,file);
  root.append(frame);
  const updateFacing=value=>{
   facing=value;frame.dataset.facing=value;label.textContent=value==='user'?'Front camera':'Back camera';
@@ -65,7 +74,7 @@ export function createMemoryCamera({root,doc,el,button,takePhoto,ready,say,onMem
   frame.dataset.state=state;video.hidden=state!=='live';empty.hidden=state==='live';
   start.hidden=state==='opening'||state==='live';hint.textContent=text||'Use your camera to catch a little moment.';
   pick.disabled=flip.disabled=state==='opening';shutter.disabled=state!=='live'||!video.videoWidth;
-  fallback.hidden=!showFallback;
+  fallback.hidden=!showFallback;shortHelp.hidden=state!=='live'||!hold||!supportsShortClips(win);
  };
  video.addEventListener('loadeddata',()=>{if(!closed&&frame.dataset.state==='live')shutter.disabled=false});
  async function read(blob) {
@@ -74,7 +83,7 @@ export function createMemoryCamera({root,doc,el,button,takePhoto,ready,say,onMem
   catch(e){if(!closed&&ticket===generation)say(e.message||'Try a different photo.');}
  }
  function stop(){
-  generation++;
+  generation++;hold?.cancel();delete shutter.dataset.recording;
   finishPermission?.(false);
   resetPicker?.();
   capturePending=false;
@@ -172,5 +181,5 @@ export function createMemoryCamera({root,doc,el,button,takePhoto,ready,say,onMem
   }
  };
  doc.addEventListener('visibilitychange',visibility);
- return {frame,open,stop,dispose(){closed=true;stop();doc.removeEventListener('visibilitychange',visibility);}};
+ return {frame,open,stop,dispose(){closed=true;stop();hold?.dispose();doc.removeEventListener('visibilitychange',visibility);}};
 }
