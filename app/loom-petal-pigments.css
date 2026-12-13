@@ -11,7 +11,7 @@
 .pigment-target-label{display:grid;gap:4px;min-width:0;text-align:left}
 .pigment-target-label strong{font:500 clamp(1rem,5.2vw,1.55rem)/1.1 Georgia,serif}
 .pigment-shop{display:grid;gap:clamp(6px,1.4dvh,11px);min-width:0}
-.pigment-dish{position:relative;width:min(77%,320px);height:auto;aspect-ratio:320/220;margin-inline:auto;isolation:isolate}
+.pigment-dish{position:relative;width:min(77%,320px);height:auto;aspect-ratio:320/263;margin-inline:auto;isolation:isolate}
 .pigment-dish svg{display:block;width:100%;height:auto;pointer-events:none}
 .pigment-dish canvas{position:absolute;inset:0 0 auto;width:100%;height:auto;pointer-events:none}
 .pigment-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
@@ -50,3 +50,8 @@
 .pigment-target-label strong{font-size:clamp(1.25rem,6vw,1.8rem)}
 .pigment-actions button,.pigment-color{-webkit-tap-highlight-color:transparent}
 @media(orientation:landscape) and (max-height:555px){.pigment-dish{width:min(48%,152px)}}
+
+.pigment-plunger{transform:translateY(0);transition:transform .13s ease-out}
+.pigment-nozzle[data-active=true] .pigment-plunger{transform:translateY(4px)}
+@media (prefers-reduced-motion:reduce){.pigment-plunger{transition:none}}
+:root[data-reduced=true] .pigment-plunger{transition:none}

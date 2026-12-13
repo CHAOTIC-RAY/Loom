@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
 import {datesAccess} from '../app/loom-partner-dates-client.js';
@@ -81,7 +82,29 @@ try{
   }
   return {area,top,hues:[...hues]};
  });
- await a.page.locator('.pigment-color').nth(0).tap();await a.page.locator('.pigment-color').nth(2).tap();
+ const record=process.env.LOOM_PIGMENT_RECORD, frames=[];
+ let cast;
+ if(record){
+  await mkdir(record,{recursive:true});
+  cast=await a.context.newCDPSession(a.page);
+  cast.on('Page.screencastFrame',event=>{
+   frames.push([event.metadata.timestamp,Buffer.from(event.data,'base64')]);
+   void cast.send('Page.screencastFrameAck',{sessionId:event.sessionId}).catch(()=>{});
+  });
+  await cast.send('Page.startScreencast',{format:'jpeg',quality:90,maxWidth:480,maxHeight:800,everyNthFrame:1});
+  await a.page.waitForTimeout(400);
+ }
+ await a.page.locator('.pigment-color').nth(0).tap();
+ assert.equal(await a.page.locator('.pigment-nozzle[data-nozzle="0"]').getAttribute('data-active'),'true');
+ await a.page.waitForTimeout(205);
+ assert.equal(await a.page.locator('.pigment-dish').getAttribute('data-pouring'),'true');
+ const inFlight=await a.page.locator('.pigment-dish canvas').evaluate(el=>{
+  const {data}=el.getContext('2d').getImageData(0,72,el.width,41);
+  return Array.from({length:data.length/4},(_,i)=>i*4).some(i=>data[i]>data[i+2]+55&&data[i+3]>170);
+ });
+ assert.equal(inFlight,true,'red paint is visible between the nozzle and the jar');
+ if(process.env.LOOM_PIGMENT_SHOTS)await a.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Paint dispenser - falling.png'});
+ await a.page.locator('.pigment-color').nth(2).tap();
  await a.page.waitForTimeout(470);
  const low=await inkBounds(a.page);
  assert.ok(low.hues.includes('warm')&&low.hues.includes('cool'),JSON.stringify(low));
@@ -95,6 +118,19 @@ try{
  assert.equal(await a.page.locator('.pigment-dish').getAttribute('data-mixing'),'true');
  await a.page.waitForTimeout(1020);
  if(process.env.LOOM_PIGMENT_SHOTS)await a.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Paint tin - mixed.png'});
+ if(cast){
+  await a.page.waitForTimeout(550);
+  await cast.send('Page.stopScreencast');
+  const intro=frames[0]?.[0];
+  assert.ok(frames.length>30&&Number.isFinite(intro),'preview includes motion frames');
+  const sorted=frames.filter((item,i)=>i===0||item[0]>frames[i-1][0]);
+  const lines=[];
+  for(const [i,[t,bytes]] of sorted.entries()){
+   const file='paint-'+String(i).padStart(4,'0')+'.jpg';await writeFile(record+'/'+file,bytes);
+   lines.push("file '"+file+"'","duration "+Math.max(.015,sorted[i+1]?sorted[i+1][0]-t:.8));
+  }
+  lines.push(lines[lines.length-2]);await writeFile(record+'/frames.txt',lines.join('\n')+'\n');
+ }
  await a.page.getByRole('button',{name:'Clear',exact:true}).tap();
  // Practice is never sent. Returning to Daily retains the same target.
  await b.page.getByRole('button',{name:'Practice',exact:true}).click();
