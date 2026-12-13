@@ -8,7 +8,7 @@ import {createGoogleDateCoordinator} from './loom-partner-google-coordinator.js'
 import {backArrow,floralIcon} from './floral-icons.js';
 import {formatPartnerDate,groupPartnerDates,partnerDateKinds,partnerDateRepeat,partnerDateRepeatLabels} from './loom-partner-dates-model.js';
 
-export function mountPartnerDates({node,add,button,primary,back,today,read,readShared=read,readPrivate,save,remove,pairScope,draft=null}){
+export function mountPartnerDates({node,add,button,primary,back,today,read,readShared=read,readPrivate,save,remove,pairScope,draft=null,initialInviteId=null}){
  const root=node('section',null,'loom-partner-dates'), area=node('div',null,'partner-date-content');
  const live=node('p','','partner-date-status');live.setAttribute('role','status');
  const art=add(node('span',null,'partner-date-art'),floralIcon('dates'));art.setAttribute('aria-hidden','true');
@@ -162,7 +162,9 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
  describeMode();area.replaceChildren();live.textContent='Loading your dates…';
  read().then(value=>{
   if(!active)return;
-  entries=value;loaded=true;live.textContent='';addDate.disabled=false;render();if(draft){const idea=draft;draft=null;edit(null,idea);}sync.wake();
+  entries=value;loaded=true;live.textContent='';addDate.disabled=false;render();
+  if(initialInviteId){const item=groupPartnerDates(entries,today()).upcoming.find(date=>date.id===initialInviteId);initialInviteId=null;if(item)openInvite(item);}
+  else if(draft){const idea=draft;draft=null;edit(null,idea);}sync.wake();
  }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
  }
  function handleBack(){if(editorBack){editorBack();return true}return closeInvite()}

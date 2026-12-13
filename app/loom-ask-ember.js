@@ -39,7 +39,11 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
  actions.append(go('Log my energy','energy'),go('See shared insights','Insights'),go('Browse guides','Guides'),go('Open my private journal','Journal'));
  if(!preview)actions.append(go('Log a date night','log'));
  let opener=null;
- const open=(element)=>{if(dialog.open)return;opener=element?.focus?element:document.activeElement;dialog.showModal();close.focus()};
+ let lastSeed='';
+ const open=(element,seed)=>{if(dialog.open)return;opener=element?.focus?element:document.activeElement;dialog.showModal();
+  if(typeof seed==='string'&&seed&&seed!==lastSeed){append(seed);lastSeed=seed;}
+  close.focus();
+ };
  dialog.addEventListener('close',()=>{if(opener?.isConnected&&!opener.hidden)opener.focus({preventScroll:true})});
  dialog.addEventListener('click',event=>{
   if(event.target!==dialog||dialog.hasAttribute('data-expanded'))return;
@@ -119,5 +123,10 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
    }else append('I can help with shared updates, guides, date plans, or your energy check-in. What would you like to start with?');
   }
  });
- return {dialog,open};
+ function clearShared(){
+  if(dialog.open)dialog.close();
+  draft=null;picker?.remove();picker=null;lastSeed='';input.value='';thread.replaceChildren();
+  append('I’m here to help with your own energy, guides, and private journal.');
+ }
+ return {dialog,open,clearShared};
 }

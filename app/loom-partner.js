@@ -1,3 +1,4 @@
+import {buildPartnerToday,mountPartnerToday,projectPartnerNextDate,projectPartnerRecentMemory} from './loom-partner-today.js';
 import {createPetSync} from './loom-streak-pets-sync.js';
 import {batterySettingsTitle,batterySettingsControl} from './loom-android-battery.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
@@ -312,7 +313,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   root.querySelector(arrow?'[data-month-arrow="'+arrow+'"]':'.partner-shared-calendar [data-date="'+day+'"]')?.focus({preventScroll:true});
  }
  const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
- let sharedSync=null,sharedDirty=false,linkEnded=false;
+ let sharedSync=null,sharedDirty=false,linkEnded=false,connectionState=preview?'preview':'loading';
+ let latestPlan=null,latestMemory=null,todayPanel=null,dateInviteId=null;
  const stillLinked=()=>{const current=parseCode(get(readerKey));return current?.slot===p?.slot&&current?.key===p?.key};
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
  let memoryView=null,launchMemoryDestination=null,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
@@ -407,12 +409,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    feedback,add(el('div',null,'toolbar'),cancel,save,clear)));
   energyDialog.showModal();
  }
- const {dialog:shortcut,open:openShortcuts}=mountAskEmber({node:el,add,button:btn,avatar:mascot,preview,
-  saveDatePlan:!preview?async record=>{sharedPlans=partnerDateCalendar(await tracker.save(record));}:null,
+ const {dialog:shortcut,open:openShortcuts,clearShared:clearEmberContext}=mountAskEmber({node:el,add,button:btn,avatar:mascot,preview,
+  saveDatePlan:!preview?async record=>{const entries=await tracker.save(record);sharedPlans=partnerDateCalendar(entries);latestPlan=projectPartnerNextDate(entries,stamp());todayPanel?.update(todayModel());}:null,
   readContext:()=>{
-   const current=snapshot?.day===stamp()?snapshot:null;
+   const current=!devicePrefs.discreet&&(connectionState==='ready'||preview)&&snapshot?.day===stamp()?snapshot:null;
    return {mine:readOwnEnergy(),theirs:current?.energy,period:current?.stage==='period-recorded',cycleDay:current?.cycleDay,
-    tip:partnerDailyInsight(snapshot,sharedRows,stamp())?.action};
+    tip:partnerDailyInsight(current,current?sharedRows:null,stamp())?.action};
   },onAction:(name,detail)=>{
    if(page==='Journal'&&name!==page&&!canLeaveJournal())return false;
    if(name==='energy'){shortcut.close();openEnergy();return true}
@@ -457,11 +459,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)?'page':'false');
   floating.hidden=center||['Guides','GuideReader','NightSounds'].includes(page);tabs.hidden=['GuideReader','NightSounds'].includes(page);scheduleScroll();
  }
- const onLayoutChange=()=>{if(page==='Today')render();else paintNav()};
+ const onLayoutChange=()=>{paintNav();};
  desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
  window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
   if(page==='Today'&&root.querySelector('.loom-couples-quiz[open]'))return;
+  todayPanel?.destroy();todayPanel=null;
   stopCalendar();stopCalendar=()=>{};backCalendar=()=>false;stopHeroBud();stopHeroBud=()=>{};
   memoryView?.stop();memoryView=null;stopTools();stopTools=()=>{};
   paintNav();
@@ -514,17 +517,18 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    return;
   }
   if(page==='Insights'){
-   const current=snapshot?.day===stamp()?snapshot:null;
-   root.append(heading('SHARED WITH YOU','Partner insights','See the dates and updates your partner chose to share.'),
+   const current=!devicePrefs.discreet&&(connectionState==='ready'||preview)&&snapshot?.day===stamp()?snapshot:null;
+   root.append(heading('SHARED WITH YOU','Partner insights','Your shared calendar and the latest context.'));
+   if(!preview&&!devicePrefs.discreet&&connectionState==='ready')root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,selection:calendarDay,onSelect:selectSharedDay}));
+   add(root,
     panel('Cycle',el('p',current?.cycleDay?'Cycle day '+current.cycleDay:'No cycle day shared today.'),
      current?.stage==='period-recorded'&&el('p','Your partner logged a period for today.','muted')),
-    energyCard(readOwnEnergy(),current?.energy,btn('Log my energy',openEnergy,'primary')),
+    devicePrefs.discreet?panel('Your energy',btn('Log my energy',openEnergy,'primary')):energyCard(readOwnEnergy(),current?.energy,btn('Log my energy',openEnergy,'primary')),
     panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
     panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
-    renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
+    !devicePrefs.discreet&&renderDailyInsight(partnerDailyInsight(current,current?sharedRows:null,stamp()),el,add));
    if(personalTools)root.append(personalTools.foodShortcut(()=>openNutrition('Insights'),true));
-   if(!preview)root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,
-    selection:calendarDay,onSelect:selectSharedDay}),btn('Refresh update',()=>load()));
+   if(!preview&&!linkEnded)root.append(btn('Refresh shared updates',()=>sharedSync?.wake()));
    return;
   }
   if(page==='Memories'&&memoryRuntime){
@@ -533,7 +537,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   if(page==='PartnerDates'){
    const calendar=mountPartnerDates({node:el,add,button:btn,primary:(name,fn)=>btn(name,fn,'primary'),
-    back:()=>switchPage('Tools'),today:stamp,draft:dateDraft,...tracker});dateDraft=null;
+    back:()=>switchPage('Tools'),today:stamp,draft:dateDraft,initialInviteId:dateInviteId,...tracker});dateDraft=null;dateInviteId=null;
    stopCalendar=calendar.stop;backCalendar=calendar.handleBack;root.append(calendar.root);return;
   }
   if(page==='Tools'&&personalTools){
@@ -551,7 +555,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    else root.append(heading('PARTNER VIEW','Tools & settings','No access to your partner’s private journal or profile.'));
    const toggle=(name,key)=>{
     const control=btn(name,()=>{
-     devicePrefs[key]=!devicePrefs[key];try{localStorage.setItem('loom-partner-preferences-v1',JSON.stringify(devicePrefs));}catch{}
+     devicePrefs[key]=!devicePrefs[key];if(key==='discreet'&&devicePrefs.discreet)clearEmberContext();try{localStorage.setItem('loom-partner-preferences-v1',JSON.stringify(devicePrefs));}catch{}
      applyDevicePrefs();control.setAttribute('aria-pressed',String(devicePrefs[key]));paintNav();
     });
     control.setAttribute('aria-pressed',String(devicePrefs[key]));return control;
@@ -585,33 +589,51 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    }
    return;
   }
-  const portrait=Object.assign(el('img'),{src:mascot,alt:'',width:184,height:184,draggable:false});
-  const heroBud=desktop.matches?add(el('span',null,'partner-portrait partner-bud-stage'),portrait,budCanvas()):null;
-  heroBud?.setAttribute('aria-hidden','true');
-  const fresh=!devicePrefs.discreet&&snapshot?.day===stamp(),cycleDay=fresh?snapshot.cycleDay:null,energy=fresh?snapshot.energy:null;
-  const recorded=fresh&&snapshot.stage==='period-recorded';
-  root.append(heading('WITH EMBER','Partner Today','See what was shared today, then pick one small way to help.'),
-   add(el('section',null,'partner-hero'),heroBud,el('p','A NOTE FROM EMBER','eyebrow'),
-    el('h2',devicePrefs.discreet?'Shared details are hidden':cycleDay?'Cycle day '+cycleDay:energy?'A little context for today':'No update shared for today'),
-    el('p',recorded?'Your partner logged a period for today.':'Shared records don’t predict how someone feels.','muted')));
-  if(heroBud)stopHeroBud=attachBud(heroBud);
-  if(!devicePrefs.discreet)root.append(energyCard(readOwnEnergy(),energy,btn('Log my energy',openEnergy,'primary')));
-  else root.append(panel('Energy',btn('Log my energy',openEnergy,'primary')));
-  if(personalTools){const player=mountNightNowPlaying({node:el,add,button:btn,open:openNight});root.append(player.root);if(!devicePrefs.discreet)root.append(personalTools.foodShortcut(()=>openNutrition('Today')));stopTools=player.dispose;}
-  if(!devicePrefs.discreet)root.append(renderDailyInsight(partnerDailyInsight(snapshot,sharedRows,stamp()),el,add));
-  root.append(linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview}));
-  if(!preview){const live=status();live.textContent=msg;const refresh=btn('Refresh shared updates',()=>sharedSync?.wake());refresh.disabled=busy||linkEnded;root.append(add(el('footer',null,'partner-today-footer'),refresh,live))}
+  const portrait=Object.assign(el('img'),{src:mascot,alt:'',width:140,height:140,draggable:false});
+  const heroBud=add(el('span',null,'ember-today-avatar partner-bud-stage'),portrait,budCanvas());
+  heroBud.setAttribute('aria-hidden','true');
+  const quiz=linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview});
+  todayPanel=mountPartnerToday({node:el,add,button:btn,avatar:heroBud,quiz,actions:{
+   ask:element=>openShortcuts(element,todayModel().askContext),
+   energy:openEnergy,journal:()=>switchPage('Journal'),calendar:()=>switchPage('Insights'),
+   sync:()=>linkEnded?switchPage('Settings'):sharedSync?.wake(),
+   home:personalTools?.openHome,
+   date:upcoming=>{
+    if(!todayModel().canShare)return;
+    if(upcoming?.id)dateInviteId=upcoming.id;
+    else dateDraft={planning:true,day:stamp()};
+    switchPage('PartnerDates');
+   },
+   memory:item=>{if(todayModel().canShare)openMemories(item?{memoryId:item.id}:null);}
+  }});
+  root.append(todayPanel.root);
+  stopHeroBud=attachBud(heroBud,true);
+  todayPanel.update(todayModel());
+  if(personalTools){
+   const player=mountNightNowPlaying({node:el,add,button:btn,open:openNight});
+   todayPanel.root.append(player.root);
+   if(!devicePrefs.discreet){const food=personalTools.foodShortcut(()=>openNutrition('Today'));if(food)todayPanel.root.append(food);}
+   stopTools=player.dispose;
+  }
  }
+ const todayModel=()=>buildPartnerToday({day:stamp(),status:connectionState,snapshot,rows:sharedRows,
+  ownEnergy:readOwnEnergy(),discreet:devicePrefs.discreet,nextDate:latestPlan,memory:latestMemory});
  function reconcileSharedView(){
   if(!['Today','Insights'].includes(page))return;
-  const live=root.querySelector('.partner-today-footer .partner-status');
-  if(live&&live.textContent!==msg)live.textContent=msg;
-  if(sharedDirty&&!document.querySelector('dialog[open]')){sharedDirty=false;render()}
+  if(page==='Today'&&todayPanel){
+   todayPanel.update(todayModel());sharedDirty=false;return;
+  }
+  if(sharedDirty&&!document.querySelector('dialog[open]')){sharedDirty=false;render();}
  }
- function applyShared(next,markers,entries,nextMessage){
+ function applyShared(next,markers,entries,nextMessage,phase='ready'){
   const plans=entries===undefined?sharedPlans:partnerDateCalendar(entries);
-  if(JSON.stringify(next)!==JSON.stringify(snapshot)||JSON.stringify(markers)!==JSON.stringify(sharedRows)||plans.signature!==sharedPlans.signature||nextMessage!==msg)sharedDirty=true;
-  snapshot=next;sharedRows=markers;sharedPlans=plans;msg=nextMessage;reconcileSharedView();
+  const plan=entries===undefined?latestPlan:projectPartnerNextDate(entries,stamp());
+  if(JSON.stringify(next)!==JSON.stringify(snapshot)||JSON.stringify(markers)!==JSON.stringify(sharedRows)||plans.signature!==sharedPlans.signature||nextMessage!==msg||phase!==connectionState)sharedDirty=true;
+  snapshot=next;sharedRows=markers;sharedPlans=plans;latestPlan=plan;msg=nextMessage;connectionState=phase;
+  if(phase==='revoked'){
+   latestMemory=null;clearEmberContext();root.querySelector('.loom-couples-quiz[open]')?.close();
+  }
+  reconcileSharedView();
  }
  async function load(){
   busy=true;const current=++generation;
@@ -627,14 +649,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    const failed=[markers,plans].find(item=>item.status==='rejected'&&item.reason?.code!=='not-ready');
    applyShared(next,markers.status==='fulfilled'?markers.value:sharedRows,
     plans.status==='fulfilled'?plans.value:plans.reason?.code==='not-ready'?[]:undefined,
-    failed?'Some shared updates are temporarily unavailable.':next?.day===stamp()?'':'No current cycle or energy update has been shared.');
+    failed?'Some shared updates are temporarily unavailable.':next?.day===stamp()?'':'No current cycle or energy update has been shared.',failed?'paused':'ready');
    if(failed)throw failed.reason;
   }catch(error){
    if(current!==generation)return;
-   if(error.code==='expired'){linkEnded=true;applyShared(null,null,[],error.message)}
-   else if(msg!=='Some shared updates are temporarily unavailable.')applyShared(snapshot,sharedRows,undefined,'Shared updates are paused. Loom will retry.');
+   if(error.code==='expired'){linkEnded=true;applyShared(null,null,[],error.message,'revoked')}
+   else if(msg!=='Some shared updates are temporarily unavailable.')applyShared(snapshot,sharedRows,undefined,'Shared updates are paused. Loom will retry.',navigator.onLine===false?'offline':'paused');
    if(!linkEnded)throw error;
-  }finally{if(current===generation){busy=false;const refresh=root.querySelector('.partner-today-footer button');if(refresh)refresh.disabled=linkEnded}}
+  }finally{if(current===generation)busy=false}
  }
  const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
@@ -651,8 +673,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   switchPage('Today');return true;
  };
  if(!preview)window.loomOpenDailyInsight=openDailyInsight;
- const onOffline=()=>applyShared(snapshot,sharedRows,undefined,'Offline. Shared updates will resume when you reconnect.');
- const onConnectionStorage=event=>{if(event.key===readerKey&&!stillLinked()){generation++;linkEnded=true;applyShared(null,null,[],'This sharing code is no longer active.');}};
+ const stopTodayMemory=memoryRuntime?.subscribe(state=>{
+  if(linkEnded||!stillLinked())return;
+  const previous=latestMemory?.id??null;
+  latestMemory=projectPartnerRecentMemory(state);
+  if(previous!==(latestMemory?.id??null)&&page==='Today')reconcileSharedView();
+ },{includeMoments:false,active:false});
+ const onOffline=()=>applyShared(snapshot,sharedRows,undefined,'Offline. Shared updates will resume when you reconnect.','offline');
+ const onConnectionStorage=event=>{if(event.key===readerKey&&!stillLinked()){generation++;linkEnded=true;applyShared(null,null,[],'This sharing code is no longer active.','revoked');}};
  if(!preview){
   sharedSync=startPartnerForegroundSync(load,{canRun:()=>!linkEnded&&['Today','Insights'].includes(page)});
   window.addEventListener('offline',onOffline);window.addEventListener('storage',onConnectionStorage);
@@ -664,7 +692,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
   shortcut.remove();energyDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
-  memoryView?.stop();memoryRuntime?.dispose();
+  memoryView?.stop();stopTodayMemory?.();todayPanel?.destroy();memoryRuntime?.dispose();
   if(window.loomBack===back)window.loomBack=previousBack;
   if(window.loomOpenDailyInsight===openDailyInsight)window.loomOpenDailyInsight=previousDailyInsight;
   if(window.loomOpenPartnerMemories===openMemories)window.loomOpenPartnerMemories=previousMemories;

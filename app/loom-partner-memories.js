@@ -12,19 +12,19 @@ export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAnd
  const sync=createPartnerMemorySync({role,getPair,native,client});
  const moments=createConnectedMoments({client,scopeNow:sync.scope});
  let lastPoll=0,activeScope=null,backoffUntil=0;
- const observers=new Set();
+ const observers=new Map();
  function poll(force=false){
   if(document.hidden)return;
   const scope=sync.scope();
   if(scope!==activeScope){if(activeScope)sync.clearWidget();activeScope=scope;lastPoll=0;backoffUntil=0}
   if(!scope||!sync.mayAutoSync())return;
   let widget=false;try{widget=Boolean(native?.partnerMemoryWidgetInstalled?.())}catch{}
-  const now=Date.now(),cadence=observers.size||widget?10_000:60_000;
+  const now=Date.now(),cadence=[...observers.values()].some(o=>o.active)||widget?10_000:60_000;
   if(now<backoffUntil||now-lastPoll<(force?2_000:cadence-250))return;
   lastPoll=now;
   sync.pull().then(async state=>{
-   let events=null;if(state.ready&&observers.size)events=await moments.pull().catch(()=>null);
-   if(sync.scope()===scope)for(const fn of observers)fn(state,events)
+   let events=null;if(state.ready&&[...observers.values()].some(o=>o.includeMoments))events=await moments.pull().catch(()=>null);
+   if(sync.scope()===scope)for(const fn of observers.keys())fn(state,events)
   })
    .catch(error=>{if(error?.status===429)backoffUntil=Date.now()+60_000});
  }
@@ -32,7 +32,7 @@ export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAnd
  document.addEventListener('visibilitychange',onVisible);window.addEventListener('online',onVisible);
  const timer=window.setInterval(()=>poll(),10_000);
  poll(true);
- return {sync,native,poll,moments,role,subscribe(fn){observers.add(fn);return()=>observers.delete(fn)},dispose(){
+ return {sync,native,poll,moments,role,subscribe(fn,{includeMoments=true,active=true}={}){observers.set(fn,{includeMoments,active});return()=>observers.delete(fn)},dispose(){
   clearInterval(timer);observers.clear();window.removeEventListener('online',onVisible);document.removeEventListener('visibilitychange',onVisible)
  }};
 }
@@ -236,6 +236,11 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   if(target==='nudge'){openNudge();return;}
   if(stopped||busy||editorStop||preview?.open||!samePair()||!state.ready)return;
   if(target==='camera'){void openEditor();return;}
+  if(typeof target?.memoryId==='string'){
+   const item=state.rows?.find(row=>row.direction==='received'&&row.id===target.memoryId);
+   if(item)openPhoto(item);else update('This Memory is no longer available on this device.');
+   return;
+  }
   if(target!=='latest'||sync.hideWidget())return;
   const latest=state.rows?.find(row=>row.direction==='received');
   if(latest)openPhoto(latest);
