@@ -38,9 +38,6 @@ export function mountPigmentTin(node){
   <radialGradient id="pigment-tin-floor" cx=".46" cy=".52" r=".63" gradientTransform="translate(0 .10) scale(1 .86)">
    <stop stop-color="#f2e9d8"/><stop offset=".64" stop-color="#c2b4a5"/><stop offset="1" stop-color="#a08d7c"/>
   </radialGradient>
-  <linearGradient id="pigment-can-label">
-   <stop stop-color="#9e876d"/><stop offset=".16" stop-color="#efe2cc"/><stop offset=".45" stop-color="#fbefdb"/><stop offset=".73" stop-color="#eee1cb"/><stop offset="1" stop-color="#b29579"/>
-  </linearGradient>
   <linearGradient id="pigment-reflect-strip" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff7e7" stop-opacity="0"/><stop offset=".45" stop-color="#fff7e7" stop-opacity=".29"/><stop offset="1" stop-color="#fff7e7" stop-opacity="0"/></linearGradient>
   <linearGradient id="pigment-rack-face" x2="0" y2="1"><stop stop-color="#e2dfdf"/><stop offset=".67" stop-color="#b7b3b6"/><stop offset="1" stop-color="#918d95"/></linearGradient>
   <linearGradient id="pigment-rack-top" x2="0" y2="1"><stop stop-color="#f1eeeb"/><stop offset="1" stop-color="#c8c5c5"/></linearGradient>
@@ -53,15 +50,8 @@ export function mountPigmentTin(node){
   <!-- The same radius at the top and foot reads as a can, not a tapered glass. -->
   <path d="M54 74H266V165C266 188 218 203 160 203S54 188 54 165Z" fill="url(#pigment-tin-metal)" stroke="#796f67" stroke-width=".8"/>
   <path d="M55 75H265V165C265 188 218 202 160 202S55 188 55 165Z" fill="url(#pigment-tin-depth)"/>
-  <path d="M55 98C63 121 111 133 160 133S257 121 265 98V153C255 176 208 190 160 190S65 176 55 153Z" fill="url(#pigment-can-label)"/>
-  <path d="M57 105C72 124 120 136 161 136C210 136 251 124 264 105M57 150C73 172 118 185 160 186C214 186 250 172 264 150" fill="none" stroke="#b78b75" stroke-width="1" opacity=".71"/>
   <path d="M54 165C53 187 101 203 160 203S267 187 266 165V173C265 193 215 207 160 207S55 193 54 173Z" fill="url(#pigment-tin-lip)" stroke="#776e65" stroke-width=".9"/>
   <path d="M55 170C62 190 110 204 161 204C216 204 259 189 265 171" fill="none" stroke="#fff8e8" stroke-width="1.1" opacity=".73"/>
-  <g fill="#55423d" text-anchor="middle">
-   <path d="M160 136c-3.1 4.1-5 6.6-5 9.2a5 5 0 0 0 10 0c0-2.6-1.9-5.1-5-9.2Z" fill="none" stroke="#69514d" stroke-width="1.3"/>
-   <text x="160" y="161" font-size="10" font-family="Georgia,serif" letter-spacing="2.1">PETAL</text>
-   <path d="M125 159h10m50 0h10" fill="none" stroke="#9a6d60" stroke-width=".8" opacity=".65"/>
-  </g>
   <ellipse cx="160" cy="74" rx="107" ry="48" fill="url(#pigment-tin-lip)" stroke="#7b7065" stroke-width="1"/>
   <ellipse cx="160" cy="74" rx="102" ry="44" fill="#796f63" stroke="#fff7e7" stroke-width="1.45"/>
   <ellipse cx="160" cy="74" rx="99" ry="42" fill="url(#pigment-tin-interior)"/>
