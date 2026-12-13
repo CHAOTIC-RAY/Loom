@@ -465,3 +465,9 @@
  display:grid;gap:2px;--orb:var(--drag-ball-size);filter:drop-shadow(0 4px 7px #2917392e);
 }
 .loom-ball-glass[data-dragging=true] .loom-sort-ball[data-lifted=true]{opacity:.22}
+.daily-puzzle{display:grid;gap:10px;min-width:0}
+.daily-puzzle-result{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;text-align:center;font-size:.85rem}
+.daily-puzzle-result p{width:100%;margin:0;padding-inline:6px}
+.daily-puzzle-score{display:grid;min-width:7.2rem;padding:7px 9px;background:var(--white);border:1px solid var(--rule);border-radius:13px}
+.daily-puzzle-score strong{font:500 1.45rem/1.1 Georgia,serif}
+.daily-puzzle-message,.daily-puzzle-score small{color:var(--quiet)}

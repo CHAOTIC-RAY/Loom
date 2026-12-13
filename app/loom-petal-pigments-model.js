@@ -47,16 +47,16 @@ export function scoreBlend(target,blend){
 }
 export const pigmentDay=(date=new Date())=>date.toISOString().slice(0,10);
 const mod=(n,d)=>((n%d)+d)%d;
-export function pigmentPalette(day,practice=null){
+export function pigmentPalette(day,practice=0){
  if(!validDate(day))return null;
  const ordinal=Date.parse(day)/86400000;
- const first=mod(ordinal*7+(practice===null?0:1+practice*5),recipes.length);
- return [0,6,12].map((stride,i)=>{
-  const row=recipes[mod(first+stride+i*(practice===null?0:1),recipes.length)];
+ const first=mod(ordinal*7+practice*5,recipes.length);
+ return [0,6,12].map(stride=>{
+  const row=recipes[mod(first+stride,recipes.length)];
   return {...row,...blendColor(row.drops)};
  });
 }
-export function pigmentResult(day,blends,practice=null){
+export function pigmentResult(day,blends,practice=0){
  if(!Array.isArray(blends)||blends.length!==3||!Array.from(blends).every(x=>validBlend(x)&&sum(x)>0))return null;
  const goals=pigmentPalette(day,practice);
  if(!goals)return null;

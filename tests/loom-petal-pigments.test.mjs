@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import {pigmentDay,pigmentPalette,pigmentResult,scoreBlend,blendColor,validBlend,readPigmentDraft,pigmentSaveKey} from '../app/loom-petal-pigments-model.js';
 import {sealPigmentScore,openPigmentScore} from '../app/loom-petal-pigments-pair.js';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
+import {dailyQuietGame,validDailyScore} from '../app/loom-daily-games-model.js';
 import {datesAccess} from '../app/loom-partner-dates-client.js';
 import {handlePartnerShare,PartnerShare} from '../server/partner-share.mjs';
-const day=pigmentDay(), goals=pigmentPalette(day).map(x=>x.drops);
+const today=Date.parse(pigmentDay()),paintDay=offset=>{
+ for(let i=offset;i<offset+8;i++){const d=pigmentDay(new Date(today+i*86400000));if(dailyQuietGame(d).id==='pigment')return d;}
+};
+const day=paintDay(0),goals=pigmentPalette(day).map(x=>x.drops);
 test('same dated palette, three distinct reachable targets, practice stays separate',()=>{
  for(let d=1;d<=28;d++){
   const key='2026-12-'+String(d).padStart(2,'0');
@@ -13,7 +17,7 @@ test('same dated palette, three distinct reachable targets, practice stays separ
   assert.deepEqual(palette,pigmentPalette(key));
   assert.equal(new Set(palette.map(x=>x.hex)).size,3);
   assert.equal(pigmentResult(key,palette.map(x=>x.drops)).total,300);
-  assert.notDeepEqual(palette,pigmentPalette(key,0));
+  assert.notDeepEqual(palette,pigmentPalette(key,1));
  }
  assert.equal(pigmentPalette('2026-02-31'),null);
 });
@@ -37,7 +41,8 @@ test('partner envelopes are purpose-, role-, pair- and day-bound',async()=>{
  await assert.rejects(()=>openPigmentScore(p,'2026-01-01','owner',a));
  await assert.rejects(()=>sealPigmentScore(p,day,'owner',[]));
 });
-test('paired daily scores remain sealed until both finish, expire at day rollover and cannot replace a first entry',async()=>{
+test('paired daily scores remain sealed until both finish, expire at day rollover and cannot replace a first entry',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse(day)+1000);
  const owner=newShare(),viewer=parseCode(getCode(owner)),token=await datesAccess(viewer),state=new Map();
  let alarm;
  const obj=new PartnerShare({storage:{get:k=>structuredClone(state.get(k)),put:(k,v)=>state.set(k,structuredClone(v)),setAlarm:x=>alarm=x,deleteAll:()=>state.clear()},blockConcurrencyWhile:fn=>fn()});
@@ -68,4 +73,26 @@ test('paired daily scores remain sealed until both finish, expire at day rollove
  await obj.alarm();assert.equal(state.get('share').pigment,undefined);
  assert.equal((await call('revoke',owner.owner)).status,200);
  assert.equal((await call('pigment-read',token)).status,404);
+});
+
+test('daily rotation is deterministic, avoids adjacent repeats and has four challenges per block',()=>{
+ const base=19200;
+ for(let block=0;block<100;block++){
+  const start=base+4*block;
+  const palette=Array.from({length:5},(_,i)=>dailyQuietGame(pigmentDay(new Date(86400000*(start+i)))));
+  assert.equal(new Set(palette.slice(0,4).map(x=>x.id)).size,4);
+  assert.ok(palette.every((x,i)=>i===0||palette[i-1].id!==x.id));
+  assert.deepEqual(palette[2],dailyQuietGame(palette[2].day));
+  assert.ok(validDailyScore(palette[2],30));
+  assert.equal(validDailyScore(palette[2],-1),false);
+ }
+});
+test('scores are bound to the scheduled game and both result types remain isolated',async()=>{
+ const stamp=Array.from({length:4},(_,i)=>pigmentDay(new Date(today+i*86400000))).find(d=>dailyQuietGame(d).id!=='pigment');
+ const game=dailyQuietGame(stamp),p=newShare();
+ const score=await sealPigmentScore(p,stamp,'owner',{game:game.id,score:17,notes:'not shared'});
+ assert.deepEqual(await openPigmentScore(p,stamp,'owner',score),{game:game.id,total:17});
+ await assert.rejects(sealPigmentScore(p,stamp,'owner',goals));
+ await assert.rejects(sealPigmentScore(p,stamp,'owner',{game:'pigment',score:5}));
+ await assert.rejects(sealPigmentScore(p,day,'owner',{game:game.id,score:17}));
 });

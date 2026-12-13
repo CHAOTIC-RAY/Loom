@@ -3,15 +3,12 @@
 .petal-pigments [hidden]{display:none!important}
 .pigment-menu,.pigment-target,.pigment-actions,.pigment-result-title{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .pigment-kicker{font-size:.63rem;font-weight:700;letter-spacing:.095em;color:var(--quiet);white-space:nowrap}
-.pigment-tabs,.pigment-minor{display:flex;gap:4px;align-items:center}
-.pigment-tabs{background:var(--pigment-panel);padding:3px;border-radius:100px}
-.pigment-tabs .quiet{min-height:37px;padding:4px 12px;background:transparent;border-color:transparent}
-.pigment-tabs [aria-pressed=true]{background:var(--white);border-color:var(--pigment-line);font-weight:700}
+.pigment-minor{display:flex;gap:4px;align-items:center}
 .pigment-target,.pigment-scorecard{border-radius:18px;border:1px solid var(--pigment-line);background:var(--pigment-panel);padding:clamp(9px,3vw,14px)}
 .pigment-target-label{display:grid;gap:4px;min-width:0;text-align:left}
 .pigment-target-label strong{font:500 clamp(1rem,5.2vw,1.55rem)/1.1 Georgia,serif}
 .pigment-shop{display:grid;gap:clamp(6px,1.4dvh,11px);min-width:0}
-.pigment-dish{position:relative;width:min(77%,320px);height:auto;aspect-ratio:320/263;margin-inline:auto;isolation:isolate}
+.pigment-dish{position:relative;width:min(84%,320px);height:auto;aspect-ratio:320/276;margin-inline:auto;isolation:isolate}
 .pigment-dish svg{display:block;width:100%;height:auto;pointer-events:none}
 .pigment-dish canvas{position:absolute;inset:0 0 auto;width:100%;height:auto;pointer-events:none}
 .pigment-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
@@ -32,7 +29,6 @@
 .pigment-result-swatch{display:flex;align-items:center;justify-content:center;height:clamp(24px,6dvh,45px);font-size:.63rem;font-weight:650;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000,0 0 8px #000}
 .pigment-pair-status{text-align:center}
 @media(max-height:560px){.pigment-dish{width:min(55%,205px)}.pigment-kicker{font-size:.57rem}.pigment-split .pigment-result-swatch{height:22px}}
-.pigment-tabs .quiet{min-height:44px}
 @media (orientation:landscape) and (max-height:555px){
  .quiet-games-view[data-game=pigment] .petal-pigments{grid-template: auto auto auto / minmax(0,1fr) minmax(0,1.18fr);width:100%;max-width:38rem}
  .petal-pigments .pigment-menu{grid-column:1/-1}

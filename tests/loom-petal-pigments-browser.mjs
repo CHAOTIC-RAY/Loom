@@ -3,6 +3,9 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
 import {datesAccess} from '../app/loom-partner-dates-client.js';
+import {makeGardenPath,makePetalLoops,rotatePath} from '../app/loom-quiet-games.js';
+import {pairsForRound} from '../app/loom-puzzle-levels.js';
+import {dailyQuietGame} from '../app/loom-daily-games-model.js';
 import {pigmentDay,pigmentPalette,pigmentResult} from '../app/loom-petal-pigments-model.js';
 import {handlePartnerShare,PartnerShare} from '../server/partner-share.mjs';
 
@@ -10,7 +13,11 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'
 const url=process.env.LOOM_TEST_URL||'http://127.0.0.1:4237/';
 const origin=new URL(url).origin;
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,headless:true,args:['--no-sandbox']});
-const pair=newShare(),code=getCode(pair),secret=await datesAccess(parseCode(code)),day=pigmentDay();
+const pair=newShare(),code=getCode(pair),secret=await datesAccess(parseCode(code));
+const today=Date.parse(pigmentDay());
+const day=Array.from({length:8},(_,i)=>pigmentDay(new Date(today+i*86400000))).find(d=>dailyQuietGame(d).id==='pigment');
+let fixed=new Date(Date.parse(day)+12*3600000);
+Date.now=()=>fixed.getTime();
 const db=new Map(),g=structuredClone;
 let lock=Promise.resolve();
 const worker=new PartnerShare({storage:{get:k=>g(db.get(k)),put:(k,v)=>db.set(k,g(v)),setAlarm:()=>{},deleteAll:()=>db.clear()},blockConcurrencyWhile(fn){const v=lock.then(fn);lock=v.catch(()=>{});return v;}});
@@ -23,7 +30,7 @@ await ownerReq('dates-init',{ciphertext:secret});
 const consentId='f0000000-0000-4000-8000-000000000000';
 async function pageFor(role,viewport,colorScheme,reducedMotion){
  const context=await browser.newContext({viewport,colorScheme,reducedMotion,isMobile:true,hasTouch:true,serviceWorkers:'block'});
- const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
+ const page=await context.newPage();await page.clock.setFixedTime(fixed);page.on('pageerror',e=>errors.push(String(e)));
  await page.route('**/api/**',async route=>{
   if(new URL(route.request().url()).pathname!=='/api/partner-share')return route.fulfill({status:404});
   const data=route.request().postDataJSON(); seen.push([role,data.action]);
@@ -42,8 +49,11 @@ async function pageFor(role,viewport,colorScheme,reducedMotion){
  },{code,colorScheme});
  await page.goto(url);
  await page.locator('#tabs [data-tab=Tools]').click({timeout:6500}).catch(async e=>{throw Error(role+' '+errors.join(' | ')+' '+(await page.locator('body').innerText()).slice(0,600),{cause:e});});
- await page.getByRole('button',{name:/Quiet Games/}).click();
- await page.getByRole('button',{name:/Petal Pigments/}).click();
+ await page.getByRole('button',{name:'Daily Games',exact:true}).click();
+ const game=dailyQuietGame(pigmentDay(fixed));
+ await page.getByRole('button',{name:new RegExp(game.title)}).waitFor();
+ assert.equal(await page.locator('.quiet-games-choice').count(),1);
+ await page.getByRole('button',{name:new RegExp(game.title)}).click();
  return {page,context};
 }
 async function fill(page,recipe){
@@ -132,11 +142,19 @@ try{
   lines.push(lines[lines.length-2]);await writeFile(record+'/frames.txt',lines.join('\n')+'\n');
  }
  await a.page.getByRole('button',{name:'Clear',exact:true}).tap();
- // Practice is never sent. Returning to Daily retains the same target.
- await b.page.getByRole('button',{name:'Practice',exact:true}).click();
+ // Practice is nested under Quiet Games, never a tab or a shared score.
+ await b.page.getByRole('button',{name:'Back to Daily Games'}).click();
+ await b.page.keyboard.press('Escape');
+ await b.page.getByRole('button',{name:'Quiet Games',exact:true}).click();
+ await b.page.getByRole('button',{name:/Petal Pigments/}).click();
+ assert.equal(await b.page.getByRole('button',{name:'Practice',exact:true}).count(),0);
  for(let i=0;i<3;i++)await fill(b.page,[1,0,1,0,0]);
+ await b.page.getByRole('button',{name:'Next palette',exact:true}).waitFor();
  assert.equal(seen.filter(x=>x[1]==='pigment-submit').length,0);
- await b.page.getByRole('button',{name:'Daily',exact:true}).click();
+ await b.page.getByRole('button',{name:'Back to all games'}).click();
+ await b.page.keyboard.press('Escape');
+ await b.page.getByRole('button',{name:'Daily Games',exact:true}).click();
+ await b.page.getByRole('button',{name:/Petal Pigments/}).click();
  for(const recipe of goals)await fill(a.page,recipe);
  await a.page.getByText('Score synced. Waiting for your partner to finish.',{exact:true}).waitFor();
  assert.equal(await a.page.getByRole('heading',{name:'Partner score'}).count(),0);
@@ -147,10 +165,51 @@ try{
  assert.equal(await a.page.locator('.pigment-comparison .pigment-total strong').innerText(),String(pigmentResult(day,yours).total));
  assert.equal(await b.page.locator('.pigment-comparison .pigment-total strong').innerText(),'300');
  if(process.env.LOOM_PIGMENT_SHOTS)await b.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Petal Pigments - partner score.png'});
- await a.page.getByRole('button',{name:'Back to all games'}).click();
+ await a.page.getByRole('button',{name:'Back to Daily Games'}).click();
  await a.page.getByRole('button',{name:/Petal Pigments/}).click();
  await a.page.getByRole('heading',{name:'Partner score'}).waitFor();
  assert.equal(seen.filter(x=>x[1]==='pigment-submit').length,2);
+ await a.context.close();await b.context.close();
+ const base=Date.parse(day);
+ for(const id of ['loops','path','pairs']){
+  const stamp=Array.from({length:8},(_,i)=>pigmentDay(new Date(base+(i+1)*86400000))).find(date=>dailyQuietGame(date).id===id);
+  fixed=new Date(Date.parse(stamp)+12*3600000);
+  const ps=await pageFor('owner',{width:320,height:640},'light','reduce');
+  const pt=await pageFor('partner',{width:390,height:844},'dark','reduce');
+  const challenge=dailyQuietGame(stamp);
+  const grid=p=>p.locator('.quiet-games-grid button');
+  assert.deepEqual(await grid(ps.page).evaluateAll(xs=>xs.map(x=>x.getAttribute('aria-label'))),await grid(pt.page).evaluateAll(xs=>xs.map(x=>x.getAttribute('aria-label'))));
+  assert.equal(await ps.page.getByRole('button',{name:'Restart',exact:true}).count(),0);
+  let moves=[];
+  if(id==='pairs'){
+   const deck=pairsForRound(challenge.round);
+   moves=[...new Set(deck)].flatMap(v=>deck.flatMap((value,i)=>value===v?[i]:[]));
+  }else{
+   const {start,solution}=(id==='loops'?makePetalLoops:makeGardenPath)(challenge.round);
+   for(const [index,initial] of start.entries()){
+    if(id==='path'&&(index===0||index===15))continue;
+    let turns=0,v=initial;while(v!==solution[index]&&turns<4){turns++;v=rotatePath(v);}
+    assert.ok(turns<4);
+    moves.push(...Array(turns).fill(id==='path'?index-1:index));
+   }
+  }
+  await grid(ps.page).nth(moves[0]).tap();
+  await ps.page.reload();
+  await ps.page.locator('#tabs [data-tab=Tools]').click();
+  await ps.page.getByRole('button',{name:'Daily Games',exact:true}).click();
+  await ps.page.getByRole('button',{name:new RegExp(challenge.title)}).click();
+  await ps.page.getByText(new RegExp('1 '+challenge.unit.slice(0,-1)+' ·')).waitFor();
+  const play=async(p,actions)=>{
+   for(const i of actions){if(await p.locator('.daily-puzzle-score').count())break;await grid(p).nth(i).tap();}
+   await p.locator('.daily-puzzle-score').first().waitFor();
+  };
+  await play(ps.page,moves.slice(1));
+  await ps.page.getByText('Score synced. Waiting for your partner.',{exact:true}).waitFor();
+  assert.equal(await ps.page.getByText('Partner score',{exact:true}).count(),0);
+  await play(pt.page,moves);
+  for(const {page} of [ps,pt])await page.getByText('Tie game.',{exact:true}).waitFor({timeout:17000});
+  await ps.context.close();await pt.context.close();
+ }
  assert.deepEqual(errors,[]);
- console.log('Petal Pigments: owner and partner via Quiet Games, automatic two-sided scores, no practice writes, 320px and 390px verified.');
+ console.log('Petal Pigments: Daily Games in both roles, all four boards, resumed progress, automatic comparison, and private Quiet Games practice verified.');
 }finally{await browser.close();}

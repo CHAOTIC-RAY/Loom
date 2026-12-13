@@ -23,38 +23,58 @@ export function mountPigmentTin(node){
   </g>
   <ellipse cx="0" cy="23" rx="4" ry="2.4" fill="${p.hex}" stroke="#5d5457" stroke-opacity=".42" stroke-width=".55"/>
  </g>`).join('');
- root.innerHTML=`<svg viewBox="0 0 320 263" focusable="false" aria-hidden="true">
+ root.innerHTML=`<svg viewBox="0 0 320 276" focusable="false" aria-hidden="true">
  <defs>
-  <linearGradient id="pigment-tin-metal" x1="0" y1="0" x2="1" y2=".15">
-   <stop stop-color="#47484d"/><stop offset=".07" stop-color="#9b9da0"/><stop offset=".15" stop-color="#e0e0db"/>
-   <stop offset=".25" stop-color="#aaa9a7"/><stop offset=".43" stop-color="#b2b1aa"/><stop offset=".60" stop-color="#eae8df"/>
-   <stop offset=".74" stop-color="#aaa8a3"/><stop offset=".89" stop-color="#75757b"/><stop offset=".967" stop-color="#b5b5b4"/><stop offset="1" stop-color="#727277"/>
+  <linearGradient id="pigment-tin-metal" x1="0" y1="0" x2="1" y2="0">
+   <stop stop-color="#484342"/><stop offset=".07" stop-color="#9b9891"/><stop offset=".19" stop-color="#d5d1c9"/>
+   <stop offset=".34" stop-color="#bebbb4"/><stop offset=".52" stop-color="#e0ddd5"/><stop offset=".75" stop-color="#c3bfb8"/>
+   <stop offset=".91" stop-color="#77736d"/><stop offset="1" stop-color="#a4a19a"/>
   </linearGradient>
-  <linearGradient id="pigment-tin-depth" x2="0" y2="1"><stop stop-color="#21222b" stop-opacity=".48"/><stop offset=".44" stop-color="#26232a" stop-opacity=".06"/><stop offset=".82" stop-color="#fffaf0" stop-opacity=".14"/><stop offset="1" stop-color="#302f3a" stop-opacity=".32"/></linearGradient>
-  <linearGradient id="pigment-tin-lip" x1=".18" y1="0" x2=".72" y2="1"><stop stop-color="#eeeef0"/><stop offset=".25" stop-color="#a8a8ad"/><stop offset=".41" stop-color="#f9f8f1"/><stop offset=".66" stop-color="#797a7d"/><stop offset=".96" stop-color="#fff9ee"/></linearGradient>
-  <linearGradient id="pigment-tin-interior" x1=".28" y1="0" x2=".65" y2="1"><stop stop-color="#2c2d35"/><stop offset=".35" stop-color="#494a52"/><stop offset=".68" stop-color="#77777e"/><stop offset="1" stop-color="#cbcac3"/></linearGradient>
-  <linearGradient id="pigment-reflect-strip" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="pigment-tin-depth" x2="0" y2="1"><stop stop-color="#332e2d" stop-opacity=".39"/><stop offset=".19" stop-color="#332e2d" stop-opacity=".04"/><stop offset=".76" stop-color="#4b4440" stop-opacity=".04"/><stop offset="1" stop-color="#262021" stop-opacity=".28"/></linearGradient>
+  <linearGradient id="pigment-tin-lip" x1="0" y1="0" x2=".17" y2="1"><stop stop-color="#fffaf1"/><stop offset=".23" stop-color="#b3ada1"/><stop offset=".50" stop-color="#8f887e"/><stop offset=".78" stop-color="#fdf7e9"/><stop offset="1" stop-color="#aaa297"/></linearGradient>
+  <linearGradient id="pigment-tin-interior" x1="0" y1="0" x2=".18" y2="1">
+   <stop stop-color="#423e3e"/><stop offset=".47" stop-color="#605857"/><stop offset=".77" stop-color="#847a74"/><stop offset="1" stop-color="#a29589"/>
+  </linearGradient>
+  <radialGradient id="pigment-tin-floor" cx=".46" cy=".52" r=".63" gradientTransform="translate(0 .10) scale(1 .86)">
+   <stop stop-color="#f2e9d8"/><stop offset=".64" stop-color="#c2b4a5"/><stop offset="1" stop-color="#a08d7c"/>
+  </radialGradient>
+  <linearGradient id="pigment-can-label">
+   <stop stop-color="#9e876d"/><stop offset=".16" stop-color="#efe2cc"/><stop offset=".45" stop-color="#fbefdb"/><stop offset=".73" stop-color="#eee1cb"/><stop offset="1" stop-color="#b29579"/>
+  </linearGradient>
+  <linearGradient id="pigment-reflect-strip" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff7e7" stop-opacity="0"/><stop offset=".45" stop-color="#fff7e7" stop-opacity=".29"/><stop offset="1" stop-color="#fff7e7" stop-opacity="0"/></linearGradient>
   <linearGradient id="pigment-rack-face" x2="0" y2="1"><stop stop-color="#e2dfdf"/><stop offset=".67" stop-color="#b7b3b6"/><stop offset="1" stop-color="#918d95"/></linearGradient>
   <linearGradient id="pigment-rack-top" x2="0" y2="1"><stop stop-color="#f1eeeb"/><stop offset="1" stop-color="#c8c5c5"/></linearGradient>
   <linearGradient id="pigment-stem" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#6b6a73"/><stop offset=".3" stop-color="#eeeae6"/><stop offset=".56" stop-color="#c5c4ca"/><stop offset="1" stop-color="#7b7a82"/></linearGradient>
   <radialGradient id="pigment-foot-shadow"><stop stop-color="#271c25" stop-opacity=".28"/><stop offset=".6" stop-color="#29232c" stop-opacity=".16"/><stop offset="1" stop-color="#29232c" stop-opacity="0"/></radialGradient>
-  <clipPath id="pigment-rim-mask"><ellipse cx="160" cy="79" rx="103" ry="52"/></clipPath>
+  <clipPath id="pigment-rim-mask"><ellipse cx="160" cy="74" rx="99" ry="42"/></clipPath>
  </defs>
  <g transform="translate(0 ${rackHeight})">
-  <ellipse cx="167" cy="180" rx="124" ry="19" fill="url(#pigment-foot-shadow)"/>
-  <path d="M54 80L62 160C64 181 113 189 160 189C207 189 256 181 258 160L266 80Z" fill="url(#pigment-tin-metal)" stroke="#74747b" stroke-width=".9"/>
-  <path d="M55 82L63 160C67 181 115 188 160 188C205 188 253 181 257 160L265 82Z" fill="url(#pigment-tin-depth)"/>
-  <path d="M65 161C70 184 124 192 160 191C199 191 248 184 255 162" fill="none" stroke="url(#pigment-tin-lip)" stroke-width="3" stroke-linecap="round"/>
-  <path d="M76 164C95 177 131 183 162 182C212 182 239 171 247 164" fill="none" stroke="#fff" stroke-opacity=".33" stroke-width="1"/>
-  <ellipse cx="160" cy="79" rx="107" ry="56" fill="url(#pigment-tin-lip)" stroke="#72747f" stroke-width=".8"/>
-  <ellipse cx="160" cy="79" rx="103" ry="52" fill="url(#pigment-tin-interior)" stroke="#f9f7ef" stroke-width="1.3"/>
-  <g clip-path="url(#pigment-rim-mask)">
-   <path d="M70 41Q68 87 89 123L111 133Q87 90 90 31Z" fill="url(#pigment-reflect-strip)" opacity=".58"/>
-   <path d="M117 24Q113 87 133 131L153 134Q131 85 137 23Z" fill="url(#pigment-reflect-strip)" opacity=".39"/>
-   <path d="M208 23Q211 80 183 128L219 131Q245 87 244 38Z" fill="url(#pigment-reflect-strip)" opacity=".48"/>
-   <ellipse cx="160" cy="111" rx="90" ry="28" fill="none" stroke="#c2c1be" stroke-opacity=".21" stroke-width=".65"/>
+  <ellipse cx="165" cy="194" rx="125" ry="20" fill="url(#pigment-foot-shadow)"/>
+  <!-- The same radius at the top and foot reads as a can, not a tapered glass. -->
+  <path d="M54 74H266V165C266 188 218 203 160 203S54 188 54 165Z" fill="url(#pigment-tin-metal)" stroke="#796f67" stroke-width=".8"/>
+  <path d="M55 75H265V165C265 188 218 202 160 202S55 188 55 165Z" fill="url(#pigment-tin-depth)"/>
+  <path d="M55 98C63 121 111 133 160 133S257 121 265 98V153C255 176 208 190 160 190S65 176 55 153Z" fill="url(#pigment-can-label)"/>
+  <path d="M57 105C72 124 120 136 161 136C210 136 251 124 264 105M57 150C73 172 118 185 160 186C214 186 250 172 264 150" fill="none" stroke="#b78b75" stroke-width="1" opacity=".71"/>
+  <path d="M54 165C53 187 101 203 160 203S267 187 266 165V173C265 193 215 207 160 207S55 193 54 173Z" fill="url(#pigment-tin-lip)" stroke="#776e65" stroke-width=".9"/>
+  <path d="M55 170C62 190 110 204 161 204C216 204 259 189 265 171" fill="none" stroke="#fff8e8" stroke-width="1.1" opacity=".73"/>
+  <g fill="#55423d" text-anchor="middle">
+   <path d="M160 136c-3.1 4.1-5 6.6-5 9.2a5 5 0 0 0 10 0c0-2.6-1.9-5.1-5-9.2Z" fill="none" stroke="#69514d" stroke-width="1.3"/>
+   <text x="160" y="161" font-size="10" font-family="Georgia,serif" letter-spacing="2.1">PETAL</text>
+   <path d="M125 159h10m50 0h10" fill="none" stroke="#9a6d60" stroke-width=".8" opacity=".65"/>
   </g>
-  <path d="M58 68C70 41 110 23 159 23C207 23 247 41 261 68M54 81C59 111 109 135 160 135C216 135 261 111 266 81" fill="none" stroke="#fcfaf4" stroke-opacity=".80" stroke-width="1.4" stroke-linecap="round"/>
+  <ellipse cx="160" cy="74" rx="107" ry="48" fill="url(#pigment-tin-lip)" stroke="#7b7065" stroke-width="1"/>
+  <ellipse cx="160" cy="74" rx="102" ry="44" fill="#796f63" stroke="#fff7e7" stroke-width="1.45"/>
+  <ellipse cx="160" cy="74" rx="99" ry="42" fill="url(#pigment-tin-interior)"/>
+  <g clip-path="url(#pigment-rim-mask)">
+   <ellipse cx="160" cy="110" rx="98" ry="39" fill="url(#pigment-tin-floor)" stroke="#514746" stroke-opacity=".29" stroke-width="1"/>
+   <path d="M80 37H105Q106 66 121 93L100 104Q85 84 80 37ZM195 29H234Q231 78 207 98L184 91Q198 59 195 29Z" fill="url(#pigment-reflect-strip)" opacity=".7"/>
+  </g>
+  <path d="M56 78C65 105 111 121 160 121C210 121 255 105 265 78" fill="none" stroke="#fff8e9" stroke-opacity=".87" stroke-width="1.1"/>
+  <path d="M56 105q-10-1-11 4v9q1 4 10 3m210-16q10-1 11 4v9q-1 4-10 3" fill="url(#pigment-tin-metal)" stroke="#72665d" stroke-width=".9" stroke-linecap="round"/>
+  <path d="M47 116c-7 11-3 26 18 36c18 8 37 12 59 14m149-50c7 11 3 26-18 36c-18 8-37 12-59 14" fill="none" stroke="#746e67" stroke-width="2.55" stroke-linecap="round"/>
+  <path d="M47 115c-7 11-3 26 18 36c15 7 37 13 59 15m149-51c7 11 3 26-18 36c-15 7-37 13-59 15" fill="none" stroke="#ece4d9" stroke-width=".8" opacity=".75" stroke-linecap="round"/>
+  <path d="M124 166Q160 172 196 166" fill="none" stroke="#897c6d" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M124 165Q160 171 196 165" fill="none" stroke="#dfc8a9" stroke-width="1.35" stroke-linecap="round"/>
  </g>
  <g class="pigment-dispenser">
   <path d="M76 14L85 3Q86 2 89 2H232Q235 2 237 5L244 14Z" fill="url(#pigment-rack-top)" stroke="#b1afb4" stroke-width=".7"/>
@@ -69,7 +89,7 @@ export function mountPigmentTin(node){
  const frame=ctx.createImageData(320,145),d=frame.data;
  const bowlMask=new Float32Array(320*145);
  for(let y=23;y<136;y++)for(let x=53;x<268;x++){
-  const mx=(x-160)/101.5,my=(y-79)/51.2;
+  const mx=(x-160)/98.6,my=(y-74)/41.8;
   bowlMask[y*320+x]=smooth((1.003-Math.sqrt(mx*mx+my*my))/.035);
  }
  let counts=[0,0,0,0,0],level=0,mixed=0,anim=0,start=0,drops=[],stir=false;
@@ -79,10 +99,10 @@ export function mountPigmentTin(node){
  function paint(alpha,now=performance.now()){
   const arrived=[...counts];
   for(const drop of drops)if(now-drop.at<dropTime*.78)arrived[drop.i]--;
-  const volume=arrived.reduce((a,b)=>a+b,0),cy=106-level*26;
+  const volume=arrived.reduce((a,b)=>a+b,0),cy=101-level*26;
   d.fill(0);ctx.clearRect(0,0,320,209);
   if(volume){
-  const combined=rgb(blendColor(arrived).hex),rx=89+level*11,ry=25+level*22;
+  const combined=rgb(blendColor(arrived).hex),rx=86+level*13,ry=20+level*22;
   const bend=stir?Math.sin(alpha*Math.PI*.95):0.0;
   const active=arrived.flatMap((n,i)=>n?[[i,n]]:[]);
   const spread=.32+.70*Math.pow(level,.47);

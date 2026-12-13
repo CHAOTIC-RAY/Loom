@@ -1,5 +1,6 @@
 import {endlessColoringPage,loadEndlessColorIndex,markEndlessColorLevel,nextEndlessColorLevel,readEndlessColorLevel} from './loom-endless-coloring.js';
 import {mountColorGestures} from './loom-color-gestures.js';
+import {mountDailyPuzzle} from './loom-daily-puzzle.js';
 import {mountPetalPigments} from './loom-petal-pigments.js';
 import {mountBallSort} from './loom-ball-sort.js';
 import {backArrow} from './floral-icons.js';
@@ -114,20 +115,19 @@ function ribbonCoordinates(mask){
  const [from,to]=[a,b].map(([, ,dx,dy])=>(24+dx*24)+' '+(24+dy*24));
  return 'M'+from+'Q24 24 '+to;
 }
-function loopsView({node,add,button,onPlay}){
- let round=readPuzzleRound('loops'),board=makePetalLoops(round).start,finished=false;
+function loopsView({node,add,button,onPlay,puzzle}){
+ let round=puzzle?.round??readPuzzleRound('loops'),board=makePetalLoops(round).start,finished=false;
  const grid=uiBoard(node,'quiet-games-grid quiet-games-loops','Ribbon loop tiles');
  const status=liveLine(node,'Turn tiles to close the ribbons.');
  const tiles=board.map((mask,i)=>{
   const tile=button('',()=>{
-   if(finished)return;
-   board[i]=rotatePath(board[i]);onPlay?.();refresh(i);
+   turn(i);
   },'quiet-games-cell');
   const svg=svgNode('svg',{viewBox:'0 0 48 48','aria-hidden':'true',focusable:'false'});
   const ribbon=svgNode('path',{class:'quiet-games-ribbon'});
   svg.append(ribbon);tile.append(svg);grid.append(tile);return {tile,svg,ribbon};
  });
- const controls=puzzleControls({node,add,button,status,grid,restart:()=>start(round),advance:()=>start(nextRound(round))});
+ const controls=puzzleControls({node,add,button,status,grid,puzzle,restart:()=>start(round),advance:()=>start(nextRound(round))});
  function start(level){
   round=level;board=makePetalLoops(round).start;finished=false;
   status.textContent='Turn tiles to close the ribbons.';refresh();tiles[0].tile.focus();
@@ -144,25 +144,30 @@ function loopsView({node,add,button,onPlay}){
    }
   });
   if(!finished&&allLoopsClosed(board)){
-   finished=true;rememberPuzzleWin('loops',round);status.textContent='Every ribbon comes full circle.';
+   finished=true;if(puzzle)puzzle.finish();else rememberPuzzleWin('loops',round);status.textContent='Every ribbon comes full circle.';
   }
   controls.update(round,finished);
   tiles.forEach(({tile})=>tile.setAttribute('aria-disabled',String(finished)));
   grid.dataset.solved=String(finished);
  }
+ function turn(i,replay=false){
+  if(finished||i<0||i>=board.length||puzzle&&!puzzle.play(i))return;
+  board[i]=rotatePath(board[i]);if(!replay)onPlay?.();refresh(replay?-1:i);
+ }
  refresh();
+ for(const i of puzzle?.replay||[])turn(i,true);
  return controls.root;
 }
 
-function puzzleControls({node,add,button,status,grid,restart,advance}){
+function puzzleControls({node,add,button,status,grid,puzzle,restart,advance}){
  const level=node('p',null,'quiet-games-level');
  const again=button('Restart',restart,'quiet quiet-games-restart');
  const next=button('Next level',()=>{if(!next.disabled)advance()},'quiet quiet-games-next');
- const footer=add(node('div',null,'quiet-games-meta quiet-games-level-controls'),again,status,next);
+ const footer=add(node('div',null,'quiet-games-meta quiet-games-level-controls'),!puzzle&&again,status,!puzzle&&next);
  const root=add(node('div',null,'quiet-games-play quiet-games-level-play'),level,grid,footer);
  return {root,update(round,won){
   root.dataset.level=String(round+1);root.dataset.completed=String(won);
-  level.textContent='Level '+(round+1);
+  level.textContent=puzzle?'TODAY’S CHALLENGE':'Level '+(round+1);
   next.disabled=!won;
  }};
 }
@@ -696,21 +701,21 @@ function coloringLibrary(deps){
  return {view:root,back,stop(){editor?.stop()}};
 }
 
-function pathsView({node,add,button,onPlay}){
- let round=readPuzzleRound('path'),board=makeGardenPath(round).start,won=false;
+function pathsView({node,add,button,onPlay,puzzle}){
+ let round=puzzle?.round??readPuzzleRound('path'),board=makeGardenPath(round).start,won=false;
  const grid=uiBoard(node,'quiet-games-grid quiet-games-path','Path tiles');
  const status=liveLine(node,'Follow the trail from the first sprout.');
  const cells=board.map((_,i)=>{
   const terminal=i===0||i===15;
   const cell=terminal?node('div',null,'quiet-games-cell'):button('',()=>{
-   if(!won){board[i]=rotatePath(board[i]);onPlay?.();render()}
+   turn(i);
   },'quiet-games-cell');
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
   svg.innerHTML='<path class="quiet-games-route"/>'+(terminal?'<path class="quiet-games-sprout" d="M24 32v-9m0 4c0-8 2-10 8-12 0 5-2 8-8 9m0 1c0-6-3-8-8-9 0 5 4 8 8 9"/>':'');
   cell.append(svg);grid.append(cell);return {cell,line:svg.firstChild,terminal};
  });
- const controls=puzzleControls({node,add,button,status,grid,restart:()=>start(round),advance:()=>start(nextRound(round))});
+ const controls=puzzleControls({node,add,button,status,grid,puzzle,restart:()=>start(round),advance:()=>start(nextRound(round))});
  function start(level){
   round=level;board=makeGardenPath(round).start;won=false;
   status.textContent='Follow the trail from the first sprout.';
@@ -730,18 +735,23 @@ function pathsView({node,add,button,onPlay}){
    line.setAttribute('d',arms);
   });
   if(attached.has(15)&&!won){
-   won=true;rememberPuzzleWin('path',round);status.textContent='The sprouts are connected.';grid.dataset.solved='true';
+   won=true;if(puzzle)puzzle.finish();else rememberPuzzleWin('path',round);status.textContent='The sprouts are connected.';grid.dataset.solved='true';
   }else if(!won)delete grid.dataset.solved;
   controls.update(round,won);
  }
+ function turn(i,replay=false){
+  if(won||i<=0||i>=board.length-1||puzzle&&!puzzle.play(i))return;
+  board[i]=rotatePath(board[i]);if(!replay)onPlay?.();render();
+ }
  render();
+ for(const i of puzzle?.replay||[])turn(i,true);
  return controls.root;
 }
-function pairsView({node,add,button,onPlay}){
- let round=readPuzzleRound('pairs'),deck=pairsForRound(round),up=[],matched=new Set(),cells=[];
+function pairsView({node,add,button,onPlay,puzzle}){
+ let round=puzzle?.round??readPuzzleRound('pairs'),deck=pairsForRound(round),up=[],matched=new Set(),cells=[];
  const grid=uiBoard(node,'quiet-games-grid quiet-games-pairs','Flower memory cards');
  const status=liveLine(node,'Turn over any two cards.');
- const controls=puzzleControls({node,add,button,status,grid,restart:()=>start(round),advance:()=>start(nextRound(round))});
+ const controls=puzzleControls({node,add,button,status,grid,puzzle,restart:()=>start(round),advance:()=>start(nextRound(round))});
  function build(){
   grid.style.setProperty('--loom-pair-rows',String(Math.ceil(deck.length/4)));
   cells=deck.map((_,i)=>button('',()=>flip(i),'quiet-games-cell'));
@@ -751,17 +761,17 @@ function pairsView({node,add,button,onPlay}){
   round=level;deck=pairsForRound(round);up=[];matched.clear();
   status.textContent='Turn over any two cards.';build();render();cells[0].focus();
  }
- function flip(i){
-  if(matched.has(i)||up.includes(i))return;
+ function flip(i,replay=false){
+  if(i<0||i>=deck.length||matched.has(i)||up.includes(i)||puzzle&&!puzzle.play(i))return;
   if(up.length===2)up=[];
-  up.push(i);onPlay?.();
+  up.push(i);if(!replay)onPlay?.();
   if(up.length===1)status.textContent=BLOOMS[deck[i]][0]+'. Find its match.';
   if(up.length===2){
    const [a,b]=up;
    if(deck[a]===deck[b]){
     matched.add(a);matched.add(b);up=[];
     const won=matched.size===deck.length,total=deck.length/2;
-    if(won)rememberPuzzleWin('pairs',round);
+    if(won){if(puzzle)puzzle.finish();else rememberPuzzleWin('pairs',round);}
     status.textContent=won?'Every pair found.':(matched.size/2)+' of '+total+' pairs found.';
    }else status.textContent='Not a match. Try another card.';
   }
@@ -778,21 +788,22 @@ function pairsView({node,add,button,onPlay}){
   controls.update(round,matched.size===deck.length);
  }
  build();render();
+ for(const i of puzzle?.replay||[])flip(i,true);
  return controls.root;
 }
 
 export function mountQuietGames(deps){
  deps={...deps,storage:deps.storage??globalThis.localStorage};
- const {node,add,button,mountShadeGame,mountDreamGrove}=deps;
+ const {node,add,button,mountShadeGame,mountDreamGrove,dailyGame}=deps;
  const root=node('section',null,'loom-quiet-games'),menu=node('div',null,'quiet-games-menu');
- const intro=node('p','A collection of quiet games, at your own pace.','quiet-games-note');
+ const intro=node('p',dailyGame?'One shared challenge per day. Play solo or compare with your linked partner.':'Play at your own pace. These scores are not shared.','quiet-games-note');
  const registry={color:coloringLibrary,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove,balls:mountBallSort,pigment:mountPetalPigments};
  const games=[...GAMES,
   {id:'pigment',title:'Petal Pigments',copy:'Mix paint to match three colors.',tag:'COLOR MIXING',art:'pigment',tone:'rose'},
   {id:'shade',title:'Shade Garden',copy:'Sort the color tiles into a gentle gradient.',tag:'COLOR PUZZLE',art:'hue',tone:'gold'},
   {id:'dream',title:'Dream Grove',copy:'Link matching flowers to light the grove.',tag:'FLOWER PUZZLE',art:'dream',tone:'lav'},
   {id:'balls',title:'Ball Sort',copy:'Stack matching colors in glass tubes.',tag:'COLOR PUZZLE',art:'tube',tone:'rose'}
- ].filter(game=>typeof registry[game.id]==='function');
+ ].filter(game=>typeof registry[game.id]==='function'&&(!dailyGame||game.id===dailyGame.id));
  const plays=new Map(),openers=new Map();
  let active=null,menuScroll=0;
  const sheetParent=()=>root.closest?.('dialog');
@@ -810,12 +821,12 @@ export function mountQuietGames(deps){
 
  function open(game){
   if(!plays.has(game.id)){
-   const backButton=backArrow(button,back,'Back to all games','quiet-games-back');
+   const backButton=backArrow(button,back,dailyGame?'Back to Daily Games':'Back to all games','quiet-games-back');
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
    const tip={color:null,balls:'Tap two tubes, or drag a stack to an empty or matching tube.',path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
    const headerActions=game.id==='color'?node('div',null,'quiet-games-color-header-actions'):null;
-   const activity=registry[game.id]({...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){
+   const gameDeps={...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){
     if(headerActions){headerActions.replaceChildren(...actions);headerActions.hidden=!actions.length;}
     view.dataset.colorStage=page?'page':from;
     head.textContent=page?page.title:from==='gallery'?'Finished gallery':'Coloring library';
@@ -823,7 +834,9 @@ export function mountQuietGames(deps){
     backButton.setAttribute('aria-label',target);backButton.title=target;
     const dlg=sheetParent();if(dlg)dlg.scrollTop=0;
     if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
-   }});
+   }};
+   const mount=registry[game.id];
+   const activity=dailyGame&&game.id!=='pigment'?mountDailyPuzzle({node,add,storage:deps.storage,challenge:dailyGame,pair:deps.pigmentPair,persistent:deps.savePigments},puzzle=>mount({...gameDeps,puzzle})):mount(gameDeps);
    add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note')),headerActions),activity.root||activity.view||activity);
    plays.set(game.id,{view,head,start:activity.start,stop:activity.stop,back:activity.back});
   }
