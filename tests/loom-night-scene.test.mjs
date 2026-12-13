@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {frameNightScene,mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
+import {createNightSceneShuffle} from '../app/loom-night-visual-link.js';
+import {firstNightScene,frameNightScene,mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
 const state=(levels,playing=true)=>({playing,selected:new Set(Object.keys(levels)),levels:new Map(Object.entries(levels))});
 
 test('pixel art follows strongest track, ignores muted layers, and resists slider jitter',()=>{
@@ -118,4 +119,30 @@ test('hero loads only its active poster, settles before replacing it, and shuts 
  who.hidden=false;who.listeners.get('visibilitychange')();assert.equal(frames.size,1);
  hero.update(state({waves:0}));assert.equal(frames.size,0);
  hero.destroy();assert.equal(pref.listeners.size,0);assert.equal(who.listeners.size,0);
+});
+
+
+test('the first explicit audible choice wins over defaults and later choices',()=>{
+ const mix=state({window:65,pad:40,hearth:45,waves:55});
+ assert.equal(firstNightScene(mix,['hearth','waves']),'camp');
+ assert.equal(firstNightScene(state({window:65,pad:40,hearth:0,waves:55}),['hearth','waves']),'shore');
+ assert.equal(firstNightScene(mix,[]),'cabin');
+ assert.equal(firstNightScene(state({pad:40,keys:55}),['absent','keys']),'quiet');
+});
+
+test('shuffle uses audio time, waits for music or a bounded grace, and never repeats adjacent scenes',()=>{
+ const s=createNightSceneShuffle({min:1000,spread:0,grace:400,random:()=>0});
+ s.reset('camp');
+ assert.equal(s.step(0),null);
+ assert.equal(s.step(920,{music:true,cue:true}),null);
+ for(let i=0;i<5;i++)assert.equal(s.step(920),null); // paused audio clock
+ assert.equal(s.step(1001,{music:true}),null);
+ const one=s.step(1210,{music:true,cue:true});
+ assert.notEqual(one,'camp');
+ assert.equal(s.step(2599,{music:true}),null);
+ const two=s.step(2610,{music:true});
+ const three=s.step(3610);
+ assert.equal(new Set(['camp',one,two,three]).size,4);
+ assert.notEqual(s.step(4610),three);
+ assert.equal(s.step(80),null); // reset clock after reattaching
 });

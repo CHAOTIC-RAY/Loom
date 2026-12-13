@@ -11,16 +11,19 @@ export const nightSoundGroups=Object.freeze([
 export const nightSoundTracks=Object.freeze([
  {id:'window',name:'Window Rain',detail:'Light, steady rainfall',tone:'rain',level:65,pan:-.18},
  {id:'canopy',name:'Canopy Rain',detail:'Low, leafy patter',tone:'rain',level:50,pan:.18},
- {id:'thunder',name:'Distant Thunder',detail:'Soft, low rumbles with quiet in between',tone:'rain',level:44,pan:0},
+ {id:'thunder',name:'Distant Thunder',detail:'A soft first rumble, then quiet intervals',tone:'rain',level:44,pan:0},
  {id:'waves',name:'Distant Waves',detail:'Gentle surf that swells and recedes',tone:'outside',level:52,pan:-.08},
  {id:'wind',name:'Cabin Wind',detail:'A low breeze heard from indoors',tone:'outside',level:48,pan:.12},
- {id:'hearth',name:'Quiet Fireplace',detail:'Soft ember rustle, without sharp pops',tone:'outside',level:45,pan:-.13},
+ {id:'hearth',name:'Quiet Fireplace',detail:'Gentle wood crackles over warm embers',tone:'outside',level:45,pan:-.13},
  {id:'meadow',name:'Night Meadow',detail:'Faint crickets in still night air',tone:'outside',level:41,pan:.17},
  {id:'brown',name:'Brown Noise',detail:'A deep, even wash',tone:'steady',level:53,pan:0},
+ {id:'pink',name:'Soft Pink Noise',detail:'A softer hiss for masking background noise',tone:'steady',level:42,pan:0},
  {id:'fan',name:'Soft Fan',detail:'A steady whir with soft air',tone:'steady',level:45,pan:.04},
  {id:'keys',name:'Moonlit Keys',detail:'Soft notes with a long decay',tone:'music',level:45,pan:-.12},
  {id:'pad',name:'Dusk Chords',detail:'Slow, warm ambient chords',tone:'music',level:40,pan:.12},
- {id:'bells',name:'Hushed Bells',detail:'Rounded, sparse notes that gently fade',tone:'music',level:38,pan:.06}
+ {id:'bells',name:'Hushed Bells',detail:'Rounded, sparse notes that gently fade',tone:'music',level:38,pan:.06},
+ {id:'strings',name:'Linen Strings',detail:'Slow bowed harmonies, no vocals',tone:'music',level:42,pan:-.09},
+ {id:'guitar',name:'Afterglow Guitar',detail:'Soft nylon phrases, no percussion',tone:'music',level:44,pan:.09}
 ]);
 const tracks=nightSoundTracks;
 const sampleRate=16000, fadeMs=6000, levelScale=.42, TAU=2*Math.PI;
@@ -72,25 +75,36 @@ function addTone(data,n,start,volume,envelope,partials){
 }
 const padChords=[[48,55,59,64],[45,52,55,60],[41,48,52,57],[43,50,55,60]];
 const padChordStarts=[0,6,12,18];
-const bellMelody=[[.7,52],[5.8,59],[11.7,62],[18.3,55],[23.1,64]];
+const bellMelody=[[.28,52],[5.8,59],[11.7,62],[18.3,55],[23.1,64]];
 const keyMelody=[[0,64],[2.9,67],[6.1,60],[9.8,64],[12.4,57],[15.2,60],[18.1,62],[21.2,67]];
+const stringVoicings=[[50,57,62,66],[47,54,59,62],[43,55,59,62],[45,52,57,62],[50,57,62,66],[47,54,57,62],[43,55,59,64],[45,52,57,62]];
+const guitarNotes=[[0,48],[1,55],[2,60],[3,64],[4,45],[5,52],[6,57],[7,60],[8,41],[9,53],[10,57],[11,60],[12,43],[13,50],[14,55],[15,62],[16,48],[17,55],[18,60],[19,64],[20,45],[21,52],[22,60],[23,64],[24,41],[25,53],[26,57],[27,64],[28,43],[29,50],[30,55],[31,62]];
 const cueTimeline=(seconds,cues)=>Object.freeze({seconds,cues:Object.freeze(cues)});
 export const nightSoundTimelines=Object.freeze({
  thunder:nightThunderTimeline,
  pad:cueTimeline(24,[...padChordStarts]),
  bells:cueTimeline(27,bellMelody.map(([start])=>start)),
- keys:cueTimeline(24,keyMelody.map(([start])=>start))
+ keys:cueTimeline(24,keyMelody.map(([start])=>start)),
+ strings:cueTimeline(32,stringVoicings.map((_,i)=>i*4)),
+ guitar:cueTimeline(32,guitarNotes.map(([beat])=>beat))
 });
 
 function musicBuffer(id){
  const data=new Float32Array(nightSoundTimelines[id].seconds*sampleRate);
- if(id==='pad'){
+ if(id==='strings'){
+  const bow=shape(5.05,(t,d)=>Math.min(1,t/.86)**1.6*Math.min(1,(d-t)/1.75)**1.7);
+  stringVoicings.forEach((chord,i)=>chord.forEach((n,j)=>
+   addTone(data,n,i*4+j*.13,j===0?.054:.035,bow,[[1,1],[1.002,.19],[2,.26],[3,.13],[4,.035]])));
+ }else if(id==='guitar'){
+  const nylon=shape(2.8,(t,d)=>Math.min(1,t/.047)*Math.exp(-1.44*t)*Math.min(1,(d-t)/.37));
+  guitarNotes.forEach(([beat,n],i)=>addTone(data,n,beat,i%4===0?.11:.099,nylon,[[1,1],[2,.38],[3,.12],[4,.041]]));
+ }else if(id==='pad'){
   const swell=shape(8.1,(t,d)=>Math.sin(Math.PI*t/d)**1.45);
   padChords.forEach((chord,i)=>chord.forEach((n,j)=>addTone(data,n,padChordStarts[i]+j*.16,j===0?.074:.036,swell,[[1,1],[1.002,.21],[2,.13]])));
  }else if(id==='bells'){
   const hush=shape(6.8,(t,d)=>Math.min(1,t/.29)*Math.exp(-.64*t)*Math.min(1,(d-t)/1.7));
   bellMelody.forEach(([at,n],i)=>
-   addTone(data,n,at,.115-(i%2)*.018,hush,[[1,1],[1.5,.15],[2.71,.13],[3.97,.036]]));
+   addTone(data,n,at,.153-(i%2)*.021,hush,[[1,1],[1.5,.15],[2.71,.13],[3.97,.036]]));
  }else{
   const pluck=(t,d)=>Math.min(1,t/.04)*Math.exp(-.82*t)*Math.min(1,(d-t)/.42);
   const main=shape(3.4,pluck),echo=shape(2.4,pluck);
@@ -285,6 +299,9 @@ function showTime(ms){
  const n=Math.max(0,Math.ceil(ms/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 const icons={
+ pink:'M3 12c2 0 2-4 4-4s2 8 4 8 2-8 4-8 2 4 6 4M5 20h14',
+ strings:'M8 4l9 13m-8-6v5a3 3 0 1 0 3 3V7m7-3 2 3',
+ guitar:'M17 4l3 3-7 7c1 2 0 4-2 6a5 5 0 0 1-7-7c2-2 4-3 6-2l7-7Z M9 16h.01',
  timer:'M12 7v5l3 2M9 2h6m3 3 2 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z',
  thunder:'M6 14a4 4 0 0 1-.2-8 6 6 0 0 1 10.4 1.1A3.5 3.5 0 0 1 18 14m-7.4 1-2.1 3h3.2L10 21m5.2-6-1 1.7h2.4L15 19',
  window:'M8 13c1.8-2.4 3.1-4.2 4-7 1 2.8 2.2 4.6 4 7a4 4 0 1 1-8 0Z M4 11l1-2m14 2 1-2',
@@ -323,7 +340,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   const row=node('div',null,'night-sounds-layer');
   row.dataset.sound=track.id;
   row.dataset.tone=track.tone;
-  const toggle=button('',()=>mixer.toggle(track.id),'night-sounds-layer-toggle');
+  const toggle=button('',()=>{sceneLink?.choose(track.id);mixer.toggle(track.id);},'night-sounds-layer-toggle');
   const badge=node('span',null,'night-sounds-badge');badge.setAttribute('aria-hidden','true');
   toggle.setAttribute('aria-label',track.name);
   add(toggle,icon(track.id),add(node('span',null,'night-sounds-layer-copy'),node('strong',track.name),node('small',track.detail)),badge);
@@ -384,7 +401,8 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   action.setAttribute('aria-label',verb+' Night Sounds');
   endMix.hidden=!(state.playing||state.paused||state.starting);
   sceneLink?.update(state);
-  const message=state.error||(state.paused&&!state.starting?"Mix paused.":!state.active?'Choose a sound to start.':state.playing?'Playing '+state.active+(state.active===1?' layer':' layers'):state.starting?'Opening audio…':hasNativeNight?'Keep listening while your phone is locked.':'Stays on as you move around Loom.');
+  const audible=[...state.selected].filter(id=>state.levels.get(id)>0).length;
+  const message=state.error||(state.paused&&!state.starting?"Mix paused.":!state.active?'Choose a sound to start.':state.playing?(audible?'Playing '+audible+(audible===1?' layer':' layers'):'All selected sounds are muted. Turn up a slider to listen.'):state.starting?'Opening audio…':hasNativeNight?'Keep listening while your phone is locked.':'Stays on as you move around Loom.');
   if(live.textContent!==message)live.textContent=message;
   renderTimer(state);
   if(state.deadline&&!interval)interval=setInterval(()=>{

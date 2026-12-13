@@ -42,7 +42,7 @@ test('offline native assets cover the full sound catalog at bounded uncompressed
  const dir=await mkdtemp(join(tmpdir(),'loom-native-night-'));
  try{
   const output=stageNightSoundAssets(dir);
-  assert.equal(output.count,nightSoundTracks.length);assert.ok(output.bytes>2_000_000&&output.bytes<9_500_000);
+  assert.equal(output.count,nightSoundTracks.length);assert.ok(output.bytes>2_000_000&&output.bytes<11_500_000);
   const source=await readFile(new URL('../android/src/LoomNightMix.java',import.meta.url),'utf8');
   const registered=source.match(/static final String\[\] IDS=\{([^}]+)\};/)[1].match(/\w+/g);
   assert.deepEqual(new Set(registered),new Set(nightSoundTracks.map(x=>x.id)));

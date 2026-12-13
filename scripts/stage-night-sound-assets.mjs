@@ -17,6 +17,6 @@ export function stageNightSoundAssets(directory){
   }
   fs.writeFileSync(path.join(directory,id+'.pcm'),pcm);bytes+=pcm.length;
  }
- if(bytes>9_500_000)throw Error("Native Night Sounds library exceeds its offline size budget");
+ if(bytes>11_500_000)throw Error("Native Night Sounds library exceeds its offline size budget");
  return {count:nightSoundTracks.length,bytes};
 }

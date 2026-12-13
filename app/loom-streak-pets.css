@@ -15,7 +15,7 @@
 .loom-pet-tile:is(:hover,:focus-visible){border-color:currentColor}
 .loom-pet-tile strong,.loom-pet-tile small{max-width:100%;overflow-wrap:anywhere;padding-inline:3px}
 .loom-pet-tile small{opacity:.75}
-.loom-pet-thumb{width:100%;height:auto;aspect-ratio:1.12;object-fit:contain;background:#f9e1d7;border-radius:11px}
+.loom-pet-thumb{width:100%;height:auto;aspect-ratio:1.12;object-fit:contain;background:transparent;border-radius:11px}
 .loom-pet-scene{display:grid;gap:9px;min-width:0}
 .loom-pet-stage{isolation:isolate;position:relative;overflow:hidden;aspect-ratio:1.62;background:radial-gradient(ellipse at 50% 46%,#fbe4dc 42%,#f7d7cd 78%);border-radius:20px}
 .loom-pet-portrait{position:absolute;inset:3% 5%;height:94%;width:90%;object-fit:contain;transform-origin:50% 84%;scale:var(--pet-grow,1);mask-image:radial-gradient(ellipse 68% 64% at 50% 50%,black 63%,transparent 100%);animation:loom-pet-breathe 3.05s ease-in-out infinite}
@@ -28,3 +28,22 @@
 .loom-pet-open{margin-top:5px}
 @keyframes loom-pet-breathe{0%,100%{transform:scale(1)}50%{transform:scale(.995,1.013)}}
 @media (prefers-reduced-motion:reduce){.loom-pet-portrait{animation:none}}
+
+#sheet:has(.loom-pet-view:is([data-pet-view=collection],[data-pet-view=preview])){
+ --pet-ground:color-mix(in srgb,var(--paper) 67%,var(--rose));
+ --pet-card:color-mix(in srgb,var(--paper) 60%,var(--rose));
+ background:radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--rose) 74%,var(--paper)),transparent 65%),var(--pet-ground);
+}
+.loom-pet-view[data-pet-view=collection]{gap:12px}
+.loom-pet-view[data-pet-view=collection] .loom-pet-grid{gap:10px}
+.loom-pet-view[data-pet-view=collection] .loom-pet-tile{
+ padding:8px 8px 11px;gap:4px;overflow:hidden;background:var(--pet-card);
+ border-color:color-mix(in srgb,var(--rule) 75%,transparent);
+}
+.loom-pet-view[data-pet-view=collection] .loom-pet-thumb{
+ mask-image:radial-gradient(ellipse 72% 67% at 50% 55%,black 45%,transparent 91%);
+}
+.loom-pet-view[data-pet-view=collection] .loom-pet-tile small{color:var(--quiet);opacity:1}
+.loom-pet-view[data-pet-view=preview] .loom-pet-stage{
+ background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--rose) 55%,var(--paper)),var(--pet-ground));
+}

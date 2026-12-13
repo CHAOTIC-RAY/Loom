@@ -118,6 +118,7 @@ export function mountStreakPets({remote,read,role}){
  nav.append(home,collection);root.append(nav,view,status);
  function render(){
   home.setAttribute('aria-pressed',String(tab==='home'));collection.setAttribute('aria-pressed',String(tab==='collection'));
+  view.dataset.petView=tab;
   view.replaceChildren();
   const title=msg=>Object.assign(el('h3',msg),{tabIndex:-1});
   if(tab==='collection'){
@@ -218,6 +219,7 @@ export function mountStreakPets({remote,read,role}){
  function preview(){
   if(!choice)return;
   const d=defaultPet(choice);
+  view.dataset.petView='preview';
   view.replaceChildren(btn('All pets',()=>mode('collection')),Object.assign(el('h3',petsById[d.id].title),{tabIndex:-1}),scene({...d,name:petsById[d.id].title}));
   view.querySelector('h3').focus({preventScroll:true});
  }

@@ -58,6 +58,23 @@ try{
  await a.waitForFunction(()=>JSON.parse(localStorage.getItem('loom-partner-publisher-v1')).published===true);
  const {page:b}=await make('partner',320);
  await tool(a);await tool(b);assert.equal(requests.length,0);
+ for(const [p,theme] of [[a,'light'],[b,'dark']]){
+  await p.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+  await p.getByRole('button',{name:'Pet collection',exact:true}).click();
+  const collection=p.locator('.loom-pet-view[data-pet-view=collection]');
+  await collection.waitFor();
+  assert.equal(await collection.locator('.loom-pet-tile').count(),20);
+  assert.ok(await collection.evaluate(node=>{
+   const sheet=getComputedStyle(node.closest('dialog')),tile=getComputedStyle(node.querySelector('.loom-pet-tile'));
+   return sheet.backgroundImage.includes('radial-gradient')&&
+    tile.backgroundColor!=='rgb(255, 255, 255)'&&getComputedStyle(node.querySelector('img')).maskImage.includes('radial-gradient');
+  }));
+  await p.getByRole('button',{name:'Preview Red Panda'}).click();
+  await p.locator('[data-pet-view=preview] .loom-pet-stage').waitFor();
+  await p.getByRole('button',{name:'Habitat',exact:true}).click();
+  assert.ok(await p.locator('.loom-pet-view[data-pet-view=home]').count());
+ }
+
  await enable(a,'owner');await enable(b,'partner');
  for(const p of [a,b])await p.getByRole('heading',{name:'Choose your first pet',exact:true}).waitFor({timeout:30000});
  await a.locator('.loom-pet-tile').filter({hasText:'Puppy'}).click();

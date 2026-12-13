@@ -5,7 +5,7 @@ import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-const port=39597, debug=39598;
+const port=Number(process.env.NIGHT_TEST_PORT||39597),debug=port+1;
 const base='http://127.0.0.1:'+port+'/';
 const profile=await mkdtemp(join(tmpdir(),'loom-night-library-'));
 const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:String(port)},stdio:'ignore'});
@@ -54,6 +54,16 @@ try{
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject});
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await metrics(393,791,true);
+ await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`(() => {
+  const connect=AudioNode.prototype.connect;
+  AudioNode.prototype.connect=function(target,...opts){
+   if(target===this.context.destination&&!window.loomNightQA){
+    const analyser=this.context.createAnalyser();analyser.fftSize=2048;
+    connect.call(this,analyser);window.loomNightQA=analyser;
+   }
+   return connect.call(this,target,...opts);
+  };
+ })()`});
  await cdp('Page.navigate',{url:base});
  await wait(()=>exists('#main[data-page=Welcome]'));await completeWelcomeName(js);
  await wait(()=>exists('#main[data-page=Setup]'));await button('Skip setup');await wait(()=>exists('#main[data-page=Today]'));
@@ -61,7 +71,7 @@ try{
  await click('[data-tab=Tools]');await click('[data-tool=night]');await wait(()=>exists('#main[data-page=NightSounds] .loom-night-sounds'));
  assert.equal(await js('document.querySelector("#sheet").open||!document.querySelector("#tabs").hidden'),false);
  assert.deepEqual(await js('Array.from(document.querySelectorAll("[data-sound-group]"),e=>e.dataset.soundGroup)'),['rain','outside','steady','music']);
- assert.equal(await js('document.querySelectorAll(".night-sounds-layer").length'),12);
+ assert.equal(await js('document.querySelectorAll(".night-sounds-layer").length'),15);
  assert.equal(await js('document.querySelectorAll(".night-sounds-dock select[aria-label=\\"Sleep timer\\"]").length'),1);
  assert.equal(await js('!!document.querySelector(".night-sounds-mixer-bar select")'),false);
  assert.equal(await js('document.querySelectorAll(".night-sounds-layer[data-selected=true]").length'),2);
@@ -88,8 +98,54 @@ try{
  await photo();
  await js('document.querySelector("[data-sound-group=music]").scrollIntoView({block:"end"})');
  assert.equal(await js('(()=>{const p=document.querySelector(".loom-night-primary").getBoundingClientRect(),s=innerHeight;return p.top>=0&&p.bottom<=s})()'),true);
+ if(process.env.TEST_SCENE_SHUFFLE==='1'){
+  await js(`Promise.all(['cabin','shore','camp','quiet'].map(id=>new Promise((ok,fail)=>{
+   const x=new Image();x.onload=ok;x.onerror=fail;x.src='/assets/night-scene/'+id+'-portrait.webp';
+  }))).then(()=>true)`);
+  await click(layer('hearth')+' button');
+  await js('scrollTo({top:0,behavior:"instant"})');
+  await wait(()=>js('document.querySelector(".loom-night-scene").dataset.scene==="camp"'));
+  await button('Play Night Sounds');
+  await wait(async()=>await status()==='Playing 3 layers');
+  const currentScene=()=>js('document.querySelector(".loom-night-scene").dataset.scene');
+  assert.equal(await currentScene(),'camp');
+  await button('Pause Night Sounds');await wait(async()=>await status()==='Mix paused.');
+  await delay(650);assert.equal(await currentScene(),'camp');
+  await button('Resume Night Sounds');await wait(async()=>await status()==='Playing 3 layers');
+  await js('window.musicCues=0;document.querySelector(".loom-night-scene").addEventListener("loom:night-cue",e=>{if(e.detail.kind==="chord")window.musicCues++})');
+  const changeBy=Date.now()+70000;
+  while(await currentScene()==='camp'&&Date.now()<changeBy)await delay(130);
+  assert.notEqual(await currentScene(),'camp','a real audio-clock shuffle occurs');
+  assert.ok(await js('!!document.querySelector(".loom-night-scene-outgoing")'),'old poster crossfades');
+  assert.equal(await status(),'Playing 3 layers');
+  const before=await js('window.musicCues');
+  const cueBy=Date.now()+8000;
+  while(await js('window.musicCues')<=before&&Date.now()<cueBy)await delay(130);
+  assert.ok(await js('window.musicCues')>before,'audio-driven chord animation survives the transition');
+  await button('Stop mix');await click(layer('hearth')+' button');
+  await wait(()=>js('document.querySelector(".loom-night-scene").dataset.scene==="cabin"'));
+  console.log('Opening choice, pause, real-time crossfade and post-transition audio cue verified.');
+ }
  await cdp('Network.enable');
  await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+ // Exercise the actual app controls with network disabled and measure the Web Audio signal.
+ const soloIds=await js('Array.from(document.querySelectorAll("[data-sound]"),e=>e.dataset.sound)');
+ const readRms=()=>js(`(() => {const a=window.loomNightQA;if(!a)return 0;const b=new Float32Array(a.fftSize);
+  a.getFloatTimeDomainData(b);return Math.sqrt(b.reduce((sum,x)=>sum+x*x,0)/b.length)})()`);
+ for(const id of soloIds){
+  const selected=await js('Array.from(document.querySelectorAll("[data-sound][data-selected=true]"),e=>e.dataset.sound)');
+  for(const k of selected.filter(k=>k!==id))await click(layer(k)+' button');
+  if(!selected.includes(id))await click(layer(id)+' button');
+  await button('Play Night Sounds');
+  await wait(async()=>await status()==='Playing 1 layer');
+  const end=Date.now()+3100;let best=0;
+  do{best=Math.max(best,await readRms());if(best>.002)break;await delay(75)}while(Date.now()<end);
+  assert.ok(best>.002,id+' must reach the actual output bus, RMS '+best);
+  console.log('Offline solo playback:',id,best.toFixed(4));
+  await button('Stop mix');await delay(405);
+ }
+ await click(layer(soloIds.at(-1))+' button');
+ await click(layer('window')+' button');await click(layer('pad')+' button');
  await button('Play Night Sounds');
  await wait(async()=>await status()==='Playing 2 layers');
  await js('scrollTo({top:0,behavior:"instant"})');

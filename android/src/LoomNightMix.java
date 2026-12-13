@@ -3,9 +3,9 @@ package com.chaosstudio.loom;
 /** A small PCM mixer independent of the WebView, Android lifecycle, or wall-clock changes. */
 final class LoomNightMix {
  static final int RATE=16000, FRAMES=480, FADE_MS=6000, MAX_CLIP_FRAMES=RATE*45;
- static final String[] IDS={"window","canopy","waves","wind","hearth","meadow","brown","fan","keys","pad","bells","thunder"};
+ static final String[] IDS={"window","canopy","waves","wind","hearth","meadow","brown","fan","keys","pad","bells","thunder","pink","strings","guitar"};
  static final int ALL=(1<<IDS.length)-1;
- private static final double[] PAN={-.18,.18,-.08,.12,-.13,.17,0,.04,-.12,.12,.06,0};
+ private static final double[] PAN={-.18,.18,-.08,.12,-.13,.17,0,.04,-.12,.12,.06,0,0,-.09,.09};
 
  static final class Choice {
   final int mask,minutes;

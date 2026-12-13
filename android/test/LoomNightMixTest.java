@@ -6,7 +6,7 @@ import java.util.Arrays;
 public final class LoomNightMixTest {
  private static void check(boolean valid,String label){if(!valid)throw new AssertionError(label);}
  private static int peak(short[] samples){int p=0;for(short s:samples)p=Math.max(p,Math.abs((int)s));return p;}
- public static void main(String[] args){
+ public static void main(String[] args) throws Exception {
   int count=LoomNightMix.IDS.length;
   short[][] clips=new short[count][61];
   int[] levels=new int[count];Arrays.fill(levels,100);
@@ -39,6 +39,35 @@ public final class LoomNightMixTest {
   boolean invalid=false;
   try{new LoomNightMix.Choice(LoomNightMix.ALL+1,levels,0);}catch(IllegalArgumentException expected){invalid=true;}
   check(invalid,"unknown mask bits rejected");
+  if(args.length==1)checkLibrary(java.nio.file.Paths.get(args[0]));
   System.out.println("LoomNightMixTest: timer, ramps, layer budget, stereo, silence and validation");
+ }
+ private static void checkLibrary(java.nio.file.Path directory) throws Exception {
+  int count=LoomNightMix.IDS.length;
+  short[][] clips=new short[count][];
+  int[] levels=new int[count];Arrays.fill(levels,55);
+  short[] frames=new short[LoomNightMix.FRAMES*2];
+  for(int i=0;i<count;i++){
+   String id=LoomNightMix.IDS[i];
+   byte[] file=java.nio.file.Files.readAllBytes(directory.resolve(id+".pcm"));
+   check(file.length>0&&file.length%2==0,"valid staged PCM: "+id);
+   clips[i]=new short[file.length/2];
+   java.nio.ByteBuffer.wrap(file).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(clips[i]);
+  }
+  for(int i=0;i<count;i++){
+   LoomNightMix mixer=new LoomNightMix(clips);
+   LoomNightMix.Choice solo=new LoomNightMix.Choice(1<<i,levels,0);
+   int best=0;float audible=0;
+   for(int block=0;block<100;block++){
+    audible=Math.max(audible,mixer.fill(frames,solo,0,block*30L));
+    best=Math.max(best,peak(frames));
+   }
+   String id=LoomNightMix.IDS[i];
+   check(audible>.007&&best>120&&best<10000,"audible, bounded native solo playback: "+id);
+   check(mixer.audiblePositions(solo,0)[i]>=0,"native clock is advancing: "+id);
+   for(int block=0;block<40;block++)mixer.fill(frames,new LoomNightMix.Choice(0,levels,0),0,0);
+   check(peak(frames)==0,"native mute reaches zero: "+id);
+   System.out.println("Staged native PCM solo: "+id+" peak "+best);
+  }
  }
 }

@@ -24,11 +24,11 @@ function rig(resume){
  return {mix,context,gains,sources,scheduled,created:()=>created,sourceCount:()=>sourceCount,jump(ms){wall+=ms;},
   fire(){const events=[...scheduled.values()];scheduled.clear();for(const event of events)event.fn();}};
 }
-test('twelve finite, non-silent original loops are grouped and meet at the repeat seam',()=>{
+test('fifteen finite, non-silent original loops are grouped and meet at the repeat seam',()=>{
  const clips=nightSoundTracks.map(({id})=>renderNightTrack(id));
- assert.equal(clips.length,12);
- assert.equal(new Set(nightSoundTracks.map(t=>t.id)).size,12);
- assert.deepEqual(nightSoundGroups.map(g=>nightSoundTracks.filter(t=>t.tone===g.id).length),[3,4,2,3]);
+ assert.equal(clips.length,15);
+ assert.equal(new Set(nightSoundTracks.map(t=>t.id)).size,15);
+ assert.deepEqual(nightSoundGroups.map(g=>nightSoundTracks.filter(t=>t.tone===g.id).length),[3,4,3,5]);
  for(const {sampleRate,samples} of clips){
   assert.equal(sampleRate,16000);
   assert.ok(samples.length>=sampleRate*12);
@@ -124,7 +124,7 @@ test('thunder has three measured, soft rumble onsets exactly on the published 42
  const {sampleRate,samples}=renderNightTrack('thunder');
  const {seconds,cues}=nightSoundTimelines.thunder;
  assert.equal(seconds,42);
- assert.deepEqual(cues,[4.5,17.75,31]);
+ assert.deepEqual(cues,[1,14.25,27.5]);
  assert.equal(samples.length,sampleRate*seconds);
  assert.deepEqual(samples,renderNightTrack('thunder').samples);
  const onsets=[];
@@ -150,10 +150,47 @@ test('thunder has three measured, soft rumble onsets exactly on the published 42
 test('shared music cue timings describe the actual generated loop lengths',()=>{
  assert.deepEqual(nightSoundTimelines.pad.cues,[0,6,12,18]);
  assert.deepEqual(nightSoundTimelines.keys.cues,[0,2.9,6.1,9.8,12.4,15.2,18.1,21.2]);
- assert.deepEqual(nightSoundTimelines.bells.cues,[.7,5.8,11.7,18.3,23.1]);
+ assert.deepEqual(nightSoundTimelines.bells.cues,[.28,5.8,11.7,18.3,23.1]);
+ assert.deepEqual(nightSoundTimelines.strings.cues,[0,4,8,12,16,20,24,28]);
+ assert.equal(nightSoundTimelines.guitar.cues.length,32);
+ assert.equal(nightSoundTimelines.strings.seconds,32);
+ assert.equal(nightSoundTimelines.guitar.seconds,32);
+
  for(const [id,{seconds,cues}] of Object.entries(nightSoundTimelines)){
   const {samples,sampleRate}=renderNightTrack(id);
   assert.equal(samples.length,seconds*sampleRate);
   assert.ok(cues.every((t,i)=>t>=0&&t<seconds&&(!i||t>cues[i-1])));
  }
+});
+
+test('every solo track has usable midrange output within its first three seconds',()=>{
+ for(const {id,level} of nightSoundTracks){
+  const {sampleRate,samples}=renderNightTrack(id);
+  const smoothing=1-Math.exp(-2*Math.PI*230/sampleRate);
+  const window=sampleRate/10,limit=sampleRate*3;
+  let low=0,energy=0,best=0;
+  for(let i=0;i<limit;i++){
+   const sample=samples[i];low+=smoothing*(sample-low);
+   energy+=((sample-low)*.42*level/100/Math.SQRT2)**2;
+   if((i+1)%window===0){best=Math.max(best,Math.sqrt(energy/window));energy=0;}
+  }
+  assert.ok(best>.002, id+' first-three-second midrange RMS: '+best);
+ }
+});
+
+test('fireplace has distinct crackle bursts with space between them and a bounded seam',()=>{
+ const {samples,sampleRate}=renderNightTrack('hearth');
+ assert.equal(samples.length,30*sampleRate);
+ assert.equal(samples[0],0);
+ assert.equal(samples.at(-1),0);
+ const windows=[];let low=0,energy=0,peak=0,jump=0,last=0;
+ const span=sampleRate/10;
+ for(let i=0;i<samples.length;i++){
+  const sample=samples[i];peak=Math.max(peak,Math.abs(sample));jump=Math.max(jump,Math.abs(sample-last));last=sample;
+  low+=.08*(sample-low);energy+=(sample-low)**2;
+  if((i+1)%span===0){windows.push(Math.sqrt(energy/span));energy=0;}
+ }
+ windows.sort((a,b)=>a-b);
+ assert.ok(windows[285]>windows[150]*2.5,'distinct louder crackle windows');
+ assert.ok(peak>.12&&peak<.22&&jump<.125,'bounded, softened peaks');
 });

@@ -32,7 +32,6 @@ run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomInviteMapTransportTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.DailyInsightScheduleTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomMemoryCameraPolicyTest');
 run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomGoogleCalendarPolicyTest');
-run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomNightMixTest');
 for(const required of ['index.html','main.js','loom.css','knowledge-catalog.json']){
  const file=path.join('dist',required);
  if(!fs.existsSync(file)||!fs.statSync(file).size)throw Error('APK is missing its offline app asset: '+required);
@@ -42,6 +41,7 @@ fs.copyFileSync('app/assets/loom-192.png',path.join(res,'loom.png'));
 fs.cpSync('dist',assets,{recursive:true});
 const nightAssetDir=make('assets','night-sounds');
 const nightAudio=stageNightSoundAssets(nightAssetDir);
+run(java('java'),'-cp',unit,'com.chaosstudio.loom.LoomNightMixTest',nightAssetDir);
 console.log('Offline Night Sounds: '+nightAudio.count+' layers, '+nightAudio.bytes+' PCM bytes');
 const preview=process.env.LOOM_CI_PREVIEW==='1', releaseStore=process.env.LOOM_ANDROID_RELEASE_KEYSTORE;
 if(preview&&releaseStore)throw Error('A CI Preview must not use the release signing key.');

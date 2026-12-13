@@ -8,3 +8,5 @@
  object-fit:cover;image-rendering:pixelated;pointer-events:none
 }
 .loom-night-scene-motion{z-index:1}
+
+.loom-night-scene-outgoing{z-index:2}

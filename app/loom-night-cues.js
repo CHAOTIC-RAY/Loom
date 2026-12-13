@@ -1,5 +1,5 @@
 // Input positions are actual per-layer loop playback positions in milliseconds.
-const kinds=Object.freeze({pad:'chord',bells:'beat',keys:'beat',thunder:'thunder'});
+const kinds=Object.freeze({pad:'chord',bells:'beat',keys:'beat',strings:'chord',guitar:'beat',thunder:'thunder'});
 const val=(values,key)=>values instanceof Map?values.get(key):values?.[key];
 
 export function createNightCueTracker(score){

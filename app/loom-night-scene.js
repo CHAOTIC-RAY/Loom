@@ -12,12 +12,13 @@ const backgrounds={
  quiet:['Quiet Room','A lamp, record player and wide window overlooking a quiet night.'],
 };
 const trackScene={
- window:'cabin',canopy:'cabin',rain:'cabin',thunder:'cabin',wind:'cabin',fan:'cabin',brown:'cabin',
+ window:'cabin',canopy:'cabin',rain:'cabin',thunder:'cabin',wind:'cabin',fan:'cabin',brown:'cabin',pink:'cabin',
  hearth:'camp',fire:'camp',fireplace:'camp',crackle:'camp',
  waves:'shore',wave:'shore',ocean:'shore',shore:'shore',meadow:'shore',
- keys:'quiet',pad:'quiet',bells:'quiet',music:'quiet',piano:'quiet',chords:'quiet',
+ keys:'quiet',pad:'quiet',bells:'quiet',strings:'quiet',guitar:'quiet',music:'quiet',piano:'quiet',chords:'quiet',
 };
-const order=['cabin','shore','camp','quiet'];
+export const nightSceneIds=Object.freeze(['cabin','shore','camp','quiet']);
+const order=nightSceneIds;
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const levelAt=(levels,id)=>levels?.get?.(id)??levels?.[id]??50;
 const rainTracks=new Set(['window','canopy','rain','thunder']);
@@ -36,6 +37,11 @@ export function pickNightScene({selected,levels}={},current=null,buffer=confiden
  if(!scores[best])return 'quiet';
  if(Object.hasOwn(scores,current)&&scores[current]>0&&scores[best]-scores[current]<buffer)return current;
  return best;
+}
+export function firstNightScene(state,chosen){
+ for(const id of chosen||[])
+  if(list(state.selected).includes(id)&&Number(levelAt(state.levels,id))>0&&Object.hasOwn(trackScene,id))return trackScene[id];
+ return pickNightScene(state);
 }
 const cueFor={
  thunder:['cabin','shore','camp','quiet'],beat:['quiet','cabin','shore','camp'],note:['quiet','cabin','shore','camp'],chord:['quiet','cabin','shore','camp'],music:['quiet','cabin','shore','camp'],
@@ -170,7 +176,8 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
  const context=canvas.getContext?.('2d');if(context)context.imageSmoothingEnabled=false;
  const preference=matchMedia('(prefers-reduced-motion: reduce)');
  let current=null,next=null,playing=false,raf=0,switchTimer=0,alive=true,last=0,zero=0;
- let cues=[],rainAmount=0;
+ let cues=[],rainAmount=0,loadVersion=0,fadeOut=null,fadePoster=null;
+ const preparedAssets=new Map();
  const reduced=()=>preference.matches||document.documentElement.dataset.reduced==='true';
  const canAnimate=()=>alive&&playing&&context&&!document.hidden&&!reduced();
  function cancelMotion(){if(raf)cancelAnimationFrame(raf);raf=0;context?.clearRect(0,0,canvas.width,canvas.height);cues=[];}
@@ -186,14 +193,55 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
   raf=requestAnimationFrame(animate);
  }
  function syncMotion(){
-  if(!canAnimate()){cancelMotion();return;}
+  if(!canAnimate()){cancelMotion();finishFade();return;}
   if(!raf){last=-Infinity;raf=requestAnimationFrame(animate);}
  }
- function show(id){
+ const asset=(id,format)=>new URL('./assets/night-scene/'+id+'-'+format+'.webp',import.meta.url).href;
+ function prepare(url){
+  if(preparedAssets.has(url))return preparedAssets.get(url).ready;
+  const image=new Image();image.src=url;
+  const ready=(typeof image.decode==='function'?image.decode():Promise.resolve()).catch(error=>{
+   preparedAssets.delete(url);throw error;
+  });
+  preparedAssets.set(url,{image,ready});
+  return ready;
+ }
+ function warmFrame(){
+  if(typeof Image==='function')for(const id of order)void prepare(asset(id,frame)).catch(()=>{});
+ }
+ function finishFade(){
+  fadeOut?.cancel();fadeOut=null;fadePoster?.remove();fadePoster=null;
+ }
+ function show(id,url=asset(id,frame)){
   current=id;root.dataset.scene=id;
   root.setAttribute('aria-label',backgrounds[id].join('. '));
-  poster.src=new URL('./assets/night-scene/'+id+'-'+frame+'.webp',import.meta.url).href;
+  if(poster.src!==url)poster.src=url;
   if(context&&canAnimate())render(performance.now());
+ }
+ function crossfade(id,version){
+  if(!canAnimate()||typeof Image!=='function'||!poster.complete||!poster.animate){
+   next=null;show(id);return;
+  }
+  const url=asset(id,frame);
+  prepare(url).then(()=>{
+   if(!alive||version!==loadVersion)return;
+   next=null;
+   if(!canAnimate()){show(id,url);return;}
+   finishFade();
+   const old=node('img');old.className='loom-night-scene-poster loom-night-scene-outgoing';
+   old.alt='';old.setAttribute('aria-hidden','true');
+   old.src=poster.currentSrc||poster.src;
+   root.append(old);fadePoster=old;
+   show(id,url);
+   const transition=old.animate([{opacity:1},{opacity:0}],{duration:1120,easing:'ease-in-out',fill:'forwards'});
+   fadeOut=transition;
+   transition.finished.then(()=>{
+    if(fadeOut===transition){old.remove();fadePoster=null;fadeOut=null;}
+   },()=>{});
+  },()=>{
+   // Keep the current art if the next local asset did not load.
+   if(version===loadVersion)next=null;
+  });
  }
  function update(state={}){
   if(!alive)return;
@@ -201,13 +249,17 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
   rainAmount=ambientFrom(state);
   if(started&&!playing)zero=performance.now();
   playing=started;
-  const choice=pickNightScene(state,current);
-  if(!current)show(choice);
+  const choice=Object.hasOwn(backgrounds,state.sceneOverride)?state.sceneOverride:pickNightScene(state,current);
+  if(!current){show(choice);warmFrame();}
   else if(choice===current){
+   if(next)loadVersion++;
    if(switchTimer)clearTimeout(switchTimer);next=null;switchTimer=0;
   }else if(choice!==next){
    if(switchTimer)clearTimeout(switchTimer);
-   next=choice;switchTimer=setTimeout(()=>{show(next);next=null;switchTimer=0;},settleMs);
+   const version=++loadVersion;
+   next=choice;
+   if(state.onCue)crossfade(choice,version);
+   else switchTimer=setTimeout(()=>{switchTimer=0;crossfade(choice,version);},settleMs);
   }
   syncMotion();
  }
@@ -224,14 +276,15 @@ export function mountNightScene({node=tag=>document.createElement(tag)}={}){
   const choice=frameNightScene(root.clientWidth,root.clientHeight);
   if(choice===frame)return;
   frame=choice;size();
-  if(current)show(current);
+  if(switchTimer)clearTimeout(switchTimer);switchTimer=0;
+  loadVersion++;const target=next||current;next=null;finishFade();if(target)show(target);warmFrame();
  }):null;
  observer?.observe(root);
  preference.addEventListener?.('change',syncMotion);
  document.addEventListener('visibilitychange',syncMotion);
  return {root,update,cue,destroy(){
   if(!alive)return;
-  alive=false;observer?.disconnect();cancelMotion();if(switchTimer)clearTimeout(switchTimer);
+  alive=false;loadVersion++;observer?.disconnect();cancelMotion();finishFade();preparedAssets.clear();if(switchTimer)clearTimeout(switchTimer);
   preference.removeEventListener?.('change',syncMotion);
   document.removeEventListener('visibilitychange',syncMotion);
  }};
