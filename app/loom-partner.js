@@ -11,6 +11,7 @@ import {createDailyInsightReminder} from './loom-daily-insight-reminder.js';
 import {sharedCalendarView} from './loom-shared-calendar-ui.js';
 import {partnerDateCalendar} from './loom-partner-dates-model.js';
 import {partnerDailyInsight,renderDailyInsight} from './loom-daily-insight.js';
+import {sealPigmentScore,openPigmentScore} from './loom-petal-pigments-pair.js';
 import {mountDailyCouplesQuiz} from './loom-daily-couples-quiz.js';
 import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
@@ -49,7 +50,7 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
- const owner=(action.startsWith('quiz-')||action.startsWith('pets-'))?(p.owner||p.access):action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
+ const owner=(action.startsWith('quiz-')||action.startsWith('pigment-')||action.startsWith('pets-'))?(p.owner||p.access):action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
  if(window.LoomAndroid){
   ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
@@ -61,6 +62,7 @@ async function exchange(action,p,fields={}){
  }
  if(status===412&&action.startsWith('pets-'))throw Object.assign(Error('Waiting for your partner to set up Streak Pets.'),{code:'not-ready'});
  if(status===412)throw Object.assign(Error('Ask your partner to open Partner dates in Tools to set it up.'),{code:'not-ready'});
+ if(status===409&&action.startsWith('pigment-'))throw Object.assign(Error('A new palette is ready.'),{code:'day-changed'});
  if(status===409&&action.startsWith('quiz-'))throw Error('A new question is ready. Close the quiz and reopen it.');
  if(status===409)throw Error('Your partner just changed a date. Try again to save against the latest version.');
  if(status===404){const e=Error('This sharing code has expired or was turned off.');e.code='expired';throw e}
@@ -174,6 +176,27 @@ export function linkedDailyQuiz(role,settings,p=activePublisherPair()){
  return mountDailyCouplesQuiz({pair:p,role,node:el,add,button:btn,
   read:async()=>exchange('quiz-read',await authorized()),
   submit:async(day,packet)=>exchange('quiz-submit',await authorized(),{iv:packet.iv,ciphertext:day+'.'+packet.ciphertext})});
+}
+export function linkedPigmentGame(role,settings){
+ if(settings?.demo||settings?.discreet||window.LoomAndroid&&!nativePartnerSupported())return null;
+ const getPair=role==='owner'?activePublisherPair:()=>parseCode(get(readerKey));
+ const p=getPair();if(!p)return null;
+ const stillLinked=()=>{const now=getPair();return now?.slot===p.slot&&now?.key===p.key;};
+ async function auth(){
+  if(!stillLinked())throw Object.assign(Error('This partner link changed.'),{code:'expired'});
+  return role==='owner'?p:{...p,access:await datesAccess(p)};
+ }
+ async function unpack(state){
+  if(!state.ready)return state;
+  const other=role==='owner'?'partner':'owner';
+  const [mine,theirs]=await Promise.all([openPigmentScore(p,state.day,role,state[role]),openPigmentScore(p,state.day,other,state[other])]);
+  return {day:state.day,submitted:state.submitted,ready:true,mine,theirs};
+ }
+ return {scope:p.slot,role,stillLinked,read:async()=>unpack(await exchange('pigment-read',await auth())),
+  submit:async(day,blends)=>{
+   const packet=await sealPigmentScore(p,day,role,blends);
+   return unpack(await exchange('pigment-submit',await auth(),{iv:packet.iv,ciphertext:day+'.'+packet.ciphertext}));
+  }};
 }
 function energyCard(mine,theirs,action){
  const tile=(key,title,value)=>add(el('div',null,'partner-energy-value'),el('span',title,'eyebrow'),

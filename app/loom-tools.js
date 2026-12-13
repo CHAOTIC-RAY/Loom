@@ -8,7 +8,7 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
  const cards=[
   ['meditate','tool-meditate','Meditation','Follow a blooming flower at a gentle pace.','1, 3 or 5 min',openMeditation],
   ['night','night','Night Sounds','Layer rain and gentle music. Set a timer and drift off.','Sound mixer',openNight],
-  ['play','tool-games','Quiet Games','Color, match petals, or solve a garden puzzle.','7 games',openGames],
+  ['play','tool-games','Quiet Games','Color, mix paint, or solve a garden puzzle.','8 games',openGames],
   ['nutrition','nutrition','Calorie tracker','Log food, scan packages and review your nutrition.','Optional food log',openNutrition],
   ...(openDates?[['dates','dates','Partner dates','Plan dates and save milestones together.','Shared date tracker',openDates]]:[]),
   ...(openMemories?[['memories','tool-memories','Memories','Swap little photo moments with your partner.','Partner photos',openMemories]]:[]),

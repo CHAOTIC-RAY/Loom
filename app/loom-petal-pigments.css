@@ -1,0 +1,53 @@
+.loom-quiet-games [data-game=pigment]{width:min(100%,35rem);margin-inline:auto}
+.petal-pigments{width:100%;max-width:32rem;margin-inline:auto;gap:clamp(6px,1.65dvh,13px);--pigment-panel:color-mix(in srgb,var(--rose) 18%,var(--white));--pigment-line:color-mix(in srgb,var(--ink) 13%,transparent)}
+.petal-pigments [hidden]{display:none!important}
+.pigment-menu,.pigment-target,.pigment-actions,.pigment-result-title{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.pigment-kicker{font-size:.63rem;font-weight:700;letter-spacing:.095em;color:var(--quiet);white-space:nowrap}
+.pigment-tabs,.pigment-minor{display:flex;gap:4px;align-items:center}
+.pigment-tabs{background:var(--pigment-panel);padding:3px;border-radius:100px}
+.pigment-tabs .quiet{min-height:37px;padding:4px 12px;background:transparent;border-color:transparent}
+.pigment-tabs [aria-pressed=true]{background:var(--white);border-color:var(--pigment-line);font-weight:700}
+.pigment-target,.pigment-scorecard{border-radius:18px;border:1px solid var(--pigment-line);background:var(--pigment-panel);padding:clamp(9px,3vw,14px)}
+.pigment-target-label{display:grid;gap:4px;min-width:0;text-align:left}
+.pigment-target-label strong{font:500 clamp(1rem,5.2vw,1.55rem)/1.1 Georgia,serif}
+.pigment-duo{display:flex;gap:8px}
+.pigment-preview{display:grid;gap:2px;text-align:center;white-space:nowrap;color:var(--quiet);font-size:.77rem}
+.pigment-preview-color{display:block;width:clamp(42px,14vw,65px);height:clamp(29px,7.2dvh,42px);border:1px solid var(--pigment-line);border-radius:11px;background:repeating-linear-gradient(45deg,transparent 0 4px,var(--pigment-line) 4px 6px)}
+.pigment-shop{display:grid;gap:clamp(6px,1.4dvh,11px);min-width:0}
+.pigment-dish{width:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--rose) 45%,transparent),transparent 70%)}
+.pigment-dish svg{display:block;width:min(100%,340px);height:clamp(108px,27dvh,210px);pointer-events:none}
+.pigment-swirl{opacity:0;transform-box:view-box;transform-origin:50% 63%}
+.pigment-pool,.pigment-shine{opacity:.5}
+.pigment-dish [data-loaded=true] .pigment-pool{opacity:1}
+.pigment-dish [data-loaded=true] .pigment-shine{opacity:.66}
+.pigment-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.pigment-color{width:100%;min-width:0;min-height:60px;display:grid;justify-items:center;align-content:center;gap:2px;padding:4px 0;font-size:clamp(.64rem,3vw,.84rem);font-weight:650;border-radius:13px;background:var(--pigment-panel);border:1px solid var(--pigment-line);color:var(--ink);touch-action:manipulation}
+.pigment-bead{width:clamp(19px,7vw,30px);aspect-ratio:1;border-radius:100%;border:1px solid #5034444c;background:radial-gradient(circle at 34% 24%,#fffaf7aa,transparent 32%),radial-gradient(circle at 34% 27%,var(--paint) 42%,color-mix(in srgb,var(--paint) 72%,#31152b));box-shadow:0 2px 4px #48293f31;pointer-events:none}
+.pigment-count,.pigment-notice,.pigment-pair-status{color:var(--quiet);margin:0;font-size:.75rem;line-height:1.35}
+.pigment-actions .quiet,.pigment-actions .primary{min-height:44px;white-space:nowrap;padding-inline:clamp(7px,2.6vw,14px);font-size:.77rem}
+.pigment-actions .primary,.pigment-actions .pigment-mix{flex:1}
+.pigment-notice{text-align:center}
+.pigment-comparison,.pigment-results{display:grid;gap:8px}
+.pigment-result-title h4{margin:0;font-size:1rem}
+.pigment-total{color:var(--quiet);white-space:nowrap;font-size:.82rem}
+.pigment-total strong{color:var(--ink);font:500 clamp(1.7rem,8vw,2.6rem)/1 Georgia,serif}
+.pigment-result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:9px}
+.pigment-result-tile{display:grid;gap:2px;text-align:center;min-width:0}
+.pigment-result-tile small{font-size:.63rem;color:var(--quiet);overflow-wrap:anywhere}
+.pigment-split{border-radius:10px;overflow:hidden;border:1px solid var(--pigment-line)}
+.pigment-result-swatch{display:flex;align-items:center;justify-content:center;height:clamp(24px,6dvh,45px);font-size:.63rem;font-weight:650;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000,0 0 8px #000}
+.pigment-pair-status{text-align:center}
+@media(max-height:560px){.pigment-dish svg{height:104px}.pigment-preview-color{height:23px}.pigment-kicker{font-size:.57rem}.pigment-split .pigment-result-swatch{height:22px}}
+.pigment-tabs .quiet{min-height:44px}
+.pigment-swirl:not([data-mixed=true]):not([data-visible=true]){opacity:.58}
+@media (orientation:landscape) and (max-height:555px){
+ .quiet-games-view[data-game=pigment] .petal-pigments{grid-template: auto auto auto / minmax(0,1fr) minmax(0,1.18fr);width:100%;max-width:38rem}
+ .petal-pigments .pigment-menu{grid-column:1/-1}
+ .petal-pigments .pigment-target{grid-column:1;align-self:start}
+ .petal-pigments .pigment-shop{grid-column:2;grid-row:2/span 2}
+ .petal-pigments .pigment-results,.petal-pigments .pigment-comparison,.petal-pigments>button{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){.pigment-swirl{opacity:0!important}}
+:root[data-reduced=true] .pigment-swirl{opacity:0!important}
+.pigment-result-swatch + .pigment-result-swatch{border-top:1px solid #fff9}
+.pigment-actions .pigment-mix{background:var(--pigment-panel);border-color:var(--pigment-line);color:var(--ink)}

@@ -83,9 +83,11 @@ final class LoomPartnerTransport {
 
    case "pets-read":case "pets-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "pets-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=6100&&ciphertext.matches("[A-Za-z0-9_-]{24,6100}")&&!resumeOnly;
-   case "quiz-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "pigment-read":case "quiz-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "quiz-submit":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=1035&&
     ciphertext.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[A-Za-z0-9_-]{24,1024}")&&!resumeOnly;
+   case "pigment-submit":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=267&&
+    ciphertext.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[A-Za-z0-9_-]{24,256}")&&!resumeOnly;
    case "energy-read":case "energy-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "energy-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=640&&ciphertext.matches("[A-Za-z0-9_-]{24,640}")&&!resumeOnly;
    case "dates-markers-read":case "dates-markers-clear":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
@@ -134,7 +136,7 @@ final class LoomPartnerTransport {
    }
    if("dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
    // These actions use the same prevalidated encrypted envelope as the web relay.
-   if("energy-write".equals(action)||"quiz-submit".equals(action)||"pets-write".equals(action))
+   if("energy-write".equals(action)||"quiz-submit".equals(action)||"pigment-submit".equals(action)||"pets-write".equals(action))
     body+=",\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
    if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
    if((ENCLOSURE+"send").equals(action)||(ENCLOSURE+"read").equals(action)||(ENCLOSURE+"ack").equals(action)||"photos-moment-send".equals(action)||"photos-moment-read".equals(action)||"photos-moment-ack".equals(action)||"photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))

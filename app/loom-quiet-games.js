@@ -1,5 +1,6 @@
 import {endlessColoringPage,loadEndlessColorIndex,markEndlessColorLevel,nextEndlessColorLevel,readEndlessColorLevel} from './loom-endless-coloring.js';
 import {mountColorGestures} from './loom-color-gestures.js';
+import {mountPetalPigments} from './loom-petal-pigments.js';
 import {mountBallSort} from './loom-ball-sort.js';
 import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
@@ -18,6 +19,7 @@ const GAMES=[
  {id:'pairs',title:'Petal Pairs',copy:'Find the matching flowers at your own pace.',tag:'MEMORY',art:'star',tone:'lav'}
 ];
 const ART={
+ pigment:'<path d="M3 19c1.6 5.3 5.9 8 13 8s11.4-2.7 13-8M3 19c0-2.5 5.8-4.6 13-4.6s13 2.1 13 4.6-5.8 4.6-13 4.6S3 21.5 3 19Z"/><path d="M16 4c-2 3-3.5 4.5-3.5 6.2a3.5 3.5 0 0 0 7 0C19.5 8.5 18 7 16 4Z"/>',
  tube:'<path d="M11 4h10m-8 0v6l-1 2v12a4 4 0 0 0 8 0V12l-1-2V4"/><circle cx="16" cy="16" r="1.4"/><circle cx="16" cy="22" r="1.4"/>',
  peony:'<path d="M16 26c-5.6 1.6-10.3-1.3-10.3-5.4 0-.9.2-1.7.7-2.5C2 14.7 5.1 8.4 10 9.7c.3-5.4 7.4-7.3 10-2.2 4.7-1.7 8.4 3.1 6.1 7.2 5.5 2.8 2.7 9.7-2.5 9.6-1.8 2-4.6 2.9-7.6 1.7Z"/><path d="M10.2 15.2c1.2-.4 2.6 0 3.1 1.3 1.3-3.2 5.6-3.2 7.2-.2 1 .1 1.7.5 2.3 1.2M13 22c1.6.8 4.4.8 6-.6"/>',
  tulip:'<path d="M16 27v-8m0 5c-2.8-3-5.5-3.1-7.1-3M16 19c-6.2 0-8.8-4.3-8.8-12.1 4.1.1 6 1.4 8.8 4.2 2.5-2.9 4.9-4 8.8-4.2 0 7.8-2.6 12.1-8.8 12.1Z"/><path d="m12 8.5 4-4 3.9 4"/>',
@@ -784,8 +786,9 @@ export function mountQuietGames(deps){
  const {node,add,button,mountShadeGame,mountDreamGrove}=deps;
  const root=node('section',null,'loom-quiet-games'),menu=node('div',null,'quiet-games-menu');
  const intro=node('p','A collection of quiet games, at your own pace.','quiet-games-note');
- const registry={color:coloringLibrary,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove,balls:mountBallSort};
+ const registry={color:coloringLibrary,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove,balls:mountBallSort,pigment:mountPetalPigments};
  const games=[...GAMES,
+  {id:'pigment',title:'Petal Pigments',copy:'Mix paint to match three colors.',tag:'COLOR MIXING',art:'pigment',tone:'rose'},
   {id:'shade',title:'Shade Garden',copy:'Sort the color tiles into a gentle gradient.',tag:'COLOR PUZZLE',art:'hue',tone:'gold'},
   {id:'dream',title:'Dream Grove',copy:'Link matching flowers to light the grove.',tag:'FLOWER PUZZLE',art:'dream',tone:'lav'},
   {id:'balls',title:'Ball Sort',copy:'Stack matching colors in glass tubes.',tag:'COLOR PUZZLE',art:'tube',tone:'rose'}
@@ -822,11 +825,11 @@ export function mountQuietGames(deps){
     if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
    }});
    add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note')),headerActions),activity.root||activity.view||activity);
-   plays.set(game.id,{view,head,stop:activity.stop,back:activity.back});
+   plays.set(game.id,{view,head,start:activity.start,stop:activity.stop,back:activity.back});
   }
-  const {view,head}=plays.get(game.id);
+  const {view,head,start}=plays.get(game.id);
   const dlg=sheetParent();if(!active&&dlg)menuScroll=dlg.scrollTop;
-  active=game.id;root.dataset.screen='play';root.replaceChildren(view);if(dlg)dlg.scrollTop=0;focusHead(head);
+  active=game.id;root.dataset.screen='play';root.replaceChildren(view);if(dlg)dlg.scrollTop=0;start?.();focusHead(head);
  }
  for(const game of games){
   const el=button('',()=>open(game),'quiet-games-choice');

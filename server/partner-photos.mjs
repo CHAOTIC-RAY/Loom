@@ -87,6 +87,7 @@ export function nextPartnerAlarm(share, photos, now){
  return Math.min(share.expires,share.snapshot?.until?Math.max(now+1,share.snapshot.until):Infinity,
   share.partnerEnergy?.until?Math.max(now+1,share.partnerEnergy.until):Infinity,
   share.quiz?.until?Math.max(now+1,share.quiz.until):Infinity,
+  share.pigment?.until?Math.max(now+1,share.pigment.until):Infinity,
   ...pending.filter(item=>item.until>now).map(item=>item.until));
 }
 export async function nextPartnerStorageAlarm(store,share,photos,now){return Math.min(nextPartnerAlarm(share,photos,now),await nextPartnerMomentExpiry(store,now))}

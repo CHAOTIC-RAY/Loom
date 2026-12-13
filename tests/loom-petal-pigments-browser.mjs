@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
+import {datesAccess} from '../app/loom-partner-dates-client.js';
+import {pigmentDay,pigmentPalette,pigmentResult} from '../app/loom-petal-pigments-model.js';
+import {handlePartnerShare,PartnerShare} from '../server/partner-share.mjs';
+
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright');
+const url=process.env.LOOM_TEST_URL||'http://127.0.0.1:4237/';
+const origin=new URL(url).origin;
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,headless:true,args:['--no-sandbox']});
+const pair=newShare(),code=getCode(pair),secret=await datesAccess(parseCode(code)),day=pigmentDay();
+const db=new Map(),g=structuredClone;
+let lock=Promise.resolve();
+const worker=new PartnerShare({storage:{get:k=>g(db.get(k)),put:(k,v)=>db.set(k,g(v)),setAlarm:()=>{},deleteAll:()=>db.clear()},blockConcurrencyWhile(fn){const v=lock.then(fn);lock=v.catch(()=>{});return v;}});
+const env={LOOM_PARTNER_RATE:{limit:async()=>({success:true})},LOOM_PARTNER_SHARE:{idFromName:k=>k,get:()=>worker}};
+const seen=[],errors=[];
+const api=(p)=>handlePartnerShare(new Request(origin+'/api/partner-share',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(p)}),env);
+const ownerReq=(action,fields)=>api({action,owner:pair.owner,slot:pair.slot,...fields});
+await ownerReq('publish',{protocol:2,...await encryptUpdate(pair,{v:2,day,cycleDay:2,stage:'period-recorded',energy:'Low'})});
+await ownerReq('dates-init',{ciphertext:secret});
+const consentId='f0000000-0000-4000-8000-000000000000';
+async function pageFor(role,viewport,colorScheme,reducedMotion){
+ const context=await browser.newContext({viewport,colorScheme,reducedMotion,isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
+ await page.route('**/api/**',async route=>{
+  if(new URL(route.request().url()).pathname!=='/api/partner-share')return route.fulfill({status:404});
+  const data=route.request().postDataJSON(); seen.push([role,data.action]);
+  const response=await api(data);return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+ });
+ if(role==='owner'){
+  await page.goto(new URL('manifest.webmanifest',url).href);
+  await page.evaluate(async({pair,consentId,colorScheme})=>{
+   localStorage.setItem('loom-partner-publisher-v1',JSON.stringify({...pair,consentId,published:true,startedAt:Date.now()}));
+   localStorage.setItem('loom-partner-auto-consent-v2',JSON.stringify({id:consentId,slot:pair.slot,energy:false}));
+   const store=await import('/storage.js');
+   await store.dismissWelcomeTour();await store.transact(d=>{d.settings.profile={completed:true,goals:[],context:[],pillTracking:null,checkinStyle:null};d.settings.theme=colorScheme;});
+  },{pair,consentId,colorScheme});
+ }else await page.addInitScript(({code,colorScheme})=>{
+  localStorage.setItem('loom-partner-reader-v1',code);localStorage.setItem('loom-partner-theme',colorScheme);
+ },{code,colorScheme});
+ await page.goto(url);
+ await page.locator('#tabs [data-tab=Tools]').click({timeout:6500}).catch(async e=>{throw Error(role+' '+errors.join(' | ')+' '+(await page.locator('body').innerText()).slice(0,600),{cause:e});});
+ await page.getByRole('button',{name:/Quiet Games/}).click();
+ await page.getByRole('button',{name:/Petal Pigments/}).click();
+ return {page,context};
+}
+async function fill(page,recipe){
+ for(const [i,n] of recipe.entries())for(let j=0;j<n;j++)await page.locator('.pigment-color').nth(i).tap();
+ await page.getByRole('button',{name:'Score color',exact:true}).tap();
+}
+try{
+ const a=await pageFor('owner',{width:320,height:640},'light','no-preference');
+ const b=await pageFor('partner',{width:390,height:844},'dark','reduce');
+ const game=p=>p.locator('.petal-pigments');
+ const goals=pigmentPalette(day).map(x=>x.drops);
+ assert.equal(await a.page.locator('.pigment-target strong').innerText(),await b.page.locator('.pigment-target strong').innerText());
+ for(const {page,context} of [a,b]){
+  assert.equal(await page.getByRole('button',{name:'Score color',exact:true}).isDisabled(),true);
+  const info=await game(page).evaluate(el=>{
+   const d=el.closest('dialog'),actions=el.querySelector('.pigment-actions').getBoundingClientRect();
+   return {w:d.scrollWidth,c:d.clientWidth,bottom:actions.bottom,viewport:innerHeight};
+  });
+  assert.equal(info.w,info.c);
+  assert.ok(info.bottom<=info.viewport,JSON.stringify(info));
+  await page.locator('.pigment-color').nth(0).tap();await page.locator('.pigment-color').nth(1).tap();
+  await page.getByRole('button',{name:'Undo',exact:true}).tap();
+  assert.equal(await page.locator('.pigment-count').nth(1).innerText(),'0');
+  await page.getByRole('button',{name:'Clear',exact:true}).tap();
+ }
+ await a.page.locator('.pigment-color').nth(0).tap();await a.page.locator('.pigment-color').nth(2).tap();
+ await a.page.getByRole('button',{name:'Mix',exact:true}).tap();
+ assert.ok(await a.page.locator('.pigment-swirl').evaluate(el=>el.getAnimations().length));
+ if(process.env.LOOM_PIGMENT_SHOTS)await a.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Petal Pigments - mixing.png'});
+ await a.page.getByRole('button',{name:'Clear',exact:true}).tap();
+ // Practice is never sent. Returning to Daily retains the same target.
+ await b.page.getByRole('button',{name:'Practice',exact:true}).click();
+ for(let i=0;i<3;i++)await fill(b.page,[1,0,1,0,0]);
+ assert.equal(seen.filter(x=>x[1]==='pigment-submit').length,0);
+ await b.page.getByRole('button',{name:'Daily',exact:true}).click();
+ for(const recipe of goals)await fill(a.page,recipe);
+ await a.page.getByText('Score synced. Waiting for your partner to finish.',{exact:true}).waitFor();
+ assert.equal(await a.page.getByRole('heading',{name:'Partner score'}).count(),0);
+ assert.equal(seen.filter(x=>x[0]==='owner'&&x[1]==='pigment-submit').length,1);
+ const yours=[[1,0,0,0,0],[0,1,0,1,0],[0,0,2,1,0]];
+ for(const recipe of yours)await fill(b.page,recipe);
+ for(const {page} of [a,b])await page.getByRole('heading',{name:'Partner score'}).waitFor({timeout:20000});
+ assert.equal(await a.page.locator('.pigment-comparison .pigment-total strong').innerText(),String(pigmentResult(day,yours).total));
+ assert.equal(await b.page.locator('.pigment-comparison .pigment-total strong').innerText(),'300');
+ if(process.env.LOOM_PIGMENT_SHOTS)await b.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Petal Pigments - partner score.png'});
+ await a.page.getByRole('button',{name:'Back to all games'}).click();
+ await a.page.getByRole('button',{name:/Petal Pigments/}).click();
+ await a.page.getByRole('heading',{name:'Partner score'}).waitFor();
+ assert.equal(seen.filter(x=>x[1]==='pigment-submit').length,2);
+ assert.deepEqual(errors,[]);
+ console.log('Petal Pigments: owner and partner via Quiet Games, automatic two-sided scores, no practice writes, 320px and 390px verified.');
+}finally{await browser.close();}

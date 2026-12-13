@@ -66,6 +66,12 @@ public final class LoomPartnerTransportTest {
   result(quizSubmit,"quiz-submit",OWNER,IV,quizBlob,false,200,"{\"submitted\":true}");
   verifyHeaders(quizSubmit);
   check(quizSubmit.body().equals("{\"action\":\"quiz-submit\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\",\"iv\":\""+IV+"\",\"ciphertext\":\""+quizBlob+"\"}"));
+  check(LoomPartnerTransport.allowed("pigment-read",SLOT,OWNER,"","",false));
+  check(!LoomPartnerTransport.allowed("pigment-submit",SLOT,OWNER,IV,"2026-12-12."+repeat('A',257),false));
+  Fixture pigmentSubmit=new Fixture(200,"{\"submitted\":true}");
+  result(pigmentSubmit,"pigment-submit",OWNER,IV,quizBlob,false,200,"{\"submitted\":true}");
+  verifyHeaders(pigmentSubmit);
+  check(pigmentSubmit.body().equals(quizSubmit.body().replace("quiz-submit","pigment-submit")));
   Fixture shared=new Fixture(200,"{\"ok\":true}");
   result(shared,"dates-markers-set",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
   check(shared.body().contains("\"iv\":\""+IV+"\"")&&shared.body().contains("\"ciphertext\":\""+BLOB+"\""));
