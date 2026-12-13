@@ -33,7 +33,7 @@ const bloomExamples = [
 ].map(entry=>resolveMascotAppearance({entries:{example:entry}},'example'));
 const cycleLabels={Poppy:"Menstruation",Tulip:"Follicular phase",Peony:"Estimated ovulation",Cosmos:"Luteal phase"};
 
-export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onPartnerSetup,onBackupSetup,onAiSetup,onNotificationsSetup,onBatterySetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
+export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,onPartnerSetup,onReturningUser,onBackupSetup,onAiSetup,onNotificationsSetup,onBatterySetup,onOptionalSkip,firstName='',startAtName=false,finishLabel=onExit?'Done':'Continue to setup'}) {
  const setupStops=[
   {id:'backup',title:'Keep an encrypted backup',asset:'memory-notebook',color:'rose',action:'Set up Google backup',run:onBackupSetup,
    body:'Use Google to sign in, then create an encrypted backup or restore one you already made.',note:'Signing in does not upload anything. Loom encrypts your backup on this device before upload.'},
@@ -343,7 +343,10 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   }
   const details=add(node('details',null,'loom-welcome-detail'),node('summary','What’s shared?'),
    node('p','A linked partner can see cycle dates, estimated ovulation, sex logs and date plans. Logged energy is shared only if you turn it on. Moods, journal entries and other private records are not shared.','muted'));
-  return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,choices,details);
+  const returning=onReturningUser&&add(node('div',null,'loom-welcome-returning'),
+   node('p','Already use Loom?','muted'),
+   button('Continue with Google',onReturningUser,'quiet loom-welcome-returning-button'));
+  return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,choices,returning,details);
  }
  function render() {
   disposePartner?.();disposePartner=null;

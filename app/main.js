@@ -27,7 +27,7 @@ import {mountNightScene} from './loom-night-scene.js';
 import {mountNightNowPlaying} from './loom-night-player-ui.js';
 import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
-import {createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-backup.js';
+import {cloudBackupSupported,createCloudBackupSettings,prepareGoogleAiAccount} from './loom-cloud-backup.js';
 import {createPartnerBackupSettings} from './partner-backup-settings.js';
 import {isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,ownerEnergyInsights,linkedDailyQuiz,linkedPigmentGame,linkedStreakPets,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
@@ -928,6 +928,7 @@ function showWelcomeTour(){
   onPartnerSetup:data.settings.demo?null:{
    join:advance=>createPartnerJoinForm({onVerified:session.replay?null:connect=>{session.connectPartner=connect;advance();toast('Code verified. Finish the tour to open Partner mode.');}}),
    joining:()=>Boolean(session.connectPartner),clear:()=>{session.connectPartner=null;},share:()=>mountWalkthroughPartnerShare(()=>data)},
+  onReturningUser:!data.settings.demo&&!session.replay&&!session.editing&&cloudBackupSupported()?()=>openWelcomeBackup(session,undefined,{restoreOnly:true}):undefined,
   onBackupSetup:data.settings.demo?undefined:done=>openWelcomeBackup(session,done),
   onAiSetup:!data.settings.demo&&topicFollowupsSupported()?done=>openAiConnection(()=>{session.aiChosen=true;done('AI follow-ups are on.');}):undefined,
   onOptionalSkip:id=>{if(id==='ai')session.aiChosen=true; },
@@ -1020,16 +1021,18 @@ function openWelcomeNotifications(session,done){
  openSheet('OPTIONAL NOTIFICATIONS','Notifications',node('p','Allow notifications if you want to set discreet reminders later. You can keep going without them.','muted'),status,allow);
  refresh();addEventListener('loom:reminder-permission',refresh);sheet.addEventListener('close',cleanup);sheet.addEventListener('loom:switch-sheet',cleanup);
 }
-function openWelcomeBackup(session,done){
+function openWelcomeBackup(session,done,{restoreOnly=false}={}){
  if(route!=='Welcome'||welcomeSession!==session)return;
- const panel=createCloudBackupSettings({walkthrough:true,onSaved:()=>done('Encrypted backup saved.'),active:()=>sheet.open&&route==='Welcome'&&welcomeSession===session,
+ const panel=createCloudBackupSettings({walkthrough:true,restoreOnly,onSaved:()=>done?.('Encrypted backup saved.'),active:()=>sheet.open&&route==='Welcome'&&welcomeSession===session,
   getJournal:read,saveLocalBackup:exportBackup,
   restoreJournal:async(choice,ensureActive)=>{
    data=await restore(choice,ensureActive);await dismissWelcomeTour().catch(()=>{});
    selected=today();reconcileReminder();if(sheet.open)sheet.close();welcomeBack=()=>{};
    page('Today');checkUpdates();toast('Encrypted backup restored');
   }});
- openSheet('OPTIONAL BACKUP','Google backup',panel);
+ if(restoreOnly){
+  openSheet('RETURNING TO LOOM','Find your Loom backup',panel,button('Back to setup',()=>sheet.close()));
+ }else openSheet('OPTIONAL BACKUP','Google backup',panel);
 }
 function personalize(editing=false){
  if(!data.settings.demo&&!M.normalizeMemory(data.settings.memory).name){

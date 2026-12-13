@@ -91,6 +91,13 @@ const validConfig = c => typeof c?.projectId === 'string' && /^[a-z][a-z0-9-]{4,
   c.authDomain === c.projectId + '.firebaseapp.com' &&
   typeof c.apiKey === 'string' && /^AIza[A-Za-z0-9_-]{30,40}$/u.test(c.apiKey) &&
   typeof c.appId === 'string' && /^1:\d+:web:[a-f0-9]{8,}$/iu.test(c.appId);
+export function cloudBackupSupported(){
+  const bridge = globalThis.LoomBackupNative;
+  const configured = globalThis.LoomAndroid
+    ? typeof bridge?.postMessage === 'function' && typeof bridge?.addEventListener === 'function'
+    : validConfig(loomFirebaseConfig);
+  return Boolean(configured && globalThis.isSecureContext && globalThis.crypto?.subtle);
+}
 function loadClient() {
   if (!loading && globalThis.LoomAndroid) {
     const native = createAndroidCloudBackupClient();
@@ -241,9 +248,9 @@ function dataRef(c, uid, role) {
  * This settings section does not start Firebase until the user asks for it.
  * getJournal returns validated local data; restoreJournal commits one already validated snapshot.
  */
-export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role, walkthrough = false, onSaved, active = () => true } = {}) {
+export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role, walkthrough = false, restoreOnly = false, onSaved, active = () => true } = {}) {
   if (role && role !== 'publisher' && role !== 'reader') throw new Error('Unknown backup role');
-  const label = role ? 'Encrypted partner connection backup' : 'Encrypted cloud backup';
+  const label = role ? 'Encrypted partner connection backup' : restoreOnly ? 'Restore an encrypted backup' : 'Encrypted cloud backup';
   const section = element('section', null, 'stack');
   section.setAttribute('aria-label', label);
   const body = element('div', null, 'stack');
@@ -251,8 +258,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
   status.setAttribute('role', 'status');
   section.append(element('h3', label), body, status);
   const native = Boolean(globalThis.LoomAndroid);
-  const available = native ? typeof globalThis.LoomBackupNative?.postMessage === 'function' : validConfig(loomFirebaseConfig);
-  if (!available || !globalThis.isSecureContext || !globalThis.crypto?.subtle ||
+  if (!cloudBackupSupported() ||
       typeof getJournal !== 'function' || typeof restoreJournal !== 'function') {
     body.append(element('p', 'Cloud backup is not available here yet. Your journal stays on this device.', 'muted'));
     return section;
@@ -300,6 +306,13 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     body.querySelector('input,button')?.focus();
   }
   const cancel = () => button('Cancel', () => lockedTask(undefined));
+  const chooseGoogleAccount = () => run('Waiting for Google sign-in…', async () => {
+    await client.signIn();
+    if (!connected()) return;
+    saved = task = choice = undefined;
+    await refresh();
+    return 'Signed in for this session.';
+  });
   async function mutateBackup(acct, action, encrypted) {
     stillActive(acct.uid);
     try {
@@ -313,8 +326,8 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
   function render() {
     body.replaceChildren();
     if (!loaded) {
-      body.append(element('p', role ? 'Save only the connection, not either journal or any shared updates. This is optional and never automatic.' : 'This is optional. Set up Google to store an encrypted copy you can restore on another device. Loom never backs up automatically.', 'muted'));
-      body.append(button('Set up Google backup', () => run('Opening backup settings…', async () => {
+      body.append(element('p', restoreOnly ? 'Use the Google account you backed up with. Signing in won’t change your journal.' : role ? 'Save only the connection, not either journal or any shared updates. This is optional and never automatic.' : 'This is optional. Set up Google to store an encrypted copy you can restore on another device. Loom never backs up automatically.', 'muted'));
+      body.append(button(restoreOnly ? 'Prepare Google sign-in' : 'Set up Google backup', () => run(restoreOnly ? 'Preparing Google sign-in…' : 'Opening backup settings…', async () => {
         await loadClient();
         loaded = true;
         if (client.currentUser && connected()) await refresh();
@@ -322,13 +335,10 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       return;
     }
     if (!client.currentUser) {
-      body.append(element('p', 'Google signs you in only. Choose a separate passphrase for the backup itself.', 'muted'));
-      body.append(button('Continue with Google', () => run('Waiting for Google sign-in…', async () => {
-        await client.signIn();
-        if (!connected()) return;
-        await refresh();
-        return 'Signed in for this session.';
-      }),'primary'));
+      body.append(element('p', restoreOnly
+        ? 'Use the same Google account. To restore an existing backup, you’ll also need your backup passphrase.'
+        : 'Google signs you in only. Choose a separate passphrase for the backup itself.', 'muted'));
+      body.append(button('Continue with Google', chooseGoogleAccount,'primary'));
       return;
     }
 
@@ -339,11 +349,11 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     } else if (!task) {
       const time = typeof saved?.updatedAt === 'number' ? new Date(saved.updatedAt) : saved?.updatedAt?.toDate?.();
       body.append(element('p', saved ? 'One encrypted backup saved' + (time ? ' on ' + time.toLocaleString() : '') + '.'
-        : 'No encrypted backup is saved yet.', 'muted'));
-      if (!saved || !walkthrough)body.append(button(saved ? 'Replace cloud backup' : 'Make an encrypted backup', () => lockedTask('save')));
+        : restoreOnly ? 'No encrypted backup was found for this account. You can try another account, keep setting up Loom, or reconnect with your partner’s code.' : 'No encrypted backup is saved yet.', 'muted'));
+      if (!restoreOnly && (!saved || !walkthrough))body.append(button(saved ? 'Replace cloud backup' : 'Make an encrypted backup', () => lockedTask('save')));
       if (saved) {
         body.append(button('Open backup to restore', () => lockedTask('decrypt')));
-        if(!walkthrough)body.append(button('Delete cloud backup', () => lockedTask('delete')));
+        if(!restoreOnly && !walkthrough)body.append(button('Delete cloud backup', () => lockedTask('delete')));
       }
     } else if (task === 'save' || task === 'decrypt') {
       const saving = task === 'save';
@@ -413,6 +423,10 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
           saved = task = choice = undefined;
           return 'Cloud backup deleted. Your local journal is unchanged.';
         }), 'danger'), cancel());
+    }
+    if(restoreOnly){
+      if(!task)body.append(button('Use a different Google account', chooseGoogleAccount));
+      return;
     }
     body.append(button('Sign out of Google backup', () => run('Signing out…', async () => {
       await client.signOut();

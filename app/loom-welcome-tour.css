@@ -241,6 +241,12 @@
 .loom-welcome-partner-option-copy .eyebrow{font-size:.66rem}
 .loom-welcome-partner-option-copy strong{font:400 clamp(1.06rem,4vw,1.43rem)/1.08 Georgia,serif}
 .loom-welcome-partner-option-copy .muted{font-size:.73rem;line-height:1.22}
+.loom-welcome-returning{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;
+ border-block-start:1px solid var(--rule);padding-block-start:7px;
+}
+.loom-welcome-returning p{margin:0;font-size:.8rem}
+.loom-welcome-returning-button{min-height:44px}
 .loom-welcome-partner-slide .loom-welcome-detail{margin:0}
 .loom-welcome-partner-slide .loom-welcome-detail>p{margin:8px 0 0}
 .loom-welcome-link-share,.loom-partner-code-form{display:grid;justify-items:start;min-width:0;gap:8px}
