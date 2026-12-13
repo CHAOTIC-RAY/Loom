@@ -44,8 +44,8 @@
 .pigment-actions .pigment-mix{background:var(--pigment-panel);border-color:var(--pigment-line);color:var(--ink)}
 
 .pigment-target{min-height:76px;align-items:flex-end;color:#fff;border-color:#382a382c}
-.pigment-target[data-light=true]{color:#201a20}
-.pigment-target .pigment-kicker{color:inherit;opacity:.92}
+.pigment-target[data-light=true]{color:#000}
+.pigment-target .pigment-kicker{color:inherit}
 .pigment-target-label{gap:6px}
 .pigment-target-label strong{font-size:clamp(1.25rem,6vw,1.8rem)}
 .pigment-actions button,.pigment-color{-webkit-tap-highlight-color:transparent}
