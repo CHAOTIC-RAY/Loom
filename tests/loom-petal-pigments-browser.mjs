@@ -55,6 +55,10 @@ try{
  const game=p=>p.locator('.petal-pigments');
  const goals=pigmentPalette(day).map(x=>x.drops);
  assert.equal(await a.page.locator('.pigment-target strong').innerText(),await b.page.locator('.pigment-target strong').innerText());
+ const targetStyle=await a.page.locator('.pigment-target').evaluate(el=>({color:getComputedStyle(el).backgroundColor, text:el.textContent}));
+ assert.equal(targetStyle.color,'rgb('+pigmentPalette(day)[0].hex.match(/[a-f0-9]{2}/gi).map(x=>parseInt(x,16)).join(', ')+')');
+ assert.ok(!targetStyle.text.includes('Your mix'));
+ await a.page.waitForFunction(()=>Boolean(document.querySelector('.pigment-dish canvas')?.getContext('2d')));
  for(const {page,context} of [a,b]){
   assert.equal(await page.getByRole('button',{name:'Score color',exact:true}).isDisabled(),true);
   const info=await game(page).evaluate(el=>{
@@ -68,10 +72,29 @@ try{
   assert.equal(await page.locator('.pigment-count').nth(1).innerText(),'0');
   await page.getByRole('button',{name:'Clear',exact:true}).tap();
  }
+ const inkBounds=page=>page.locator('.pigment-dish canvas').evaluate(el=>{
+  const {data}=el.getContext('2d').getImageData(0,0,el.width,el.height);
+  let area=0,top=el.height; const hues=new Set();
+  for(let i=3;i<data.length;i+=4)if(data[i]>205){
+   area++;top=Math.min(top,Math.floor((i-3)/4/el.width));
+   const r=data[i-3],g=data[i-2],b=data[i-1];hues.add(r>b+65?'warm':b>r+65?'cool':g>r+65?'green':'other');
+  }
+  return {area,top,hues:[...hues]};
+ });
  await a.page.locator('.pigment-color').nth(0).tap();await a.page.locator('.pigment-color').nth(2).tap();
+ await a.page.waitForTimeout(470);
+ const low=await inkBounds(a.page);
+ assert.ok(low.hues.includes('warm')&&low.hues.includes('cool'),JSON.stringify(low));
+ for(let i=0;i<8;i++)await a.page.locator('.pigment-color').nth(1).tap();
+ for(let i=0;i<11;i++)await a.page.locator('.pigment-color').nth(2).tap();
+ await a.page.waitForTimeout(470);
+ const partlyFull=await inkBounds(a.page);
+ assert.ok(partlyFull.area>low.area*1.7&&partlyFull.top<low.top-12,JSON.stringify({low,partlyFull}));
+ if(process.env.LOOM_PIGMENT_SHOTS)await a.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Paint tin - poured.png'});
  await a.page.getByRole('button',{name:'Mix',exact:true}).tap();
- assert.ok(await a.page.locator('.pigment-swirl').evaluate(el=>el.getAnimations().length));
- if(process.env.LOOM_PIGMENT_SHOTS)await a.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Petal Pigments - mixing.png'});
+ assert.equal(await a.page.locator('.pigment-dish').getAttribute('data-mixing'),'true');
+ await a.page.waitForTimeout(1020);
+ if(process.env.LOOM_PIGMENT_SHOTS)await a.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Paint tin - mixed.png'});
  await a.page.getByRole('button',{name:'Clear',exact:true}).tap();
  // Practice is never sent. Returning to Daily retains the same target.
  await b.page.getByRole('button',{name:'Practice',exact:true}).click();

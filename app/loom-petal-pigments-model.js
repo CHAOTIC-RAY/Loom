@@ -1,12 +1,10 @@
 import {validDate} from './model.js';
 
+const paper=[.96,.92,.85];
+const srgbLinear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
 export const pigments=Object.freeze([
- {name:'Rose',hex:'#d94767',abs:[.02,2.37,1.15]},
- {name:'Butter',hex:'#f8d84d',abs:[.025,.14,3.35]},
- {name:'Lagoon',hex:'#3388cb',abs:[3.24,.73,.05]},
- {name:'Chalk',hex:'#fff7eb',abs:[0,0,0]},
- {name:'Ink',hex:'#382e43',abs:[3.84,3.51,3.08]}
-].map(p=>Object.freeze({...p,abs:Object.freeze(p.abs)})));
+ ['Rose','#cf293b'],['Butter','#f4cf32'],['Lagoon','#1678bd'],['Chalk','#faf6ed'],['Ink','#28252a']
+].map(([name,hex])=>Object.freeze({name,hex,abs:Object.freeze([1,3,5].map((i,c)=>-Math.log(srgbLinear(parseInt(hex.slice(i,i+2),16)/255)/paper[c])/2.24))})));
 export const emptyMix=()=>Array(5).fill(0);
 export const maxDrops=36;
 export function validBlend(value){
@@ -29,7 +27,7 @@ export function blendColor(drops){
  // Approximate paint absorption. White lightens the mix by reducing pigment density.
  const linear=[0,1,2].map(c=>{
   const density=drops.reduce((s,n,i)=>s+n*pigments[i].abs[c],0)/volume;
-  return [.96,.92,.85][c]*Math.exp(-2.24*density);
+  return paper[c]*Math.exp(-2.24*density);
  });
  const hex='#'+linear.map(v=>Math.round(cap(toSrgb(v))*255).toString(16).padStart(2,'0')).join('');
  return {linear,hex};
