@@ -37,8 +37,14 @@ export function createPartnerBackupSettings(role) {
   // Mount on demand so a second backup panel never opens an auth popup on its own.
   pane.addEventListener('toggle', () => {
     if (!pane.open || pane.children.length !== 1) return;
-    pane.append(createCloudBackupSettings({
-      role,
+    pane.append(createPartnerBackupPanel(role, {onRestored:()=>{restored=true;open.hidden=false;}}),open);
+  });
+  return pane;
+}
+
+export function createPartnerBackupPanel(role, {walkthrough=false, restoreOnly=false, active, onNoBackup, onRestored}={}) {
+  return createCloudBackupSettings({
+      role, walkthrough, restoreOnly, active, onNoBackup,
       getJournal: async () => {
         const saved = readPartnerConnection(localStorage, role);
         if (saved) await checkActive(parseCode(saved.code));
@@ -54,10 +60,7 @@ export function createPartnerBackupSettings(role) {
           }
           throw e;
         }
-        restored = true;
-        open.hidden = false;
+        onRestored?.();
       },
-    }), open);
-  });
-  return pane;
+    });
 }

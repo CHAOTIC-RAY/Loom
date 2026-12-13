@@ -5,7 +5,7 @@ export function createAndroidCloudBackupClient(bridge = globalThis.LoomBackupNat
   const pending = new Map(), accountListeners = new Set();
   const client = {
     project: null, currentUser: null,
-    async load() { applyAccount(await invoke('status')); },
+    async load(resumeUid) { applyAccount(await invoke('status', {resumeUid})); },
     async signIn() { applyAccount(await invoke('signIn')); },
     async idToken(uid) {
       try { return (await invoke('aiToken', {uid}))?.token??null; }
@@ -16,6 +16,8 @@ export function createAndroidCloudBackupClient(bridge = globalThis.LoomBackupNat
       }
     },
     async signOut() { applyAccount(await invoke('signOut')); },
+    rememberAutomaticSession(uid) { return invoke('rememberAutomaticSession', {uid}); },
+    forgetAutomaticSession() { return invoke('forgetAutomaticSession'); },
     rememberAi(uid) { return invoke('aiRemember', {uid}); },
     forgetAi() { return invoke('aiForget'); },
     watchAccount(callback) { accountListeners.add(callback); return ()=>accountListeners.delete(callback); },

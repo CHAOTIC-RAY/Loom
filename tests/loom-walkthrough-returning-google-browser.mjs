@@ -4,6 +4,7 @@ import {mkdtemp,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {blank} from '../app/model.js';
+import {getCode,newShare} from '../app/partner-crypto.js';
 import {encryptCloudBackup} from '../app/loom-cloud-backup.js';
 
 const account={project:'loom-test-project',uid:'synthetic-returning-user'};
@@ -58,19 +59,20 @@ try{
    {name:'Content-Type',value:'application/javascript'},{name:'Access-Control-Allow-Origin',value:'*'}
   ],body:Buffer.from(firebaseModules[name]).toString('base64')});
  });
- const enter=async ({signed=false,backup=null,unavailable=false,web=false,unsupported=false}={})=>{
+ const enter=async ({signed=false,backup=null,readerBackup=null,unavailable=false,web=false,unsupported=false}={})=>{
   await send('Page.navigate',{url:'about:blank'});
   if(script)await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:script});
   await send('Storage.clearDataForOrigin',{origin:new URL(url).origin,storageTypes:'all'});
-  const source='('+String(({signed,backup,unavailable,web,unsupported,account})=>{
+  const source='('+String(({signed,backup,readerBackup,unavailable,web,unsupported,account})=>{
    let uid=signed?account.uid:null;
    window.backupOps=[];
+   window.fixtureJournalBackup=backup;
    if(web)return;
    window.LoomAndroid={};
    if(unsupported)return;
    const bridge=new EventTarget();
    bridge.postMessage=raw=>{
-    const {op,id}=JSON.parse(raw);
+    const {op,id,role}=JSON.parse(raw);
     window.backupOps.push(op);
     let value;
     if(op==='status'||op==='signIn'||op==='signOut'){
@@ -79,13 +81,13 @@ try{
      value={project:account.project,uid,email:uid?'test@example.test':null};
     }else if(op==='read'){
      if(unavailable){queueMicrotask(()=>bridge.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({id,ok:false,code:'unavailable'})})));return;}
-     value=backup;
+     value=role==='reader'?readerBackup:role?null:window.fixtureJournalBackup;
     }
     else throw Error('Unexpected operation: '+op);
     queueMicrotask(()=>bridge.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({id,ok:true,value})})));
    };
    window.LoomBackupNative=bridge;
-  })+')('+JSON.stringify({signed,backup,unavailable,web,unsupported,account})+')';
+  })+')('+JSON.stringify({signed,backup,readerBackup,unavailable,web,unsupported,account})+')';
   ({identifier:script}=await send('Page.addScriptToEvaluateOnNewDocument',{source}));
   await send('Page.navigate',{url});
   await title('Welcome to Loom');assert.equal(await hasText('#main','Continue with Google'),false);
@@ -107,10 +109,10 @@ try{
  await until(async()=> (await getOps()).includes('status'),'Backup did not prepare');
  assert.equal((await getOps()).includes('signIn'),false);
  await action('#sheet','Continue with Google');
- await checkText('#sheet','No encrypted backup');
+ await checkText('#sheet','No encrypted journal backup');
  assert.deepEqual(await getOps(),['status','signIn','read']);
  await action('#sheet','Use a different Google account');
- await checkText('#sheet','No encrypted backup');
+ await checkText('#sheet','No encrypted journal backup');
  assert.deepEqual(await getOps(),['status','signIn','read','signIn','read']);
  for(const copy of ['Make an encrypted backup','Replace cloud backup','Delete cloud backup'])assert.equal(await hasText('#sheet',copy),false);
  await action('#sheet','Back to setup');
@@ -123,6 +125,29 @@ try{
  journal.settings.memory={name:'Sample Return',notes:'',topics:[]};
  journal.entries['2026-12-12']={mood:'Tender'};
  const backup=await encryptCloudBackup(journal,pass,account);
+ // The PC may have opened the restore sheet before the encrypted Android write.
+ await enter({signed:true});
+ await checkText('#sheet','No encrypted journal backup');
+ await evaluate('window.fixtureJournalBackup='+JSON.stringify(backup));
+ assert.equal(await hasText('#sheet','Check again'),false);
+ await action('#sheet','Back to setup');
+ await action('#main','Continue with Google');
+ await checkText('#sheet','Open backup to restore');
+ assert.deepEqual(await getOps(),['status','read','read']);
+ assert.equal(await evaluate('import("/storage.js").then(async s=>Object.keys((await s.read()).entries).length)'),0);
+
+ // A separate reader-only cloud backup must be discoverable, but does not restore a journal.
+ const readerBackup=await encryptCloudBackup({version:1,role:'reader',code:getCode(newShare())},pass,{...account,role:'reader'});
+ await enter({signed:true,readerBackup});
+ await checkText('#sheet','No encrypted journal backup');
+ await action('#sheet','Look for a partner connection backup');
+ await action('#sheet','Ember · I received a code');
+ await checkText('#sheet','Open backup to restore');
+ await action('#sheet','Open backup to restore');
+ await evaluate('(()=>{const input=document.querySelector("#sheet input[type=password]");input.value='+JSON.stringify(pass)+';input.form.requestSubmit()})()');
+ await checkText('#sheet','This backup contains only a partner connection.');
+ assert.equal(await evaluate('localStorage.getItem("loom-partner-reader-v1")'),null);
+ assert.equal(await evaluate('import("/storage.js").then(async s=>Object.keys((await s.read()).entries).length)'),0);
  await enter({signed:true,backup});
  await checkText('#sheet','Open backup to restore');
  assert.deepEqual(await getOps(),['status','read']);
@@ -153,7 +178,7 @@ try{
  await until(async()=> (await getOps()).includes('status'),'Web Firebase did not prepare');
  assert.equal((await getOps()).includes('signIn'),false);
  await action('#sheet','Continue with Google');
- await checkText('#sheet','No encrypted backup');
+ await checkText('#sheet','No encrypted journal backup');
  assert.deepEqual(await getOps(),['status','signIn','read']);
  await action('#sheet','Back to setup');
  await title('Use Loom together');

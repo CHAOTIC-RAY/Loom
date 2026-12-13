@@ -3,6 +3,7 @@ import {earnPetal,isAffirmativeJournalLog,petalsAllowed,petalsKey} from './loom-
 import {parseBackup} from './backup.js';
 import {nutritionKey,emptyNutrition,nutritionVisible,makeEntry,makeFood,foodKey} from './loom-nutrition-model.js';
 const opening=indexedDB.open('loom-journal',1);
+const autoBackupKey='auto-cloud-backup-v1', journalRevisionKey='journal-revision-v1';
 const calendarMarksKey='private-calendar-marks-v1';
 const welcomeTourKey='welcome-tour-pending-v1';
 // Add the marker only on a genuinely new database, not on an upgrade.
@@ -48,6 +49,7 @@ export const dismissWelcomeTour=()=>welcomeTourMarker(true);
 export const transact=(change,{journalLog}={})=>state(true,(s,raw,sample,petals,marks)=>{
  const next=select(s,raw,sample),demo=next.settings.demo;
  change(next);next.settings.demo=demo;s.put(next,demo?'sample':'local');
+ if(!demo)bumpJournalRevision(s);
  if(journalLog&&petalsAllowed(next.settings)&&!privatePetals(raw,sample)){
   const today=dateKey();
   if(!(Array.isArray(petals)&&petals.includes(today))&&isAffirmativeJournalLog(raw,next))stampPetal(s,petals,today);
@@ -67,9 +69,30 @@ export const checkInPetal=()=>state(true,(s,raw,sample,petals)=>{
 },true);
 export const startSample=fill=>state(true,(s,raw,sample)=>{const live=select(s,raw,sample);if(live.settings.demo)return live;const next=blank();next.settings={...live.settings,reminder:null,demo:true};fill(next);s.put(next,'sample');return next});
 export const exitSample=()=>state(true,(s,raw,sample,_petals,marks)=>{select(s,raw,sample);s.delete('sample');return calendarView(raw?.settings?.demo?blank():journal(raw),marks)});
-export const restore=(next,ensureActive=()=>{})=>state(true,(s,_raw,_sample,_petals,marks)=>{const checked=parseBackup(JSON.stringify(next));ensureActive();s.put(checked,'local');s.delete('sample');return calendarView(checked,marks)});
+function bumpJournalRevision(store){
+ const revision=store.get(journalRevisionKey);
+ revision.onsuccess=()=>store.put((revision.result||0)+1,journalRevisionKey);
+}
+export const readAutomaticBackup=(includeJournal=false)=>state(false,(s,raw,sample)=>{
+ const config=s.get(autoBackupKey),revision=s.get(journalRevisionKey);
+ return {resolve:()=>({config:config.result,revision:revision.result||0,
+  journal:includeJournal&&sample===undefined&&!raw?.settings?.demo&&!raw?.settings?.discreet?journal(raw):null})};
+}).then(result=>result.resolve());
+export const replaceAutomaticBackup=(expected,next,expectedRevision)=>state(true,(s,raw,sample)=>{
+ const req=s.get(autoBackupKey),revision=s.get(journalRevisionKey),result={changed:false};
+ revision.onsuccess=()=>{
+  const current=req.result;
+  if(current?.id!==expected?.id||current?.salt!==expected?.salt)return;
+  if(expectedRevision!==undefined&&(revision.result||0)!==expectedRevision)return;
+  if(next&&(sample!==undefined||raw?.settings?.demo||raw?.settings?.discreet))return;
+  if(next)s.put(next,autoBackupKey);else s.delete(autoBackupKey);
+  result.changed=true;
+ };
+ return result;
+}).then(result=>result.changed);
+export const restore=(next,ensureActive=()=>{})=>state(true,(s,_raw,_sample,_petals,marks)=>{const checked=parseBackup(JSON.stringify(next));ensureActive();s.put(checked,'local');s.delete('sample');s.delete(autoBackupKey);bumpJournalRevision(s);return calendarView(checked,marks)});
 export const recoverRaw=()=>state(false,(s,raw,sample)=>({journal:raw??null,sample:sample??null}));
-export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);s.delete(calendarMarksKey);s.delete(nutritionKey);s.delete('auto-cloud-backup-v1');s.delete('journal-revision-v1');return blank()});
+export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(petalsKey);s.delete(calendarMarksKey);s.delete(nutritionKey);s.delete(autoBackupKey);bumpJournalRevision(s);return blank()});
 
 const partnerNutritionKey='partner-nutrition-v1',partnerPetalsKey='partner-petals-v1';
 async function partnerPetalTransaction(write){

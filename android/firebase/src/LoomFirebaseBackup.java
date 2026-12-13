@@ -44,6 +44,17 @@ import org.json.JSONObject;
 /** Optional SDK module. It never accepts plaintext, a passphrase, a provider token, or a caller-supplied endpoint. */
 public final class LoomFirebaseBackup {
  private static FirebaseFirestore processStore;
+ private static final String AUTO_UID = "automatic_backup_uid";
+ private android.content.SharedPreferences automaticPreferences() {
+  return activity.getSharedPreferences("loom_backup_session",android.content.Context.MODE_PRIVATE);
+ }
+ private boolean trustedBackupUser(FirebaseUser user,String uid) {
+  if(user==null||uid==null||!uid.matches("[A-Za-z0-9_-]{1,128}")||!uid.equals(user.getUid()))return false;
+  for(com.google.firebase.auth.UserInfo provider:user.getProviderData()){
+   if("google.com".equals(provider.getProviderId()))return true;
+  }
+  return false;
+ }
  private static final String AI_UID = "approved_ai_uid";
  private android.content.SharedPreferences aiPreferences() {
   return activity.getSharedPreferences("loom_approved_ai",android.content.Context.MODE_PRIVATE);
@@ -99,7 +110,7 @@ public final class LoomFirebaseBackup {
   String op=value.optString("op");
   if (busy) { answer(reply,id,null,"native/busy"); return; }
   try {
-   init();
+   init("status".equals(op)?value.optString("resumeUid"):"");
    switch(op) {
     case "status": answer(reply,id,account(),null); return;
     case "signIn": openGoogle(id,reply); return;
@@ -112,7 +123,17 @@ public final class LoomFirebaseBackup {
     case "aiForget":
      if (!forgetAi()) {answer(reply,id,null,"native/failed");return;}
      answer(reply,id,account(),null); return;
+    case "rememberAutomaticSession":
+     String keep=value.optString("uid");
+     if(!trustedBackupUser(auth.getCurrentUser(),keep)||!automaticPreferences().edit().putString(AUTO_UID,keep).commit()){
+      answer(reply,id,null,"native/failed");return;
+     }
+     answer(reply,id,account(),null);return;
+    case "forgetAutomaticSession":
+     if(!automaticPreferences().edit().remove(AUTO_UID).commit()){answer(reply,id,null,"native/failed");return;}
+     answer(reply,id,account(),null);return;
     case "signOut":
+     automaticPreferences().edit().remove(AUTO_UID).apply();
      auth.signOut();
      forgetAi();
      credentials.clearCredentialStateAsync(new ClearCredentialStateRequest(),null,ui,
@@ -127,7 +148,7 @@ public final class LoomFirebaseBackup {
   } catch (Exception ignored) { busy=false; answer(reply,id,null,"native/failed"); }
  }
 
- private void init() {
+ private void init(String resumeUid) {
   if (auth!=null) return;
   if (processStore==null) {
    FirebaseFirestore database=FirebaseFirestore.getInstance(app);
@@ -136,9 +157,10 @@ public final class LoomFirebaseBackup {
    processStore=database;
   }
   FirebaseAuth session=FirebaseAuth.getInstance(app);
-  // Only a previously approved, opted-in AI account may survive an Android restart.
+  // Resume only a match from explicitly authorized automatic backup or the existing AI opt-in.
   FirebaseUser remembered=session.getCurrentUser();
-  if(remembered==null||!remembered.getUid().equals(aiPreferences().getString(AI_UID,null))){
+  boolean backupOk=resumeUid.equals(automaticPreferences().getString(AUTO_UID,""))&&trustedBackupUser(remembered,resumeUid);
+  if(!backupOk&&(remembered==null||!remembered.getUid().equals(aiPreferences().getString(AI_UID,null)))){
    session.signOut();forgetAi();
   }
   store=processStore; auth=session;
@@ -281,7 +303,7 @@ public final class LoomFirebaseBackup {
   if (signIn!=null) signIn.cancel();
   if(auth!=null){
    FirebaseUser current=auth.getCurrentUser();
-   if(current==null||!current.getUid().equals(aiPreferences().getString(AI_UID,null))){
+   if(!trustedBackupUser(current,automaticPreferences().getString(AUTO_UID,""))&&(current==null||!current.getUid().equals(aiPreferences().getString(AI_UID,null)))){
     auth.signOut();forgetAi();
    }
   }

@@ -1,6 +1,6 @@
 # Encrypted Google backup
 
-This is a **manual browser-only backup**, not account-required Loom, background sync, or partner sharing. The checked-in configuration is disabled. Do not turn it on until the staging project setup, security rules, and browser tests are complete.
+Web Loom and Firebase-enabled Android support optional encrypted journal snapshots. This is not account-required Loom, live cross-device editing, background sync, or partner sharing.
 
 ## User flow and privacy
 
@@ -9,7 +9,7 @@ This is a **manual browser-only backup**, not account-required Loom, background 
 - To restore, use the same Google account and passphrase, decrypt on-device, review the record count, and explicitly replace the local journal. A restore replaces, rather than merges, journal and settings. Download your current local backup first if you want a fallback.
 - There is one backup per Firebase UID. Signing out leaves both copies unchanged. Deleting the cloud backup is separate and must be confirmed. A device-local delete does not silently delete the cloud copy.
 - Firebase receives the Google sign-in information and an encrypted snapshot with its format version, salt, nonce and save timestamp. No Analytics is initialized. Loom does not send the passphrase or any unencrypted journal data to Firebase. The snapshot can include health records, preferences and private notes; those cannot be read without the passphrase. Firebase operators can still see the account and backup metadata, including size and timestamp. This is not protection against malicious code on a device or on the Loom origin.
-- There are no persistent Firebase SDK auth or Firestore caches on this device; the Google session held by Loom is in-memory. Partner mode does not mount the backup settings. Google login is deliberately not attempted inside the Android WebView; local JSON backup remains available there.
+- Firestore uses a memory-only cache. Manual backup sign-in is session-only. When a user leaves automatic backups enabled on a trusted device, Loom remembers the matching Google session and a non-extractable key in device-local IndexedDB, not the passphrase. Android uses the native Google/Firebase bridge. Auto-upload stops after sign-out, opt-out, or journal replacement, and is paused in sample/discreet mode or when a different device changed the cloud copy. A closed app/browser does not save in the background.
 - Cloud backup supports up to 720 KiB of UTF-8 journal JSON to stay within Firestore's document limit after encryption and encoding. Local JSON export/import remains available for larger journals. The ciphertext field is not indexed.
 
 ## Setup checklist (nothing deployed by this change)
@@ -22,7 +22,7 @@ This is a **manual browser-only backup**, not account-required Loom, background 
 
 ## Integration and tests
 
-`createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup })` returns a DOM section for the ordinary Settings route. Pass the current local store reader (not a stale copy), the existing validated restore/update handler, and optionally the local backup export action. Do not mount it in sample or partner mode. It does not require an app entry change beyond the Settings integration. Include `node --test tests/cloud-backup.test.mjs` in CI. Those tests exercise Node Web Crypto locally, not a live Firebase project.
+`createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup })` returns a DOM section for the ordinary Settings route. Pass the current local store reader (not a stale copy), the existing validated restore/update handler, and optionally the local backup export action. Do not mount the owner journal controls in sample or partner mode. Enable trusted-device backups only after a verified manual save or after decrypting and confirming the existing cloud copy matches the local journal. It does not require an app entry change beyond the Settings integration. Include `node --test tests/cloud-backup.test.mjs` in CI. Those tests exercise Node Web Crypto locally, not a live Firebase project.
 
 The v1 envelope uses browser Web Crypto AES-256-GCM, a fresh 96-bit nonce and 128-bit salt per write, and PBKDF2 HMAC-SHA-256 with 600,000 iterations. Authentication binds the envelope to the Firebase project, UID, and format. The browser validates decrypted data with the same parser as a local Loom JSON restore. Firestore rules restrict operations to the owner, deny listing, and enforce the envelope field names and sizes; they do not prove ciphertext contents are encrypted.
 
