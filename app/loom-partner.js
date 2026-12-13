@@ -1,3 +1,4 @@
+import {mountLoomSettings} from './loom-settings.js';
 import {buildPartnerToday,mountPartnerToday,projectPartnerNextDate,projectPartnerRecentMemory} from './loom-partner-today.js';
 import {createPetSync} from './loom-streak-pets-sync.js';
 import {batterySettingsTitle,batterySettingsControl} from './loom-android-battery.js';
@@ -302,10 +303,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
  let canLeaveJournal=()=>true,stopCalendar=()=>{},backCalendar=()=>false,stopNavBud=()=>{},stopHeroBud=()=>{};
- const savedBudMode=preview?null:get('loom-partner-bud-expression');
- let budMode=velvetBudMoods.includes(savedBudMode)?savedBudMode:'Tender';
+ const moodKey=preview?null:'loom-partner-private-mood:'+p?.slot;
+ let moodEntry=null;
+ if(!preview)try{moodEntry=JSON.parse(get(moodKey))}catch{}
+ const readOwnMood=()=>moodEntry?.day===stamp()&&velvetBudMoods.includes(moodEntry.mood)?moodEntry.mood:null;
  const reducedMotion=()=>document.documentElement.dataset.reduced==='true';
- const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>budMode,reducedMotion,{compact});
+ const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>readOwnMood()||'Tender',reducedMotion,{compact});
  let sharedRows=null,sharedPlans=partnerDateCalendar([]),calendarDay=null;
  function selectSharedDay(day){
   const focus=document.activeElement,arrow=focus?.dataset?.monthArrow;
@@ -409,6 +412,53 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    feedback,add(el('div',null,'toolbar'),cancel,save,clear)));
   energyDialog.showModal();
  }
+ const moodDialog=el('dialog',null,'partner-energy-editor');
+ moodDialog.setAttribute('aria-labelledby','partner-mood-title');
+ document.body.append(moodDialog);
+ function refreshOwnExpression(){
+  for(const stage of main.querySelectorAll('.ember-today-avatar,.partner-float-stage'))stage.dispatchEvent(new Event('loom:mascot-update'));
+  tabs.querySelector('.loom-center-hit')?.dispatchEvent(new Event('loom:mascot-update'));
+ }
+ // With reduced motion there is no render loop to pick up the local date rolling over.
+ let moodRollover;
+ function scheduleMoodRollover(){
+  const tomorrow=new Date();tomorrow.setHours(24,0,0,30);
+  moodRollover=setTimeout(()=>{refreshOwnExpression();scheduleMoodRollover();},Math.max(0,tomorrow-Date.now()));
+ }
+ scheduleMoodRollover();
+ function openMood(opener=document.activeElement){
+  if(moodDialog.open)return;
+  const initial=readOwnMood();
+  const title=Object.assign(el('h2','Your private mood'),{id:'partner-mood-title'});
+  const choices=el('fieldset');
+  choices.append(el('legend','How are you feeling today?'));
+  const save=el('button','Save mood','primary');save.type='submit';save.disabled=!initial;
+  for(const mood of velvetBudMoods){
+   const radio=Object.assign(el('input'),{type:'radio',name:'ember-private-mood',value:mood,checked:initial===mood,required:true});
+   radio.onchange=()=>{save.disabled=false};
+   choices.append(add(el('label',null,'choice'),radio,el('span',mood==='Low energy'?'Low':mood)));
+  }
+  const feedback=status();
+  const commit=value=>{
+   if(value!==null&&!velvetBudMoods.includes(value))return;
+   const entry=value&&{day:stamp(),mood:value};
+   try{
+    if(!preview){
+     if(entry)localStorage.setItem(moodKey,JSON.stringify(entry));
+     else localStorage.removeItem(moodKey);
+    }
+    moodEntry=entry;
+   }catch{feedback.textContent='Couldn’t save your mood on this device.';return}
+   moodDialog.close();
+   refreshOwnExpression();
+   if(opener?.isConnected)opener.focus({preventScroll:true});
+  };
+  const form=add(el('form'),title,choices,el('p','This changes Ember’s expression for today. Your mood stays on this device and is never shared.','muted'),
+   feedback,add(el('div',null,'toolbar'),btn('Cancel',()=>moodDialog.close()),initial&&btn('Clear today’s mood',()=>commit(null)),save));
+  form.onsubmit=event=>{event.preventDefault();commit(new FormData(form).get('ember-private-mood'));};
+  moodDialog.replaceChildren(form);
+  moodDialog.showModal();
+ }
  const {dialog:shortcut,open:openShortcuts,clearShared:clearEmberContext}=mountAskEmber({node:el,add,button:btn,avatar:mascot,preview,
   saveDatePlan:!preview?async record=>{const entries=await tracker.save(record);sharedPlans=partnerDateCalendar(entries);latestPlan=projectPartnerNextDate(entries,stamp());todayPanel?.update(todayModel());}:null,
   readContext:()=>{
@@ -418,6 +468,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   },onAction:(name,detail)=>{
    if(page==='Journal'&&name!==page&&!canLeaveJournal())return false;
    if(name==='energy'){shortcut.close();openEnergy();return true}
+   if(name==='mood'){shortcut.close();openMood();return true}
    if(name==='guide'){readGuide(detail);return true}
    if(name==='plan'||name==='log'){dateDraft={planning:name==='plan',day:stamp()};switchPage('PartnerDates',true);return true}
    switchPage(name,true);return true;
@@ -426,10 +477,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const floating=btn('',openShortcuts,'partner-loom-float');
  floating.setAttribute('aria-label','Ask Ember');floating.setAttribute('aria-haspopup','dialog');
  const avatar=()=>Object.assign(el('img',null,'loom-center-art'),{src:mascot,alt:'',width:144,height:144,draggable:false});
- floating.append(avatar());
  const budCanvas=(className='')=>Object.assign(el('canvas',null,className),{width:256,height:256,hidden:true});
  const order=()=>desktop.matches?['Today','Insights','Guides','Journal','Tools']:['Insights','Guides','Today','Journal','Tools'];
  let frame='',paintedCenter=false,scrollFrame=0;
+ const floatStage=add(el('span',null,'partner-bud-stage partner-float-stage'),avatar(),budCanvas());
+ floating.append(floatStage);
+ let stopFloatBud=()=>{};
  function paintScroll(){
   scrollFrame=0;
   if(tabs.dataset.layout!=='center')return;
@@ -472,7 +525,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(!root.isConnected)main.replaceChildren(root);root.replaceChildren();
   canLeaveJournal=()=>true;
   root.classList.toggle('partner-today-view',page==='Today');
-  if(!['GuideReader','NightSounds'].includes(page))root.append(floating);
+  root.classList.toggle('partner-settings-view',page==='Settings'||page==='Tools'&&!personalTools);
+  stopFloatBud();stopFloatBud=()=>{};
+  if(!['GuideReader','NightSounds'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
   if(personalTools&&page==='NightSounds'){const view=personalTools.mountNight(goTools);stopTools=view.stop;root.append(view.root);return;}
   if(personalTools&&page==='Nutrition'){const view=personalTools.mountFood(()=>switchPage(foodReturn),foodTrends);stopTools=view.stop;root.append(view.root);return;}
   if(personalTools&&page==='Store'){root.append(personalTools.mountStore(goTools,mascot));return;}
@@ -548,45 +603,47 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    stopTools=cards.stop;root.append(cards.root);return;
   }
   if(page==='Settings'||page==='Tools'){
-   const select=el('select');for(const mode of ['system','light','dark']){
-    const o=el('option',mode[0].toUpperCase()+mode.slice(1));o.value=mode;select.append(o)}
-   select.value=darkMode;select.onchange=()=>{darkMode=select.value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme()};
-   if(personalTools)root.append(backArrow(btn,goTools,'Back to Tools','loom-tools-back'),heading('WITH EMBER','Settings','Your settings and device controls.'));
-   else root.append(heading('PARTNER VIEW','Tools & settings','No access to your partner’s private journal or profile.'));
+   const settings=mountLoomSettings({node:el,add,button:btn,eyebrow:'WITH EMBER',onBack:personalTools?goTools:()=>switchPage('Today')});
+   const {appendGroup,details,groups:{preferences,privacy,device,about}}=settings;
+   root.append(settings.root);
    const toggle=(name,key)=>{
     const control=btn(name,()=>{
-     devicePrefs[key]=!devicePrefs[key];if(key==='discreet'&&devicePrefs.discreet)clearEmberContext();try{localStorage.setItem('loom-partner-preferences-v1',JSON.stringify(devicePrefs));}catch{}
+     devicePrefs[key]=!devicePrefs[key];
+     if(key==='discreet'&&devicePrefs.discreet)clearEmberContext();
+     if(!preview)try{localStorage.setItem('loom-partner-preferences-v1',JSON.stringify(devicePrefs));}catch{}
      applyDevicePrefs();control.setAttribute('aria-pressed',String(devicePrefs[key]));paintNav();
     });
     control.setAttribute('aria-pressed',String(devicePrefs[key]));return control;
    };
-   const prefs=panel('Appearance',label('Theme',select),personalTools&&toggle('Reduce motion','reduced'),personalTools&&toggle('Right-to-left layout preview','rtl'));
-   prefs.id='partner-tool-settings';prefs.tabIndex=-1;root.append(prefs);
-   const expression=el('select');expression.name='velvet-expression';
-   for(const mood of velvetBudMoods){const o=el('option',mood);o.value=mood;expression.append(o)}
-   expression.value=budMode;
-   expression.onchange=()=>{budMode=expression.value;if(!preview)try{localStorage.setItem('loom-partner-bud-expression',budMode)}catch{}};
-   root.append(panel('Ember',label('Character expression',expression),
-    el('p','Changes Ember on this device only. It does not reflect either partner’s mood.','muted')));
-   if(!preview&&window.LoomAndroid?.loomCompanionWidgetAvailable?.())root.append(panel('Pia & Ember widget',el('p','A separate home-screen companion with no shared photos.','muted'),btn('Add Pia & Ember widget',()=>window.LoomAndroid.pinLoomCompanionWidget?.(),'primary')));
-   if(preview)root.append(panel('Preview mode',previewToggle(true,exitPreview)));
-   else{
-    if(!personalTools)root.append(panel('Partner dates',el('p','See and add dates you share with your partner.','muted'),
-     btn('Open partner dates',()=>switchPage('PartnerDates'),'primary')));
-    const battery=!preview&&batterySettingsControl({node:el,add,button:btn});
-    if(battery)root.append(panel(batterySettingsTitle,battery));
-    const dailyReminder=createDailyInsightReminder();
-    if(dailyReminder)root.append(panel('Daily reminder',el('p','A simple nudge to open Loom. No shared or personal details appear in notifications.','muted'),dailyReminder));
-    if(!personalTools)root.append(panel('Memories',el('p','Swap a photo, add stickers, and keep a copy on your device.','muted'),btn('Open Memories',()=>switchPage('Memories'),'primary')));
-    root.append(panel('Connection',btn('Disconnect and return to my Loom',()=>{
+   const prefs=settings.appearance({theme:darkMode,toggle,onTheme:value=>{
+    darkMode=value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme();
+   }});
+   prefs.id='partner-tool-settings';prefs.tabIndex=-1;
+   appendGroup(privacy,'Privacy','Discreet Home hides your partner’s shared details on Today and Insights. It doesn’t change what either of you shares.',toggle('Discreet Home','discreet'));
+   if(preview){
+    appendGroup(privacy,'Preview mode',null,previewToggle(true,exitPreview));
+    appendGroup(device,'Device settings','Reminders and update controls are available outside the preview.');
+   }else{
+    if(!personalTools)appendGroup(preferences,'Partner tools',null,
+     btn('Open partner dates',()=>switchPage('PartnerDates')),btn('Open Memories',()=>switchPage('Memories')));
+    const backup=makeConnectionBackup?.();
+    // Keep the existing lazy backup form and give its disclosure the shared Settings treatment.
+    if(backup)backup.classList.add('settings-details','settings-backup');
+    appendGroup(privacy,'Partner connection',null,backup,details('Connection options',btn('Disconnect and return to my Loom',()=>{
      if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
      memoryRuntime?.sync.clearWidget();remove(readerKey);location.reload();
-    })));
-    if(personalTools)root.append(panel('Privacy',el('p','Discreet Home hides the shared cycle and energy summaries on Today. It doesn’t change what either of you shares.','muted'),toggle('Discreet Home','discreet')));
-    const screenshots=makeScreenshotControls?.();if(screenshots)root.append(panel('Screenshots',screenshots));
-    const backup=makeConnectionBackup?.();if(backup)root.append(backup);
-    const updates=makeUpdateControls?.();if(updates)root.append(panel('About Loom',updates));
+    },'danger')));
+    const screenshots=makeScreenshotControls?.();
+    if(screenshots)appendGroup(privacy,'Screenshots','Startup errors can always be captured.',screenshots);
+    const battery=batterySettingsControl({node:el,add,button:btn});
+    if(battery)appendGroup(device,batterySettingsTitle,null,battery);
+    const reminder=createDailyInsightReminder();
+    if(reminder)appendGroup(device,'Daily reminder','A simple nudge to open Loom. No health or journal details appear in notifications.',reminder);
+    if(window.LoomAndroid?.loomCompanionWidgetAvailable?.())appendGroup(device,'Pia & Ember widget','A home-screen companion with no shared photos.',btn('Add Pia & Ember widget',()=>window.LoomAndroid.pinLoomCompanionWidget?.()));
+    if(!device.children.length)appendGroup(device,'Device settings','More device controls are available in the Android app.');
+    const updates=makeUpdateControls?.();if(updates)about.append(updates);
    }
+   appendGroup(about,'About the app','A private space to check in and stay connected. Guides are educational, not medical advice.',btn('Browse guides',()=>switchPage('Guides')));
    return;
   }
   const portrait=Object.assign(el('img'),{src:mascot,alt:'',width:140,height:140,draggable:false});
@@ -595,7 +652,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   const quiz=linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview});
   todayPanel=mountPartnerToday({node:el,add,button:btn,avatar:heroBud,quiz,actions:{
    ask:element=>openShortcuts(element,todayModel().askContext),
-   energy:openEnergy,journal:()=>switchPage('Journal'),calendar:()=>switchPage('Insights'),
+   energy:openEnergy,mood:openMood,journal:()=>switchPage('Journal'),calendar:()=>switchPage('Insights'),
    sync:()=>linkEnded?switchPage('Settings'):sharedSync?.wake(),
    home:personalTools?.openHome,
    date:upcoming=>{
@@ -658,7 +715,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    if(!linkEnded)throw error;
   }finally{if(current===generation)busy=false}
  }
- const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const openMemories=(destination='camera')=>{
   if(!memoryRuntime)return false;
@@ -688,17 +745,18 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  }
  render();
  return ()=>{
-  disposed=true;stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;sharedSync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onConnectionStorage);document.removeEventListener('close',reconcileSharedView,true);
+  disposed=true;clearTimeout(moodRollover);stopFloatBud();stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;sharedSync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onConnectionStorage);document.removeEventListener('close',reconcileSharedView,true);
   device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
-  shortcut.remove();energyDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
+  shortcut.remove();energyDialog.remove();moodDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   memoryView?.stop();stopTodayMemory?.();todayPanel?.destroy();memoryRuntime?.dispose();
   if(window.loomBack===back)window.loomBack=previousBack;
   if(window.loomOpenDailyInsight===openDailyInsight)window.loomOpenDailyInsight=previousDailyInsight;
   if(window.loomOpenPartnerMemories===openMemories)window.loomOpenPartnerMemories=previousMemories;
   if(window.loomOpenNightSounds===openNight)window.loomOpenNightSounds=previousNight;
-  if(personalTools){delete document.documentElement.dataset.petalCosmetic;document.documentElement.dir=oldDir;
-   if(oldReduced===undefined)delete document.documentElement.dataset.reduced;else document.documentElement.dataset.reduced=oldReduced;}
+  if(personalTools)delete document.documentElement.dataset.petalCosmetic;
+  document.documentElement.dir=oldDir;
+  if(oldReduced===undefined)delete document.documentElement.dataset.reduced;else document.documentElement.dataset.reduced=oldReduced;
   delete document.documentElement.dataset.loomPartner;
  };
 }

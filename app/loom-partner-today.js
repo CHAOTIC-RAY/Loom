@@ -73,7 +73,9 @@ export function mountPartnerToday({node,add,button,avatar,quiz,actions}){
   add(node('div'),node('h2','Memories'),received,memoryAction));
  const home=button('Visit our Home',()=>actions.home(),'quiet');home.hidden=!actions.home;
  const calendar=button('Shared calendar',()=>actions.calendar(),'quiet');
- const shortcuts=add(node('div',null,'ember-today-shortcuts'),calendar,home);
+ const mood=actions.mood&&button('Log my mood',event=>actions.mood(event.currentTarget),'quiet');
+ mood?.setAttribute('aria-haspopup','dialog');
+ const shortcuts=add(node('div',null,'ember-today-shortcuts'),mood,calendar,home);
  const extra=add(node('div',null,'ember-today-extras'),plan,memory);
  root.append(headline,hero,energy,together,extra,shortcuts);
  let model={},blob=null,url=null;

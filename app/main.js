@@ -1,3 +1,4 @@
+import {mountLoomSettings,settingsCards} from './loom-settings.js';
 import {mountLoomHome,queueHomeWidgetRefresh,clearLocalHome,reconcileHomeWidget} from './loom-home.js';
 import {mountStreakPets,saveSharedPetProgress,clearLocalPetCollection} from './loom-streak-pets.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
@@ -817,9 +818,7 @@ window.loomUpdateResult=(state,version)=>{
 };
 function createUpdateControls(){
  const native=window.LoomAndroid,about=node('div',null,'loom-update-controls');
- const actions=(...rows)=>add(node('div',null,'settings-actions'),...rows);
- const details=(name,...rows)=>rows.some(Boolean)&&add(node('details',null,'settings-details'),node('summary',name),actions(...rows));
- const appendGroup=(where,name,detail,...rows)=>where.append(add(node('section',null,'panel settings-section'),node('h3',name),node('p',detail,'settings-note'),actions(...rows)));
+ const {details,appendGroup}=settingsCards({node,add});
  if(native?.checkForUpdates&&native.updatesSupported?.()!==false){
   const cached=native.availableVersion?.(),stage=native.updateDownloadState?.();
   if(stage&&stage!=='idle'&&nowUpdate.state==='idle')nowUpdate={state:stage,version:cached||''};
@@ -1058,24 +1057,10 @@ function showSetup(){
 function showSettings(){
  const demo=data.settings.demo,native=window.LoomAndroid,
  toggle=(name,key,msg)=>{const b=button(name,async()=>{const value=!data.settings[key];if(await save(x=>x.settings[key]=value,msg)){main.querySelector('[data-setting='+key+']')?.focus({preventScroll:true});if(key==='autoCheck')checkUpdates()}});b.dataset.setting=key;b.setAttribute('aria-pressed',String(Boolean(data.settings[key])));return b};
- const stack=node('div',null,'settings-groups');
- const jumps=node('nav',null,'settings-jumps');jumps.setAttribute('aria-label','Settings sections');
- const group=(name,id,glyph)=>{
-  const heading=Object.assign(node('h2',name),{id:'settings-'+id,tabIndex:-1});
-  const list=node('div',null,'settings-grid');
-  const section=add(node('section',null,'settings-group'),add(node('div',null,'settings-group-heading'),floralIcon(glyph),heading),list);
-  section.setAttribute('aria-labelledby',heading.id);
-  const jump=node('a',name);jump.href='#'+heading.id;
-  jump.addEventListener('click',event=>{event.preventDefault();heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});});
-  jumps.append(jump);stack.append(section);return list;
- };
- const prefs=group('Preferences','preferences','settings'),privateData=group('Privacy & data','privacy','journal'),device=group('AI & device','device','tools'),about=group('About Loom','about','today');
- const actions=(...rows)=>add(node('div',null,'settings-actions'),...rows);
- const details=(name,...rows)=>rows.some(Boolean)&&add(node('details',null,'settings-details'),node('summary',name),actions(...rows));
- const appendGroup=(where,name,detail,...rows)=>{const panel=add(node('section',null,'panel settings-section'),node('h3',name),detail&&node('p',detail,'settings-note'),rows.some(Boolean)&&actions(...rows));where.append(panel);return panel};
- const theme=node('select');theme.name='theme';for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){const o=node('option',name);o.value=key;theme.append(o)}theme.value=data.settings.theme||'system';theme.onchange=async()=>{const value=theme.value;if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})};
+ const settings=mountLoomSettings({node,add,button,onBack:()=>page('Tools')});
+ const {details,appendGroup,groups:{preferences:prefs,privacy:privateData,device,about}}=settings;
  const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{const petRelay=linkedStreakPets('owner',data?.settings);const petRelayCleanup=petRelay?.enabled()?petRelay.clear().then(()=>true).catch(()=>false):Promise.resolve(true);data=await erase();const petRelayCleared=await petRelayCleanup,petsCleared=clearLocalPetCollection('owner')&&petRelayCleared;const homeCleared=clearLocalHome('owner');memoryRuntime?.sync.clearWidget();const memoriesCleared=await Promise.all([createPartnerMemoryStore().clear(),createConnectedMomentsStore().clear()]).then(()=>true).catch(()=>false);try{writeQuizDraft(localStorage,{role:'owner',scope:'device-main'},{});}catch{}const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=clearGameHistory(),privateDatesCleared=clearPrivateDates(localStorage);partnerDateDays=partnerDateCalendar([]);clearPetalRewards();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();window.LoomAndroid.setDailyInsightReminder?.('');reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared&&memoriesCleared&&privateDatesCleared&&petsCleared&&homeCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
- main.append(backArrow(button,()=>page('Tools'),'Back to Tools','loom-tools-back'),title('YOUR LOOM','Settings'),jumps,stack);
+ main.append(settings.root);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
  const replay=!demo&&button('Replay app walkthrough',()=>enterWelcomeTour({replay:true}));
@@ -1085,7 +1070,7 @@ function showSettings(){
  if(battery)appendGroup(device,batterySettingsTitle,null,battery);
  const dailyInsightReminder=!demo&&createDailyInsightReminder();
  if(dailyInsightReminder)appendGroup(device,'Daily reminder','A simple nudge to open Loom. No health or journal details appear in notifications.',dailyInsightReminder);
- appendGroup(prefs,'Appearance',null,label('Theme',theme),toggle('Reduce motion','reduced','Motion setting saved'),details('Layout options',toggle('Right-to-left layout preview','rtl','Layout saved')));
+ settings.appearance({theme:data.settings.theme,toggle,onTheme:async value=>{if(await save(x=>x.settings.theme=value,'Appearance saved'))main.querySelector('[name=theme]')?.focus({preventScroll:true})}});
  appendGroup(prefs,'Personalization',styleText||null,redo,replay,
   details('Reset options',data.settings.profile&&button('Clear setup preferences',()=>confirmSheet('Clear setup preferences?','This restores the default layout. It does not delete any journal records.',()=>save(x=>updateCycleProfile(x,M.emptyProfile()),'Preferences cleared',{close:true})))));
  const settingsCompanion=mountReadingDock({mount:main,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'settings-ask-loom'});

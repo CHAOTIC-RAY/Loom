@@ -46,7 +46,7 @@
 .partner-loom-shortcuts .quiet{display:block;width:100%;margin-block-start:8px;min-block-size:44px}
 .partner-loom-float{position:fixed;z-index:9;inset-inline-end:max(12px,env(safe-area-inset-right));inset-block-end:calc(77px + env(safe-area-inset-bottom));width:66px;height:66px;padding:0;border:0;background:transparent}
 .partner-loom-float[hidden]{display:none}
-.partner-loom-float img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 5px 9px #25112145)}
+.partner-loom-float :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 5px 9px #25112145)}
 @media(min-width:900px){.partner-loom-float{inset-block-end:22px}}
 @media(max-width:899px){
  :root[data-loom-partner] #main[data-page=PartnerToday]{padding-block-end:38px}
@@ -193,3 +193,5 @@ dialog.partner-ember-chat::backdrop,dialog.partner-energy-editor::backdrop{backg
 .ember-today-shortcuts button{border-radius:99px}
 @media(min-width:520px){.ember-today-extras{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:350px){.ember-today{gap:8px}.ember-today-hero{padding:11px}.ember-today-hero-content{gap:4px}.ember-energy-card,.ember-together{padding:8px 10px}}
+
+.partner-float-stage{display:block;inline-size:100%;block-size:100%}

@@ -1,0 +1,56 @@
+import {backArrow,floralIcon} from './floral-icons.js';
+
+const sections=[
+ ['preferences','Preferences','settings'],
+ ['privacy','Privacy & data','journal'],
+ ['device','AI & device','tools'],
+ ['about','About Loom','today']
+];
+
+export function settingsCards({node,add}){
+ const actions=(...rows)=>add(node('div',null,'settings-actions'),...rows);
+ const details=(name,...rows)=>rows.some(Boolean)&&add(node('details',null,'settings-details'),node('summary',name),actions(...rows));
+ function appendGroup(where,name,detail,...rows){
+  const card=add(node('section',null,'panel settings-section'),node('h3',name),detail&&node('p',detail,'settings-note'),rows.some(Boolean)&&actions(...rows));
+  where.append(card);
+  return card;
+ }
+ return {details,appendGroup};
+}
+
+export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
+ const root=node('div',null,'loom-settings');
+ const jumps=node('nav',null,'settings-jumps');
+ jumps.setAttribute('aria-label','Settings sections');
+ const stack=node('div',null,'settings-groups');
+ const groups={};
+ for(const [id,name,glyph] of sections){
+  const heading=Object.assign(node('h2',name),{id:'settings-'+id,tabIndex:-1});
+  const list=node('div',null,'settings-grid');
+  const section=add(node('section',null,'settings-group'),add(node('div',null,'settings-group-heading'),floralIcon(glyph),heading),list);
+  section.setAttribute('aria-labelledby',heading.id);
+  const jump=node('a',name);jump.href='#'+heading.id;
+  jump.addEventListener('click',event=>{
+   event.preventDefault();
+   heading.focus({preventScroll:true});
+   heading.scrollIntoView({block:'start'});
+  });
+  jumps.append(jump);stack.append(section);groups[id]=list;
+ }
+ const {details,appendGroup}=settingsCards({node,add});
+ function appearance({theme,onTheme,toggle}){
+  const select=Object.assign(node('select'),{name:'theme'});
+  for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){
+   select.append(Object.assign(node('option',name),{value:key}));
+  }
+  select.value=theme||'system';
+  select.onchange=()=>onTheme(select.value);
+  const field=add(node('label',null,'field'),node('span','Theme'),select);
+  return appendGroup(groups.preferences,'Appearance',null,field,
+   toggle('Reduce motion','reduced','Motion setting saved'),
+   details('Layout options',toggle('Right-to-left layout preview','rtl','Layout saved')));
+ }
+ return {root:add(root,backArrow(button,onBack,'Back to Tools','loom-tools-back'),
+  add(node('header',null,'title'),node('p',eyebrow,'eyebrow'),node('h1','Settings')),jumps,stack),
+  groups,details,appendGroup,appearance};
+}

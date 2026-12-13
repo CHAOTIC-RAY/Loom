@@ -36,7 +36,7 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
   requestAnimationFrame(()=>{if(dialog.open)thread.lastChild?.scrollIntoView({block:'nearest'})});
  };
  const go=(label,id,detail)=>button(label,()=>{if(onAction(id,detail)!==false)dialog.close()},'quiet loom-chat-choice');
- actions.append(go('Log my energy','energy'),go('See shared insights','Insights'),go('Browse guides','Guides'),go('Open my private journal','Journal'));
+ actions.append(go('Log my mood','mood'),go('Log my energy','energy'),go('See shared insights','Insights'),go('Browse guides','Guides'),go('Open my private journal','Journal'));
  if(!preview)actions.append(go('Log a date night','log'));
  let opener=null;
  let lastSeed='';
@@ -104,7 +104,10 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
   }
   const {mine,theirs,period,cycleDay,tip}=readContext(),q=text.toLowerCase();
   if(/\b(?:their|partner|she|he)\b/u.test(q)&&/\b(?:journal|mood|memory|notes)\b/u.test(q))append("I can’t see your partner’s mood, journal, or private notes.");
-  else if(/\b(?:energy|tired|exhausted)\b/u.test(q)){
+  else if(/\b(?:log|record|save|check in)\b/u.test(q)&&/\b(?:mood|feelings)\b/u.test(q)){
+   append('You can log a mood privately. It changes how Ember looks today and isn’t shared.');
+   thread.append(go('Log my mood','mood'));
+  }else if(/\b(?:energy|tired|exhausted)\b/u.test(q)){
    if(/\b(?:log|record|save|tired|exhausted)\b/u.test(q)&&!/\b(?:their|partner|she|he)\b/u.test(q)){
     append('You can choose an energy level and review it before sharing.');
     thread.append(go('Log my energy','energy'));
@@ -120,7 +123,7 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
    if(matches.length){
     append('Here are a few guides you can open.');
     thread.append(add(node('div',null,'loom-chat-choices'),...matches.map(item=>go(item.title,'guide',item.id))));
-   }else append('I can help with shared updates, guides, date plans, or your energy check-in. What would you like to start with?');
+   }else append('I can help with shared updates, guides, date plans, or a mood or energy check-in. What would you like to start with?');
   }
  });
  function clearShared(){

@@ -45,7 +45,7 @@ try{
  await cdp('Page.navigate',{url:base});try{await page('Welcome')}catch(e){console.log(await js('({url:location.href,state:document.querySelector("#main")?.dataset.page,text:document.body.innerText.slice(0,240)})'));console.log(await js('import("/main.js").then(()=>"loaded").catch(e=>String(e.stack))'));throw e}
  await completeWelcomeName(js);await page('Setup');await button('Skip setup');await page('Today');await settings();
  await js('document.fonts.ready.then(()=>true)');
- assert.deepEqual(await js('[...document.querySelectorAll(".settings-group-heading h2")].map(x=>x.textContent)'),['Preferences','Privacy & data','AI & device']);
+ assert.deepEqual(await js('[...document.querySelectorAll(".settings-group-heading h2")].map(x=>x.textContent)'),['Preferences','Privacy & data','AI & device','About Loom']);
  for(const [w,h] of [[320,650],[393,852],[1280,900]]){
   await media(w,h);await wait(()=>js('innerWidth==='+w),'viewport resize');
   const layout=await js('(()=>{const m=document.querySelector("#main"),g=m.querySelector(".settings-grid"), links=[...m.querySelectorAll(".settings-jumps a")], controls=[...m.querySelectorAll(".settings-actions>button,.settings-actions select,.settings-details>summary")].filter(e=>e.getClientRects().length);return {overflow:document.documentElement.scrollWidth>innerWidth,cols:getComputedStyle(g).gridTemplateColumns.split(" ").length,row:Math.min(...controls.map(e=>e.offsetHeight)),jump:Math.min(...links.map(e=>e.offsetHeight))}})()');
