@@ -52,6 +52,7 @@ public final class Main extends Activity {
  private volatile boolean nightUiResumed;
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  private boolean dailyInsightRouteRequest;
+ private int logReminderRouteMask;
  private volatile WebView homeWidgetTrustedView;
  private long homeWidgetTap,homeWidgetPending,homeWidgetInFlight;
  private static final int PARTNER_MEMORY_CAMERA_PERMISSION=43;
@@ -257,6 +258,7 @@ public final class Main extends Activity {
      applyScreenshotPreference();
      offerNightSoundsRoute();
      offerDailyInsightRoute();
+     offerLogReminderRoute();
      offerPartnerMemoryRoute();
      offerHomeWidgetRoute();
     }else root.postDelayed(()->checkBootReady(opening,attempt),300);
@@ -640,6 +642,10 @@ public final class Main extends Activity {
     previewView.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
    });
   }
+  @JavascriptInterface public String syncLogReminders(String role,String time,String day,int repeating,int skip,String dates){
+   if(web!=previewView)return "unavailable";
+   return LoomLogReminder.sync(Main.this,role,time,day,repeating,skip,dates);
+  }
   @JavascriptInterface public String dailyInsightReminderTime(){return web==previewView?LoomDailyInsightReminder.time(Main.this):"";}
   @JavascriptInterface public String dailyInsightReminderPermission(){
    if(web!=previewView)return "settings";
@@ -892,6 +898,15 @@ public final class Main extends Activity {
  }
  private void rememberDailyInsightIntent(Intent intent){
   if(intent!=null&&LoomDailyInsightReminder.OPEN.equals(intent.getAction()))dailyInsightRouteRequest=true;
+  if(intent!=null&&LoomLogReminder.OPEN.equals(intent.getAction()))logReminderRouteMask=LoomLogReminder.viewMask(this);
+ }
+ private void offerLogReminderRoute(){
+  if(logReminderRouteMask==0||!nightUiResumed||!canUseReminderPermissionUi(web))return;
+  WebView expected=web;
+  int mask=logReminderRouteMask;
+  expected.evaluateJavascript("typeof window.loomOpenLogReminder==='function' && window.loomOpenLogReminder("+mask+") === true",result->{
+   if(web==expected&&logReminderRouteMask==mask&&"true".equals(result))logReminderRouteMask=0;
+  });
  }
  private void offerDailyInsightRoute(){
   if(!dailyInsightRouteRequest||!nightUiResumed||!canUseReminderPermissionUi(web))return;
@@ -931,12 +946,12 @@ public final class Main extends Activity {
  }
  @Override protected void onNewIntent(Intent intent){
   super.onNewIntent(intent);setIntent(intent);rememberNightSoundsIntent(intent);offerNightSoundsRoute();
-  rememberDailyInsightIntent(intent);offerDailyInsightRoute();
+  rememberDailyInsightIntent(intent);offerDailyInsightRoute();offerLogReminderRoute();
   rememberPartnerMemoryIntent(intent);offerPartnerMemoryRoute();
   rememberHomeWidgetIntent(intent);offerHomeWidgetRoute();
  }
  @Override protected void onResume(){
-  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();offerPartnerMemoryRoute();offerHomeWidgetRoute();reminderPermissionEvent(web,false);
+  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();offerLogReminderRoute();offerPartnerMemoryRoute();offerHomeWidgetRoute();reminderPermissionEvent(web,false);
  }
  @Override protected void onPause(){nightUiResumed=false;partnerMemoryCameraUntil=0;super.onPause();}
  @Override protected void onDestroy(){

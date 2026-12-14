@@ -8,6 +8,8 @@ import {applyPetalCosmetics} from './loom-petal-store.js';
 import {mountNightNowPlaying} from './loom-night-player-ui.js';
 import {createSharedMarkerPublisher,readSharedMarkers} from './loom-shared-calendar.js';
 import {createDailyInsightReminder} from './loom-daily-insight-reminder.js';
+import {reminderBits,sharedCycleReminders} from './loom-log-reminders-model.js';
+import {clearLogReminderSettings,createLogReminderSettings,logReminderSettings,syncLogReminders} from './loom-log-reminders.js';
 import {sharedCalendarView} from './loom-shared-calendar-ui.js';
 import {partnerDateCalendar} from './loom-partner-dates-model.js';
 import {partnerDailyInsight,renderDailyInsight} from './loom-daily-insight.js';
@@ -322,6 +324,7 @@ function previewToggle(active,run){
 export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup,personalTools,makeUpdateControls,makeScreenshotControls}){
  const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
  delete tabs.dataset.storeNav;document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
+ const previousLogReminder=window.loomOpenLogReminder;
  const previousBack=window.loomBack,previousDailyInsight=window.loomOpenDailyInsight,previousMemories=window.loomOpenPartnerMemories,previousNight=window.loomOpenNightSounds;
  let page='Today',snapshot=preview?{v:2,day:stamp(),cycleDay:2,stage:'period-recorded',energy:'Low'}:null,
   msg='Checking for a shared update.',generation=0,busy=false,darkMode=(preview?null:get('loom-partner-theme'))||'system';
@@ -339,7 +342,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   root.querySelector(arrow?'[data-month-arrow="'+arrow+'"]':'.partner-shared-calendar [data-date="'+day+'"]')?.focus({preventScroll:true});
  }
  const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
- let sharedSync=null,sharedDirty=false,linkEnded=false,connectionState=preview?'preview':'loading';
+ let sharedSync=null,sharedDirty=false,linkEnded=false,connectionState=preview?'preview':'loading',pendingReminder=null;
  let latestPlan=null,latestMemory=null,todayPanel=null,dateInviteId=null;
  const stillLinked=()=>{const current=parseCode(get(readerKey));return current?.slot===p?.slot&&current?.key===p?.key};
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
@@ -348,6 +351,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const oldReduced=document.documentElement.dataset.reduced,oldDir=document.documentElement.dir;
  const devicePrefs={reduced:false,rtl:false,discreet:false};
  if(!preview)try{const saved=JSON.parse(get('loom-partner-preferences-v1')||'{}');for(const key of Object.keys(devicePrefs))devicePrefs[key]=saved?.[key]===true;}catch{}
+ const reminderSharedCycle=()=>connectionState==='ready'&&!linkEnded&&stillLinked()?sharedCycleReminders(snapshot,sharedRows,stamp()):{};
+ const reconcileLogReminders=()=>preview||typeof window.LoomAndroid?.syncLogReminders!=='function'?'unavailable':
+  syncLogReminders('partner',{paused:devicePrefs.discreet,moodLogged:Boolean(readOwnMood()),gamePlayed:personalTools?.gamePlayed(),
+   cycle:logReminderSettings('partner').cycle?reminderSharedCycle():{}});
  function applyDevicePrefs(){document.documentElement.dataset.reduced=String(devicePrefs.reduced);document.documentElement.dir=devicePrefs.rtl?'rtl':'ltr';}
  if(personalTools)applyDevicePrefs();
  const openNutrition=(from='Tools')=>{foodTrends=from==='Insights';foodReturn=from;switchPage('Nutrition')};
@@ -485,6 +492,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     moodEntry=entry;
    }catch{feedback.textContent='Couldn’t save your mood on this device.';return}
    moodDialog.close();
+   reconcileLogReminders();
    refreshOwnExpression();
    if(opener?.isConnected)opener.focus({preventScroll:true});
   };
@@ -646,7 +654,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
      devicePrefs[key]=!devicePrefs[key];
      if(key==='discreet'&&devicePrefs.discreet)clearEmberContext();
      if(!preview)try{localStorage.setItem('loom-partner-preferences-v1',JSON.stringify(devicePrefs));}catch{}
-     applyDevicePrefs();control.setAttribute('aria-pressed',String(devicePrefs[key]));paintNav();
+     applyDevicePrefs();if(key==='discreet')reconcileLogReminders();control.setAttribute('aria-pressed',String(devicePrefs[key]));paintNav();
     });
     control.setAttribute('aria-pressed',String(devicePrefs[key]));return control;
    };
@@ -666,7 +674,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     if(backup)backup.classList.add('settings-details','settings-backup');
     appendGroup(privacy,'Partner connection',null,backup,details('Connection options',btn('Disconnect and return to my Loom',()=>{
      if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
-     memoryRuntime?.sync.clearWidget();remove(readerKey);location.reload();
+     memoryRuntime?.sync.clearWidget();clearLogReminderSettings('partner');syncLogReminders('partner',{paused:true});remove(readerKey);location.reload();
     },'danger')));
     const screenshots=makeScreenshotControls?.();
     if(screenshots)appendGroup(privacy,'Screenshots','Startup errors can always be captured.',screenshots);
@@ -674,6 +682,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     if(battery)appendGroup(device,batterySettingsTitle,null,battery);
     const reminder=createDailyInsightReminder();
     if(reminder)appendGroup(device,'Daily reminder','A simple nudge to open Loom. No health or journal details appear in notifications.',reminder);
+    const logReminders=createLogReminderSettings('partner',reconcileLogReminders);
+    if(logReminders)appendGroup(device,'Check-in reminders','Notifications never show personal details. Shared cycle nudges use only a current update already visible to you in Loom.',logReminders);
     if(window.LoomAndroid?.loomCompanionWidgetAvailable?.())appendGroup(device,'Pia & Ember widget','A home-screen companion with no shared photos.',btn('Add Pia & Ember widget',()=>window.LoomAndroid.pinLoomCompanionWidget?.()));
     if(!device.children.length)appendGroup(device,'Device settings','More device controls are available in the Android app.');
     const updates=makeUpdateControls?.();if(updates)about.append(updates);
@@ -727,7 +737,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(phase==='revoked'){
    latestMemory=null;clearEmberContext();root.querySelector('.loom-couples-quiz[open]')?.close();
   }
+  reconcileLogReminders();
   reconcileSharedView();
+  if(pendingReminder){
+   const {day,mask}=pendingReminder;pendingReminder=null;
+   if(phase!=='revoked'&&day===stamp())openLogReminder(mask);
+  }
  }
  async function load(){
   busy=true;const current=++generation,startedEnergy=energyRevision,readDay=stamp();
@@ -774,7 +789,18 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(shortcut.open)shortcut.close();
   switchPage('Today');return true;
  };
- if(!preview)window.loomOpenDailyInsight=openDailyInsight;
+ const openLogReminder=mask=>{
+  if(devicePrefs.discreet||document.querySelector('dialog[open]')||page==='Memories'||page==='Journal'&&!canLeaveJournal())return true;
+  const set=logReminderSettings('partner');
+  if(connectionState==='loading'&&set.cycle&&(mask&(reminderBits.sharedPeriod|reminderBits.sharedOvulation))){
+   pendingReminder={day:stamp(),mask};return true;
+  }
+  const repeating=(set.mood&&!readOwnMood()?reminderBits.mood:0)|(set.games&&!personalTools?.gamePlayed()?reminderBits.games:0);
+  const current=(Number(mask)||0)&(repeating|(set.cycle?reminderSharedCycle()[stamp()]||0:0));
+  if(!current)return true;
+  switchPage('Today');personalTools?.openReminderSummary(current,openMood,devicePrefs);return true;
+ };
+ if(!preview){window.loomOpenDailyInsight=openDailyInsight;window.loomOpenLogReminder=openLogReminder;}
  const stopTodayMemory=memoryRuntime?.subscribe(state=>{
   if(linkEnded||!stillLinked())return;
   const previous=latestMemory?.id??null;
@@ -785,6 +811,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const onConnectionStorage=event=>{if(event.key===readerKey&&!stillLinked()){generation++;linkEnded=true;applyShared(null,null,[],'This sharing code is no longer active.','revoked');}};
  if(!preview){
   sharedSync=startPartnerForegroundSync(load,{canRun:()=>!linkEnded&&['Today','Insights'].includes(page)});
+  reconcileLogReminders();
+  window.addEventListener('loom:partner-daily-game-played',reconcileLogReminders);
+  window.addEventListener('loom:reminder-permission',reconcileLogReminders);
   window.addEventListener('offline',onOffline);window.addEventListener('storage',onConnectionStorage);
   document.addEventListener('close',reconcileSharedView,true);
  }
@@ -797,6 +826,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   memoryView?.stop();stopTodayMemory?.();todayPanel?.destroy();memoryRuntime?.dispose();
   if(window.loomBack===back)window.loomBack=previousBack;
   if(window.loomOpenDailyInsight===openDailyInsight)window.loomOpenDailyInsight=previousDailyInsight;
+  if(window.loomOpenLogReminder===openLogReminder)window.loomOpenLogReminder=previousLogReminder;
+  window.removeEventListener('loom:partner-daily-game-played',reconcileLogReminders);
+  window.removeEventListener('loom:reminder-permission',reconcileLogReminders);
   if(window.loomOpenPartnerMemories===openMemories)window.loomOpenPartnerMemories=previousMemories;
   if(window.loomOpenNightSounds===openNight)window.loomOpenNightSounds=previousNight;
   if(personalTools)delete document.documentElement.dataset.petalCosmetic;
