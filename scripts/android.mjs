@@ -107,7 +107,11 @@ if(firebaseConfig){
    const lib=path.join(process.env.LOOM_GRADLE_HOME,'lib');
    const launcher=fs.readdirSync(lib).find(n=>/^gradle-gradle-cli-main-[0-9.]+\.jar$/u.test(n));
    if(!launcher)throw Error('Could not locate the Gradle Java launcher');
-   run(java('java'),'-Dorg.gradle.appname=gradle','-classpath',path.join(lib,launcher),'org.gradle.launcher.GradleMain',...gradleArgs);
+   // Optional single-process Gradle for Windows runners without daemon loopback.
+   const inProcess=process.env.LOOM_GRADLE_IN_PROCESS==='1';
+   const jvm=inProcess?['-Xmx2048m','-Dfile.encoding=UTF-8','-Dorg.gradle.internal.instrumentation.agent=false']:[];
+   const options=inProcess?['-Dorg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8']:[];
+   run(java('java'),...jvm,'-Dorg.gradle.appname=gradle','-classpath',path.join(lib,launcher),'org.gradle.launcher.GradleMain',...options,...gradleArgs);
   }else run(gradle,...gradleArgs);
   const unsignedSdk=path.join(stage,'build','outputs','apk','release','loom-firebase-release-unsigned.apk');
   fs.copyFileSync(unsignedSdk,unsigned);
