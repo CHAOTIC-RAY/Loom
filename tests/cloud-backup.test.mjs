@@ -88,3 +88,50 @@ test('a verified connection can restore without touching journals or replacing a
   assert.deepEqual(readPartnerConnection(storage,'publisher'),owner);
   assert.equal(JSON.parse(memory.get('loom-partner-publisher-v1')).resumeOnly,true);
 });
+
+test('new scoped backups keep only selected mood and cycle and restore them without overwriting other categories', async () => {
+  const {defaultBackupScope,selectCloudBackup,applyCloudJournal}=await import('../app/loom-backup-scope.js');
+  const source=fixture(), day='2026-06-10';
+  source.entries[day]={mood:'Tender',flow:'Heavy',notes:'unselected',energy:'Low',symptoms:['Fatigue'],desire:'About usual'};
+  source.periods=[{id:'cycle1',start:day,end:day,kind:'period'}];
+  source.pills[day]='taken';
+  source.settings.cycleRestartAfter='2026-05-05';
+  source.settings.memory={name:'Not selected',notes:'Not selected',topics:[]};
+  const projected=selectCloudBackup(source,defaultBackupScope);
+  const encrypted=await encryptCloudBackup(projected,pass,account);
+  assert.deepEqual(Object.keys(encrypted).sort(),['ciphertext','iv','salt','version']);
+  const decrypted=await decryptCloudBackup(encrypted,pass,account);
+  assert.deepEqual(decrypted.categories,['mood','cycle']);
+  assert.deepEqual(decrypted.journal.entries[day],{mood:'Tender',flow:'Heavy'});
+  assert.deepEqual(decrypted.journal.pills,{});
+  assert.equal(decrypted.journal.settings.memory.name,'');
+  const device=blank();
+  device.entries[day]={mood:'Steady',notes:'my PC-only note',energy:'High'};
+  device.entries['2026-06-12']={mood:'Happy',notes:'another PC-only note'};
+  device.settings.theme='dark';
+  device.settings.memory={name:'My device',notes:'',topics:[]};
+  device.pills[day]='skipped';
+  const restored=applyCloudJournal(device,decrypted);
+  assert.deepEqual(restored.entries[day],{mood:'Tender',flow:'Heavy',notes:'my PC-only note',energy:'High'});
+  assert.deepEqual(restored.entries['2026-06-12'],{notes:'another PC-only note'});
+  assert.deepEqual(restored.periods,source.periods);
+  assert.equal(restored.pills[day],'skipped');
+  assert.equal(restored.settings.theme,'dark');
+  assert.equal(restored.settings.memory.name,'My device');
+  assert.equal(restored.settings.cycleRestartAfter,'2026-05-05');
+  assert.throws(()=>selectCloudBackup(source,[]),/backup categories/);
+  assert.throws(()=>selectCloudBackup(source,['mood','mood']),/backup categories/);
+});
+
+test('settings-only restore preserves the local cycle restart while a legacy restore keeps replacement behavior', async()=>{
+ const {selectCloudBackup,applyCloudJournal}=await import('../app/loom-backup-scope.js');
+ const source=fixture(),target=blank();
+ source.settings.theme='dark';
+ source.settings.cycleRestartAfter='2026-06-10';
+ target.settings.cycleRestartAfter='2026-06-12';
+ const restored=applyCloudJournal(target,selectCloudBackup(source,['settings']));
+ assert.equal(restored.settings.theme,'dark');
+ assert.equal(restored.settings.cycleRestartAfter,'2026-06-12');
+ assert.deepEqual(restored.entries,{});
+ assert.deepEqual(applyCloudJournal(target,source),source);
+});

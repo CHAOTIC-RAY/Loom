@@ -1,6 +1,7 @@
 import { createAutomaticBackup } from './loom-auto-backup.js';
 import { createAndroidCloudBackupClient } from './loom-android-cloud-backup.js';
-import { backupSummary, parseBackup } from './backup.js';
+import { backupSummary } from './backup.js';
+import { backupCategories, defaultBackupScope, parseCloudJournal, scopeOfBackup, selectCloudBackup, validateBackupScope } from './loom-backup-scope.js';
 import { validateConnection } from './partner-connection-backup.js';
 import { loomFirebaseConfig } from './loom-firebase-config.js';
 
@@ -54,7 +55,7 @@ export async function encryptCloudBackup(journal,passphrase,account) {
   return encryptWithKey(journal,await importPassphrase(passphrase),account);
 }
 async function encryptWithKey(journal, material, {project,uid,role}) {
-  const checked = role ? validateConnection(journal, role) : parseBackup(JSON.stringify(journal));
+  const checked = role ? validateConnection(journal, role) : parseCloudJournal(journal);
   const raw = encoder.encode(JSON.stringify(checked));
   try {
     if (raw.byteLength > maxBytes) {
@@ -89,7 +90,7 @@ async function decryptWithKey(envelope,material,{project,uid,role}) {
     { name: 'AES-GCM', iv, additionalData: extra, tagLength: 128 }, key, ciphertext
   )); }
   catch { fail('The passphrase does not match, or this backup could not be verified. Nothing was restored.'); }
-  try { return role ? validateConnection(JSON.parse(decoder.decode(raw)), role) : parseBackup(decoder.decode(raw)); }
+  try { return role ? validateConnection(JSON.parse(decoder.decode(raw)), role) : parseCloudJournal(JSON.parse(decoder.decode(raw))); }
   finally { raw.fill(0); }
 }
 
@@ -170,6 +171,7 @@ export const automaticCloudBackup=createAutomaticBackup({
   read:async (...args)=>(await import('./storage.js')).readAutomaticBackup(...args),
   replace:async (...args)=>(await import('./storage.js')).replaceAutomaticBackup(...args),
   load:loadClient, encrypt:encryptWithKey, decrypt:decryptWithKey,
+  prepare:selectCloudBackup, scopeOf:scopeOfBackup,
   canRun:()=>cloudBackupSupported()&&!globalThis.document?.hidden&&!globalThis.document?.documentElement?.hasAttribute('data-loom-partner')&&globalThis.navigator?.onLine!==false
 });
 automaticCloudBackup.watch(message=>{
@@ -282,6 +284,8 @@ function dataRef(c, uid, role) {
  * This settings section does not start Firebase until the user asks for it.
  * getJournal returns validated local data; restoreJournal commits one already validated snapshot.
  */
+const scopeLabel = scope => scope ? backupCategories.filter(x=>scope.includes(x.id)).map(x=>x.label).join(', ') : 'Full journal';
+
 export function createCloudBackupSettings({ getJournal, restoreJournal, saveLocalBackup, role, walkthrough = false, restoreOnly = false, onSaved, onNoBackup, active = () => true } = {}) {
   if (role && role !== 'publisher' && role !== 'reader') throw new Error('Unknown backup role');
   const label = role ? 'Encrypted partner connection backup' : restoreOnly ? 'Restore an encrypted journal backup' : 'Encrypted cloud backup';
@@ -300,6 +304,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
 
   const connected = () => section.isConnected && active();
   let loaded = Boolean(client), busy = false, known = false, saved, task, choice, automatic;
+  let selectedScope = [...defaultBackupScope];
   function say(text) { status.textContent = text; }
   function toggleControls(disabled) {
     for (const control of body.querySelectorAll('input,button')) control.disabled = disabled;
@@ -322,6 +327,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     stillActive(uid);
     saved = envelope || undefined;
     known = true;
+    if(restoreOnly&&!role&&saved&&!task)task='decrypt';
   }
   async function run(doing, operation) {
     if (busy) return;
@@ -344,13 +350,14 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
   const chooseGoogleAccount = () => run('Waiting for Google sign-in…', async () => {
     await client.signIn();
     if (!connected()) return;
+    selectedScope = [...defaultBackupScope];
     saved = task = choice = undefined;
     await refresh();
     if (!role && !restoreOnly && automatic) {
       if(automatic.uid===client.currentUser?.uid)await client.rememberAutomaticSession(automatic.uid).catch(()=>{});
       automaticCloudBackup.queue(0);
     }
-    return 'Signed in with Google.';
+    return restoreOnly&&!role&&!saved?'':'Signed in with Google.';
   });
   async function mutateBackup(acct, action, encrypted) {
     stillActive(acct.uid);
@@ -390,7 +397,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     }
 
     const email = client.currentUser?.email;
-    body.append(element('p', email ? 'Signed in as ' + email : 'Signed in with Google.', 'muted'));
+    if(!(restoreOnly&&!role&&known&&!saved))body.append(element('p', email ? 'Signed in as ' + email : 'Signed in with Google.', 'muted'));
     if (automatic && !role && !restoreOnly && !task) {
       const line=element('p',automatic.blocked?'Paused: another device changed the cloud copy. Turn off automatic backups to review it.'
         : automatic.uid!==client.currentUser.uid?'Paused: sign in with the Google account used to set up automatic backups.'
@@ -401,6 +408,8 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
         automatic=(await automaticCloudBackup.read(false)).config;
         return automaticCloudBackup.status;
       })));
+      body.append(element('p', 'Included in automatic backups: ' + scopeLabel(automatic.scope) + '.', 'muted'),
+        element('p', 'To change these choices, turn off automatic backups, then replace the cloud copy with your new selections.', 'muted'));
       if(saved)body.append(button('Open backup to restore',()=>lockedTask('decrypt')));
     } else if (!known) {
       body.append(button('Check cloud backup', () => run('Looking for your backup…', refresh)));
@@ -427,9 +436,35 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       action.type = 'submit';
       form.append(pass.label);
       if (confirm) form.append(confirm.label);
+      if(saving&&!role){
+        if(walkthrough){
+          form.append(element('p', 'This backup includes mood and cycle only. You can choose other data in Settings.', 'muted'));
+        }else{
+          const choices=element('fieldset',null,'stack');
+          choices.append(element('legend','What to back up to Google'));
+          for(const {id,label:caption} of backupCategories){
+            const input=Object.assign(element('input'),{type:'checkbox',checked:selectedScope.includes(id),name:'backup-category',value:id});
+            const label=element('label',null,'choice');
+            label.append(input,element('span',caption));
+            input.addEventListener('change',()=>{
+              selectedScope=Array.from(choices.querySelectorAll('input:checked'),x=>x.value);
+              action.disabled=!selectedScope.length;
+            });
+            choices.append(label);
+          }
+          action.disabled=!selectedScope.length;
+          form.append(choices,element('p','Unselected data stays on this device. Partner connections and memory photos are separate.', 'muted'));
+          if(saved){
+            const acknowledge=element('label',null,'choice');
+            acknowledge.append(Object.assign(element('input'),{type:'checkbox',required:true,name:'confirm-cloud-replacement'}),
+              element('span','I understand this replaces the previous Google backup. Unselected data will no longer be in that cloud copy.'));
+            form.append(acknowledge);
+          }
+        }
+      }
       let autoCheck;
       if(saving&&!role&&!restoreOnly&&automaticCloudBackup.supported){
-        autoCheck=Object.assign(element('input'),{type:'checkbox',checked:true});
+        autoCheck=Object.assign(element('input'),{type:'checkbox',checked:true,name:'automatic-backup'});
         const autoLabel=element('label',null,'choice');
         autoLabel.append(autoCheck,element('span','Automatically back up on this trusted device'));
         form.append(autoLabel,element('p','Loom remembers your Google session and a local encryption key, not your passphrase. Backups run while Loom is open and online. You can turn this off in Settings.','muted'));
@@ -439,7 +474,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
         : 'Nothing changes on this device until you review and confirm the restore.', 'muted'), action, cancel());
       form.addEventListener('submit', event => {
         event.preventDefault();
-        if (busy) return;
+        if (busy || saving&&!role&&!selectedScope.length) return;
         let phrase = pass.input.value;
         const matches = !confirm || phrase === confirm.input.value;
         pass.input.value = '';
@@ -461,7 +496,8 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
               const value = guard?.journal ?? await getJournal();
               if (!value && role) fail('There is no active partner connection on this device to save.');
               const key=await importPassphrase(phrase);phrase='';
-              const encrypted=await encryptWithKey(value,key,acct);
+              const scope=role?undefined:validateBackupScope(walkthrough?defaultBackupScope:selectedScope);
+              const encrypted=await encryptWithKey(role?value:selectCloudBackup(value,scope),key,acct);
               stillActive(acct.uid);
               say('Saving only the encrypted backup…');
               await mutateBackup(acct, 'save', encrypted);
@@ -472,7 +508,7 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
               let automaticNote='';
               if(autoCheck?.checked){
                 const adopted=guard?.journal && await automaticCloudBackup.adopt({account:acct,key,envelope:encrypted,
-                  revision:guard.revision,active:()=>connected()&&client.currentUser?.uid===acct.uid}).catch(()=>false);
+                  revision:guard.revision,scope,active:()=>connected()&&client.currentUser?.uid===acct.uid}).catch(()=>false);
                 if(adopted){
                   automatic=(await automaticCloudBackup.read(false)).config;
                   const remembered=await client.rememberAutomaticSession(acct.uid).then(()=>true,()=>false);
@@ -490,20 +526,25 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
             stillActive(acct.uid);
             choice = { uid: acct.uid, journal };
             task = 'restore';
-            return role ? 'Connection decrypted. Review it before restoring.' : 'Backup decrypted. Review it before replacing your local journal.';
+            return role ? 'Connection decrypted. Review it before restoring.' : 'Backup decrypted. Review it before restoring.';
           } finally { phrase = ''; }
         });
       });
       body.append(form);
     } else if (task === 'restore' && choice) {
-      body.append(element('p', role ? 'This backup contains only a partner connection.' : backupSummary(choice.journal)),
-        element('p', role ? 'Loom checks that this connection is still active. Neither journal changes.' : 'Restoring replaces this device’s journal and settings. It does not merge entries.', 'muted'));
+      const scope=role?undefined:scopeOfBackup(choice.journal);
+      body.append(element('p', role ? 'This backup contains only a partner connection.' : scope
+        ? 'Included in this backup: ' + scopeLabel(scope) + '.'
+        : backupSummary(choice.journal)),
+        element('p', role ? 'Loom checks that this connection is still active. Neither journal changes.' : scope
+          ? 'Restoring replaces only the listed data categories on this device. Everything not included stays unchanged.'
+          : 'Restoring replaces this device’s journal and settings. It does not merge entries.', 'muted'));
       if (typeof saveLocalBackup === 'function') body.append(button('Save current journal first', saveLocalBackup));
-      body.append(button(role ? 'Restore partner connection' : 'Replace this device’s journal', () => run('Restoring your journal…', async () => {
+      body.append(button(role ? 'Restore partner connection' : scope?'Restore selected data':'Replace this device’s journal', () => run('Restoring your journal…', async () => {
         if (!choice) return;
         stillActive(choice.uid);
         const {uid, journal} = choice;
-        const checked = role ? validateConnection(journal, role) : parseBackup(JSON.stringify(journal));
+        const checked = role ? validateConnection(journal, role) : parseCloudJournal(journal);
         if(!role)await stopAutomaticJournalBackups();
         await restoreJournal(checked, () => stillActive(uid));
         task = choice = undefined;

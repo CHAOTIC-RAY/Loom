@@ -45,7 +45,7 @@ import {cancelViewMotion,openMotion,viewMotion} from './motion.js';
 import * as M from './model.js';
 import {cycleDateKind,cycleMedicationForDates,updateCycleProfile} from './ovulation-estimate.js';
 import {pillLabel,cycleEffectInfo} from './loom-pill-catalog.js';
-import {read,transact,erase,startSample,exitSample,restore,recoverRaw,saveCalendarMarks,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour,readNutrition,setNutritionEnabled,saveNutritionEntry,removeNutritionEntry,toggleNutritionFavorite} from './storage.js';
+import {read,transact,erase,startSample,exitSample,restore,restoreCloud,hasCompletedCloudRestore,recoverRaw,saveCalendarMarks,readPetals,checkInPetal,hasPendingWelcomeTour,dismissWelcomeTour,readNutrition,setNutritionEnabled,saveNutritionEntry,removeNutritionEntry,toggleNutritionFavorite} from './storage.js';
 import {parseBackup,backupSummary,maxBackupBytes} from './backup.js';
 import {topics,guide} from './guides.js';
 import {launchOnboarding} from './onboarding.js';
@@ -1025,12 +1025,13 @@ function openWelcomeBackup(session,done,{restoreOnly=false}={}){
  if(route!=='Welcome'||welcomeSession!==session)return;
  const active=()=>sheet.open&&route==='Welcome'&&welcomeSession===session;
  const alternate=()=>add(node('div',null,'stack'),
+  primary('Continue setup without Google',()=>sheet.close()),
   button('Look for a partner connection backup',()=>openWelcomePartnerBackups(session)),
   button('Import a downloaded Loom backup (JSON)',()=>importBackup()));
  const panel=createCloudBackupSettings({walkthrough:true,restoreOnly,onSaved:()=>done?.('Encrypted backup saved.'),active,onNoBackup:restoreOnly?alternate:undefined,
-  getJournal:read,saveLocalBackup:exportBackup,
+  getJournal:read,
   restoreJournal:async(choice,ensureActive)=>{
-   data=await restore(choice,ensureActive);await dismissWelcomeTour().catch(()=>{});
+   data=await restoreCloud(choice,ensureActive);
    selected=today();reconcileReminder();if(sheet.open)sheet.close();welcomeBack=()=>{};
    page('Today');checkUpdates();toast('Encrypted backup restored');
   }});
@@ -1147,7 +1148,7 @@ function showSettings(){
  if(!demo){
   const backup=createCloudBackupSettings({
   getJournal:read,
-  restoreJournal:async choice=>{data=await restore(choice);selected=today();reconcileReminder();page('Today');checkUpdates();toast('Encrypted backup restored')},
+  restoreJournal:async (choice,ensureActive)=>{data=await restoreCloud(choice,ensureActive);selected=today();reconcileReminder();page('Today');checkUpdates();toast('Encrypted backup restored')},
    saveLocalBackup:exportBackup
   });
   backup.classList.add('panel','settings-section','settings-backup');
@@ -1187,7 +1188,7 @@ function importBackup(recovery=false){
   const preview=add(node('div',null,'stack'));preview.setAttribute('aria-live','polite');
   form.append(node('p','Choose a JSON backup exported by Loom. The file never leaves this device.','muted'));
   let choice=null,reading=0;
-  const show=(raw,error)=>{choice=null;preview.replaceChildren();err.textContent='';try{if(error)throw Error(error);if(raw==null)return;choice=parseBackup(raw);preview.append(node('p',backupSummary(choice)),node('p','Restoring replaces the journal and settings on this device. It does not merge entries.','muted'));if(!recovery&&data)preview.append(button('Save current journal first',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}catch(e){err.textContent=e.message}finally{replace.disabled=!choice}};
+  const show=(raw,error)=>{choice=null;preview.replaceChildren();err.textContent='';try{if(error)throw Error(error);if(raw==null)return;choice=parseBackup(raw);preview.append(node('p',backupSummary(choice)),node('p','Restoring replaces the journal and settings on this device. It does not merge entries.','muted'));if(!recovery&&data&&route==='Settings')preview.append(button('Save current journal first',()=>exportData(JSON.stringify(data,null,2),'loom-journal.json','application/json')))}catch(e){err.textContent=e.message}finally{replace.disabled=!choice}};
   if(onNative()&&window.LoomAndroid.pickBackup){form.append(button('Choose JSON file',()=>{pendingAndroidImport=(raw,error)=>{if(form.isConnected)show(raw,error)};window.LoomAndroid.pickBackup()}));}
   else{form.append(label('Loom backup file',input));input.addEventListener('change',async()=>{const token=++reading;show(null);const file=input.files[0];if(!file)return;try{if(file.size>maxBackupBytes)throw Error('Choose a Loom backup smaller than 16 MB.');const raw=await file.text();if(token===reading&&form.isConnected)show(raw)}catch(e){if(token===reading)show(null,e.message)}})}
   form.append(preview,err);const replace=primary('Replace local journal',async()=>{if(!choice)return;replace.disabled=true;try{await stopAutomaticJournalBackups();const restored=await restore(choice);data=restored;checkUpdates();if(onNative()){window.LoomAndroid.cancel();reconcileReminder();if(data.settings.reminder&&window.LoomAndroid.permission()==='allowed')window.LoomAndroid.schedule(data.settings.reminder)}selected=today();page('Today');toast('Backup restored')}catch(e){err.textContent=e.message;replace.disabled=false}});replace.disabled=true;form.append(replace);form.onsubmit=e=>e.preventDefault();
@@ -1488,7 +1489,7 @@ function render(){if(!data||stopPartnerPreview)return;reconcileHomeWidget('owner
 if(!onNative()&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 function recovery(){main.replaceChildren(title('LOCAL STORAGE','Couldn\'t open your journal.','Loom did not replace or delete your records.'),add(node('div',null,'stack'),primary('Try again',boot),button('Import a saved backup',()=>importBackup(true)),button('Save a recovery copy',async()=>{try{const raw=await recoverRaw();exportData(JSON.stringify(raw,null,2),'loom-recovery.json','application/json')}catch{toast('This device did not allow access to the stored copy.')}})),node('p','A recovery copy can contain unencrypted private records. Keep it somewhere you control.','muted'));}
 window.addEventListener('loom:ai-connection',()=>{if(data&&route==='Settings'&&!sheet.open)render();});
-function boot(){read().then(async x=>{data=x;petUpdates.wake();if(!x.settings.demo)void restoreApprovedAi(prepareGoogleAiAccount);const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!onboardingShown&&data.settings.profile===null&&!data.settings.demo){onboardingShown=true;const pending=await hasPendingWelcomeTour().catch(()=>false);const named=Boolean(M.normalizeMemory(data.settings.memory).name);welcomeSession={editing:false,replay:false,startAtName:!pending};route=pending?'Welcome':askLanding?'Guides':!named?'Welcome':'Setup';}reconcileReminder();queuePartnerDateMarkers();render();memoryRuntime?.poll(true);if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
+function boot(){read().then(async x=>{data=x;petUpdates.wake();if(!x.settings.demo)void restoreApprovedAi(prepareGoogleAiAccount);const askLanding=!onNative()&&new URLSearchParams(location.search).get('ask')==='1';if(askLanding)route='Guides';if(!onboardingShown&&data.settings.profile===null&&!data.settings.demo&&!(await hasCompletedCloudRestore().catch(()=>false))){onboardingShown=true;const pending=await hasPendingWelcomeTour().catch(()=>false);const named=Boolean(M.normalizeMemory(data.settings.memory).name);welcomeSession={editing:false,replay:false,startAtName:!pending};route=pending?'Welcome':askLanding?'Guides':!named?'Welcome':'Setup';}reconcileReminder();queuePartnerDateMarkers();render();memoryRuntime?.poll(true);if(showNightFromLaunch){showNightFromLaunch=false;if(route!=='Setup'&&route!=='Welcome')openNightSounds();}checkUpdates();loadReadings({remote:!onNative()})}).catch(recovery)}
 window.loomBack=()=>{if(closeOpenCouplesQuiz())return true;if(sheet.open){const cancel=new Event('cancel',{cancelable:true});if(sheet.dispatchEvent(cancel))sheet.close();return true}if(route==='Welcome'){welcomeBack();return true}if(route==='Setup'){if(!main.querySelector('.loom-profile-setup[aria-busy=true]'))exitOnboarding();return true}if(route==='GuideReader'){exitGuideReader();return true}if(route==='Ask'){exitLoomChat();return true}if(route==='Checkin'){exitCheckin();return true}if(route==='NightSounds'){backFromNightSounds();return true}if(route==='PartnerMemories'){if(!memoryBack())page('Tools');return true}if(route==='PartnerDates'){if(!partnerDateBack())page('Tools');return true}if(route==='Nutrition'){page(nutritionReturn);return true}if(route==='Store'){page('Tools');return true}if(route!=='Today'){page(['Pills','Patterns','Calendar','History'].includes(route)?'Insights':route==='Partner'?'Settings':route==='Settings'?'Tools':['Messages','Support'].includes(route)?'Guides':'Today');return true}return false};
 function openPartnerPreview(){
  if(stopPartnerPreview)return;

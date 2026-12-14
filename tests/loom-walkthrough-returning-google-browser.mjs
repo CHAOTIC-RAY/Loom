@@ -4,6 +4,7 @@ import {mkdtemp,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {blank} from '../app/model.js';
+import {defaultBackupScope,selectCloudBackup} from '../app/loom-backup-scope.js';
 import {getCode,newShare} from '../app/partner-crypto.js';
 import {encryptCloudBackup} from '../app/loom-cloud-backup.js';
 
@@ -115,7 +116,8 @@ try{
  await checkText('#sheet','No encrypted journal backup');
  assert.deepEqual(await getOps(),['status','signIn','read','signIn','read']);
  for(const copy of ['Make an encrypted backup','Replace cloud backup','Delete cloud backup'])assert.equal(await hasText('#sheet',copy),false);
- await action('#sheet','Back to setup');
+ assert.equal(await hasText('#sheet','Signed in with Google.'),false);
+ await action('#sheet','Continue setup without Google');
  await title('Use Loom together');
  assert.equal(await evaluate('document.querySelector("#sheet").open'),false);
  await action('#main','Continue for myself');
@@ -132,7 +134,7 @@ try{
  assert.equal(await hasText('#sheet','Check again'),false);
  await action('#sheet','Back to setup');
  await action('#main','Continue with Google');
- await checkText('#sheet','Open backup to restore');
+ await checkText('#sheet','Your backup passphrase');
  assert.deepEqual(await getOps(),['status','read','read']);
  assert.equal(await evaluate('import("/storage.js").then(async s=>Object.keys((await s.read()).entries).length)'),0);
 
@@ -149,17 +151,32 @@ try{
  assert.equal(await evaluate('localStorage.getItem("loom-partner-reader-v1")'),null);
  assert.equal(await evaluate('import("/storage.js").then(async s=>Object.keys((await s.read()).entries).length)'),0);
  await enter({signed:true,backup});
- await checkText('#sheet','Open backup to restore');
+ await checkText('#sheet','Your backup passphrase');
  assert.deepEqual(await getOps(),['status','read']);
- await action('#sheet','Open backup to restore');
  await evaluate('(()=>{const input=document.querySelector("#sheet input[type=password]");input.value='+JSON.stringify(pass)+';input.form.requestSubmit()})()');
  await checkText('#sheet','Replace this device’s journal');
  await title('Use Loom together');
  assert.equal(await evaluate('import("/storage.js").then(async s=>({pending:await s.hasPendingWelcomeTour(),entries:Object.keys((await s.read()).entries).length}))').then(x=>x.pending&&x.entries===0),true,'Review cannot alter the journal');
+ assert.equal(await hasText('#sheet','Save current journal first'),false);
  await action('#sheet','Replace this device’s journal');
  await until(()=>evaluate('document.querySelector("#main")?.dataset.page==="Today"'),'Restore did not open Today');
  assert.equal(await evaluate('import("/storage.js").then(async s=>(await s.read()).entries["2026-12-12"].mood)'),'Tender');
  assert.deepEqual(await getOps(),['status','read','read']);
+
+ const scopedBackup=await encryptCloudBackup(selectCloudBackup(journal,defaultBackupScope),pass,account);
+ await enter({backup:scopedBackup});
+ await checkText('#sheet','Continue with Google');
+ await action('#sheet','Continue with Google');
+ await checkText('#sheet','Your backup passphrase');
+ await evaluate('(()=>{const input=document.querySelector("#sheet input[type=password]");input.value='+JSON.stringify(pass)+';input.form.requestSubmit()})()');
+ await checkText('#sheet','Included in this backup: Mood, Cycle');
+ await action('#sheet','Restore selected data');
+ await until(()=>evaluate('document.querySelector("#main")?.dataset.page==="Today"'),'Selective restore did not skip onboarding');
+ assert.equal(await evaluate('import("/storage.js").then(async s=>(await s.read()).settings.profile)'),null);
+ await evaluate('window.fixtureBeforeReload=true');
+ await send('Page.reload');
+ await until(()=>evaluate('!window.fixtureBeforeReload&&document.querySelector("#main")?.dataset.page==="Today"'),'Selective restore reopened onboarding after reload');
+ assert.equal(await evaluate('import("/storage.js").then(async s=>(await s.read()).entries["2026-12-12"].mood)'),'Tender');
 
  await enter({unavailable:true});
  await checkText('#sheet','Continue with Google');

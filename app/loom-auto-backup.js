@@ -5,6 +5,9 @@ const conflict = () => Object.assign(new Error(), {code:'backup/conflict'});
 const inactive = () => Object.assign(new Error(), {code:'backup/inactive'});
 const different = () => Object.assign(new Error(), {code:'backup/different'});
 const lockName = 'loom-private-cloud-backup-v1';
+const digest = async data => Array.from(new Uint8Array(
+  await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(ordered(data)))),
+), b=>b.toString(16).padStart(2,'0')).join('');
 function ordered(value) {
   if (Array.isArray(value)) return value.map(ordered);
   if (value && typeof value === 'object') return Object.fromEntries(
@@ -13,6 +16,7 @@ function ordered(value) {
 }
 
 export function createAutomaticBackup({read, replace, load, encrypt, decrypt,
+  prepare = journal => journal, scopeOf = () => undefined,
   locks = globalThis.navigator?.locks, canRun = () => true, id = () => crypto.randomUUID(), now = Date.now} = {}) {
   const supported = typeof locks?.request === 'function';
   const exclusive = fn => locks.request(lockName, fn);
@@ -23,7 +27,7 @@ export function createAutomaticBackup({read, replace, load, encrypt, decrypt,
     status = message;
     listeners.forEach(listener => listener(message));
   };
-  async function enable({account, key, active, expectedExistingSalt}) {
+  async function enable({account, key, active, expectedExistingSalt, scope}) {
     if (!supported) throw inactive();
     return exclusive(async () => {
       const {config, revision, journal} = await read(true);
@@ -34,23 +38,26 @@ export function createAutomaticBackup({read, replace, load, encrypt, decrypt,
       if (expectedExistingSalt!==undefined && envelope?.salt!==expectedExistingSalt) throw conflict();
       if (envelope) {
         const previous = await decrypt(envelope, key, account);
-        if (JSON.stringify(ordered(previous)) !== JSON.stringify(ordered(journal))) throw different();
+        scope = scopeOf(previous);
+        if (JSON.stringify(ordered(previous)) !== JSON.stringify(ordered(prepare(journal, scope)))) throw different();
       } else {
-        envelope = await encrypt(journal, key, account);
+        envelope = await encrypt(prepare(journal, scope), key, account);
         if (!sameAccount(client, account) || !active()) throw inactive();
         await client.write(undefined, account.uid, null, envelope);
       }
       if (!sameAccount(client, account) || !active()) throw inactive();
+      const selection = scope===undefined ? {} : {scope, snapshotDigest:await digest(prepare(journal,scope))};
+      if (!sameAccount(client, account) || !active()) throw inactive();
       const enabled = await replace(undefined, {
         id:id(), project:account.project, uid:account.uid, key, salt:envelope.salt,
-        revision, confirmedAt:now(), blocked:false
+        revision, confirmedAt:now(), blocked:false, ...selection
       },revision);
       if (!enabled) throw inactive();
       notify('Automatic backups are on. Your encrypted copy is up to date.');
     });
   }
 
-  async function adopt({account,key,envelope,revision,active}) {
+  async function adopt({account,key,envelope,revision,active,scope}) {
     if (!supported) return false;
     return exclusive(async () => {
       const {config,journal,revision:latest}=await read(true);
@@ -58,8 +65,10 @@ export function createAutomaticBackup({read, replace, load, encrypt, decrypt,
       if (config || !journal || latest!==revision || !active() || !sameAccount(client,account)) return false;
       const current=await client.read();
       if (!active() || !sameAccount(client,account) || current?.salt!==envelope.salt || current?.iv!==envelope.iv) return false;
+      const selection=scope===undefined?{}:{scope,snapshotDigest:await digest(prepare(journal,scope))};
+      if (!active() || !sameAccount(client, account)) return false;
       return replace(undefined, {id:id(),project:account.project,uid:account.uid,key,salt:envelope.salt,
-        revision,confirmedAt:now(),blocked:false},revision);
+        revision,confirmedAt:now(),blocked:false,...selection},revision);
     });
   }
 
@@ -78,15 +87,23 @@ export function createAutomaticBackup({read, replace, load, encrypt, decrypt,
         notify('Last automatic backup: ' + new Date(config.confirmedAt).toLocaleString() + '.');
         return;
       }
-      notify('Saving an encrypted backup.');
       try {
-        const envelope = await encrypt(journal, config.key, config);
+        const projected=prepare(journal,config.scope);
+        const snapshotDigest=config.scope===undefined?undefined:await digest(projected);
+        if(snapshotDigest!==undefined&&snapshotDigest===config.snapshotDigest){
+          if(await replace(config,{...config,revision},revision)){
+            notify('Last automatic backup: ' + new Date(config.confirmedAt).toLocaleString() + '.');
+          }else again=true;
+          return;
+        }
+        notify('Saving an encrypted backup.');
+        const envelope = await encrypt(projected, config.key, config);
         const {config:current} = await read(false);
         if (current?.id !== config.id || current?.salt !== config.salt || !sameAccount(client, config) || !canRun()) return;
         const fresh=await read(true);
         if (!fresh.journal || fresh.revision!==revision || fresh.config?.id!==config.id || !canRun()) {again=true;return;}
         await client.write(undefined, config.uid, config.salt, envelope);
-        if (await replace(config, {...config, revision, salt:envelope.salt, confirmedAt:now()})) {
+        if (await replace(config, {...config, revision, salt:envelope.salt, confirmedAt:now(), ...(snapshotDigest===undefined?{}:{snapshotDigest})})) {
           notify('Last automatic backup: ' + new Date(now()).toLocaleString() + '.');
         }
       } catch (error) {
