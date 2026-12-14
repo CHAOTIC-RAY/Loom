@@ -8,7 +8,7 @@ const label={loading:'Checking',ready:'Linked',offline:'Offline',paused:'Sync pa
 const neutral='Ask what would make their day a little easier.';
 const allowedEnergy=new Set(partnerEnergyLevels);
 const newestReceived=rows=>Array.isArray(rows)?rows.find(row=>row?.direction==='received'&&typeof row.id==='string'&&typeof row.createdAt==='number'):null;
-export function buildPartnerToday({day,status='loading',snapshot,rows,ownEnergy,discreet=false,nextDate,memory}={}){
+export function buildPartnerToday({day,status='loading',snapshot,rows,ownEnergy,ownEnergyHint,discreet=false,nextDate,memory}={}){
  const shared=!discreet&&(status==='ready'||status==='preview');
  const fresh=shared&&validDate(day)&&snapshot?.day===day?snapshot:null;
  const insight=partnerDailyInsight(fresh,shared?rows:null,day);
@@ -23,6 +23,7 @@ export function buildPartnerToday({day,status='loading',snapshot,rows,ownEnergy,
  return {
   connection:label[status]||label.loading,copy,eyebrow,
   myEnergy:allowedEnergy.has(ownEnergy)?ownEnergy:null,
+  ownEnergyHint,
   theirEnergy:allowedEnergy.has(fresh?.energy)?fresh.energy:null,
   privateView:discreet||status==='revoked',
   upcoming:shared?nextDate||null:null,
@@ -97,7 +98,7 @@ export function mountPartnerToday({node,add,button,avatar,quiz,actions}){
   sameText(heroTitle,data.privateView?'Take today at your pace':'A little closer today');
   sameText(heroCopy,data.copy);
   context.hidden=!data.eyebrow;sameText(context,data.eyebrow||'');
-  sameText(mine,data.myEnergy||'Not logged');
+  sameText(mine,data.myEnergy||data.ownEnergyHint||'Not logged');
   sameText(theirs,data.theirEnergy||'Not shared');
   other.hidden=data.privateView;
   sameText(edit,data.myEnergy?'Edit mine':'Log mine');

@@ -50,7 +50,7 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
- const owner=(action.startsWith('quiz-')||action.startsWith('pigment-')||action.startsWith('pets-'))?(p.owner||p.access):action==='read'?'':(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
+ const owner=(action.startsWith('quiz-')||action.startsWith('pigment-')||action.startsWith('pets-'))?(p.owner||p.access):action==='read'?'':action==='energy-read'?(p.owner||p.access):(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
  if(window.LoomAndroid){
   ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
@@ -389,7 +389,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const mascot=velvetBudSource;
  let dateDraft=null;
  const energyKey='loom-partner-energy-v1:'+p?.slot;
- let previewEnergy=null,disposed=false;
+ let previewEnergy=null,disposed=false,energyRevision=0,energyWriting=false,ownEnergyRead=null;
+ function cacheOwnEnergy(day,value){
+  try{if(value)localStorage.setItem(energyKey,JSON.stringify({day,energy:value}));else remove(energyKey)}catch{}
+ }
  function readOwnEnergy(){
   if(preview)return previewEnergy;
   try{const saved=JSON.parse(get(energyKey));return saved?.day===stamp()&&partnerEnergyLevels.includes(saved.energy)?saved.energy:null}catch{return null}
@@ -397,6 +400,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const energyDialog=el('dialog',null,'partner-energy-editor');
  energyDialog.setAttribute('aria-labelledby','partner-energy-editor-title');
  document.body.append(energyDialog);
+ function ownEnergyHint(){
+  if(preview||linkEnded)return 'Not logged';
+  if(ownEnergyRead?.day===stamp())return ownEnergyRead.ok?'Not logged':'Sync paused';
+  return navigator.onLine===false||connectionState==='offline'||connectionState==='paused'?'Sync paused':'Checking…';
+ }
  function openEnergy(){
   if(energyDialog.open)return;
   const initial=readOwnEnergy(),form=el('form'),caption=Object.assign(el('h2','Your energy'),{id:'partner-energy-editor-title'});
@@ -419,14 +427,18 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     if(preview)previewEnergy=value;
     else {
      const blob=value?await encryptPartnerEnergy(p,day,value):{};
-     if(disposed||parseCode(get(readerKey))?.slot!==p.slot)throw Error('Your partner link changed.');
+     if(disposed||!stillLinked())throw Error('Your partner link changed.');
+     energyWriting=true;energyRevision++;
      await exchange(value?'energy-write':'energy-clear',{...p,access:await datesAccess(p)},blob);
-     try{if(value)localStorage.setItem(energyKey,JSON.stringify({day,energy:value}));else remove(energyKey)}catch{}
+     if(!disposed&&stillLinked())cacheOwnEnergy(day,value);
      if(value)void personalTools?.stamp();
     }
     energyDialog.close();if(!disposed)render();
    }catch(error){feedback.textContent=error.message}
-   finally{pending=false;for(const control of form.elements)control.disabled=false}
+   finally{
+    if(energyWriting){energyRevision++;energyWriting=false;sharedSync?.wake();}
+    pending=false;for(const control of form.elements)control.disabled=false;
+   }
   }
   form.addEventListener('submit',event=>{event.preventDefault();void commit(new FormData(form).get('partner-energy'))});
   energyDialog.oncancel=event=>{if(pending)event.preventDefault()};
@@ -697,7 +709,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
  }
  const todayModel=()=>buildPartnerToday({day:stamp(),status:connectionState,snapshot,rows:sharedRows,
-  ownEnergy:readOwnEnergy(),discreet:devicePrefs.discreet,nextDate:latestPlan,memory:latestMemory});
+  ownEnergy:readOwnEnergy(),ownEnergyHint:ownEnergyHint(),discreet:devicePrefs.discreet,nextDate:latestPlan,memory:latestMemory});
  function reconcileSharedView(){
   if(!['Today','Insights'].includes(page))return;
   if(page==='Today'&&todayPanel){
@@ -716,21 +728,29 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   reconcileSharedView();
  }
  async function load(){
-  busy=true;const current=++generation;
+  busy=true;const current=++generation,startedEnergy=energyRevision,readDay=stamp();
   try{
    if(!stillLinked())throw Object.assign(Error('This sharing code is no longer active.'),{code:'expired'});
    const z=await exchange('read',p);
    const next=z.snapshot?await decryptUpdate(p,z.snapshot):null;
    if(current!==generation)return;
-   const [markers,plans]=await Promise.allSettled([readSharedMarkers(p,exchange),tracker.read()]);
+   const [markers,plans,own]=await Promise.allSettled([readSharedMarkers(p,exchange),tracker.read(),
+    datesAccess(p).then(async access=>decryptPartnerEnergy(p,(await exchange('energy-read',{...p,access})).energy,readDay))]);
    if(current!==generation)return;
    if(!stillLinked())throw Object.assign(Error('This sharing code is no longer active.'),{code:'expired'});
    for(const item of [markers,plans])if(item.status==='rejected'&&item.reason?.code==='expired')throw item.reason;
+   if(!energyWriting&&startedEnergy===energyRevision&&readDay===stamp()){
+    const ok=own.status==='fulfilled';
+    if(ownEnergyRead?.day!==readDay||ownEnergyRead?.ok!==ok)sharedDirty=true;
+    ownEnergyRead={day:readDay,ok};
+    if(ok&&own.value!==readOwnEnergy()){cacheOwnEnergy(readDay,own.value);sharedDirty=true;}
+   }
    const failed=[markers,plans].find(item=>item.status==='rejected'&&item.reason?.code!=='not-ready');
    applyShared(next,markers.status==='fulfilled'?markers.value:sharedRows,
     plans.status==='fulfilled'?plans.value:plans.reason?.code==='not-ready'?[]:undefined,
     failed?'Some shared updates are temporarily unavailable.':next?.day===stamp()?'':'No current cycle or energy update has been shared.',failed?'paused':'ready');
    if(failed)throw failed.reason;
+   if(own.status==='rejected'&&own.reason?.code==='rate-limited')throw own.reason;
   }catch(error){
    if(current!==generation)return;
    if(error.code==='expired'){linkEnded=true;applyShared(null,null,[],error.message,'revoked')}

@@ -134,7 +134,7 @@ export class PartnerShare {
    if(action.startsWith('/energy-')){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(action==='/energy-read'){
-     if(!same(r.ownerHash,b.ownerHash))return err('not_found',404);
+     if(!same(r.ownerHash,b.ownerHash)&&!same(r.datesHash,b.ownerHash))return err('not_found',404);
      const current=r.partnerEnergy;
      return reply({energy:current?.until>now?{iv:current.iv,ciphertext:current.ciphertext}:null});
     }

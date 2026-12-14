@@ -5,7 +5,7 @@ import {encryptUpdate,newShare,parseCode,getCode} from '../app/partner-crypto.js
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 import {handlePartnerPhotos} from '../server/partner-photos.mjs';
 import {handlePartnerClips} from '../server/partner-clips.mjs';
-import {createPartnerDatesClient,encryptSharedMarkers} from '../app/loom-partner-dates-client.js';
+import {createPartnerDatesClient,datesAccess,encryptPartnerEnergy,encryptSharedMarkers} from '../app/loom-partner-dates-client.js';
 import {createPartnerMemoriesClient} from '../app/loom-partner-memories-client.js';
 import {dateKey,shift} from '../app/model.js';
 
@@ -25,17 +25,20 @@ async function fixture({theme,width,height,discreet=false,ready=true}){
   blockConcurrencyWhile(fn){const result=lock.then(fn);lock=result.catch(()=>{});return result;}});
  const env={LOOM_PARTNER_RATE:{limit:async()=>({success:true})},LOOM_PARTNER_SHARE:{idFromName:k=>k,get:()=>worker}};
  const share=async(action,pair,fields={})=>{
-  const owner=action==='read'?undefined:['dates-read','dates-write'].includes(action)?pair.access:pair.owner;
+  const owner=action==='read'?undefined:['dates-read','dates-write','energy-write','energy-clear'].includes(action)?pair.access:pair.owner;
   const response=await handlePartnerShare(req('/api/partner-share',{action,slot:pair.slot,...(owner?{owner}:{}),...fields}),env);
   const data=await response.json();
   if(!response.ok)throw Object.assign(Error(data.error),{code:response.status===412?'not-ready':data.error});
   return data;
  };
+ const access=await datesAccess(reader);
+ const setPhoneEnergy=async energy=>share(energy?'energy-write':'energy-clear',{...reader,access},energy?await encryptPartnerEnergy(reader,day,energy):{});
  if(ready){
   await share('publish',p,{...await encryptUpdate(p,{v:2,day,cycleDay:2,stage:'period-recorded',energy:'Low'}),protocol:2});
   const dates=createPartnerDatesClient({getPair:()=>p,exchange:share});
   await dates.change(()=>[{id:crypto.randomUUID(),title:'Sunset coffee',day:shift(day,1),kind:'date',note:'private-to-invite-note',time:'18:30',place:'Harbour walk'}]);
   await share('dates-markers-set',p,await encryptSharedMarkers(p,[[day,['period']],[shift(day,12),['ovulationEstimate']]]));
+  await setPhoneEnergy('High');
  }
  const photoId=crypto.randomUUID();
  if(ready){
@@ -57,19 +60,19 @@ async function fixture({theme,width,height,discreet=false,ready=true}){
   const response=await handler(req(path,JSON.parse(request.postData())),env);
   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
  });
- await page.addInitScript(({code,slot,day,theme,discreet})=>{
+ await page.addInitScript(({code,slot,day,theme,discreet,ready})=>{
   localStorage.setItem('loom-partner-reader-v1',code);
   localStorage.setItem('loom-partner-theme',theme);
-  localStorage.setItem('loom-partner-energy-v1:'+slot,JSON.stringify({day,energy:'High'}));
+  if(!ready)localStorage.setItem('loom-partner-energy-v1:'+slot,JSON.stringify({day,energy:'High'}));
   localStorage.setItem('loom-partner-preferences-v1',JSON.stringify({discreet}));
   localStorage.setItem('loom-private-memory-sync:partner:'+slot,'on');
- },{code,slot:p.slot,day,theme,discreet});
+ },{code,slot:p.slot,day,theme,discreet,ready});
  await page.goto(url,{waitUntil:'domcontentloaded'});
- return {page,context};
+ return {page,context,setPhoneEnergy};
 }
 try{
  for(const [theme,width,height] of [['light',390,844],['dark',390,844],['light',320,640],['dark',430,932]]){
-  const {page,context}=await fixture({theme,width,height});
+  const {page,context,setPhoneEnergy}=await fixture({theme,width,height});
   const today=page.locator('.ember-today');
   await today.getByText('Linked',{exact:true}).waitFor();
   await today.getByText('Sunset coffee',{exact:true}).waitFor();
@@ -82,6 +85,15 @@ try{
   assert.equal(await today.getByText('private-to-invite-note').count(),0);
   const quiz=await today.getByRole('button',{name:'Open daily quiz'}).boundingBox();
   assert.ok(quiz.y+quiz.height<height-40,'Quiz above navigation at '+width);
+  if(theme==='light'&&width===390){
+   const energy=()=>today.locator('.ember-energy-row');
+   await setPhoneEnergy('Medium');
+   await today.getByRole('button',{name:'Linked · shared connection'}).click();
+   await energy().getByText('Medium',{exact:true}).waitFor({timeout:16000});
+   await setPhoneEnergy(null);
+   await energy().getByText('Not logged',{exact:true}).waitFor({timeout:16000});
+   assert.match(await energy().innerText(),/You\s+Not logged\s+Partner\s+Low/i);
+  }
   if(shotDir&&width===390){
    await page.screenshot({path:shotDir+'/Loom Partner Today - '+theme+'.png'});
    if(theme==='light'){

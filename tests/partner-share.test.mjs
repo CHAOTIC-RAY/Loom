@@ -128,7 +128,7 @@ test('old publish payloads are rejected, old stored updates are withheld, and re
  assert.equal((await call({...ready,slot:newKey.slot,owner:newKey.owner})).status,404);
 });
 
-test('partner can share and remove an encrypted energy level; only owner reads it',async()=>{
+test('partner can share and remove an encrypted energy level; both linked roles can read the encrypted value',async()=>{
  const {call,objects}=fixture(),p=newShare(),viewer=parseCode(getCode(p)),access=await datesAccess(viewer);
  const {slot,owner}=p,day='2026-12-10';
  const read={action:'energy-read',slot,owner},write={action:'energy-write',slot,owner:access,...await encryptPartnerEnergy(viewer,day,'High')};
@@ -142,7 +142,10 @@ test('partner can share and remove an encrypted energy level; only owner reads i
  assert.equal((await call(write)).status,200);
  const record=objects.get(slot).records.get('share');
  assert.ok(!JSON.stringify(record.partnerEnergy).includes('High'));
- assert.equal((await call({...read,owner:access})).status,404);
+ assert.equal((await call({...read,owner:newShare().owner})).status,404);
+ const readBack=await call({...read,owner:access});
+ assert.equal(readBack.status,200);
+ assert.equal(await decryptPartnerEnergy(viewer,(await readBack.json()).energy,day),'High');
  const packet=(await (await call(read)).json()).energy;
  assert.equal(await decryptPartnerEnergy(p,packet,day),'High');
  assert.equal(await decryptPartnerEnergy(p,packet,'2026-12-11'),null);
@@ -151,6 +154,7 @@ test('partner can share and remove an encrypted energy level; only owner reads i
  assert.equal((await (await call(read)).json()).energy,null);
  assert.equal((await call(write)).status,200);
  assert.equal((await call(clear)).status,200);
+ assert.equal((await (await call({...read,owner:access})).json()).energy,null);
  assert.equal((await (await call(read)).json()).energy,null);
  assert.equal((await call(write)).status,200);
  assert.equal((await call({action:'revoke',slot,owner})).status,200);
