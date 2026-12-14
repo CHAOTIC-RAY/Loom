@@ -45,8 +45,9 @@ async function make(role,width){
 }
 async function tool(page){
  await page.locator('[data-tab=Tools]').click();
- await page.locator('[data-tool=pets]').click();
- await page.getByRole('heading',{name:'Streak Pets',exact:true}).waitFor();
+ await page.locator('[data-tool=home]').click();
+ await page.locator('[data-nest-tab=pets]').click();
+ await page.locator('.loom-home-pets[data-nest-view=pets]').waitFor();
 }
 async function enable(page,role){
  await page.getByRole('button',{name:'Start our shared streak'}).click();
@@ -60,19 +61,19 @@ try{
  await tool(a);await tool(b);assert.equal(requests.length,0);
  for(const [p,theme] of [[a,'light'],[b,'dark']]){
   await p.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
-  await p.getByRole('button',{name:'Pet collection',exact:true}).click();
+  await p.getByRole('button',{name:'Browse the pets',exact:true}).click();
   const collection=p.locator('.loom-pet-view[data-pet-view=collection]');
   await collection.waitFor();
   assert.equal(await collection.locator('.loom-pet-tile').count(),20);
   assert.ok(await collection.evaluate(node=>{
-   const sheet=getComputedStyle(node.closest('dialog')),tile=getComputedStyle(node.querySelector('.loom-pet-tile'));
-   return sheet.backgroundImage.includes('radial-gradient')&&
-    tile.backgroundColor!=='rgb(255, 255, 255)'&&getComputedStyle(node.querySelector('img')).maskImage.includes('radial-gradient');
+   const screen=getComputedStyle(node.closest('.loom-home-pets')),tile=getComputedStyle(node.querySelector('.loom-pet-tile'));
+   return screen.backgroundImage.includes('radial-gradient')&&screen.position==='fixed'&&
+    tile.backgroundColor!=='rgb(255, 255, 255)'&&getComputedStyle(node.querySelector('img')).imageRendering==='pixelated';
   }));
   await p.getByRole('button',{name:'Preview Red Panda'}).click();
   await p.locator('[data-pet-view=preview] .loom-pet-stage').waitFor();
-  await p.getByRole('button',{name:'Habitat',exact:true}).click();
-  assert.ok(await p.locator('.loom-pet-view[data-pet-view=home]').count());
+  await p.evaluate(()=>window.loomBack());await collection.waitFor();
+  await p.evaluate(()=>window.loomBack());await p.locator('.loom-pet-view[data-pet-view=home]').waitFor();
  }
 
  await enable(a,'owner');await enable(b,'partner');
@@ -81,13 +82,17 @@ try{
  await a.getByPlaceholder('Choose a name').fill('Maple');
  await a.getByRole('button',{name:'Adopt',exact:true}).click();
  await a.getByRole('heading',{name:'Maple',exact:true}).waitFor();
+ const pet=a.locator('.loom-pet-portrait');
+ await pet.evaluate(n=>n.decode());
+ const pos=await pet.evaluate(n=>({time:n.getAnimations()[0].currentTime,y:n.getBoundingClientRect().top}));
+ await a.waitForFunction(({time,y})=>{const n=document.querySelector('.loom-pet-portrait');return n.getAnimations()[0]?.currentTime-time>180&&Math.abs(n.getBoundingClientRect().top-y)>1},pos);
  await a.getByRole('button',{name:'Tail wag'}).click();
  await a.locator('.loom-pet-action-frame[src*="dog-trick.webp"]').waitFor();
  await a.waitForFunction(()=>document.querySelector('.loom-pet-action-frame')?.naturalWidth>0);
  const pictureFits=page=>page.locator('.loom-pet-portrait').evaluate(n=>{const a=n.getBoundingClientRect(),b=n.parentElement.getBoundingClientRect();return a.left>=b.left&&a.top>=b.top&&a.right<=b.right&&a.bottom<=b.bottom});
  assert.ok(await pictureFits(a));
  if(process.env.LOOM_PETS_SHOT){await a.waitForTimeout(600);await a.screenshot({path:process.env.LOOM_PETS_SHOT});}
- await a.getByRole('button',{name:'Name & appearance'}).click();
+ await a.getByRole('button',{name:'Customize'}).click();
  await a.getByPlaceholder('Choose a name').fill('Maple Bean');
  await a.locator('.loom-pet-form select').selectOption('poodle');
  await a.getByRole('button',{name:'Save changes'}).click();
@@ -98,7 +103,7 @@ try{
  await b.getByRole('button',{name:'Adopt',exact:true}).click();
  await b.getByRole('heading',{name:'Bean',exact:true}).waitFor();
  assert.ok(!requests.some(body=>body.includes('Maple')||body.includes('Bean')||body.includes('poodle')));
- await b.getByRole('button',{name:'Pet collection',exact:true}).click();
+ await b.getByRole('button',{name:'Collection',exact:true}).click();
  assert.equal(await b.locator('.loom-pet-tile').count(),20);
  assert.equal(await b.locator('html').evaluate(n=>n.scrollWidth),320);
  await b.getByRole('button',{name:'Preview Red Panda'}).click();
@@ -107,7 +112,8 @@ try{
  await b.emulateMedia({reducedMotion:'reduce'});
  await b.getByRole('button',{name:'Settle',exact:true}).click();
  await b.waitForFunction(()=>document.querySelector('.loom-pet-portrait').getAnimations().length===0);
- await b.getByRole('button',{name:'Habitat',exact:true}).click();
+ await b.evaluate(()=>window.loomBack());await b.locator('[data-pet-view=collection]').waitFor();
+ await b.evaluate(()=>window.loomBack());
  await b.getByRole('button',{name:'Stop sharing check-ins'}).click();
  await b.getByRole('button',{name:'Start our shared streak'}).waitFor();
  await a.reload();await tool(a);

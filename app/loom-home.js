@@ -1,7 +1,7 @@
 import {W,H,homeKey,homeThings,homeZones,homeFinishes,finishLabels,finishes,readHome,setHomeEarned,updateFinish,updateTint,homeFinish,addHomeThing,moveHomeThing,removeHomeThing,waterHomeThing,isPlant,snapPoint} from './loom-home-model.js';
 import {paintHome,homeObjectIcon} from './loom-home-paint.js';
 import {loadHomeResidents,homeResidentPixels} from './loom-home-resident-pixels.js';
-import {collectionState,petsById} from './loom-streak-pets-model.js';
+import {collectionState,petsById,petStages,coatNames} from './loom-streak-pets-model.js';
 
 const get=(key,store=globalThis.localStorage)=>{try{return JSON.parse(store.getItem(key))}catch{return null}};
 const write=(key,value,store=globalThis.localStorage)=>{try{store.setItem(key,JSON.stringify(value));return true}catch{return false}};
@@ -66,30 +66,29 @@ export function clearLocalHome(role){
   return true;
  }catch{return false}
 }
-export function mountLoomHome({read,role,readOnly=false}){
+export function mountLoomHome({read,role,readOnly=false,openPet,openPets,openDecor,onStreak}){
  let state=readOnly?readHome(null):load(role),actors=[],loaded=false,closed=false,renderId=0;
- let scene=state.widgetScene,mode='Decor',pending='',focusId='',drag=null,stamp=0;
+ let scene=state.widgetScene,mode='Decor',editing=false,pending='',focusId='',drag=null,stamp=0;
  const history=[],scrollOffsets=new Map();
  const root=make('section','','loom-home');
  const view=canvas();view.className='loom-home-board';view.setAttribute('role','img');
  const overlay=make('span','','loom-home-board-tag'),wrap=push(make('div','','loom-home-board-wrap'),view,overlay);
- const header=push(make('div','','loom-home-topline'),make('span','Your little world','loom-home-kicker'));
+ const decorate=button('Decorate',openDecor,'loom-home-decorate');wrap.append(decorate);
  const labels=make('div','','loom-home-switch');labels.setAttribute('aria-label','Choose a scene');
- const house=button('House',()=>changeScene('house')),garden=button('Garden',()=>changeScene('garden'));
+ const house=button('Room',()=>changeScene('house')),garden=button('Garden',()=>changeScene('garden'));
  labels.append(house,garden);
  const library=make('div','','loom-home-libraries'),tray=make('div','','loom-home-tray');
  const tip=make('p','','loom-home-hint');
  const status=make('p','','loom-home-status');status.setAttribute('role','status');
- const streak=make('p','','loom-home-streak');
  const undo=button('Undo',undoEdit,'quiet loom-home-undo');undo.setAttribute('aria-label','Undo last Home edit');
- header.append(streak);
- const cats=[['Decor','Decor'],['Style','Style'],['Residents','Residents']];
+ const residentsPreview=make('section','','loom-nest-residents');
+ const cats=[['Decor','Furniture'],['Style','Finishes'],['Residents','Residents']];
  for(const [key,name] of cats){
   const tab=button(name,()=>{mode=key;pending='';focusId='';update();},'loom-home-tab');
   tab.dataset.homePanel=key;library.append(tab);
  }
- const bar=push(make('div','','loom-home-bar'),labels,undo);
- root.append(header,bar,wrap,tip,library,tray,status);
+ wrap.append(labels);library.append(undo);
+ root.append(wrap,tip,residentsPreview,library,tray,status);
  function currentProp(){return state[scene]?.find(item=>item.id===focusId)}
  function say(value){status.textContent=value}
  function save(next,notice='Home saved.',remember=true){
@@ -111,14 +110,17 @@ export function mountLoomHome({read,role,readOnly=false}){
  function update(rebuild=true){
   if(closed)return;
   selected(house,scene==='house');selected(garden,scene==='garden');
-  for(const b of library.children)selected(b,b.dataset.homePanel===mode);
+  decorate.hidden=editing||readOnly;view.classList.toggle('is-editing',editing);
+  for(const b of library.querySelectorAll('[data-home-panel]'))selected(b,b.dataset.homePanel===mode);
   undo.disabled=!history.length||readOnly;
-  streak.textContent=loaded?'Best streak · '+state.best+' '+(state.best===1?'day':'days'):'Checking streak…';
+  onStreak?.(loaded?state.best:null);
   const p=currentProp();
-  overlay.textContent=scene==='house'?'The cottage':'The garden';
+  overlay.textContent=scene==='house'?'Living room':'Back garden';
+  tip.hidden=library.hidden=tray.hidden=!editing;residentsPreview.hidden=editing;
   tip.textContent=readOnly?'Preview only. Return to your own profile to make changes.':pending?'Tap the scene to place '+homeThings[pending].name.toLowerCase()+'.':p?'Drag to move '+homeThings[p.kind].name.toLowerCase()+', or use the arrows.':'Tap an item in the scene to move it, or pick something below.';
   view.setAttribute('aria-label',(scene==='house'?'Decorated cottage':'Decorated garden')+' with '+state[scene].length+' decorations. Use the place and move buttons below for keyboard editing.');
-  if(rebuild)renderTray();
+  if(rebuild&&editing)renderTray();
+  if(rebuild&&!editing)renderResidentsPreview();
   schedule();
  }
  function schedule(){
@@ -126,6 +128,7 @@ export function mountLoomHome({read,role,readOnly=false}){
  }
  function render(t){
   renderId=0;if(closed||!root.isConnected)return;
+  if(root.hidden)return;
   const animate=!measure()&&!document.hidden;
   if(animate&&t-stamp<67){schedule();return}
   stamp=t;
@@ -134,9 +137,10 @@ export function mountLoomHome({read,role,readOnly=false}){
  }
  async function updateResidents(){
   const identify=item=>[item.id,item.src,item.pet?.look,item.pet?.stage].join(':');
-  const request=selectedActors(role,state),key=request.map(identify).join('|');
+  const current=()=>readOnly?baseCharacters:selectedActors(role,state);
+  const request=current(),key=request.map(identify).join('|');
   const next=await loadHomeResidents(request);
-  if(closed||key!==selectedActors(role,state).map(identify).join('|'))return;
+  if(closed||key!==current().map(identify).join('|'))return;
   actors=next;schedule();
  }
  function defaultPoint(){
@@ -172,7 +176,7 @@ export function mountLoomHome({read,role,readOnly=false}){
   return hit.sort((a,b)=>a.d-b.d)[0]?.item;
  }
  view.onpointerdown=event=>{
-  if(readOnly||!event.isPrimary||event.button!==0||mode!=='Decor')return;
+  if(!editing||readOnly||!event.isPrimary||event.button!==0||mode!=='Decor')return;
   const p=surfacePoint(event);
   if(pending){place(p.x,p.y);return}
   const item=target(p);
@@ -259,7 +263,7 @@ export function mountLoomHome({read,role,readOnly=false}){
   }
  }
  function residents(){
-  const available=choices(role),shown=selectedActors(role,state).map(a=>a.id);
+  const available=readOnly?baseCharacters:choices(role),shown=readOnly?baseCharacters.map(a=>a.id):selectedActors(role,state).map(a=>a.id);
   tray.append(make('p','Choose up to eight residents to show at once. Every pet you adopt becomes available here.','muted loom-home-residents-note'));
   const row=make('div','','loom-home-residents');
   for(const a of available){
@@ -280,6 +284,25 @@ export function mountLoomHome({read,role,readOnly=false}){
   }
   tray.append(row)
  }
+ function renderResidentsPreview(){
+  const pets=readOnly?[]:owned(role);
+  const heading=push(make('div','','loom-nest-resident-head'),make('h2','At home now'),button(pets.length?pets.length+' '+(pets.length===1?'pet':'pets'):'Meet the pets',openPets));
+  residentsPreview.replaceChildren(heading);
+  if(!pets.length)residentsPreview.append(make('p','Pia and Ember are here. Check in together to welcome your first pet.','loom-home-hint'));
+  for(const pet of pets){
+   const icon=Object.assign(make('canvas'),{width:32,height:32});icon.setAttribute('aria-hidden','true');
+   const b=button('',()=>openPet?.(pet.id),'loom-nest-pet-row');
+   b.append(icon,push(make('span'),make('strong',pet.name),make('small',(coatNames[pet.look]||petsById[pet.id].title)+' · '+petStages[pet.stage])),make('span','View ›','loom-nest-view'));
+   residentsPreview.append(b);
+   void homeResidentPixels({id:pet.id,pet,tint:petsById[pet.id].tint}).then(sprite=>{if(sprite)icon.getContext('2d').drawImage(sprite,0,0)});
+  }
+  const next=Object.entries(homeThings).filter(([,item])=>item.days>state.best).sort((a,b)=>a[1].days-b[1].days)[0];
+  if(next&&!readOnly){const item=next[1],icon=Object.assign(make('canvas'),{width:68,height:55});icon.setAttribute('aria-hidden','true');homeObjectIcon(icon,next[0]);
+   residentsPreview.append(push(button('',()=>{changeScene(item.scene);openDecor?.()},'loom-nest-reward'),icon,push(make('span'),make('strong',item.name),make('small','Unlocks at a '+item.days+'-day best streak')),make('span','Decor ›','loom-nest-view')));
+  }
+ }
+ function petsChanged(e){if(e.detail?.role!==role||closed||readOnly)return;update();void updateResidents()}
+ window.addEventListener('loom:pets-changed',petsChanged);
  function renderTray(){
   if(tray.dataset.view)scrollOffsets.set(tray.dataset.view,[...tray.querySelectorAll('.loom-home-shelf,.loom-home-swatches,.loom-home-residents')].map(el=>el.scrollLeft));
   tray.replaceChildren();tray.dataset.view=scene+':'+mode;
@@ -296,7 +319,8 @@ export function mountLoomHome({read,role,readOnly=false}){
   if(next.best>state.best){state=next;write(homeKey(role),state)}
   update();
  }).catch(()=>{loaded=true;update();say('Could not load your streak. Previously unlocked items are still available.')});
- return {root,stop(){closed=true;drag=null;cancelAnimationFrame(renderId);},back(){
+ return {root,showScene:changeScene,setEditing(value){editing=value;mode='Decor';pending='';focusId='';drag=null;update()},draw(){schedule()},stop(){closed=true;drag=null;cancelAnimationFrame(renderId);window.removeEventListener('loom:pets-changed',petsChanged)},back(){
+  if(!editing)return false;
   if(pending||focusId){pending='';focusId='';update();return true}
   if(mode!=='Decor'){mode='Decor';update();return true}
   return false

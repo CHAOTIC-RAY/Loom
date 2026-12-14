@@ -28,22 +28,3 @@
 .loom-pet-open{margin-top:5px}
 @keyframes loom-pet-breathe{0%,100%{transform:scale(1)}50%{transform:scale(.995,1.013)}}
 @media (prefers-reduced-motion:reduce){.loom-pet-portrait{animation:none}}
-
-#sheet:has(.loom-pet-view:is([data-pet-view=collection],[data-pet-view=preview])){
- --pet-ground:color-mix(in srgb,var(--paper) 67%,var(--rose));
- --pet-card:color-mix(in srgb,var(--paper) 60%,var(--rose));
- background:radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--rose) 74%,var(--paper)),transparent 65%),var(--pet-ground);
-}
-.loom-pet-view[data-pet-view=collection]{gap:12px}
-.loom-pet-view[data-pet-view=collection] .loom-pet-grid{gap:10px}
-.loom-pet-view[data-pet-view=collection] .loom-pet-tile{
- padding:8px 8px 11px;gap:4px;overflow:hidden;background:var(--pet-card);
- border-color:color-mix(in srgb,var(--rule) 75%,transparent);
-}
-.loom-pet-view[data-pet-view=collection] .loom-pet-thumb{
- mask-image:radial-gradient(ellipse 72% 67% at 50% 55%,black 45%,transparent 91%);
-}
-.loom-pet-view[data-pet-view=collection] .loom-pet-tile small{color:var(--quiet);opacity:1}
-.loom-pet-view[data-pet-view=preview] .loom-pet-stage{
- background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--rose) 55%,var(--paper)),var(--pet-ground));
-}

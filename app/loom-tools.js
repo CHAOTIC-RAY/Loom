@@ -1,7 +1,7 @@
 import {floralIcon} from './floral-icons.js';
 import {getNightSoundStatus,subscribeNightSounds} from './loom-night-sounds.js';
 
-export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openMemories,openStore,openSettings,openPetals,openPets,openHome,partner=false}){
+export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openMemories,openStore,openSettings,openPetals,openHome,partner=false}){
  const root=node('div',null,'loom-tools');
  const header=add(node('header',null,'loom-tools-intro'),node('p',partner?'WITH EMBER':'YOUR LOOM','eyebrow'),node('h1','Tools'),node('p',partner?'Tools for you, plus the plans and moments you share.':'A few quiet ways to take care of yourself.','muted'));
  const grid=node('div',null,'loom-tools-grid');
@@ -12,8 +12,7 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
   ['nutrition','nutrition','Calorie tracker','Log food, scan packages and review your nutrition.','Optional food log',openNutrition],
   ...(openDates?[['dates','dates','Partner dates','Plan dates and save milestones together.','Shared date tracker',openDates]]:[]),
   ...(openMemories?[['memories','tool-memories','Memories','Swap little photo moments with your partner.','Partner photos',openMemories]]:[]),
-  ...(openHome?[['home','tool-home','Home','Decorate a cottage and garden for Pia, Ember, and your pets.','House & garden',openHome]]:[]),
-  ...(openPets?[['pets','tool-pets','Streak Pets','Check in together and raise little companions.','Shared streak',openPets]]:[]),
+  ...(openHome?[['home','tool-home','Home & Pets','Decorate your cottage and garden, and care for your streak pets.','The Nest',openHome]]:[]),
   ['store','tool-rewards','Store','Unlock cosmetics and coloring pages with your Petals Streak.','Petal rewards',openStore],
   ...(openPetals?[['petals','today','Petals Streak','Take a moment to check in.','Personal streak',openPetals]]:[]),
   ['settings','tool-preferences','Settings','Appearance, tracking, privacy, and more.','Preferences',openSettings],

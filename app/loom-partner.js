@@ -1,3 +1,4 @@
+import {homePetsHistory} from './loom-home-pets.js';
 import {mountLoomSettings} from './loom-settings.js';
 import {buildPartnerToday,mountPartnerToday,projectPartnerNextDate,projectPartnerRecentMemory} from './loom-partner-today.js';
 import {createPetSync} from './loom-streak-pets-sync.js';
@@ -347,7 +348,17 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const stillLinked=()=>{const current=parseCode(get(readerKey));return current?.slot===p?.slot&&current?.key===p?.key};
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
  let memoryView=null,launchMemoryDestination=null,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
- const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Store','Settings'];
+ const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Store','Settings','HomePets'];
+ let nestRoute=null,nestInitial='habitat',nestBack=()=>false;
+ const openNest=(initial='habitat')=>{
+  if(!personalTools||page==='HomePets')return Boolean(personalTools);
+  if(page==='Journal'&&!canLeaveJournal())return false;
+  const from=page;nestInitial=initial;if(shortcut.open)shortcut.close();personalTools.closeSheet();
+  nestRoute=homePetsHistory(()=>{if(page==='HomePets')switchPage(from,true)});
+  switchPage('HomePets',true);return page==='HomePets';
+ };
+ const openHomeFromWidget=()=>openNest();
+ if(personalTools)window.loomOpenPartnerNest=openHomeFromWidget;
  const oldReduced=document.documentElement.dataset.reduced,oldDir=document.documentElement.dir;
  const devicePrefs={reduced:false,rtl:false,discreet:false};
  if(!preview)try{const saved=JSON.parse(get('loom-partner-preferences-v1')||'{}');for(const key of Object.keys(devicePrefs))devicePrefs[key]=saved?.[key]===true;}catch{}
@@ -372,6 +383,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const switchPage=(name,guarded=false)=>{
   if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
   if(page==='GuideReader'){guideCleanup();guideCleanup=()=>{}}
+  if(page==='HomePets'){nestRoute?.stop();nestRoute=null;}
   personalTools?.closeSheet();page=name;render();sharedSync?.wake();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
  };
  let activeGuide=null,guideCleanup=()=>{};
@@ -553,12 +565,13 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)));
   for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)?'page':'false');
-  floating.hidden=center||['Guides','GuideReader','NightSounds'].includes(page);tabs.hidden=['GuideReader','NightSounds'].includes(page);scheduleScroll();
+  floating.hidden=center||['Guides','GuideReader','NightSounds','HomePets'].includes(page);tabs.hidden=['GuideReader','NightSounds','HomePets'].includes(page);scheduleScroll();
  }
  const onLayoutChange=()=>{paintNav();};
  desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
  window.addEventListener('scroll',scheduleScroll,{passive:true});
  function render(){
+  if(page==='HomePets'&&root.querySelector('.loom-home-pets'))return;
   if(page==='Today'&&root.querySelector('.loom-couples-quiz[open]'))return;
   todayPanel?.destroy();todayPanel=null;
   stopCalendar();stopCalendar=()=>{};backCalendar=()=>false;stopHeroBud();stopHeroBud=()=>{};
@@ -570,10 +583,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   root.classList.toggle('partner-today-view',page==='Today');
   root.classList.toggle('partner-settings-view',page==='Settings'||page==='Tools'&&!personalTools);
   stopFloatBud();stopFloatBud=()=>{};
-  if(!['GuideReader','NightSounds'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
+  if(!['GuideReader','NightSounds','HomePets'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
+  if(personalTools&&page==='HomePets'){const view=personalTools.mountNest(()=>nestRoute?.exit(),nestInitial,devicePrefs.discreet);nestBack=view.back;stopTools=()=>{view.stop();nestBack=()=>false};root.append(view.root);return;}
   if(personalTools&&page==='NightSounds'){const view=personalTools.mountNight(goTools);stopTools=view.stop;root.append(view.root);return;}
   if(personalTools&&page==='Nutrition'){const view=personalTools.mountFood(()=>switchPage(foodReturn),foodTrends);stopTools=view.stop;root.append(view.root);return;}
-  if(personalTools&&page==='Store'){root.append(personalTools.mountStore(goTools,mascot));return;}
+  if(personalTools&&page==='Store'){root.append(personalTools.mountStore(goTools,mascot,()=>openNest('pets')));return;}
   if(preview)root.append(add(el('aside',null,'partner-preview-banner'),
    add(el('div'),el('strong','Partner preview'),el('p','Sample data only. Nothing is shared.','muted')),
    btn('Exit preview',exitPreview)));
@@ -640,7 +654,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   if(page==='Tools'&&personalTools){
    const cards=mountTools({node:el,add,button:btn,partner:true,openMeditation:personalTools.openMeditation,
-    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,openPets:personalTools.openPets,openHome:personalTools.openHome,
+    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:()=>personalTools.openStreak(()=>openNest('pets')),openHome:()=>openNest(),
     openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openStore:()=>switchPage('Store'),
     openSettings:()=>switchPage('Settings')});
    stopTools=cards.stop;root.append(cards.root);return;
@@ -699,7 +713,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    ask:element=>openShortcuts(element,todayModel().askContext),
    energy:openEnergy,mood:openMood,journal:()=>switchPage('Journal'),calendar:()=>switchPage('Insights'),
    sync:()=>linkEnded?switchPage('Settings'):sharedSync?.wake(),
-   home:personalTools?.openHome,
+   home:personalTools?()=>openNest():null,
    date:upcoming=>{
     if(!todayModel().canShare)return;
     if(upcoming?.id)dateInviteId=upcoming.id;
@@ -775,7 +789,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    if(!linkEnded)throw error;
   }finally{if(current===generation)busy=false}
  }
- const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='HomePets'){if(!nestBack())nestRoute?.exit();return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const openMemories=(destination='camera')=>{
   if(!memoryRuntime)return false;
@@ -825,6 +839,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   shortcut.remove();energyDialog.remove();moodDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   memoryView?.stop();stopTodayMemory?.();todayPanel?.destroy();memoryRuntime?.dispose();
   if(window.loomBack===back)window.loomBack=previousBack;
+  nestRoute?.stop();
+  if(window.loomOpenPartnerNest===openHomeFromWidget)delete window.loomOpenPartnerNest;
   if(window.loomOpenDailyInsight===openDailyInsight)window.loomOpenDailyInsight=previousDailyInsight;
   if(window.loomOpenLogReminder===openLogReminder)window.loomOpenLogReminder=previousLogReminder;
   window.removeEventListener('loom:partner-daily-game-played',reconcileLogReminders);

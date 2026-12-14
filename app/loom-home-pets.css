@@ -1,0 +1,99 @@
+/* One app route, not a dialog. Only its body scrolls; the header and views stay reachable. */
+body:has(main[data-page$=HomePets]){overflow:hidden}
+.loom-home-pets{
+ --nest-ground:#faf0ec;--nest-raised:#f1ded9;--nest-ink:#392326;--nest-soft:#6d494e;--nest-rule:#ac70775c;
+ --nest-action:#793b49;--nest-on-action:#fff5f0;--nest-highlight:#e9c0ba;
+ position:fixed;inset:0;z-index:20;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+ color:var(--nest-ink);background:radial-gradient(ellipse at 90% 26%,var(--nest-raised),transparent 61%),var(--nest-ground);
+ --ink:var(--nest-ink);--paper:var(--nest-ground);--white:var(--nest-raised);--quiet:var(--nest-soft);--rule:var(--nest-rule);--plum:var(--nest-action);--accent:var(--nest-action);
+}
+:root[data-theme=dark] .loom-home-pets{
+ --nest-ground:#241618;--nest-raised:#3d2529;--nest-ink:#fff0e9;--nest-soft:#e4bcb8;--nest-rule:#c48b8177;
+ --nest-action:#f5bcad;--nest-on-action:#351b21;--nest-highlight:#563332;
+}
+:root[data-loom-partner=true][data-theme=dark] .loom-home-pets{--nest-highlight:#613137;--nest-action:#ffb8b7}
+.loom-nest-head,.loom-nest-nav{display:flex;align-items:center;gap:8px;background:var(--nest-ground)}
+.loom-nest-head{
+ position:relative;z-index:1;display:grid;grid-template-columns:1fr auto 1fr;padding:calc(8px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 8px max(18px,env(safe-area-inset-left));
+}
+.loom-nest-head .loom-nest-back{justify-self:start;display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border:1px solid var(--nest-rule);border-radius:14px;color:var(--nest-ink);background:transparent}
+.loom-nest-back svg{width:20px;height:20px}
+.loom-nest-title{font-weight:650;line-height:1.2;text-align:center}
+.loom-nest-streak,.loom-home-board-tag{
+ justify-self:end;white-space:nowrap;border:1px solid var(--nest-rule);border-radius:25px;
+ padding:6px 9px;background:var(--nest-raised);color:var(--nest-ink);font:600 .65rem/1.15 Plex,monospace;
+}
+.loom-nest-body{width:100%;max-width:700px;margin-inline:auto;overflow-y:auto;overscroll-behavior:contain;min-height:0;padding-block-end:14px}
+.loom-nest-intro{padding:9px max(20px,env(safe-area-inset-right)) 15px max(20px,env(safe-area-inset-left))}
+.loom-nest-intro h1{font-size:clamp(2.2rem,10vw,3.25rem);margin-block:4px}
+.loom-nest-intro h1:focus{outline:0}
+.loom-home-pets .eyebrow{color:var(--nest-soft)}
+.loom-nest-subhead{color:var(--nest-soft);font-size:.85rem}
+.loom-home-pets:not([data-nest-view=habitat]) .loom-nest-subhead,.loom-home-pets[data-nest-view=pets]:has(.loom-pet-identity) .loom-nest-intro{display:none}
+.loom-nest-nav{justify-content:center;border-block-start:1px solid var(--nest-rule);padding:6px max(16px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.loom-nest-nav button{display:flex;justify-content:center;align-items:center;min-width:0;flex:1 1 0%;max-width:220px;gap:7px;min-height:48px;font-size:.78rem;border-radius:15px;padding:6px 4px}
+.loom-nest-nav svg{inline-size:18px;block-size:18px;flex:none}
+.loom-nest-nav button[aria-current=page]{background:var(--nest-highlight);color:var(--nest-ink);font-weight:700}
+.loom-home-pets .loom-home-board-wrap{border-radius:0;border:0;box-shadow:none}
+.loom-home-pets .loom-home-board{aspect-ratio:600 / 340}
+.loom-home-pets .loom-home-board.is-editing{touch-action:none;cursor:crosshair}
+.loom-home-pets .loom-home-board-tag{top:10px;left:auto;inset-inline-start:16px;box-shadow:none}
+.loom-home-decorate{
+ position:absolute;top:9px;inset-inline-end:13px;min-height:44px;padding:7px 12px;
+ border-radius:24px;border:1px solid var(--nest-rule);background:var(--nest-ground);color:var(--nest-ink);font-size:.76rem;font-weight:700;
+}
+.loom-home-pets .loom-home-switch{
+ position:absolute;bottom:9px;left:50%;transform:translateX(-50%);padding:3px;background:#312024ed;color:#ffefe9;border:1px solid #dbada192;
+}
+.loom-home-pets .loom-home-switch button{min-height:44px;min-width:66px;color:inherit;background:transparent}
+.loom-home-pets .loom-home-switch [aria-pressed=true]{color:#372025;background:#f7b8a9;font-weight:700}
+.loom-nest-residents{padding:2px max(19px,env(safe-area-inset-right)) 0 max(19px,env(safe-area-inset-left));min-width:0}
+.loom-nest-resident-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:2px}
+.loom-nest-resident-head button{font-size:.8rem;min-height:44px}
+.loom-nest-pet-row,.loom-nest-reward{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;text-align:start;padding:8px 3px;min-height:54px;background:transparent;color:inherit;border:0;border-top:1px solid var(--nest-rule)}
+.loom-nest-pet-row canvas,.loom-nest-reward canvas{width:40px;height:38px;object-fit:contain;border-radius:10px;background:var(--nest-raised)}
+.loom-nest-pet-row canvas{image-rendering:pixelated}
+.loom-nest-pet-row strong,.loom-nest-reward strong,.loom-nest-pet-row small,.loom-nest-reward small{display:block;overflow-wrap:anywhere}
+.loom-nest-pet-row small,.loom-nest-reward small{margin-block-start:2px;font-size:.72rem;color:var(--nest-soft)}
+.loom-nest-view{font-size:.73rem;color:var(--nest-action)}
+.loom-nest-reward{background:var(--nest-raised);border:1px solid var(--nest-rule);border-radius:14px;padding:8px;margin-block-start:8px}
+.loom-nest-reward canvas{background:var(--nest-ground)}
+.loom-home-pets .loom-home>:is(.loom-home-hint,.loom-home-libraries,.loom-home-tray,.loom-home-status){margin-inline:max(17px,env(safe-area-inset-left)) max(17px,env(safe-area-inset-right))}
+.loom-home-pets .loom-home-libraries{align-items:stretch}
+.loom-home-pets .loom-home-undo{min-width:0;padding-inline:8px}
+.loom-home-pets .loom-home-shelf{scrollbar-width:thin}
+.loom-home-pets .loom-home-card{background:var(--nest-raised)}
+.loom-home-pets .loom-home-card canvas{background:var(--nest-ground)}
+.loom-home-pets .loom-streak-pets{padding:8px max(18px,env(safe-area-inset-right)) 10px max(18px,env(safe-area-inset-left))}
+.loom-home-pets .loom-pet-identity{text-align:center}
+.loom-home-pets .loom-pet-identity h3{margin:5px 0;font-size:clamp(2.35rem,9vw,3.3rem);line-height:1.03}
+.loom-home-pets .loom-pet-stage{height:clamp(176px,32dvh,310px);aspect-ratio:auto;background:radial-gradient(ellipse at 50% 57%,var(--nest-highlight),transparent 67%)}
+.loom-home-pets .loom-pet-stage[data-cutout=false] .loom-pet-portrait{mask-image:radial-gradient(ellipse 61% 61% at 50% 53%,black 50%,transparent 95%)}
+.loom-home-pets .loom-pet-stage[data-cutout=true] .loom-pet-portrait{mask-image:none;filter:drop-shadow(0 10px 10px #27101673)}
+.loom-home-pets .loom-pet-portrait{animation:loom-nest-idle 2.85s ease-in-out infinite}
+@keyframes loom-nest-idle{
+ 0%,100%{translate:0 0;rotate:-.8deg;transform:scale(1)}
+ 48%{translate:0 -5px;rotate:1.3deg;transform:scale(.987,1.025)}
+}
+:root[data-reduced=true] .loom-home-pets .loom-pet-portrait{animation:none}
+@media(prefers-reduced-motion:reduce){.loom-home-pets .loom-pet-portrait{animation:none}}
+.loom-home-pets .loom-pet-controls{gap:6px}
+.loom-home-pets .loom-pet-controls button{flex:1 1 auto;min-height:44px;padding-inline:8px;font-size:.81rem;background:var(--nest-raised);border:1px solid var(--nest-rule);color:var(--nest-ink)}
+.loom-home-pets .loom-pet-scene button:first-child,.loom-home-pets button.primary{background:var(--nest-action);color:var(--nest-on-action);border-color:transparent}
+.loom-home-pets .loom-pet-growth{display:grid;gap:4px}
+.loom-pet-growth h4{margin:0;font-size:.93rem}
+.loom-pet-growth progress{width:100%;height:6px;accent-color:var(--nest-action);margin:4px 0}
+.loom-pet-growth small{font-size:.72rem;color:var(--nest-soft)}
+.loom-pet-roster{display:flex;overflow:auto;scroll-snap-type:inline proximity;gap:6px;padding:3px}
+.loom-pet-resident{display:grid;align-items:center;justify-items:center;min-width:66px;max-width:88px;min-height:54px;scroll-snap-align:start;padding:3px 6px;font-size:.7rem;overflow-wrap:anywhere;border:1px solid var(--nest-rule);border-radius:12px;background:var(--nest-raised)}
+.loom-pet-resident .loom-pet-thumb{width:36px;aspect-ratio:1}
+.loom-pet-resident[aria-pressed=true]{border-color:var(--nest-action);background:var(--nest-highlight)}
+.loom-pet-thumb{image-rendering:pixelated}
+.loom-home-pets :is(.loom-pet-grid,.loom-pet-view[data-pet-view=collection] .loom-pet-grid){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:7px}
+.loom-home-pets :is(.loom-pet-tile,.loom-pet-view[data-pet-view=collection] .loom-pet-tile){display:grid;grid-template-columns:45px minmax(0,1fr);gap:2px 6px;align-items:center;min-height:56px;padding:6px;background:var(--nest-raised);border-color:var(--nest-rule)}
+.loom-home-pets .loom-pet-tile :is(strong,small){padding:0;grid-column:2}
+.loom-home-pets .loom-pet-tile .loom-pet-thumb{grid-row:1/span 2;width:43px;aspect-ratio:1;mask-image:none}
+.loom-pet-garden{border:1px solid var(--nest-rule);background:var(--nest-raised);min-height:44px;text-align:start}
+.loom-home-pets .loom-pet-progress{font-size:.8rem;margin-block-start:2px}
+.loom-home-pets :is(.loom-pet-status,.loom-home-status){color:var(--nest-soft)}
+@media(min-width:701px){.loom-nest-head{padding-inline:max(20px, calc((100vw - 700px)/2))}.loom-home-pets .loom-home-board-wrap{border-radius:18px}}

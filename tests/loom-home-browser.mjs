@@ -31,7 +31,13 @@ async function setup(role,width){
 }
 async function open(p){
  await p.locator('[data-tab=Tools]').click();await p.locator('[data-tool=home]').click();
- await p.getByRole('heading',{name:'Home',exact:true}).waitFor();root=p.locator('#sheet .loom-home');await root.waitFor();
+ const nest=p.locator('.loom-home-pets');root=nest.locator('.loom-home');await root.waitFor();
+ await p.getByRole('heading',{name:'The Nest',exact:true}).waitFor();
+ assert.equal(await p.locator('#sheet').evaluate(n=>n.open),false);
+ assert.equal(await p.locator('[data-tool=pets]').count(),0);
+ assert.equal(await p.locator('#tabs').evaluate(n=>n.hidden),true);
+ const bounds=await nest.boundingBox();
+ assert.deepEqual([bounds.x,bounds.y,bounds.width,bounds.height], [0,0,p.viewportSize().width,p.viewportSize().height]);
 }
 async function read(p,key='owner'){
  return await p.evaluate(role=>JSON.parse(localStorage.getItem('loom-home-v1:'+role)),key);
@@ -45,11 +51,17 @@ try{
  });
  await p.evaluate(()=>window.loomHomeWidgetTrusted());
  await open(p);
- await root.getByText('Best streak · 7 days').waitFor();
+ await p.locator('.loom-nest-streak').getByText('7 days').waitFor();
+ await root.getByRole('button',{name:/Thimble.*View/}).click();
+ await p.getByRole('heading',{name:'Thimble',exact:true}).waitFor();
+ assert.ok(await p.evaluate(()=>window.loomBack()));
+ await p.getByRole('heading',{name:'The Nest',exact:true}).waitFor();
+ if(process.env.HOME_NEST_SHOT)await p.screenshot({path:process.env.HOME_NEST_SHOT});
+ await root.getByRole('button',{name:'Decorate',exact:true}).click();
  assert.equal(await p.locator('html').evaluate(n=>n.scrollWidth),390);
  await root.getByRole('button',{name:'Tile hearth'}).click();
  await root.getByRole('status').getByText('Tile hearth unlocks at a 14-day Petals Streak.').waitFor();
- await root.getByRole('button',{name:'Style',exact:true}).click();
+ await root.getByRole('button',{name:'Finishes',exact:true}).click();
  await root.getByRole('button',{name:'Sage tiles'}).click();
  assert.equal((await read(p)).look.floor,'sage');
  await root.locator('input[type=color]').first().evaluate(n=>{n.value='#b7abc4';n.dispatchEvent(new Event('change',{bubbles:true}))});
@@ -59,7 +71,7 @@ try{
  await root.getByRole('button',{name:'Ember',exact:true}).click();
  assert.deepEqual((await read(p)).residents,['pia','cat']);
  await root.getByRole('button',{name:'Ember',exact:true}).click();
- await root.getByRole('button',{name:'Decor',exact:true}).click();
+ await root.getByRole('button',{name:'Furniture',exact:true}).click();
  await root.getByRole('button',{name:'Tea table'}).click();
  await root.getByRole('button',{name:'Place Tea table',exact:true}).click();
  let table=(await read(p)).house.find(x=>x.kind==='table');
@@ -86,7 +98,7 @@ try{
  assert.deepEqual(dims,[600,340]);
  if(process.env.HOME_WIDGET_SHOT)await writeFile(process.env.HOME_WIDGET_SHOT,Buffer.from(img.split(',')[1],'base64'));
  if(process.env.HOME_GARDEN_SHOT)await p.screenshot({path:process.env.HOME_GARDEN_SHOT});
- await root.getByRole('button',{name:'House',exact:true}).click();
+ await root.getByRole('button',{name:'Room',exact:true}).click();
  if(process.env.HOME_HOUSE_SHOT)await p.screenshot({path:process.env.HOME_HOUSE_SHOT});
  await p.reload();
  await p.locator('[data-tab=Tools]').waitFor();
@@ -94,13 +106,18 @@ try{
  await root.waitFor();
  assert.equal((await read(p)).paint.floor,'#b7abc4');
  assert.ok((await read(p)).garden.some(q=>q.kind==='pond'));
+ assert.equal(await p.evaluate(()=>window.loomBack()),true);
+ await p.locator('#main[data-page=Tools]').waitFor();
  const q=await setup('partner',320);await open(q);
+ await root.getByRole('button',{name:'Decorate',exact:true}).click();
  assert.equal(await q.locator('html').evaluate(n=>n.scrollWidth),320);
  await root.getByRole('button',{name:'Lily pond'}).count().then(n=>assert.equal(n,0));
  await root.getByRole('button',{name:'Garden',exact:true}).click();
  await root.getByRole('button',{name:'Lily pond'}).click();
  await root.getByRole('status').getByText('Lily pond unlocks at a 7-day Petals Streak.').waitFor();
- assert.equal(await read(q),null);
+ assert.equal((await read(q,'partner')).garden.some(item=>item.kind==='pond'),false);
+ await q.evaluate(()=>history.back());
+ await q.locator('#main[data-page=PartnerTools]').waitFor();
  if(process.env.HOME_WIDGET_DEFAULT){
   const photo=await q.evaluate(async()=>{
    const [{paintHome},{loadHomeResidents},{readHome}]=await Promise.all([import('/loom-home-paint.js'),import('/loom-home-resident-pixels.js'),import('/loom-home-model.js')]);

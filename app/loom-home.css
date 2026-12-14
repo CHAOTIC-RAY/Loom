@@ -1,24 +1,12 @@
-#sheet.loom-home-sheet{
- width:min(100%,760px);max-width:100%;height:100dvh;max-height:100dvh;margin:auto;
- border:0;border-radius:0;padding:calc(16px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
- gap:12px;align-content:start;
-}
-@media(min-width:810px){#sheet.loom-home-sheet{height:min(94dvh,930px);border-radius:28px;border:1px solid var(--rule);padding-inline:22px}}
-.loom-home-sheet .sheet-head>div{min-width:0}
-.loom-home-sheet .sheet-head h2{font-size:clamp(1.6rem,6vw,2.2rem);letter-spacing:-.06em;margin:0}
-.loom-home-sheet .sheet-head .close{flex:none}
 .loom-home{display:grid;gap:9px;min-width:0;container-type:inline-size}
-.loom-home-topline,.loom-home-bar,.loom-home-place{display:flex;align-items:center;justify-content:space-between;gap:7px}
-.loom-home-topline{min-height:20px;flex-wrap:wrap}
-.loom-home-kicker{font-size:.84rem;font-weight:700;letter-spacing:.02em}
-.loom-home-streak{margin:0;font-size:.75rem;color:var(--quiet)}
+.loom-home-place{display:flex;align-items:center;justify-content:space-between;gap:7px}
 .loom-home-switch{display:flex;gap:3px;background:color-mix(in srgb,var(--ink) 6%, transparent);border-radius:28px;padding:3px}
 .loom-home-switch button,.loom-home-undo{min-height:44px;padding:8px 15px;border-radius:25px;font-size:.84rem}
 .loom-home-switch button{border:0}
 .loom-home-switch [aria-pressed="true"]{background:var(--plum);color:var(--white,#fff)}
 .loom-home-undo{border:1px solid var(--rule);min-width:65px}
 .loom-home-board-wrap{position:relative;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);border-radius:22px;overflow:hidden;background:#ecd2c1;box-shadow:0 7px 20px #65485813}
-.loom-home-board{display:block;width:100%;height:auto;aspect-ratio:600/340;touch-action:none;cursor:crosshair}
+.loom-home-board{display:block;width:100%;height:auto;aspect-ratio:600/340;touch-action:pan-y}
 .loom-home-board-tag{position:absolute;left:12px;top:10px;padding:5px 9px;border-radius:12px;font-size:.72rem;font-weight:700;color:#684858;background:#fff0dada;letter-spacing:.015em;pointer-events:none;box-shadow:0 2px 7px #5c4a4522}
 .loom-home-hint,.loom-home-status{margin:0;min-height:20px;color:var(--quiet);font-size:.78rem;line-height:1.4}
 .loom-home-status:empty{display:none}

@@ -1,10 +1,13 @@
+import {homeResidentPixels} from './loom-home-resident-pixels.js';
 import {pets,petsById,petStages,coatNames,petArt,petName,adopt,nextReward,rewardChoices,advanceCollection,collectionState,sharedProgress} from './loom-streak-pets-model.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
 
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
 const add=(n,...child)=>{n.append(...child.filter(Boolean));return n};
 const btn=(label,run,cls='quiet')=>Object.assign(el('button',label,cls),{type:'button',onclick:run});
-const art=(pet,cls)=>Object.assign(el('img','',cls),{src:petArt(pet),alt:'',decoding:'async',draggable:false});
+const portrait=pet=>pet.look==='original'&&poseStarters.has(pet.id)?'./assets/streak-pets/'+pet.id+'-pose-1.webp':petArt(pet);
+const art=(pet,cls)=>Object.assign(el('img','',cls),{src:cls==='loom-pet-portrait'?portrait(pet):petArt(pet),alt:'',decoding:'async',draggable:false});
+const pixelThumb=pet=>{const image=Object.assign(el('img','','loom-pet-thumb'),{alt:'',decoding:'async',draggable:false});void homeResidentPixels({id:pet.id,pet,tint:petsById[pet.id].tint}).then(sprite=>{if(sprite)image.src=sprite.toDataURL()}).catch(()=>{});return image;};
 const defaultPet=id=>({id,stage:0,look:'original'});
 const reduced=()=>document.documentElement.dataset.reduced==='true'||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const swing=(y=0,r=0,x=0,s=1)=>({transform:'translate('+x+'px,'+y+'px) rotate('+r+'deg) scale('+s+','+(2-s)+')'});
@@ -34,7 +37,7 @@ const durations={turtle:1450,bear:1260,fawn:1120,squirrel:730,bunny:750,frog:860
 const opts={duration:900,easing:'ease-in-out'};
 const poseStarters=new Set(['cat','duck','cockatiel']);
 function showMotion(stage,picture,pet,name){
- stage.getAnimations({subtree:true}).filter(a=>a.effect?.target!==stage&&a.animationName!=='loom-pet-breathe').forEach(a=>a.cancel());
+ stage.getAnimations({subtree:true}).filter(a=>a.effect?.target!==stage&&!a.animationName).forEach(a=>a.cancel());
  stage.querySelectorAll('.loom-pet-action-frame,.loom-pet-hearts').forEach(n=>n.remove());
  if(reduced())return;
  const ms=durations[pet.id]||900;
@@ -95,18 +98,19 @@ export function saveSharedPetProgress(role,{own,partner}){
   if(JSON.stringify(next)!==JSON.stringify(record.collection))localStorage.setItem(key,JSON.stringify({collection:next}));
  }catch{}
 }
-export function mountStreakPets({remote,read,role}){
+export function mountStreakPets({remote,read,role,readOnly=false,openHabitat}){
  const root=el('section','','loom-streak-pets');
- const nav=el('div','','loom-pet-tabs'),view=el('div','','loom-pet-view');
+ const view=el('div','','loom-pet-view');
  const status=el('p','','loom-pet-status muted');status.setAttribute('role','status');
  let tab='home',fresh=null,failed=false,editing=false,choice=null,stopped=false,connected=false,sync=null,state=collectionState(null);
  function storage(action,value){
   try{return action==='set'?(localStorage.setItem(settingsKey(remote?.role||role),JSON.stringify(value)),true):JSON.parse(localStorage.getItem(settingsKey(remote?.role||role)))}catch{return action==='set'?false:null}
  }
- function record(){return storage('get')||{}}
+ function record(){return readOnly?{}:storage('get')||{}}
  function save(value){return storage('set',value)}
  function current(){return remote?.enabled()===true}
  function update(next){
+  if(readOnly)return false;
   if(!save({collection:next})){status.textContent='This device could not save your pet. Free up storage and try again.';return false}
   state=next;window.dispatchEvent(new CustomEvent('loom:pets-changed',{detail:{role}}));return true;
  }
@@ -114,46 +118,64 @@ export function mountStreakPets({remote,read,role}){
   tab=page;editing=false;choice=null;render();
   view.querySelector('h3')?.focus({preventScroll:true});
  }
- const home=btn('Habitat',()=>mode('home')),collection=btn('Pet collection',()=>mode('collection'));
- nav.append(home,collection);root.append(nav,view,status);
+ root.append(view,status);
+ function flowerProgress(p){
+  const days=p.born?state.shared.filter(day=>day>p.born).length:0;
+  const target=p.stage===0?7:21;
+  return add(el('div','','loom-pet-growth'),el('h4',p.stage===2?'Fully grown':'Growing together'),
+   Object.assign(el('progress'),{max:target,value:Math.min(days,target),'ariaLabel':'Pet growth'}),
+   el('small',days+' growth '+(days===1?'day':'days')+(p.stage===2?'':' · Next stage at '+target)));
+ }
+ function selectPet(id){if(state.owned.some(p=>p.id===id)&&state.active!==id)update({...state,active:id});mode('home')}
+ function roster(){
+  if(state.owned.length<2)return null;
+  return add(el('div','','loom-pet-roster'),...state.owned.map(p=>{
+   const b=add(btn('',()=>selectPet(p.id),'loom-pet-resident'),pixelThumb(p),el('span',p.name));
+   b.setAttribute('aria-pressed',String(p.id===state.active));return b;
+  }));
+ }
+ function ownedHero(p){
+  const header=add(el('div','','loom-pet-identity'),el('p','YOUR COMPANIONS','eyebrow'),title(p.name),el('p',(coatNames[p.look]||petsById[p.id].title)+' · '+petStages[p.stage],'loom-pet-subtitle muted'));
+  view.append(header,scene(p),flowerProgress(p),roster()||document.createTextNode(''));
+  if(editing){view.append(edit(p));return}
+  view.append(add(el('div','','loom-pet-controls loom-pet-shortcuts'),btn('Customize',()=>{editing=true;render();view.querySelector('input')?.focus()}),btn('Collection',()=>mode('collection'))));
+  if(openHabitat)view.append(btn('Back garden ›',()=>openHabitat('garden'),'quiet loom-pet-garden'));
+ }
+ const title=msg=>Object.assign(el('h3',msg),{tabIndex:-1});
  function render(){
-  home.setAttribute('aria-pressed',String(tab==='home'));collection.setAttribute('aria-pressed',String(tab==='collection'));
   view.dataset.petView=tab;
   view.replaceChildren();
-  const title=msg=>Object.assign(el('h3',msg),{tabIndex:-1});
   if(tab==='collection'){
-   view.append(title('Pet collection'),el('p','Meet the whole collection. Keep checking in together to unlock more friends.','muted'));
+   view.append(btn('‹ Back to pets',()=>mode('home')),title('Pet collection'),el('p','Meet the whole collection. Keep checking in together to unlock more friends.','muted'));
    const grid=el('div','','loom-pet-grid');
    for(const p of pets){
     const own=state.owned.find(a=>a.id===p.id);
-    const tile=btn('',()=>{if(own){update({...state,active:p.id});mode('home')}else{choice=p.id;preview()}},'loom-pet-tile');
-    tile.append(art(own||defaultPet(p.id),'loom-pet-thumb'),el('strong',own?.name||p.title),el('small',own?'In your habitat':p.kind));
+    const tile=btn('',()=>{if(own){selectPet(p.id)}else{choice=p.id;preview()}},'loom-pet-tile');
+    tile.append(pixelThumb(own||defaultPet(p.id)),el('strong',own?.name||p.title),own?el('small','In your habitat'):document.createTextNode(''));
     tile.setAttribute('aria-label',own?'Visit '+own.name:'Preview '+p.title);
     grid.append(tile);
    }
    view.append(grid);return;
   }
   if(!remote){
-   if(state.active){const p=state.owned.find(x=>x.id===state.active);view.append(title(p.name),el('p',petsById[p.id].title+' · '+petStages[p.stage],'muted'),scene(p),editing?edit(p):btn('Name & appearance',()=>{editing=true;render()}));}
+   if(state.active)ownedHero(state.owned.find(x=>x.id===state.active));
    view.append(title('Grow together'),el('p','Link with your partner to earn pets together. You can preview every pet now.','muted'),btn('Browse the pets',()=>mode('collection'),'primary'));return;
   }
   if(!current()){
+   if(state.active)ownedHero(state.owned.find(x=>x.id===state.active));
    view.append(title('Grow together'),el('p','When you both check in on the same day, it counts toward your shared streak. Once you both turn this on, only your check-in dates from today onward are shared. Names and coats stay on this device.','muted'),
-   btn('Start our shared streak',()=>{if(remote.setEnabled()){connected=true;begin();window.dispatchEvent(new Event('loom:pet-share-changed'));render()}else status.textContent='This device could not save your choice.'},'primary'));return;
+   btn('Start our shared streak',()=>{if(remote.setEnabled()){connected=true;begin();window.dispatchEvent(new Event('loom:pet-share-changed'));render()}else status.textContent='This device could not save your choice.'},'primary'));
+   if(!state.active)view.append(btn('Browse the pets',()=>mode('collection')));
+   return;
   }
   const info=el('p',fresh?`${fresh.count} shared ${fresh.count===1?'day':'days'} · Best ${state.best}`:failed?'Could not sync just now. Your pets are safe on this device.':'Waiting for your partner’s check-ins…','loom-pet-progress');
   info.setAttribute('data-shared-days','');
-  view.append(info);
-  if(fresh)view.append(el('p',`Today: ${fresh.ownToday?'you checked in':'you haven’t checked in'} · ${fresh.partnerToday?'partner checked in':'waiting for your partner'}`,'muted loom-pet-today'));
+  const checkIns=add(el('div','','loom-pet-checkins'),info);
+  if(fresh)checkIns.append(el('p',`Today: ${fresh.ownToday?'you checked in':'you haven’t checked in'} · ${fresh.partnerToday?'partner checked in':'waiting for your partner'}`,'muted loom-pet-today'));
   if(!state.owned.length&&!rewardChoices(state).length){
    view.append(title('Meet your first pet'),el('p','Check in on three days in a row together, then choose any starter: cat, duck, puppy or cockatiel.','muted'),btn('Browse the pets',()=>mode('collection'),'primary'));
   }
-  if(state.active){
-   const p=state.owned.find(x=>x.id===state.active);
-   view.append(title(p.name),el('p',petsById[p.id].title+' · '+petStages[p.stage],'loom-pet-subtitle muted'),scene(p));
-   if(editing)view.append(edit(p));
-   else view.append(btn('Name & appearance',()=>{editing=true;render();view.querySelector('input')?.focus()}));
-  }
+  if(state.active)ownedHero(state.owned.find(x=>x.id===state.active));
   const choices=rewardChoices(state);
   if(choices.length){
    view.append(title(state.owned.length?'A new gift is ready':'Choose your first pet'));
@@ -162,13 +184,14 @@ export function mountStreakPets({remote,read,role}){
     const grid=el('div','','loom-pet-grid');
     for(const [i,id] of choices.entries()){
      const p=petsById[id],b=btn('',()=>{choice=id;render();view.querySelector('input')?.focus()},'loom-pet-tile');
-     b.append(art(defaultPet(id),'loom-pet-thumb'),el('strong',p.title),el('small',state.owned.length?'Gift '+(i+1):p.kind));grid.append(b);
+     b.append(pixelThumb(defaultPet(id)),el('strong',p.title),el('small',state.owned.length?'Gift '+(i+1):p.kind));grid.append(b);
     }
     view.append(grid);
    }
   }else if(state.owned.length<pets.length&&state.owned.length){
    view.append(el('p',`Next gift: ${nextReward(state)} shared check-ins in total. Missed days never take pets away.`,'muted loom-pet-next'));
   }
+  view.append(checkIns);
   const disconnect=btn('Stop sharing check-ins',async()=>{
    if(disconnect.disabled||!confirm('Stop sharing check-in dates for Streak Pets? The pets you already adopted stay on this device.'))return;
    disconnect.disabled=true;
@@ -180,7 +203,7 @@ export function mountStreakPets({remote,read,role}){
   const stage=el('div','','loom-pet-stage'),picture=art(p,'loom-pet-portrait');
   stage.style.setProperty('--pet-tone',petsById[p.id].tint);
   stage.style.setProperty('--pet-grow',String([.87,.94,1][p.stage]));
-  stage.append(picture);
+  stage.append(picture);stage.dataset.cutout=String(picture.src.includes('-pose-'));
   const bar=el('div','','loom-pet-controls');
   for(const [name,caption] of [['trick',petsById[p.id].action],['play','Play'],['rest','Settle']]){
    bar.append(btn(caption,()=>{
@@ -200,7 +223,7 @@ export function mountStreakPets({remote,read,role}){
    const option=el('option',coatNames[key]||'Original');option.value=key;select.append(option);
   }
   select.value=p.look;
-  select.onchange=()=>{const image=view.querySelector('.loom-pet-portrait');if(image)image.src=petArt({...p,look:select.value})};
+  select.onchange=()=>{const image=view.querySelector('.loom-pet-portrait');if(image){image.src=portrait({...p,look:select.value});image.parentElement.dataset.cutout=String(image.src.includes('-pose-'))}};
   const form=add(el('form','','loom-pet-form'),f.label,add(el('label','','field'),el('span','Breed, markings & palette'),select));
   const saveButton=Object.assign(el('button','Save changes','primary'),{type:'submit'});
   form.append(add(el('div','','loom-pet-controls'),btn('Cancel',()=>{editing=false;render()}),saveButton));
@@ -252,5 +275,5 @@ export function mountStreakPets({remote,read,role}){
  }
  state=collectionState(record().collection);connected=current();
  render();if(connected)begin();
- return {root,stop(){stopped=true;sync?.stop()}};
+ return {root,selectPet,back(){if(editing||choice){if(tab==='collection')mode('collection');else mode('home');return true}if(tab!=='home'){mode('home');return true}return false},stop(){stopped=true;sync?.stop()}};
 }
