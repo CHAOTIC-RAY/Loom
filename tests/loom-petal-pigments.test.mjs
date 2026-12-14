@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {pigmentDay,pigmentPalette,pigmentResult,scoreBlend,blendColor,validBlend,readPigmentDraft,pigmentSaveKey} from '../app/loom-petal-pigments-model.js';
 import {sealPigmentScore,openPigmentScore} from '../app/loom-petal-pigments-pair.js';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
-import {dailyQuietGame,validDailyScore} from '../app/loom-daily-games-model.js';
+import {dailyQuietGame,validDailyScore,recordDailyGameResult,getDailyGameInsights,dailyGamesHistoryKey,clearDailyGames} from '../app/loom-daily-games-model.js';
 import {datesAccess} from '../app/loom-partner-dates-client.js';
 import {handlePartnerShare,PartnerShare} from '../server/partner-share.mjs';
 const today=Date.parse(pigmentDay()),paintDay=offset=>{
@@ -95,4 +95,29 @@ test('scores are bound to the scheduled game and both result types remain isolat
  await assert.rejects(sealPigmentScore(p,stamp,'owner',goals));
  await assert.rejects(sealPigmentScore(p,stamp,'owner',{game:'pigment',score:5}));
  await assert.rejects(sealPigmentScore(p,day,'owner',{game:game.id,score:17}));
+});
+
+test('Daily Games insights count completed challenges for the current role over the last seven days',()=>{
+ const makeStorage=()=>{
+  const data=new Map();
+  return {data,getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ };
+ const owner=makeStorage(),reader=makeStorage();
+ const now='2026-12-12',older='2026-12-05',mid='2026-12-07',tomorrow='2026-12-13';
+ for(const stamp of [now,mid,older,tomorrow])assert.ok(recordDailyGameResult(dailyQuietGame(stamp),15,{storage:owner}));
+ assert.equal(recordDailyGameResult(dailyQuietGame(now),16,{storage:owner}),false,'replays do not overwrite a first result');
+ assert.equal(recordDailyGameResult(dailyQuietGame(now),-1,{storage:reader}),false);
+ assert.equal(recordDailyGameResult({...dailyQuietGame(now),id:'not-scheduled'},15,{storage:reader}),false);
+ const stats=getDailyGameInsights(now,{storage:owner});
+ assert.equal(stats.completed,2);
+ assert.equal(stats.today.score,15);
+ assert.deepEqual(stats.recent.map(x=>x.day),[now,mid]);
+ assert.equal(getDailyGameInsights(now,{storage:reader}).completed,0);
+ for(const settings of [{discreet:true},{demo:true}])assert.equal(getDailyGameInsights(now,{storage:owner,settings}).completed,0);
+ const disk=owner.data.get(dailyGamesHistoryKey);
+ assert.deepEqual(Object.keys(JSON.parse(disk)[0]).sort(),['day','id','score']);
+ assert.equal(clearDailyGames(owner),true);
+ assert.equal(getDailyGameInsights(now,{storage:owner}).completed,0);
+ owner.setItem(dailyGamesHistoryKey,'corrupt');
+ assert.equal(getDailyGameInsights(now,{storage:owner}).completed,0);
 });

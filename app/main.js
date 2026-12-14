@@ -5,7 +5,8 @@ import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {createConnectedMomentsStore} from './loom-connected-moments.js';
 import {mountPetalStore,applyPetalCosmetics,clearPetalRewards,syncPetalStoreRewards} from './loom-petal-store.js';
 import {mountPetals,mountPetalsShortcut,petalsAllowed} from './loom-petals.js';
-import {dailyQuietGame,clearDailyGames} from './loom-daily-games-model.js';
+import {dailyQuietGame,clearDailyGames,recordDailyGameResult} from './loom-daily-games-model.js';
+import {mountDailyGameCard,refreshDailyGameCards} from './loom-daily-games-ui.js';
 import {clearPigmentGame,pigmentDay} from './loom-petal-pigments-model.js';
 import {clearGameHistory,recordGamePlayed} from './loom-play-history.js';
 import {mountTools} from './loom-tools.js';
@@ -138,17 +139,21 @@ function nightSoundPage(goBack,to){
 }
 function showNightSounds(){const view=nightSoundPage(backFromNightSounds,nightReturn);disposeTools=view.stop;main.append(view.root);}
 let toolOpenSequence=0;
+const openTodayGame=()=>openGames({daily:true});
 async function openGames({coloring=false,partner=null,daily=false}={}){
- const from=route,active=partner?.active??(()=>route===from&&['Tools','Store'].includes(route));
+ const from=route,active=partner?.active??(()=>route===from&&(daily?['Today','Insights']:['Tools','Store']).includes(route));
  const seq=++toolOpenSequence;
  try{
   const [feature,shade,dream]=await Promise.all([import('./loom-quiet-games.js'),import('./loom-shade-game.js'),import('./loom-dream-grove.js')]);
-  const settings=partner?{}:data?.settings;
+  const settings=partner?(partner.settings??{}):data?.settings;
   const petalRewards=petalsAllowed(settings)?syncPetalStoreRewards(await (partner?readPartnerPetals():readPetals()).catch(()=>[]),partner?.storage):null;
   if(seq!==toolOpenSequence||!active()||sheet.open)return;
   const dailyGame=daily?dailyQuietGame(pigmentDay()):null;
-  const {root,stop,back}=feature.mountQuietGames({node,add,button,primary,openColoring:coloring,dailyGame,petalRewards,mountShadeGame:shade?.mountShadeGame,mountDreamGrove:dream?.mountDreamGrove,storage:partner?.storage,savePigments:!settings?.demo&&!settings?.discreet&&!stopPartnerPreview,pigmentPair:!daily||stopPartnerPreview?null:linkedPigmentGame(partner?'partner':'owner',settings),onGamePlayed:game=>recordGamePlayed(game,settings,{storage:partner?.storage})});
-  openSheet('LOOM TOOLS',daily?'Daily Games':'Quiet Games',root);
+  const persistent=!settings?.demo&&!settings?.discreet&&!stopPartnerPreview;
+  const {root,stop,back}=feature.mountQuietGames({node,add,button,primary,openColoring:coloring,dailyGame,petalRewards,mountShadeGame:shade?.mountShadeGame,mountDreamGrove:dream?.mountDreamGrove,storage:partner?.storage,savePigments:persistent,pigmentPair:!daily||!persistent?null:linkedPigmentGame(partner?'partner':'owner',settings),onGamePlayed:game=>recordGamePlayed(game,settings,{storage:partner?.storage}),onDailyComplete:score=>{
+   if(dailyGame&&persistent&&recordDailyGameResult(dailyGame,score,{storage:partner?.storage}))refreshDailyGameCards(main);
+  }});
+  openSheet(daily?'TODAY’S CHALLENGE':'LOOM TOOLS',daily?'Daily Games':'Quiet Games',root);
   const intercept=back?()=>root.isConnected&&back():null;
   sheetBack=intercept;
   const cleanup=e=>{if(e.type==='close'&&sheet.open&&root.isConnected)return;stop?.();if(sheetBack===intercept)sheetBack=null;sheet.removeEventListener('close',cleanup);sheet.removeEventListener('loom:switch-sheet',cleanup)};
@@ -211,8 +216,9 @@ function partnerToolViews(){
  };
  const isActive=()=>document.documentElement.dataset.loomPartner==='true'&&['PartnerTools','PartnerStore'].includes(main.dataset.page);
  const openPartnerGames=(coloring=false)=>openGames({coloring,partner:{storage,active:isActive}});
+ const openPartnerDailyGame=settings=>openGames({daily:true,partner:{storage,settings,active:()=>document.documentElement.dataset.loomPartner==='true'&&['PartnerToday','PartnerInsights'].includes(main.dataset.page)}});
  return {
-  storage,openMeditation,openStreak,openHome:()=>openLoomHome('partner'),openPets:()=>openStreakPets('partner'),openGames:()=>openPartnerGames(),openDailyGames:()=>openGames({daily:true,partner:{storage,active:isActive}}),stamp:()=>checkInPartnerPetal().catch(()=>null),
+  storage,openMeditation,openStreak,openHome:()=>openLoomHome('partner'),openPets:()=>openStreakPets('partner'),openGames:()=>openPartnerGames(),dailyGameCard:(settings,insights=false)=>mountDailyGameCard({node,add,button,settings,storage,insights,open:()=>openPartnerDailyGame(settings)}),stamp:()=>checkInPartnerPetal().catch(()=>null),
   sheetBack:()=>sheet.open&&ownerBackForTool(),
   closeSheet:()=>{if(sheet.open)sheet.close();},
   mountNight:back=>nightSoundPage(back,'Tools'),
@@ -326,7 +332,7 @@ function showPartnerDates(){
 }
 function showTools(){
  const {root:view,stop}=mountTools({node,add,button,openMeditation,
-  openNight:()=>openNightSounds('Tools'),openGames,openDailyGames:()=>openGames({daily:true}),openNutrition:()=>openNutrition('Tools'),openDates:partnerDatesVisible(data.settings)?()=>page('PartnerDates'):null,openMemories:!data.settings.demo?()=>page('PartnerMemories'):null,openStore:()=>page('Store'),openHome:()=>openLoomHome('owner'),openPets:petalsAllowed(data.settings)?()=>openStreakPets('owner'):null,openSettings:()=>page('Settings')});
+  openNight:()=>openNightSounds('Tools'),openGames,openNutrition:()=>openNutrition('Tools'),openDates:partnerDatesVisible(data.settings)?()=>page('PartnerDates'):null,openMemories:!data.settings.demo?()=>page('PartnerMemories'):null,openStore:()=>page('Store'),openHome:()=>openLoomHome('owner'),openPets:petalsAllowed(data.settings)?()=>openStreakPets('owner'):null,openSettings:()=>page('Settings')});
  const companion=mountReadingDock({mount:view,left:null,node,button,openAsk:anchor=>enterLoomChat('guide',{anchor,resume:true}),getAvatar:()=>resolveMascotAppearance(data,selected).src,askId:'tools-ask-loom'});
  companion.classList.add('loom-settings-dock');
  disposeTools=stop;main.append(view);
@@ -529,7 +535,8 @@ function showToday(){
  disposeTools=player.dispose;
  const dailyInsight=renderDailyInsight(ownerDailyInsight(data,now),node,add);
  const quiz=!discreet&&(linkedDailyQuiz('owner',data.settings)||createCouplesQuiz({role:'owner',scope:'device-main',sample:data.settings.demo}));
- add(main,hero,weekPanel,viewing,garden,summary,dailyInsight,petalsShortcut(),nutritionShortcut(),insightsCard,player.root,featuredCard,quiz,more,dock);
+ const dailyGames=mountDailyGameCard({node,add,button,settings:data.settings,open:openTodayGame});
+ add(main,hero,weekPanel,viewing,garden,summary,dailyInsight,petalsShortcut(),nutritionShortcut(),dailyGames,insightsCard,player.root,featuredCard,quiz,more,dock);
  queueCenterSticker();
  if(loomDesktop.matches){
   disposeMascot=mountMascot(stage,()=>mood,()=>data.settings.reduced,{getSkin:()=>skin});
@@ -1430,7 +1437,8 @@ function showInsightsDashboard(sec){
  const streak=petalsShortcut();
  const food=nutritionShortcut(true);
  const energy=ownerEnergyInsights(data.settings,data.entries[today()]?.energy,stop=>{disposeTools=stop});
- if(streak||food||energy)main.querySelector('.insight-bento')?.after(...[energy,streak,food].filter(Boolean));
+ const dailyGames=mountDailyGameCard({node,add,button,settings:data.settings,insights:true,open:openTodayGame});
+ main.querySelector('.insight-bento')?.after(...[energy,streak,food,dailyGames].filter(Boolean));
  mountInsightReader({main,node,add,button,getAvatar:()=>resolveMascotAppearance(data,selected).src,
   openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch,resume:true})});
 }
@@ -1549,7 +1557,7 @@ if(!onNative())watchWebUpdates(toast,{canWatch:()=>Boolean(inPartnerView||(data&
 // Only poll in a visible native Loom window. The bridge enforces the six-hour network interval.
 if(onNative())setInterval(()=>{if(!document.hidden)checkUpdates()},15*60*1000);
 window.addEventListener('pageshow',e=>{if(e.persisted&&!inPartnerView)read().then(x=>{data=x;render()}).catch(()=>{})});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopPartnerPreview)checkUpdates();if(!document.hidden&&!inPartnerView&&!stopPartnerPreview){queuePartnerDateMarkers();if(!sheet.open)read().then(x=>{if(data&&(JSON.stringify(x)!==JSON.stringify(data)||JSON.stringify(x.calendarMarks)!==JSON.stringify(data.calendarMarks))){data=x;render();checkUpdates()}}).catch(()=>{})}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDailyGameCards(main);if(!document.hidden&&!stopPartnerPreview)checkUpdates();if(!document.hidden&&!inPartnerView&&!stopPartnerPreview){queuePartnerDateMarkers();if(!sheet.open)read().then(x=>{if(data&&(JSON.stringify(x)!==JSON.stringify(data)||JSON.stringify(x.calendarMarks)!==JSON.stringify(data.calendarMarks))){data=x;render();checkUpdates()}}).catch(()=>{})}});
 
 if(!inPartnerView){
  partnerMarkerSync=startPartnerForegroundSync(syncPartnerDateMarkers,{canRun:()=>Boolean(data&&!stopPartnerPreview&&['Today','Insights'].includes(route)&&currentPartnerDateScope()&&currentPartnerDateScope()!==expiredPartnerDateScope)});

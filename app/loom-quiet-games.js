@@ -836,7 +836,7 @@ export function mountQuietGames(deps){
     if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
    }};
    const mount=registry[game.id];
-   const activity=dailyGame&&game.id!=='pigment'?mountDailyPuzzle({node,add,storage:deps.storage,challenge:dailyGame,pair:deps.pigmentPair,persistent:deps.savePigments},puzzle=>mount({...gameDeps,puzzle})):mount(gameDeps);
+   const activity=dailyGame&&game.id!=='pigment'?mountDailyPuzzle({node,add,storage:deps.storage,challenge:dailyGame,pair:deps.pigmentPair,persistent:deps.savePigments,onDailyComplete:deps.onDailyComplete},puzzle=>mount({...gameDeps,puzzle})):mount(gameDeps);
    add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note')),headerActions),activity.root||activity.view||activity);
    plays.set(game.id,{view,head,start:activity.start,stop:activity.stop,back:activity.back});
   }

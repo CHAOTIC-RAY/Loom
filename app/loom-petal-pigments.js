@@ -3,7 +3,7 @@ import {mountPigmentTin} from './loom-pigment-tin.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
 
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
-export function mountPetalPigments({node,add,button,primary,storage,onPlay,pigmentPair:pair,savePigments=true,dailyGame=null}){
+export function mountPetalPigments({node,add,button,primary,storage,onPlay,onDailyComplete,pigmentPair:pair,savePigments=true,dailyGame=null}){
  const root=node('section',null,'petal-pigments quiet-games-play');
  const header=node('div',null,'pigment-menu'),target=node('div',null,'pigment-target'),shop=node('div',null,'pigment-shop');
  const tin=mountPigmentTin(node),palette=node('div',null,'pigment-buttons'),actions=node('div',null,'pigment-actions');
@@ -41,6 +41,7 @@ export function mountPetalPigments({node,add,button,primary,storage,onPlay,pigme
   if(r.done.length===3&&pair)r.autoScope=pair.scope;
   if(!recorded){recorded=true;onPlay?.();}
   save();draw();
+  if(r.done.length===3&&dailyGame&&savePigments)onDailyComplete?.(pigmentResult(day,r.done).total);
   (r.done.length===3?results.querySelector('h4'):target.firstElementChild)?.focus({preventScroll:true});
   if(r.done.length===3&&pair){
    const sendingDay=day,mixes=r.done.map(a=>[...a]);
@@ -122,5 +123,6 @@ export function mountPetalPigments({node,add,button,primary,storage,onPlay,pigme
  }
  function stop(){active=false;epoch++;sync?.stop();sync=null;tin.stop();}
  draw();
+ if(daily.done.length===3&&dailyGame&&savePigments)onDailyComplete?.(pigmentResult(day,daily.done).total);
  return {root,start,stop};
 }

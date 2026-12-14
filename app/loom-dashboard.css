@@ -386,3 +386,14 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  }
 }
 @keyframes loom-cycle-art-arrive{from{opacity:.46;transform:translateY(4px) scale(.94)}}
+
+.loom-daily-game-card{display:grid;gap:8px;min-width:0}
+.loom-daily-game-row,.loom-daily-game-head{display:flex;align-items:center;gap:10px;min-width:0}
+.loom-daily-game-row{justify-content:space-between}
+.loom-daily-game-head h2{font-size:1.15rem;margin:0}
+.loom-daily-game-summary{font-size:.82rem;margin:2px 0 0}
+.loom-daily-game-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:11px;background:var(--mist,var(--white));color:var(--quiet)}
+.loom-daily-game-icon svg{width:20px;height:20px}
+.loom-daily-game-open{flex:none;min-height:44px}
+.loom-daily-game-card li>strong{white-space:nowrap}
+@media(max-width:370px){.loom-daily-game-card[data-daily-game-card="insights"] .loom-daily-game-row{align-items:flex-start;flex-direction:column}}

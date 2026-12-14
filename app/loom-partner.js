@@ -617,7 +617,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
     panel('What stays private',el('p','Mood, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
     !devicePrefs.discreet&&renderDailyInsight(partnerDailyInsight(current,current?sharedRows:null,stamp()),el,add));
-   if(personalTools)root.append(personalTools.foodShortcut(()=>openNutrition('Insights'),true));
+   if(personalTools)add(root,personalTools.foodShortcut(()=>openNutrition('Insights'),true),personalTools.dailyGameCard({demo:preview,discreet:devicePrefs.discreet},true));
    if(!preview&&!linkEnded)root.append(btn('Refresh shared updates',()=>sharedSync?.wake()));
    return;
   }
@@ -632,7 +632,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   if(page==='Tools'&&personalTools){
    const cards=mountTools({node:el,add,button:btn,partner:true,openMeditation:personalTools.openMeditation,
-    openNight,openGames:personalTools.openGames,openDailyGames:personalTools.openDailyGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,openPets:personalTools.openPets,openHome:personalTools.openHome,
+    openNight,openGames:personalTools.openGames,openNutrition:()=>openNutrition(),openPetals:personalTools.openStreak,openPets:personalTools.openPets,openHome:personalTools.openHome,
     openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openStore:()=>switchPage('Store'),
     openSettings:()=>switchPage('Settings')});
    stopTools=cards.stop;root.append(cards.root);return;
@@ -702,6 +702,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   stopHeroBud=attachBud(heroBud,true);
   todayPanel.update(todayModel());
   if(personalTools){
+   const game=personalTools.dailyGameCard({demo:preview,discreet:devicePrefs.discreet});
+   if(game)todayPanel.root.querySelector('.ember-today-extras')?.before(game);
    const player=mountNightNowPlaying({node:el,add,button:btn,open:openNight});
    todayPanel.root.append(player.root);
    if(!devicePrefs.discreet){const food=personalTools.foodShortcut(()=>openNutrition('Today'));if(food)todayPanel.root.append(food);}

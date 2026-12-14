@@ -19,10 +19,11 @@ test('each visible Tools card has a distinct matching icon and keeps its action'
   const record=[];
   const actionProps=Object.fromEntries(keys.map(key=>['open'+key,()=>record.push(key)]));
   for(const partner of [false,true]){
-   const {root,stop}=mountTools({node,add,button,partner,...actionProps});
+   const {root,stop}=mountTools({node,add,button,partner,...actionProps,openDailyGames:()=>assert.fail("Daily Games is not a Tools action")});
    try{
     const cards=root.children[1].children;
     assert.equal(cards.length,11);
+    assert.ok(cards.every(card=>card.dataset.tool!=='daily'));
     const unique=new Set();
     for(const [i,c] of cards.entries()){
      const art=c.children[0],svg=art.children[0];

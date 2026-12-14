@@ -2,7 +2,7 @@ import {maxDailyMoves,dailyGamesKey,validDailyScore} from './loom-daily-games-mo
 import {pigmentDay} from './loom-petal-pigments-model.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
 
-export function mountDailyPuzzle({node,add,storage,challenge,pair,persistent=true},mount){
+export function mountDailyPuzzle({node,add,storage,challenge,pair,persistent=true,onDailyComplete},mount){
  const {day,id,unit,round}=challenge;
  const key=pair?.role==='partner'?dailyGamesKey+':'+pair.scope:dailyGamesKey;
  const root=node('section',null,'daily-puzzle'),scores=node('div',null,'daily-puzzle-result');
@@ -33,6 +33,7 @@ export function mountDailyPuzzle({node,add,storage,challenge,pair,persistent=tru
  function finish(){
   if(!validDailyScore(challenge,moves.length)||score!==null)return;
   score=moves.length;
+  if(persistent)onDailyComplete?.(score);
   if(restoring){render();return;}
   if(pair?.stillLinked())saved.scope=pair.scope;
   save();render(pair?'Syncing your score…':'Daily game complete.');
