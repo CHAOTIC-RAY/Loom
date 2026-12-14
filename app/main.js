@@ -1544,7 +1544,7 @@ window.loomOpenLogReminder=mask=>{
  if(!current)return true;
  selected=day;page('Today');
  openLogReminderSummary(current,{open:openSheet,node,add,button,
-  mood:()=>{sheet.close();checkin(day,'mood')},period:()=>periodEditor(null,day),games:()=>{sheet.close();openGames({daily:true})}});
+  mood:()=>{sheet.close();checkin(day,'mood')},period:()=>periodEditor(null,day),dismiss:()=>sheet.close(),games:()=>{sheet.close();openGames({daily:true})}});
  return true;
 };
 window.loomOpenPartnerMemories=(destination='camera')=>{

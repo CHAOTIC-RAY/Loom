@@ -7,7 +7,7 @@
 
 Loom is a local-first cycle, pill, and wellness journal for adults. Track what matters to you without making an account. The peony companion helps you check in, and your entries stay on your device unless you choose to back them up or share supported information.
 
-[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.64 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.64) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
+[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.86 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.86) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
 
 From Tools -> Partner dates, open a saved date and select **Make invitation**. Pick a looping pixel scene or your own art, personalize the details, and save locally as a GIF or PNG. Paste a coordinate or full pin link to draw a key-free OpenStreetMap map, with attribution, directly into the invite. Optional notes cover dress code and what to bring. Dates can repeat weekly, monthly, or yearly with no end date.
 
@@ -30,13 +30,15 @@ _Screenshots show example records._
 - **Pill tracking.** Set up a pill pack from details you confirm, mark doses taken or skipped, and optionally set local reminders on Android. Loom does not recommend doses.
 - **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, or play seven quiet games with endless levels, including Ball Sort.
 - **Petal Store.** Earn mascot cosmetics and coloring pages as your Petal Streak grows. No purchases. Earned rewards stay unlocked on this device after a streak ends.
+- **Daily Games.** Play today’s challenge from Today; find recent scores and seven-day activity in Insights. Quiet Games practice stays in Tools.
+- **Android reminders.** Opt in to discreet mood and Daily Games reminders, and eligible period and phase estimates. Ember’s shared-cycle reminders use only what the partner link already shares. Estimates are not confirmations or guidance for contraception.
 - **Make it yours.** Replay the walkthrough, try Black Cherry dark mode, reduce motion, or use Discreet Home to hide sensitive details on Today.
 
 ## Accounts, AI, and backups
 
 - **No login or AI required.** Tracking, the journal, local check-ins, and bundled guides work without either. The web app can reopen offline after its first successful load; external links and cloud features need internet access.
 - **Optional AI.** Loom's core replies run on-device. Supported AI follow-ups use a preset fictional topic rather than raw chat, journal entries, or health records. Add or replace a personal Gemini key in Settings → AI & device. The key stays in memory for the session and supports non-medical follow-ups and generic greetings. Provider terms and charges may apply. Turn AI follow-ups off in Settings any time.
-- **Optional backup.** Google sign-in is available for cloud backup; Loom encrypts the backup on your device before upload. A manual JSON export is separate and **is not encrypted**. Keep it somewhere private. Browser and Android data are separate unless you explicitly transfer or restore it.
+- **Optional backup.** Google sign-in is available for cloud backup; Loom encrypts the backup on your device before upload. A manual JSON export is separate and **is not encrypted**. Keep it somewhere private. In Settings, new encrypted Google backups start with mood and cycle selected; you can choose other supported categories. Restoring a selective backup changes only the included categories. This is backup and restore, not a live journal mirror.
 - **Partner sharing.** Partner Mode has a Velvet Red palette and Velvet Bud, an animated mascot with six expressions that stay on this device. An optional connection can share cycle and energy information. Under Tools, both linked partners can add and edit encrypted date plans and anniversaries while the code is active. Today and Insights mark saved dates; linked partners can also view cycle and sex markers and the matching date-night glow as part of linking, with a one-time confirmation for existing links. Mood, journals and other private logs are excluded.
 
 Loom is for tracking and general information, not diagnosis or medical advice.

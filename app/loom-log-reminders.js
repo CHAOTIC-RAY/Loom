@@ -81,11 +81,12 @@ export function reminderContents(mask,{mood,period,games}={}){
  return result;
 }
 
-export function openLogReminderSummary(mask,{open,node,add,button,...actions}){
+export function openLogReminderSummary(mask,{open,node,add,button,dismiss,...actions}){
  const rows=reminderContents(mask,actions);
  if(!rows.length)return;
  open('REMINDERS','From Loom',...rows.map(([name,text,label,activate])=>add(node('section',null,'stack'),
-  node('h3',name),node('p',text,'muted'),activate&&button(label,activate))),
+  node('h3',name),node('p',text,'muted'),activate&&button(label,activate),
+  label==='Log period'&&dismiss&&button('Not yet',dismiss))),
   mask&(b.before|b.expected|b.follicular|b.ovulation|b.luteal|b.sharedOvulation)
    ?node('p','Calendar estimates are not a guide for contraception.','muted'):null);
 }
