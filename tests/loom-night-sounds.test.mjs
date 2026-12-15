@@ -63,8 +63,12 @@ test('a fully layered mix has headroom, without altering individually chosen vol
  for(const {id} of nightSoundTracks){if(!m.read().selected.has(id))m.toggle(id);m.volume(id,100)}
  await m.play();
  assert.equal(f.sourceCount(),nightSoundTracks.length);
- const summedGain=f.gains.slice(1).reduce((total,voice)=>total+voice.gain.events.at(-1)[1],0);
- assert.ok(summedGain<=1.261,'gain budget stays below the maximum safe combined peak');
+ const worstPeak=f.gains.slice(1).reduce((total,voice,i)=>{
+  const samples=f.sources[i].buffer.getChannelData(0);
+  let peak=0;for(const sample of samples)peak=Math.max(peak,Math.abs(sample));
+  return total+peak*voice.gain.events.at(-1)[1];
+ },0);
+ assert.ok(worstPeak<=.72001,'even coincident maximum samples stay under the gain ceiling');
  assert.ok([...m.read().levels.values()].every(level=>level===100));
  m.stop();
 });
@@ -253,4 +257,51 @@ test('first offline web play can still use the original local synth',async()=>{
  assert.equal(f.sources.length,2);
  assert.equal(f.sources[0].buffer.getChannelData(0).length,12*nightSampleRate);
  assert.equal(f.sources[0].loop,true);
+});
+
+test('a solo has a built-in gain boost without overriding the slider',async()=>{
+ const f=rig(),m=f.mix;
+ m.toggle('window');await m.play();
+ assert.equal(m.read().levels.get('pad'),40);
+ assert.ok(Math.abs(f.gains[1].gain.events.at(-1)[1]-.42*.4*1.6)<1e-6);
+ m.volume('pad',0);assert.equal(f.gains[1].gain.events.at(-1)[1],0);
+ m.stop();
+});
+
+test('replacement keeps the old bed until cold rain is ready and preserves the timer',async()=>{
+ let resolveCanopy;
+ const samples=new Float32Array(30*nightSampleRate).fill(.125);
+ const f=rig(undefined,url=>url.pathname.includes('canopy')?new Promise(resolve=>{resolveCanopy=resolve}):samples),m=f.mix;
+ m.setTimer(15);await m.play();
+ const deadline=m.read().deadline;
+ assert.equal(m.applyMix({selected:['canopy'],levels:{canopy:72}}),true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.sources[0].stops.length,0);
+ assert.equal(f.sources[1].stops.length,0);
+ resolveCanopy(samples);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.sources.length,3);
+ assert.ok(f.sources[0].stops[0]>=10.14);
+ assert.ok(Math.abs(f.gains[3].gain.events.at(-1)[2]-10.14)<.0001);
+ assert.equal(f.created(),1);
+ assert.equal(m.read().deadline,deadline);
+ m.stop();
+});
+
+test('rapid changes ignore a stale mix and preserve a shared layer phase',async()=>{
+ let resolveCanopy;
+ const samples=new Float32Array(30*nightSampleRate).fill(.125);
+ const f=rig(undefined,url=>url.pathname.includes('canopy')?new Promise(resolve=>{resolveCanopy=resolve}):samples),m=f.mix;
+ await m.play();f.context.currentTime=12;
+ m.applyMix({selected:['canopy'],levels:{}});
+ await new Promise(resolve=>setImmediate(resolve));
+ m.applyMix({selected:['pad','waves'],levels:{pad:23}});
+ assert.equal(f.sources.length,3);
+ assert.equal(f.sources[1].stops.length,0);
+ assert.equal(m.timeline().positionsMs.pad,2000);
+ resolveCanopy(samples);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.sources.length,3);
+ assert.deepEqual([...m.read().selected],['pad','waves']);
+ m.stop();
 });

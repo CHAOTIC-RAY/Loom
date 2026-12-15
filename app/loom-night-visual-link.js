@@ -79,6 +79,10 @@ export function bindNightScene(scene,{timelines,readTimeline}){
  document.addEventListener('visibilitychange',sync,{signal});
  motion.addEventListener('change',sync,{signal});
  return {
+  chooseMix(ids){
+   if(state?.playing||state?.starting||state?.paused)return;
+   chosen.splice(0,chosen.length,...ids);
+  },
   choose(id){
    if(state?.playing||state?.starting||state?.paused)return;
    const index=chosen.indexOf(id);

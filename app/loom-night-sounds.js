@@ -1,3 +1,4 @@
+import {createNightPresets,normalizeNightMix,randomNightMix} from './loom-night-presets.js';
 import {createNativeNightMixer} from './loom-native-night-mixer.js';
 import {bindNightScene} from './loom-night-visual-link.js';
 import {joinNightTail,nightThunderTimeline,shapeNightAmbience} from './loom-night-layers.js';
@@ -27,7 +28,7 @@ export const nightSoundTracks=Object.freeze([
  {id:'guitar',name:'Afterglow Guitar',detail:'Soft nylon phrases, no percussion',tone:'music',level:44,pan:.09}
 ]);
 const tracks=nightSoundTracks;
-const sampleRate=nightSampleRate, fadeMs=6000, levelScale=.42, TAU=2*Math.PI;
+const sampleRate=nightSampleRate, fadeMs=6000, levelScale=.42*1.6, TAU=2*Math.PI;
 const timers=[0,15,30,45,60,90];
 
 function random(seed){
@@ -124,8 +125,8 @@ export function createNightMixer({
  now=()=>Date.now(),after=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)
 }={}){
  const selected=new Set(['window','pad']),levels=new Map(tracks.map(x=>[x.id,x.level]));
- const buffers=new Map(),loading=new Map(),voices=new Map(),listeners=new Set();
- let context,master,timer=null,deadline=0,minutes=0,playing=false,paused=false,starting=false,version=0,error='',mixStarted=0;
+ const buffers=new Map(),recordings=new Map(),voices=new Map(),listeners=new Set();
+ let context,master,timer=null,deadline=0,minutes=0,playing=false,paused=false,starting=false,version=0,revision=0,error='',mixStarted=0;
  const read=()=>({playing,paused,starting,error,deadline,minutes,active:selected.size,selected:new Set(selected),levels:new Map(levels)});
  const emit=()=>{for(const fn of listeners)fn();};
  const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
@@ -150,33 +151,61 @@ export function createNightMixer({
   for(const [id,voice] of voices)drop(id,voice,.32);
   paused=false;emit();
  }
- // Budget gain only for enabled tracks with audible volume. Preserve relative volume,
- // and keep plenty of headroom even when someone mixes the entire library at 100%.
- function trackGain(id){
-  let total=0;
-  for(const key of selected)total+=levels.get(key)/100;
-  const headroom=Math.min(1,3/Math.max(1,total));
-  return (levels.get(id)||0)/100*levelScale*headroom;
- }
- function rebalance(seconds){
-  for(const [id,voice] of voices)slide(voice.gain.gain,trackGain(id),seconds);
+ // Bound the mix using the clips' actual amplitudes, not the slider count.
+ // The master protection curve catches any overlap during rapid changes.
+ function rebalance(seconds,ids=[...voices.keys()]){
+  const potential=ids.reduce((sum,id)=>sum+(levels.get(id)||0)/100*levelScale*buffers.get(id).peak,0);
+  const headroom=Math.min(1,.72/Math.max(.72,potential));
+  for(const id of ids)slide(voices.get(id).gain.gain,(levels.get(id)||0)/100*levelScale*headroom,seconds);
  }
  function remember(id,samples){
   const buffer=context.createBuffer(1,samples.length,sampleRate);
   buffer.getChannelData(0).set(samples);
-  const audio={buffer,loopMs:samples.length/sampleRate*1000};
+  let peak=0;for(const sample of samples)peak=Math.max(peak,Math.abs(sample));
+  const audio={buffer,peak,loopMs:samples.length/sampleRate*1000};
   buffers.set(id,audio);return audio;
  }
- function prepare(id){
+ function requestRecording(id){
   const url=loadRecording&&nightRecordingUrl(id);
   if(!url||buffers.has(id))return;
-  if(!loading.has(id)){
-   const pending=Promise.resolve().then(()=>loadRecording(url))
-    .catch(()=>renderNightTrack(id).samples) // A first offline play must still work on the uncached site.
-    .then(samples=>remember(id,samples)).finally(()=>loading.delete(id));
-   loading.set(id,pending);
+  if(!recordings.has(id))recordings.set(id,Promise.resolve().then(()=>loadRecording(url))
+   .catch(()=>renderNightTrack(id).samples));
+  return recordings.get(id);
+ }
+ function warm(){
+  for(const {id} of tracks)requestRecording(id);
+ }
+ function prepare(id){
+  if(buffers.has(id))return;
+  const pending=requestRecording(id);
+  if(!pending){remember(id,renderNightTrack(id).samples);return;}
+  return pending.then(samples=>{
+   if(!buffers.has(id))remember(id,samples);
+   recordings.delete(id);
+  });
+ }
+ function setSources(){
+  for(const [id,voice] of voices)if(!selected.has(id))drop(id,voice,.14);
+  for(const id of selected)attach(id);
+  rebalance(.14);
+ }
+ function refreshSources(){
+  const turn=++revision;
+  if(!playing)return;
+  function fail(){
+   if(turn!==revision||!playing)return;
+   // Keep the current mix if a replacement cannot be decoded.
+   selected.clear();for(const id of voices.keys())selected.add(id);
+   error='Couldn’t open that mix. Try again.';
+   if(!selected.size)halt(error);else emit();
   }
-  return loading.get(id);
+  try{
+   const pending=[...selected].map(prepare).filter(Boolean);
+   if(!pending.length){setSources();return;}
+   void Promise.all(pending).then(()=>{
+    if(turn===revision&&playing)setSources();
+   }).catch(fail);
+  }catch{fail();}
  }
  function attach(id){
   if(voices.has(id))return;
@@ -190,7 +219,7 @@ export function createNightMixer({
   const started=clock();
   voices.set(id,{source,gain,pan,started,loopMs:audio.loopMs});
   source.start(started);
-  slide(gain.gain,trackGain(id),.42);
+
  }
  function schedule(){
   clear();
@@ -230,7 +259,16 @@ export function createNightMixer({
   try{
    if(!context){
     context=makeContext();
-    master=context.createGain();master.gain.setValueAtTime(1,clock());master.connect(context.destination);
+    master=context.createGain();master.gain.setValueAtTime(1,clock());
+    if(context.createWaveShaper){
+     const guard=context.createWaveShaper();
+     // Linear through ordinary peaks, smoothly compresses rare overlapping transients.
+     guard.curve=Float32Array.from({length:4097},(_,i)=>{
+      const x=i/2048-1, magnitude=Math.abs(x);
+      return Math.sign(x)*(magnitude<=.72?magnitude:.72+.22*(1-Math.exp(-(magnitude-.72)/.22)));
+     });
+     master.connect(guard);guard.connect(context.destination);
+    }else master.connect(context.destination);
     context.addEventListener?.('statechange',()=>{if(context.state==='running')restoreClock();});
    }
    await context.resume();
@@ -244,7 +282,7 @@ export function createNightMixer({
    if(wasPaused&&deadline&&deadline<=now()){halt();return;}
    starting=false;paused=false;playing=true;
    if(!wasPaused){mixStarted=clock();deadline=minutes?now()+minutes*60000:0;}
-   for(const id of selected)attach(id);
+   setSources();
    schedule();emit();
   }catch{
    if(attempt===version)halt('Audio couldn’t start. Check your device volume or try again.');
@@ -256,31 +294,22 @@ export function createNightMixer({
   void context.suspend().catch(()=>{if(turn===version&&paused)halt("Couldn't pause audio. Try again.");});
   return true;
  }
+ function changeMix(){
+  error='';
+  if(!selected.size&&(playing||paused||starting)){halt();return;}
+  refreshSources();emit();
+ }
  function toggle(id){
   if(!levels.has(id))return;
-  error='';
-  if(selected.delete(id)){
-   if(voices.has(id))drop(id,voices.get(id));
-   if(!selected.size&&(playing||paused||starting)){halt();return;}
-  }else {
-   selected.add(id);
-   if(playing){
-    const turn=version,onFailure=()=>{
-     if(turn!==version||!selected.delete(id))return;
-     error='Couldn’t open that sound. Try again.';
-     if(!selected.size)halt(error);else {rebalance(.25);emit();}
-    };
-    try{
-     const pending=prepare(id);
-     if(pending)void pending.then(()=>{
-      if(turn===version&&playing&&selected.has(id))attach(id);
-     }).catch(onFailure);
-     else attach(id);
-    }catch{onFailure();}
-   }
-  }
-  if(playing)rebalance(.25);
-  emit();
+  if(!selected.delete(id))selected.add(id);
+  changeMix();
+ }
+ function applyMix(config){
+  const mix=normalizeNightMix(config,tracks);
+  if(!mix)return false;
+  selected.clear();for(const id of mix.selected)selected.add(id);
+  for(const {id} of tracks)levels.set(id,mix.levels[id]);
+  changeMix();return true;
  }
  function volume(id,value){
   if(!levels.has(id)||!Number.isFinite(value))return;
@@ -306,7 +335,7 @@ export function createNightMixer({
    positionsMs[id]=((heard-voice.started)*1000)%voice.loopMs;
   return {positionMs:Math.max(0,(heard-mixStarted)*1000),positionsMs,sampledAt:measured,receivedAt:measured};
  }
- return {read,subscribe,play,pause,stop:()=>halt(),toggle,volume,setTimer,restoreClock,timeline};
+ return {read,subscribe,play,pause,stop:()=>halt(),toggle,volume,applyMix,warm,setTimer,restoreClock,timeline};
 }
 const nativeNight=globalThis.window?.LoomAndroid;
 const hasNativeNight=nativeNight&&['startNightSounds','updateNightSounds','pauseNightSounds','stopNightSounds','nightSoundsState'].every(name=>typeof nativeNight[name]==='function');
@@ -328,6 +357,7 @@ const icons={
  pink:'M3 12c2 0 2-4 4-4s2 8 4 8 2-8 4-8 2 4 6 4M5 20h14',
  strings:'M8 4l9 13m-8-6v5a3 3 0 1 0 3 3V7m7-3 2 3',
  guitar:'M17 4l3 3-7 7c1 2 0 4-2 6a5 5 0 0 1-7-7c2-2 4-3 6-2l7-7Z M9 16h.01',
+ shuffle:'M3 6h3c4 0 5 12 10 12h5m-3-3 3 3-3 3M3 18h3c4 0 5-12 10-12h5m-3-3 3 3-3 3',
  timer:'M12 7v5l3 2M9 2h6m3 3 2 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z',
  thunder:'M6 14a4 4 0 0 1-.2-8 6 6 0 0 1 10.4 1.1A3.5 3.5 0 0 1 18 14m-7.4 1-2.1 3h3.2L10 21m5.2-6-1 1.7h2.4L15 19',
  window:'M8 13c1.8-2.4 3.1-4.2 4-7 1 2.8 2.2 4.6 4 7a4 4 0 1 1-8 0Z M4 11l1-2m14 2 1-2',
@@ -393,10 +423,83 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
  action.classList.add('loom-night-primary');
  const endMix=button('Stop',()=>mixer.stop(),'quiet night-sounds-end');
  endMix.setAttribute('aria-label','Stop mix');
+ const presetStore=createNightPresets(tracks);
+ const lifetime=new AbortController();
+ const notice=node('span',null,'night-sounds-announcement');
+ notice.setAttribute('role','status');
+ function apply(config){
+  sceneLink?.chooseMix(config.selected);
+  return mixer.applyMix(config);
+ }
+ const randomize=button('',()=>{
+  const mix=randomNightMix(tracks,mixer.read().selected);
+  if(!mix||!apply(mix))return;
+  notice.textContent='Random mix: '+mix.selected.map(id=>tracks.find(t=>t.id===id).name).join(', ')+'.';
+ },'quiet night-sounds-shuffle');
+ randomize.setAttribute('aria-label','Randomize mix');
+ randomize.title='Randomize mix';
+ add(randomize,icon('shuffle'),node('span','Randomize','night-sounds-shuffle-label'));
+ const panel=node('section',null,'night-sounds-presets-panel');
+ panel.id='night-sounds-presets-panel';panel.hidden=true;
+ panel.setAttribute('aria-label','Mix presets');
+ const heading=node('h3','Mix presets');
+ const presetMessage=node('p',null,'night-sounds-preset-message');
+ presetMessage.setAttribute('role','status');
+ const presetList=node('ul',null,'night-sounds-preset-list');
+ const presetName=Object.assign(node('input'),{type:'text',placeholder:'Name this mix',maxLength:36,required:true});
+ presetName.setAttribute('aria-label','Preset name');
+ const form=add(node('form',null,'night-sounds-preset-form'),presetName,
+  Object.assign(node('button','Save','primary'),{type:'submit'}));
+ const presets=button('Presets',()=>{
+  if(panel.hidden){
+   refreshPresets();panel.hidden=false;presetMessage.textContent='';
+   presets.setAttribute('aria-expanded','true');presetName.focus({preventScroll:true});
+  }else closePanel(true);
+ },'quiet night-sounds-presets');
+ presets.setAttribute('aria-controls',panel.id);
+ presets.setAttribute('aria-expanded','false');
+ function closePanel(restoreFocus=false){
+  panel.hidden=true;presets.setAttribute('aria-expanded','false');
+  if(restoreFocus)presets.focus({preventScroll:true});
+ }
+ function refreshPresets(){
+  presetList.replaceChildren();
+  const entries=presetStore.list();
+  if(!entries.length)presetList.append(node('li','No saved mixes yet.','night-sounds-preset-empty'));
+  for(const entry of entries){
+   const load=button(entry.name,()=>{
+    if(apply(entry)){closePanel(true);notice.textContent='Loaded '+entry.name+'.';}
+   },'quiet night-sounds-preset-load');
+   load.setAttribute('aria-label','Load '+entry.name);
+   const remove=button('×',()=>{
+    if(!presetStore.remove(entry.name)){presetMessage.textContent='Couldn’t delete this mix.';return;}
+    refreshPresets();presetName.focus({preventScroll:true});presetMessage.textContent='Deleted '+entry.name+'.';
+   },'quiet night-sounds-preset-delete');
+   remove.setAttribute('aria-label','Delete '+entry.name);
+   presetList.append(add(node('li'),load,remove));
+  }
+ }
+ form.addEventListener('submit',event=>{
+  event.preventDefault();
+  const name=presetName.value.trim();
+  const error=presetStore.save(name,mixer.read());
+  presetMessage.textContent=error||'Saved '+name+'.';
+  if(!error){presetName.value='';refreshPresets();}
+ },{signal:lifetime.signal});
+ add(panel,heading,presetList,form,presetMessage);
+ const actions=add(node('div',null,'night-sounds-actions'),action,randomize,presets);
  const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),
-  add(node('div',null,'night-sounds-controls'),floatingControls?null:timerLabel,floatingControls?null:countdown,endMix,floatingControls?null:action),live);
- const controls=floatingControls?add(node('div',null,'night-sounds-dock'),action,
-  add(node('div',null,'night-sounds-dock-timer'),timerLabel,countdown)):null;
+  add(node('div',null,'night-sounds-controls'),floatingControls?null:timerLabel,floatingControls?null:countdown,endMix,
+   floatingControls?null:actions),live,floatingControls?null:panel);
+ const controls=floatingControls?add(node('div',null,'night-sounds-dock'),actions,
+  add(node('div',null,'night-sounds-dock-timer'),timerLabel,countdown),panel,notice):null;
+ if(!floatingControls)consoleBar.append(notice);
+ document.addEventListener('pointerdown',event=>{
+  if(!panel.hidden&&!panel.contains(event.target)&&!presets.contains(event.target))closePanel();
+ },{signal:lifetime.signal});
+ panel.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePanel(true);}
+ },{signal:lifetime.signal});
  function renderTimer({minutes,deadline}){
   const remaining=deadline?showTime(deadline-Date.now()):'';
   countdown.hidden=!remaining;
@@ -438,7 +541,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   },1000);
   if(!state.deadline&&interval){clearInterval(interval);interval=0;}
  };
- function stop(){if(disposed)return;disposed=true;unsubscribe();clearInterval(interval);interval=0;sceneLink?.destroy();}
- unsubscribe=mixer.subscribe(render);render();
+ function stop(){if(disposed)return;disposed=true;lifetime.abort();unsubscribe();clearInterval(interval);interval=0;sceneLink?.destroy();}
+ unsubscribe=mixer.subscribe(render);render();mixer.warm?.();
  return {root,stop,action,controls};
 }

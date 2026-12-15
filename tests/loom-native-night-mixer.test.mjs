@@ -105,3 +105,21 @@ test('native pause and resume remain distinct from Stop and preserve settings an
  assert.equal(mix.timeline().positionMs,9300);assert.deepEqual(raw,current);assert.equal(updates,0);
  mix.stop();assert.equal(phase,'stopped');assert.equal(mix.read().deadline,0);
 });
+
+test('a random or saved configuration updates the native player exactly once and does not reset timer',()=>{
+ const calls=[];
+ let state={playing:true,starting:false,remainingMs:30000};
+ const m=createNativeNightMixer({
+  nightSoundsState:()=>JSON.stringify(state),
+  startNightSounds:()=>assert.fail('an active mix must not restart'),
+  updateNightSounds:(body,reset)=>{const config=JSON.parse(body);calls.push([config,reset]);state={...state,...config};return true}
+ },nightSoundTracks,{repeat:()=>1,now:()=>50});
+ const deadline=m.read().deadline;
+ assert.ok(m.applyMix({selected:['canopy','canopy','keys','not-a-track'],levels:{canopy:71,keys:1000}}));
+ assert.equal(calls.length,1);
+ assert.deepEqual(calls[0][0].selected,['canopy','keys']);
+ assert.equal(calls[0][0].levels.canopy,71);
+ assert.equal(calls[0][0].levels.keys,100);
+ assert.equal(calls[0][1],false);
+ assert.equal(m.read().deadline,deadline);
+});

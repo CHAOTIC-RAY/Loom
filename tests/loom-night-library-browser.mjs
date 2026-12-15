@@ -205,10 +205,35 @@ try{
   assert.equal(await js('(()=>{const t=document.querySelector(".night-sounds-dock select"),r=t.getBoundingClientRect();return r.height>=44&&r.right<=innerWidth&&document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)===t})()'),true);
   assert.equal(await js('(()=>{const b=document.querySelector(".loom-night-primary").getBoundingClientRect();return b.top>=0&&b.bottom<innerHeight&&b.bottom>innerHeight-42&&b.right<=innerWidth&&b.height>=44&&document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2)===document.querySelector(".loom-night-primary")})()'),true);
  }
+ const selectedLevels=()=>js(`Object.fromEntries([...document.querySelectorAll('[data-sound][data-selected="true"]')].map(x=>[x.dataset.sound,+x.querySelector('input').value]))`);
+ const saved=await selectedLevels();
+ await button('Presets');
+ assert.equal(await js(`document.querySelector('.night-sounds-dock .night-sounds-presets').getAttribute('aria-expanded')`),'true');
+ assert.equal(await js(`(()=>{const p=document.querySelector('.night-sounds-presets-panel').getBoundingClientRect();return p.top>=0&&p.left>=0&&p.right<=innerWidth&&p.bottom<=innerHeight})()`),true);
+ await js(`(()=>{const name=document.querySelector('[aria-label="Preset name"]');name.value='Rain Reading';name.form.requestSubmit()})()`);
+ assert.equal(await js(`document.querySelector('.night-sounds-preset-message').textContent`),'Saved Rain Reading.');
+ await photo('Loom - Saved mix presets');
+ await button('Presets');
+ await button('Randomize mix');
+ const shuffled=await selectedLevels();
+ assert.ok(Object.keys(shuffled).length>=2&&Object.keys(shuffled).length<=3);
+ assert.notDeepEqual(shuffled,saved);
+ assert.match(await status(),/^Playing /);
+ await button('Presets');await button('Load Rain Reading');
+ assert.deepEqual(await selectedLevels(),saved);
+ assert.match(await status(),/^Playing /);
  assert.equal(await js('window.loomBack()'),true);await wait(()=>exists('#main[data-page=Today]'));
  await button('Stop Night Sounds');
  await wait(()=>js('document.querySelector(".loom-night-now")?.hidden'));
- console.log('Full-page Night Sounds, offline mix continuity across Back, and Today now-playing and stop controls verified.');
+ await cdp('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ await cdp('Page.reload');await wait(()=>exists('#main[data-page=Today]'));
+ await click('[data-tab=Tools]');await click('[data-tool=night]');await wait(()=>exists('.night-sounds-dock'));
+ await button('Presets');await button('Load Rain Reading');
+ assert.deepEqual(await selectedLevels(),saved,'saved mix survives a full page reload');
+ assert.doesNotMatch(await status(),/^Playing /,'loading a stopped preset does not start audio');
+ await button('Presets');await button('Delete Rain Reading');
+ assert.equal(await js(`document.querySelector('.night-sounds-preset-empty').textContent`),'No saved mixes yet.');
+ console.log('Full-page Night Sounds, offline playback, dock shuffle, saved presets across reload, and Now Playing verified.');
 }finally{
  ws?.close();
  const closed=new Promise(resolve=>chrome.once('exit',resolve));

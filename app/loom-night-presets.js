@@ -1,0 +1,60 @@
+// Private to this browser/device. A preset is a full snapshot of layers and
+// sliders, not a command to start playback or change the current sleep timer.
+const key='loom-night-presets-v1', maxPresets=20, maxName=36;
+export function normalizeNightMix(mix,tracks){
+ if(!Array.isArray(mix?.selected)||!mix.levels||typeof mix.levels!=='object')return null;
+ const defaults=new Map(tracks.map(({id,level})=>[id,level]));
+ const selected=[...new Set(mix.selected.filter(id=>defaults.has(id)))];
+ if(!selected.length)return null;
+ const levels=Object.fromEntries(tracks.map(({id,level})=>{
+  const value=mix.levels instanceof Map?mix.levels.get(id):Object.hasOwn(mix.levels,id)?mix.levels[id]:undefined;
+  return [id,Number.isFinite(value)?Math.max(0,Math.min(100,Math.round(value))):level];
+ }));
+ return {selected,levels};
+}
+
+export function randomNightMix(tracks,previous,random=Math.random){
+ const pick=pool=>pool[Math.floor(random()*pool.length)];
+ const backdrop=tracks.filter(t=>['rain','outside'].includes(t.tone)&&t.id!=='thunder');
+ const music=tracks.filter(t=>t.tone==='music'), steady=tracks.filter(t=>t.tone==='steady');
+ const bed=pick(backdrop.filter(t=>!previous?.has(t.id)))||pick(backdrop);
+ const tune=pick(music.filter(t=>!previous?.has(t.id)))||pick(music);
+ const layers=[bed,tune,random()<.35?pick(steady):null].filter(Boolean);
+ const levels=Object.fromEntries(tracks.map(t=>[t.id,t.level]));
+ for(const t of layers)levels[t.id]=t.level+Math.round((random()-.5)*12)-(t.tone==='steady'?26:0);
+ return normalizeNightMix({selected:layers.map(t=>t.id),levels},tracks);
+}
+
+export function createNightPresets(tracks,storage){
+ if(storage===undefined){try{storage=globalThis.localStorage;}catch{}}
+ let presets=[];
+ try{
+  const items=JSON.parse(storage?.getItem(key)||'[]');
+  if(Array.isArray(items)){
+   const used=new Set();
+   for(const item of items){
+    const name=typeof item?.name==='string'?item.name.trim().slice(0,maxName):'';
+    const mix=normalizeNightMix(item,tracks);
+    if(!name||!mix||used.has(name.toLowerCase()))continue;
+    used.add(name.toLowerCase());presets.push({name,...mix});
+    if(presets.length===maxPresets)break;
+   }
+  }
+ }catch{}
+ function write(next){
+  try{if(!storage)return false;storage.setItem(key,JSON.stringify(next));}catch{return false;}
+  presets=next;return true;
+ }
+ return {
+  list:()=>presets.map(p=>({name:p.name,selected:[...p.selected],levels:{...p.levels}})),
+  save(name,state){
+   name=name.trim().slice(0,maxName);
+   const mix=normalizeNightMix({...state,selected:[...state.selected]},tracks);
+   if(!name||!mix||!mix.selected.some(id=>mix.levels[id]>0))return 'Name an audible mix to save it.';
+   if(presets.length>=maxPresets)return 'You can save up to 20 mixes. Delete one first.';
+   if(presets.some(p=>p.name.toLowerCase()===name.toLowerCase()))return 'That name is already used. Try another.';
+   return write([...presets,{name,...mix}])?'':'Couldn’t save on this device.';
+  },
+  remove:name=>write(presets.filter(p=>p.name!==name))
+ };
+}

@@ -1,3 +1,5 @@
+import {normalizeNightMix} from './loom-night-presets.js';
+
 // Keep the web interface the same, but hand playback and the sleep timer to Android.
 export function createNativeNightMixer(bridge,tracks,{
  now=()=>Date.now(),repeat=(fn,ms)=>setInterval(fn,ms),cancel=timer=>clearInterval(timer)
@@ -80,10 +82,19 @@ export function createNativeNightMixer(bridge,tracks,{
   levels.set(id,Math.max(0,Math.min(100,Math.round(level))));
   dispatch();
  }
+ function applyMix(config){
+  const mix=normalizeNightMix(config,tracks);
+  if(!mix)return false;
+  selected.clear();
+  for(const id of mix.selected)selected.add(id);
+  for(const {id} of tracks)levels.set(id,mix.levels[id]);
+  dispatch();
+  return true;
+ }
  function setTimer(value){
   if(!timers.includes(value))return;
   minutes=value;dispatch(true);
  }
  sync(false);
- return {read,subscribe,play,pause,stop,toggle,volume,setTimer,restoreClock:sync,timeline:()=>timeline};
+ return {read,subscribe,play,pause,stop,toggle,volume,applyMix,setTimer,restoreClock:sync,timeline:()=>timeline};
 }
