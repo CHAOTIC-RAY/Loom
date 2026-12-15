@@ -37,7 +37,7 @@ try{
     'firebase-app.js':`export const initializeApp=()=>({});`,
     'firebase-auth.js':`
      export const inMemoryPersistence={},browserLocalPersistence={durable:true},browserPopupRedirectResolver={};
-     const user={uid:'fixture-user'};
+     const user={uid:'fixture-user',email:'trusted@example.invalid'};
      export class GoogleAuthProvider {setCustomParameters(){}}
      export function initializeAuth(app,{persistence}){
        const keep=persistence?.durable&&sessionStorage.getItem('fixture-remembered');
@@ -74,20 +74,34 @@ try{
  if(!web)await send('Page.addScriptToEvaluateOnNewDocument',{source:`(function mock(){
  window.LoomAndroid={};
  const bridge=new EventTarget();
+ let initialized=false,current=false;
  bridge.postMessage=message=>{
    const {id,op,uid,role,expectedSalt,envelope}=JSON.parse(message);
    let value,code;
    const old=JSON.parse(sessionStorage.getItem('fixture-remote')||'null');
    const count=Number(sessionStorage.getItem('fixture-writes')||0);
    if(op==='status') {
-     if(JSON.parse(message).resumeUid==='fixture-user'&&sessionStorage.getItem('fixture-remembered')) sessionStorage.setItem('fixture-resumed','1');
-     value={project:'loom-fixture',uid:'fixture-user'};
-   } else if(op==='rememberAutomaticSession'&&uid==='fixture-user') {
+     if(!initialized) {
+       initialized=true;
+       const resume=JSON.parse(message).resumeUid==='fixture-user'&&sessionStorage.getItem('fixture-remembered');
+       if(resume)sessionStorage.setItem('fixture-resumed','1');
+       else sessionStorage.removeItem('fixture-remembered');
+       current=Boolean(resume);
+     }
+     if(current)sessionStorage.setItem('fixture-native-signed-in','1');
+     value={project:'loom-fixture',...(current?{uid:'fixture-user',email:'trusted@example.invalid'}:{})};
+   } else if(op==='signIn'){
+     current=true;
+     value={project:'loom-fixture',uid:'fixture-user',email:'trusted@example.invalid'};
+   } else if(op==='signOut'){
+     current=false;
+     sessionStorage.removeItem('fixture-remembered');value={project:'loom-fixture'};
+   } else if(op==='rememberAutomaticSession'&&current&&uid==='fixture-user') {
      sessionStorage.setItem('fixture-remembered','1');value={};
    } else if(op==='forgetAutomaticSession') {
      sessionStorage.removeItem('fixture-remembered');value={};
    }
-   else if(uid!=='fixture-user'||role) code='fixture/bad-scope';
+   else if(!current||uid!=='fixture-user'||role) code='fixture/bad-scope';
    else if(op==='read') { if(sessionStorage.getItem('fixture-offline')) code='unavailable'; else value=old; }
    else if(op==='write'){
      if(sessionStorage.getItem('fixture-offline')) code='unavailable';
@@ -113,7 +127,7 @@ try{
  await go(base);await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
  await edit('Steady');await sync();assert.equal(await count(),0);
  await backups();await click('Set up Google backup');
- if(web){await waitText('Continue with Google');await click('Continue with Google');}
+ await waitText('Continue with Google');await click('Continue with Google');
  await waitText('No encrypted backup is saved yet.');
  await click('Make an encrypted backup');await waitText('Automatically back up on this trusted device');
  assert.equal(await ev(`document.querySelector('[aria-label="Encrypted cloud backup"] input[name="automatic-backup"]').checked`),true);
@@ -136,8 +150,32 @@ try{
  await wait(()=>count().then(n=>n===3));assert.equal((await restore()).journal.entries[date].notes,undefined);
  assert.equal(await ev('sessionStorage.getItem("fixture-remote").includes("synthetic private text")'),false);
  assert.deepEqual((await restore()).categories,['mood','cycle']);
+ // When the app cannot start automatic sync offline, opening Settings still resumes
+ // the trusted session and checking a failed cloud read must not advertise new setup.
+ const {identifier:offlineStartup}=await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+ Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+ sessionStorage.setItem('fixture-offline','1');
+ `});
+ await go(base);await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
+ await backups();await waitText('Signed in as trusted@example.invalid');
+ assert.equal(await has('Set up Google backup'),false);
+ await waitText('Check cloud backup');
+ assert.equal(await count(),3);
+ // Force credential expiry, then sign in while the cloud document is unavailable.
+ // The local trusted account must be remembered before the failing remote read.
+ await ev('sessionStorage.removeItem("fixture-remembered");sessionStorage.removeItem("fixture-resumed");true');
+ await go(base);await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
+ await backups();await waitText('You don’t need to set up a new backup.');
+ assert.equal(await has('Set up Google backup'),false);
+ await click('Continue with Google');
+ await waitText('Cloud backup is offline or temporarily unavailable.');
+ assert.equal(await ev('sessionStorage.getItem("fixture-remembered")'), '1');
+ await go(base);await wait(()=>ev('document.querySelector("#main").dataset.page==="Today"'));
+ await backups();await waitText('Signed in as trusted@example.invalid');
+ assert.equal(await count(),3,'Checking or reconnecting offline must not write a new cloud snapshot');
+ await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:offlineStartup});
  await ev('sessionStorage.setItem("fixture-offline","1")');
- await backups();await waitText('Turn off automatic backups');await click('Turn off automatic backups');
+ await waitText('Turn off automatic backups');await click('Turn off automatic backups');
  await waitText('Automatic backups are off. The cloud copy was kept.');
  await edit('Tender','should never upload');await sync();assert.equal(await count(),3);
  assert.equal((await restore()).journal.entries[date].notes,undefined);
@@ -155,5 +193,5 @@ try{
  assert.equal(restored.hasRestored,true);
  assert.deepEqual(restored.journal.entries[date],{mood:'Happy',notes:'should never upload'});
  assert.equal(await count(),3);
- console.log(web?'Web:':'Native:','PASS: trusted-device setup default, encrypted bridge, reopen, offline/reconnect, no plaintext, and opt-out');
+ console.log(web?'Web:':'Native:','PASS: trusted-device setup, offline reopen and sign-in recovery, no unintended writes, encryption, selective restore, and opt-out');
 }finally{ws?.close();bin.kill()}

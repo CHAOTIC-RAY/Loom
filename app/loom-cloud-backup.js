@@ -13,7 +13,7 @@ const sdkUrl = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 let client;
-let loading;
+let loading, nativeClient;
 export class CloudBackupError extends Error {}
 const fail = message => { throw new CloudBackupError(message); };
 
@@ -107,10 +107,12 @@ export function cloudBackupSupported(){
 }
 function loadClient() {
   if (!loading && globalThis.LoomAndroid) {
-    const native = createAndroidCloudBackupClient();
-    if (!native) return Promise.reject(Object.assign(new Error(), {code:'native/config'}));
-    loading = automaticCloudBackup.read(false).then(({config})=>config?.uid,()=>undefined)
-      .then(uid=>native.load(uid)).then(()=>(client=native))
+    nativeClient ||= createAndroidCloudBackupClient();
+    if (!nativeClient) return Promise.reject(Object.assign(new Error(), {code:'native/config'}));
+    // Do not tell Android there's no trusted session when local storage could not be read.
+    // Its initial status call signs out Firebase sessions that weren't explicitly authorized.
+    loading = readBackupPreference()
+      .then(config=>nativeClient.load(config?.uid)).then(()=>(client=nativeClient))
       .catch(error=>{loading=undefined;throw error;});
   }
   if (!loading) loading = Promise.all([
@@ -119,7 +121,7 @@ function loadClient() {
     import(sdkUrl + 'firebase-firestore.js'),
   ]).then(async ([apps, accounts, store]) => {
     const app = apps.initializeApp(loomFirebaseConfig, 'loom-encrypted-backup');
-    const {config}=await automaticCloudBackup.read(false).catch(()=>({}));
+    const config=await readBackupPreference();
     const auth = accounts.initializeAuth(app, {
       persistence: config&&accounts.browserLocalPersistence ? accounts.browserLocalPersistence : accounts.inMemoryPersistence,
       popupRedirectResolver: accounts.browserPopupRedirectResolver,
@@ -174,6 +176,10 @@ export const automaticCloudBackup=createAutomaticBackup({
   prepare:selectCloudBackup, scopeOf:scopeOfBackup,
   canRun:()=>cloudBackupSupported()&&!globalThis.document?.hidden&&!globalThis.document?.documentElement?.hasAttribute('data-loom-partner')&&globalThis.navigator?.onLine!==false
 });
+async function readBackupPreference() {
+  try { return (await automaticCloudBackup.read(false)).config; }
+  catch { throw Object.assign(new Error(), {code:'backup/storage-unavailable'}); }
+}
 automaticCloudBackup.watch(message=>{
   const status=globalThis.document?.getElementById('loom-auto-backup-status');
   if(status)status.textContent=message;
@@ -242,6 +248,7 @@ function cloudError(error) {
     case 'native/no-credential': return 'No Google account is available for this app. Check that Google Play services and an eligible account are available.';
     case 'native/cancelled': return 'Sign-in was cancelled.';
     case 'native/busy': return 'A backup request is already running. Check the backup again before making changes.';
+    case 'backup/storage-unavailable': return 'Loom couldn’t check the backup settings on this device. Try again. Your journal is unchanged.';
     case 'backup/different': return 'The cloud and device copies differ. Review and restore the cloud copy, or deliberately replace it before enabling automatic backups.';
     case 'backup/inactive': return 'Automatic backup setup stopped before any changes were made to this device. Check the backup and try again.';
     case 'backup/conflict': return 'The cloud backup changed on another device. Check the latest backup and try again.';
@@ -303,7 +310,9 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
   }
 
   const connected = () => section.isConnected && active();
+  const privateJournalPanel = !role && !restoreOnly;
   let loaded = Boolean(client), busy = false, known = false, saved, task, choice, automatic;
+  let checkingPreferences = privateJournalPanel, preferenceError;
   let selectedScope = [...defaultBackupScope];
   function say(text) { status.textContent = text; }
   function toggleControls(disabled) {
@@ -322,7 +331,8 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
   async function refresh() {
     const { uid } = account();
     known = false;
-    if (!role && !restoreOnly && automaticCloudBackup.supported) automatic=(await automaticCloudBackup.read(false).catch(()=>({}))).config;
+    if (privateJournalPanel) automatic=await readBackupPreference();
+    stillActive(uid);
     const envelope = await client.read(role);
     stillActive(uid);
     saved = envelope || undefined;
@@ -352,12 +362,22 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     if (!connected()) return;
     selectedScope = [...defaultBackupScope];
     saved = task = choice = undefined;
-    await refresh();
-    if (!role && !restoreOnly && automatic) {
-      if(automatic.uid===client.currentUser?.uid)await client.rememberAutomaticSession(automatic.uid).catch(()=>{});
-      automaticCloudBackup.queue(0);
+    known = false;
+    let rememberFailed = false;
+    if (privateJournalPanel) {
+      automatic = await readBackupPreference();
+      const {uid,project} = account();
+      if (automatic?.uid === uid && automatic.project === project) {
+        // Remember verified Google sign-in even if the cloud backup cannot be read right now.
+        rememberFailed=!(await client.rememberAutomaticSession(uid).then(()=>true,()=>false));
+        stillActive(uid);
+      }
     }
-    return restoreOnly&&!role&&!saved?'':'Signed in with Google.';
+    await refresh();
+    if (privateJournalPanel && automatic) automaticCloudBackup.queue(0);
+    return restoreOnly&&!role&&!saved?'':rememberFailed
+      ? 'Signed in with Google, but this device couldn’t remember the sign-in.'
+      : 'Signed in with Google.';
   });
   async function mutateBackup(acct, action, encrypted) {
     stillActive(acct.uid);
@@ -369,9 +389,27 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     }
   }
 
+  const openGoogleBackup = () => run(restoreOnly ? 'Preparing Google sign-in…' : 'Opening backup settings…', async () => {
+    if (privateJournalPanel && preferenceError) {
+      automatic = await readBackupPreference();
+      preferenceError = undefined;
+    }
+    await loadClient();
+    loaded = true;
+    if (client.currentUser && connected()) await refresh();
+  });
   function render() {
     body.replaceChildren();
-    if (automatic && !role && !restoreOnly && !task) {
+    if (checkingPreferences) {
+      body.append(element('p', 'Checking backup setup on this device…', 'muted'));
+      return;
+    }
+    if (preferenceError) {
+      body.append(element('p', cloudError(preferenceError), 'muted'),
+        button('Try again', openGoogleBackup));
+      return;
+    }
+    if (automatic && privateJournalPanel && !task) {
       body.append(button('Turn off automatic backups',()=>run('Turning off automatic backups…',async()=>{
         await stopAutomaticJournalBackups();
         automatic=undefined;
@@ -380,17 +418,17 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       })));
     }
     if (!loaded) {
-      body.append(element('p', restoreOnly ? 'Use the Google account you backed up with. Signing in won’t change your journal.' : role ? 'Save only the connection, not either journal or any shared updates. This is optional and never automatic.' : 'This is optional. Set up Google to store an encrypted copy you can restore on another device. You can enable encrypted automatic backups as part of setup.', 'muted'));
-      body.append(button(restoreOnly ? 'Prepare Google sign-in' : 'Set up Google backup', () => run(restoreOnly ? 'Preparing Google sign-in…' : 'Opening backup settings…', async () => {
-        await loadClient();
-        loaded = true;
-        if (client.currentUser && connected()) await refresh();
-      })));
+      body.append(element('p', automatic ? 'Automatic backup is configured on this device. Open backup settings to check your Google connection.'
+        : restoreOnly ? 'Use the Google account you backed up with. Signing in won’t change your journal.'
+        : role ? 'Save only the connection, not either journal or any shared updates. This is optional and never automatic.'
+        : 'This is optional. Set up Google to store an encrypted copy you can restore on another device. You can enable encrypted automatic backups as part of setup.', 'muted'));
+      body.append(button(automatic ? 'Check Google connection' : restoreOnly ? 'Prepare Google sign-in' : 'Set up Google backup', openGoogleBackup));
       return;
     }
     if (!client.currentUser) {
       body.append(element('p', restoreOnly
         ? 'Use the same Google account. To restore an existing backup, you’ll also need your backup passphrase.'
+        : automatic ? 'Automatic backups are paused. Sign in with the Google account you used to set them up. You don’t need to set up a new backup.'
         : 'Google signs you in only. Choose a separate passphrase for the backup itself.', 'muted'));
       body.append(button('Continue with Google', chooseGoogleAccount,'primary'));
       return;
@@ -398,19 +436,23 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
 
     const email = client.currentUser?.email;
     if(!(restoreOnly&&!role&&known&&!saved))body.append(element('p', email ? 'Signed in as ' + email : 'Signed in with Google.', 'muted'));
-    if (automatic && !role && !restoreOnly && !task) {
-      const line=element('p',automatic.blocked?'Paused: another device changed the cloud copy. Turn off automatic backups to review it.'
-        : automatic.uid!==client.currentUser.uid?'Paused: sign in with the Google account used to set up automatic backups.'
+    if (automatic && privateJournalPanel && !task) {
+      const accountMatches=automatic.uid===client.currentUser.uid&&automatic.project===client.project;
+      const line=element('p',!accountMatches?'Paused: sign in with the Google account used to set up automatic backups.'
+        : automatic.blocked?'Paused: another device changed the cloud copy. Turn off automatic backups to review it.'
         : automaticCloudBackup.status||'Automatic backups are on for this device.','muted');
-      line.id='loom-auto-backup-status';line.setAttribute('role','status');body.append(line);
-      if(!automatic.blocked&&automatic.uid===client.currentUser.uid)body.append(button('Back up now',()=>run('Checking for changes…',async()=>{
+      if (accountMatches&&!automatic.blocked) line.id='loom-auto-backup-status';
+      line.setAttribute('role','status');body.append(line);
+      if(!accountMatches)body.append(button('Use backup Google account', chooseGoogleAccount));
+      if(!automatic.blocked&&accountMatches)body.append(button('Back up now',()=>run('Checking for changes…',async()=>{
         await automaticCloudBackup.sync();
         automatic=(await automaticCloudBackup.read(false)).config;
         return automaticCloudBackup.status;
       })));
       body.append(element('p', 'Included in automatic backups: ' + scopeLabel(automatic.scope) + '.', 'muted'),
         element('p', 'To change these choices, turn off automatic backups, then replace the cloud copy with your new selections.', 'muted'));
-      if(saved)body.append(button('Open backup to restore',()=>lockedTask('decrypt')));
+      if(!known)body.append(button('Check cloud backup', () => run('Looking for your backup…', refresh)));
+      else if(saved)body.append(button('Open backup to restore',()=>lockedTask('decrypt')));
     } else if (!known) {
       body.append(button('Check cloud backup', () => run('Looking for your backup…', refresh)));
     } else if (!task) {
@@ -564,7 +606,10 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
       return;
     }
     body.append(button('Sign out of Google backup', () => run('Signing out…', async () => {
-      if(!role) await stopAutomaticJournalBackups();
+      if(!role) {
+        await stopAutomaticJournalBackups();
+        automatic=undefined;
+      }
       await client.signOut();
       known = false;
       saved = task = choice = undefined;
@@ -572,14 +617,18 @@ export function createCloudBackupSettings({ getJournal, restoreJournal, saveLoca
     })));
   }
   render();
-  if(!role&&!restoreOnly&&!loaded&&automaticCloudBackup.supported){
-    void automaticCloudBackup.read(false).then(({config})=>{
-      if(!config||!connected())return;
-      automatic=config;render();
-    }).catch(()=>{});
-  }
-  if (walkthrough && !loaded) {
-    queueMicrotask(() => { if (connected()) body.querySelector('button')?.click(); });
+  if (privateJournalPanel) {
+    void readBackupPreference().then(config=>{ automatic=config; },error=>{ preferenceError=error; }).then(()=>{
+      checkingPreferences=false;
+      if (!connected()) return;
+      loaded=Boolean(client);
+      render();
+      if (preferenceError) return;
+      if (automatic || (walkthrough&&!loaded)) void openGoogleBackup();
+      else if (loaded && client.currentUser) void run('Looking for your backup…', refresh);
+    });
+  } else if (walkthrough && !loaded) {
+    queueMicrotask(() => { if (connected()) void openGoogleBackup(); });
   } else if (loaded && client.currentUser) {
     queueMicrotask(() => { if (connected()) void run('Looking for your backup…', refresh); });
   }

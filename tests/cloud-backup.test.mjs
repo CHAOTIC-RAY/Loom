@@ -135,3 +135,102 @@ test('settings-only restore preserves the local cycle restart while a legacy res
  assert.deepEqual(restored.entries,{});
  assert.deepEqual(applyCloudJournal(target,source),source);
 });
+
+class BackupTestElement {
+  children=[];
+  listeners={};
+  isConnected=true;
+  disabled=false;
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren() { this.children=[]; }
+  setAttribute() {}
+  addEventListener(name, fn) { this.listeners[name]=fn; }
+  querySelectorAll(selector) {
+    const tags=selector.split(',');
+    return this.children.flatMap(node=>[...(tags.includes(node.tag)?[node]:[]),...node.querySelectorAll(selector)]);
+  }
+  get copy() { return [this.textContent, ...this.children.map(node=>node.copy)].filter(Boolean).join(' '); }
+}
+async function backupScreen(t, {signedIn=true, storageFails=false, wrongAccount=false}={}) {
+  const bridge=new EventTarget(), requests=[];
+  let user=signedIn ? account.uid : null;
+  let config={...account,id:'trusted',salt:'fixture-only',scope:['mood','cycle']};
+  let remembered=signedIn;
+  bridge.postMessage=raw=>{
+    const q=JSON.parse(raw);
+    requests.push(q);
+    let out={id:q.id,ok:true,value:{project:account.project}};
+    if (q.op==='status' && !q.resumeUid) { user=null; remembered=false; }
+    if (q.op==='signIn') user=wrongAccount?'different-user':account.uid;
+    if (q.op==='rememberAutomaticSession') { assert.equal(q.uid,user); remembered=true; }
+    if (q.op==='forgetAutomaticSession' || q.op==='signOut') remembered=false;
+    if (q.op==='signOut') user=null;
+    if (user) Object.assign(out.value,{uid:user,email:'backup@example.invalid'});
+    if (q.op==='read') out={id:q.id,ok:false,code:'unavailable'};
+    queueMicrotask(()=>bridge.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(out)})));
+  };
+  const globals={isSecureContext:true,LoomAndroid:{},LoomBackupNative:bridge,document:{
+    hidden:true, createElement(tag) { return Object.assign(new BackupTestElement(),{tag}); },
+  }};
+  for (const [name,value] of Object.entries(globals)) globalThis[name]=value;
+  t.after(()=>{for (const name of Object.keys(globals)) delete globalThis[name];});
+  const {automaticCloudBackup,createCloudBackupSettings}=await import('../app/loom-cloud-backup.js?test='+t.name);
+  automaticCloudBackup.read=async()=>{
+    if (storageFails) throw new Error('synthetic storage error');
+    return {config};
+  };
+  automaticCloudBackup.disable=async()=>{ config=undefined; };
+  const panel=createCloudBackupSettings({getJournal:()=>fixture(),restoreJournal:()=>assert.fail('must not restore')});
+  const drain=()=>new Promise(resolve=>setImmediate(resolve));
+  const click=async text=>{
+    const button=panel.querySelectorAll('button').find(el=>el.textContent===text&&!el.disabled);
+    assert.ok(button, panel.copy);
+    await button.listeners.click();
+    await drain();
+  };
+  const initialCopy=panel.copy;
+  await drain();
+  return {panel,requests,initialCopy,click,remembered:()=>remembered,enableStorage:()=>{storageFails=false;}};
+}
+
+test('backup settings resume a trusted Android account even while offline', async t=>{
+  const screen=await backupScreen(t);
+  assert.doesNotMatch(screen.initialCopy,/Set up Google backup/);
+  assert.match(screen.panel.copy,/Signed in as backup@example.invalid/);
+  assert.match(screen.panel.copy,/temporarily unavailable/);
+  assert.match(screen.panel.copy,/Check cloud backup/);
+  assert.equal(screen.requests[0].resumeUid,account.uid);
+  await screen.click('Sign out of Google backup');
+  assert.equal(screen.remembered(),false);
+  assert.doesNotMatch(screen.panel.copy,/Signed in as|Turn off automatic backups/);
+  assert.deepEqual(screen.requests.map(q=>q.op),['status','read','forgetAutomaticSession','signOut']);
+});
+
+test('a temporary local storage error does not tell Android to discard trusted credentials', async t=>{
+  const screen=await backupScreen(t,{storageFails:true});
+  assert.match(screen.panel.copy,/couldn’t check the backup settings/);
+  assert.deepEqual(screen.requests,[]);
+  assert.equal(screen.remembered(),true);
+  screen.enableStorage();
+  await screen.click('Try again');
+  assert.equal(screen.requests[0].resumeUid,account.uid);
+  assert.match(screen.panel.copy,/Signed in as backup@example.invalid/);
+});
+
+test('after expiry, reauthenticate and remember the account before checking the cloud', async t=>{
+  const screen=await backupScreen(t,{signedIn:false});
+  assert.match(screen.panel.copy,/don’t need to set up a new backup/);
+  await screen.click('Continue with Google');
+  assert.deepEqual(screen.requests.map(q=>q.op),['status','signIn','rememberAutomaticSession','read']);
+  assert.equal(screen.remembered(),true);
+  assert.match(screen.panel.copy,/temporarily unavailable/);
+});
+
+test('a different Google account cannot become the trusted backup account', async t=>{
+  const screen=await backupScreen(t,{signedIn:false,wrongAccount:true});
+  await screen.click('Continue with Google');
+  assert.deepEqual(screen.requests.map(q=>q.op),['status','signIn','read']);
+  assert.equal(screen.remembered(),false);
+  assert.match(screen.panel.copy,/Use backup Google account/);
+  assert.doesNotMatch(screen.panel.copy,/Back up now/);
+});
