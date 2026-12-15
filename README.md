@@ -7,7 +7,7 @@
 
 Loom is a local-first cycle, pill, and wellness journal for adults. Track what matters to you without making an account. The peony companion helps you check in, and your entries stay on your device unless you choose to back them up or share supported information.
 
-[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.86 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.86) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
+[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.87 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.87) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
 
 From Tools -> Partner dates, open a saved date and select **Make invitation**. Pick a looping pixel scene or your own art, personalize the details, and save locally as a GIF or PNG. Paste a coordinate or full pin link to draw a key-free OpenStreetMap map, with attribution, directly into the invite. Optional notes cover dress code and what to bring. Dates can repeat weekly, monthly, or yearly with no end date.
 
@@ -28,7 +28,7 @@ _Screenshots show example records._
 - **Today and Insights.** Swipe the calendar, log periods, and review cycle history and patterns. When Loom has enough eligible history, Insights shows approximate next-period and ovulation dates. It is not a confirmed result or a way to prevent pregnancy.
 - **Journal and check-ins.** Record mood, energy, flow, symptoms, and notes. Loom can suggest a log from an everyday chat turn, but you review it before anything is saved. Check-ins count toward your Petals Streak. In Journal, tap the mascot for guided writing or use the top card to write on your own.
 - **Pill tracking.** Set up a pill pack from details you confirm, mark doses taken or skipped, and optionally set local reminders on Android. Loom does not recommend doses.
-- **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, or play seven quiet games with endless levels, including Ball Sort.
+- **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, shuffle layers, and save named mixes on this device, or play seven quiet games with endless levels, including Ball Sort.
 - **Petal Store.** Earn mascot cosmetics and coloring pages as your Petal Streak grows. No purchases. Earned rewards stay unlocked on this device after a streak ends.
 - **Daily Games.** Play today’s challenge from Today; find recent scores and seven-day activity in Insights. Quiet Games practice stays in Tools.
 - **Android reminders.** Opt in to discreet mood and Daily Games reminders, and eligible period and phase estimates. Ember’s shared-cycle reminders use only what the partner link already shares. Estimates are not confirmations or guidance for contraception.
