@@ -17,14 +17,14 @@ public final class LoomNightMixTest {
   check(LoomNightMix.deadline(all,1000)==1801000,"timer uses monotonic time");
   mixer.fill(frames,all,0,0);
   check(frames[0]>0&&Math.abs(frames[0])<Math.abs(frames[frames.length-2]),"click-free fade in");
-  for(int pass=0;pass<12;pass++)mixer.fill(frames,all,0,0);
+  for(int pass=0;pass<36;pass++)mixer.fill(frames,all,0,0);
   int audible=peak(frames);check(audible>4000&&audible<15000,"bounded enabled-track gain");
   mixer.fill(frames,all,6000,3000);
   int fading=peak(frames);check(fading*1.8<audible&&fading*2.2>audible,"six-second linear fade");
   float meter=mixer.fill(frames,all,0,0);check(meter>0&&meter<=1,"normalized output-only meter");
   check(mixer.fill(frames,all,6000,6000)==0&&peak(frames)==0,"nothing after sleep deadline");
   LoomNightMix.Choice mute=new LoomNightMix.Choice(0,levels,0);
-  for(int pass=0;pass<12;pass++)mixer.fill(frames,mute,0,0);
+  for(int pass=0;pass<36;pass++)mixer.fill(frames,mute,0,0);
   check(peak(frames)==0,"disabling layers reaches silence");
   for(int index=0;index<2;index++){
    mixer=new LoomNightMix(clips);
@@ -39,8 +39,55 @@ public final class LoomNightMixTest {
   boolean invalid=false;
   try{new LoomNightMix.Choice(LoomNightMix.ALL+1,levels,0);}catch(IllegalArgumentException expected){invalid=true;}
   check(invalid,"unknown mask bits rejected");
+  testQuietBoostAndPeakGuard();
+  testLiveBlend();
   if(args.length==1)checkLibrary(java.nio.file.Paths.get(args[0]));
-  System.out.println("LoomNightMixTest: timer, ramps, layer budget, stereo, silence and validation");
+  System.out.println("LoomNightMixTest: timer, 1.6x boost, peak guard, live mix change, stereo, silence and loop wraps");
+ }
+ private static void testQuietBoostAndPeakGuard(){
+  int count=LoomNightMix.IDS.length;
+  short[][] clips=new short[count][1000];
+  for(short[] clip:clips)Arrays.fill(clip,(short)10000);
+  int[] max=new int[count];Arrays.fill(max,100);
+  short[] stereo=new short[LoomNightMix.FRAMES*2];
+  LoomNightMix mixer=new LoomNightMix(clips);
+  LoomNightMix.Choice solo=new LoomNightMix.Choice(1,max,0);
+  for(int block=0;block<40;block++)mixer.fill(stereo,solo,0,0);
+  double oldPeak=10000*.42*Math.sqrt((1+.18)/2);
+  check(Math.abs(peak(stereo)/oldPeak-1.6)<.01,"quiet solo measures 1.6x the former output");
+  for(short[] clip:clips)Arrays.fill(clip,Short.MIN_VALUE);
+  mixer=new LoomNightMix(clips); // Worst-case coincident negative PCM peaks.
+  LoomNightMix.Choice all=new LoomNightMix.Choice(LoomNightMix.ALL,max,0);
+  LoomNightMix.Choice alternating=new LoomNightMix.Choice(0x5555,max,0);
+  for(int block=0;block<180;block++){
+   mixer.fill(stereo,block<40||block%3==0?all:alternating,0,0);
+   int peak=peak(stereo);
+   check(peak<=28180,"loud overlap stays below the PCM ceiling without clipping");
+   if(block==39)check(peak>26000,"combined peak approaches safe ceiling rather than over-attenuating");
+  }
+ }
+ private static void testLiveBlend(){
+  int count=LoomNightMix.IDS.length;
+  short[][] clips=new short[count][3001];
+  Arrays.fill(clips[0],(short)6000);
+  Arrays.fill(clips[1],(short)10000);
+  int[] max=new int[count];Arrays.fill(max,100);
+  short[] stereo=new short[LoomNightMix.FRAMES*2];
+  LoomNightMix mixer=new LoomNightMix(clips);
+  LoomNightMix.Choice first=new LoomNightMix.Choice(1|4,max,0);
+  LoomNightMix.Choice second=new LoomNightMix.Choice(2|4,max,0);
+  int blockMs=LoomNightMix.FRAMES*1000/LoomNightMix.RATE;
+  check(blockMs==10,"new mix rendered within the next 10 ms block");
+  for(int block=0;block<40;block++)mixer.fill(stereo,first,0,0);
+  int last=stereo[stereo.length-2];
+  mixer.fill(stereo,second,0,0);
+  check(Math.abs(stereo[0]-last)<=8,"incoming mix begins without a discontinuity");
+  check(stereo[stereo.length-2]>last+200,"incoming mix already audible in its first block");
+  for(short sample:stereo)check(sample>0,"no silent gap between mixes");
+  check(mixer.audiblePositions(second,0)[0]==-1,"outgoing track no longer selected");
+  check(mixer.audiblePositions(second,0)[1]==blockMs,"incoming layer has its own loop clock");
+  long sharedPosition=(41L*LoomNightMix.FRAMES%3001)*1000/LoomNightMix.RATE;
+  check(mixer.audiblePositions(second,0)[2]==sharedPosition,"a retained layer is not restarted");
  }
  private static void checkLibrary(java.nio.file.Path directory) throws Exception {
   int count=LoomNightMix.IDS.length;
@@ -58,8 +105,8 @@ public final class LoomNightMixTest {
    LoomNightMix mixer=new LoomNightMix(clips);
    LoomNightMix.Choice solo=new LoomNightMix.Choice(1<<i,levels,0);
    int best=0;float audible=0;
-   for(int block=0;block<100;block++){
-    audible=Math.max(audible,mixer.fill(frames,solo,0,block*30L));
+   for(int block=0;block<3*LoomNightMix.RATE/LoomNightMix.FRAMES;block++){
+    audible=Math.max(audible,mixer.fill(frames,solo,0,block*LoomNightMix.FRAMES*1000L/LoomNightMix.RATE));
     best=Math.max(best,peak(frames));
    }
    String id=LoomNightMix.IDS[i];
@@ -67,7 +114,7 @@ public final class LoomNightMixTest {
    check(mixer.audiblePositions(solo,0)[i]>=0,"native clock is advancing: "+id);
    // Drive the real native output across the PCM wrap, not just a constant fixture.
    checkWrap(clips,i,levels,frames);
-   for(int block=0;block<40;block++)mixer.fill(frames,new LoomNightMix.Choice(0,levels,0),0,0);
+   for(int block=0;block<120;block++)mixer.fill(frames,new LoomNightMix.Choice(0,levels,0),0,0);
    check(peak(frames)==0,"native mute reaches zero: "+id);
    System.out.println("Staged native PCM solo: "+id+" peak "+best);
   }

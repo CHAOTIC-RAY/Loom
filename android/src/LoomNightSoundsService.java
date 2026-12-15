@@ -39,6 +39,10 @@ public final class LoomNightSoundsService extends Service {
  private static final String CHANNEL="loom-night-sounds";
  private static final int NOTIFICATION=7104;
  private static final long PAUSE_TIMEOUT_MS=5*60*1000L;
+ // Keep the existing 60 ms headroom (or hardware's higher minimum) while
+ // re-reading choices every 10 ms instead of 30 ms.
+ private static final int STREAM_BUFFER_BYTES=LoomNightMix.RATE*60/1000*4;
+ private static final int STREAM_RETRY_MS=5;
  private static final AudioAttributes AUDIO=new AudioAttributes.Builder()
   .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
  private static final Object LOCK=new Object();
@@ -366,7 +370,7 @@ public final class LoomNightSoundsService extends Service {
    if(size<=0)throw new IllegalStateException("PCM output unavailable");
    output=new AudioTrack.Builder().setAudioAttributes(AUDIO).setAudioFormat(new AudioFormat.Builder()
     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(LoomNightMix.RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-    .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(size,LoomNightMix.FRAMES*8)).build();
+    .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(size,STREAM_BUFFER_BYTES)).build();
    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
    if(!active(token))return;
    output.play();
@@ -388,7 +392,7 @@ public final class LoomNightSoundsService extends Service {
     while(offset<frames.length&&waitIfPaused(token,output)){
      int sent=output.write(frames,offset,frames.length-offset,AudioTrack.WRITE_NON_BLOCKING);
      if(sent<0)throw new IllegalStateException("Audio device stopped");
-     if(sent==0)Thread.sleep(8);
+     if(sent==0)Thread.sleep(STREAM_RETRY_MS);
      offset+=sent;
     }
     framesWritten+=offset/2;
