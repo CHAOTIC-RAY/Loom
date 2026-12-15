@@ -6,9 +6,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 const port=Number(process.env.NIGHT_TEST_PORT||39597),debug=port+1;
-const base='http://127.0.0.1:'+port+'/';
+const base='http://127.0.0.1:'+port+'/', usingBuild=process.env.NIGHT_TEST_BUILD==='1';
 const profile=await mkdtemp(join(tmpdir(),'loom-night-library-'));
-const server=spawn(process.execPath,['scripts/serve.mjs','source'],{env:{...process.env,PORT:String(port)},stdio:'ignore'});
+const server=spawn(process.execPath,['scripts/serve.mjs',...(usingBuild?[]:['source'])],{env:{...process.env,PORT:String(port)},stdio:'ignore'});
 const chrome=spawn(process.env.CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[
  '--headless=new',...(process.platform==='linux'?['--no-sandbox','--disable-dev-shm-usage']:[]),'--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync',
  '--remote-debugging-port='+debug,'--user-data-dir='+profile,'about:blank'
@@ -55,6 +55,12 @@ try{
  ws.onmessage=e=>{const r=JSON.parse(e.data),p=replies.get(r.id);if(!p)return;replies.delete(r.id);r.error?p.reject(Error(r.error.message)):p.resolve(r.result)};
  await cdp('Page.enable');await metrics(393,791,true);
  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`(() => {
+  window.loomNightSources=[];
+  const play=AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start=function(...args){
+   window.loomNightSources.push({duration:this.buffer.duration,loop:this.loop});
+   return play.call(this,...args);
+  };
   const connect=AudioNode.prototype.connect;
   AudioNode.prototype.connect=function(target,...opts){
    if(target===this.context.destination&&!window.loomNightQA){
@@ -126,6 +132,7 @@ try{
   await wait(()=>js('document.querySelector(".loom-night-scene").dataset.scene==="cabin"'));
   console.log('Opening choice, pause, real-time crossfade and post-transition audio cue verified.');
  }
+ if(usingBuild)await wait(()=>js('!!navigator.serviceWorker.controller'));
  await cdp('Network.enable');
  await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
  // Exercise the actual app controls with network disabled and measure the Web Audio signal.
@@ -141,6 +148,10 @@ try{
   const end=Date.now()+3100;let best=0;
   do{best=Math.max(best,await readRms());if(best>.002)break;await delay(75)}while(Date.now()<end);
   assert.ok(best>.002,id+' must reach the actual output bus, RMS '+best);
+  if(usingBuild&&['window','canopy'].includes(id)){
+   assert.deepEqual(await js('window.loomNightSources.at(-1)'),{duration:30,loop:true},
+    id+' is playing the actual offline recording, not the synthesized fallback');
+  }
   console.log('Offline solo playback:',id,best.toFixed(4));
   await button('Stop mix');await delay(405);
  }

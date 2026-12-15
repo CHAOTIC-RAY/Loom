@@ -2,9 +2,10 @@
 
 The user starts playback in the foreground, on the Night Sounds screen. Android receives
 only selected sound IDs, per-layer volumes, and a timer choice. The frontend uses Web
-Audio on the web; in the app, the full original sound library is rendered during APK
-assembly and streamed from local PCM by one native stereo AudioTrack. No sound is
-downloaded or mixed in the app's WebView.
+Audio on the web. The same offline PCM rain recordings are used by the browser and
+the APK. The other layers are rendered during APK assembly and streamed with the
+recordings by one native stereo AudioTrack. No sound is downloaded or mixed in the
+app's WebView.
 
 The native player uses a non-exported mediaPlayback foreground service, Android
 MediaSession controls, a partial wake lock during active playback, and audio focus.
@@ -29,6 +30,8 @@ and [media session callbacks](https://developer.android.com/media/legacy/audio/m
 - Leave Night Sounds via the app, use system Back, hit Home, then lock the phone for
   one minute. The sound and the Android media controls should remain active. Return
   via the media notification and verify the remaining timer and levels.
+- Solo Window Rain and Canopy Rain for at least 35 seconds each, including a
+  screen-off pass; check that the 30-second wrap has no pop, gap, or volume dip.
 - Test pause and resume from Loom and the media controls. Verify that neither resets
   the mix or the timer; the sound resumes in the same part of its loop.
 - Test Stop from Loom and from the media control. Verify no service survives after

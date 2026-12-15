@@ -13,6 +13,16 @@ export const nightThunderTimeline=Object.freeze({seconds:42,cues:Object.freeze([
 function rng(seed){
  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 }
+// Crossfade a generated continuation into the opening. The samples immediately
+// either side of the wrap come from the same stretch of signal: no zero gap.
+export function joinNightTail(data,length){
+ const overlap=data.length-length;
+ for(let i=0;i<overlap;i++){
+  const blend=.5-.5*Math.cos(Math.PI*i/overlap);
+  data[i]=data[length+i]*(1-blend)+data[i]*blend;
+ }
+ return data.subarray(0,length);
+}
 // Rounded, heavily low-passed rolling thunder. The signal is intentionally zero
 // between rumbles, so its first possible change and the loop seam are unambiguous.
 function shapeDistantThunder(sampleRate){
@@ -43,12 +53,12 @@ function shapeDistantThunder(sampleRate){
 // An ember bed with irregular clusters of short, rounded wood cracks.
 // Unlike a continuous noise bed, the crackle is formed from discrete decays with a soft attack.
 function shapeQuietFireplace(sampleRate){
- const length=30*sampleRate,data=new Float32Array(length),bed=rng(90254),cracks=rng(408731);
+ const length=30*sampleRate,data=new Float32Array(length+Math.round(sampleRate*.5)),bed=rng(90254),cracks=rng(408731);
  let body=0,warmth=0;
- for(let i=0;i<length;i++){
+ for(let i=0;i<data.length;i++){
   body+=(2*bed()-1-body)*.043;warmth+=(body-warmth)*.006;
-  const t=i/length,join=Math.min(1,i/(sampleRate*.09),(length-1-i)/(sampleRate*.09));
-  data[i]=.19*(body-warmth)*(.82+.12*Math.sin(TAU*3*t)+.06*Math.cos(TAU*7*t))*join;
+  const t=i/length;
+  data[i]=.19*(body-warmth)*(.82+.12*Math.sin(TAU*3*t)+.06*Math.cos(TAU*7*t));
  }
  for(let start=.16;start<29.4;start+=.26+cracks()**2*1.22){
   const cluster=1+Math.floor(cracks()*4);
@@ -71,9 +81,8 @@ function shapeQuietFireplace(sampleRate){
  }
  const peak=.219;
  let rounded=0;
- for(let i=0;i<length;i++){rounded+=(data[i]-rounded)*.35;data[i]=peak*Math.tanh(rounded/peak);}
- data[length-1]=0;
- return data;
+ for(let i=0;i<data.length;i++){rounded+=(data[i]-rounded)*.35;data[i]=peak*Math.tanh(rounded/peak);}
+ return joinNightTail(data,length);
 }
 export function shapeNightAmbience(id,sampleRate){
  if(id==='thunder')return shapeDistantThunder(sampleRate);
@@ -137,12 +146,7 @@ export function shapeNightAmbience(id,sampleRate){
   }
   data[i]=sample;
  }
- // Crossfade an extra tail over the opening; the seam begins at the exact original tail continuation.
- for(let i=0;i<overlap;i++){
-  const blend=.5-.5*Math.cos(Math.PI*i/overlap);
-  data[i]=data[i+length]*(1-blend)+data[i]*blend;
- }
- const loop=data.subarray(0,length);
+ const loop=joinNightTail(data,length);
  let mean=0,energy=0;
  for(const s of loop){mean+=s;energy+=s*s}
  mean/=length;

@@ -65,9 +65,37 @@ public final class LoomNightMixTest {
    String id=LoomNightMix.IDS[i];
    check(audible>.007&&best>120&&best<10000,"audible, bounded native solo playback: "+id);
    check(mixer.audiblePositions(solo,0)[i]>=0,"native clock is advancing: "+id);
+   // Drive the real native output across the PCM wrap, not just a constant fixture.
+   checkWrap(clips,i,levels,frames);
    for(int block=0;block<40;block++)mixer.fill(frames,new LoomNightMix.Choice(0,levels,0),0,0);
    check(peak(frames)==0,"native mute reaches zero: "+id);
    System.out.println("Staged native PCM solo: "+id+" peak "+best);
+  }
+ }
+
+ private static void checkWrap(short[][] clips,int index,int[] levels,short[] stereo){
+  LoomNightMix mixer=new LoomNightMix(clips);
+  LoomNightMix.Choice solo=new LoomNightMix.Choice(1<<index,levels,0);
+  short[] clip=clips[index];
+  String id=LoomNightMix.IDS[index];
+  // Account for constant native attenuation and pan without hardcoding pan angles.
+  int blockSize=LoomNightMix.FRAMES, position=0;
+  for(int from=0;from<clip.length+blockSize;from+=blockSize){
+   mixer.fill(stereo,solo,0,0);
+   if(from+blockSize>=clip.length-blockSize){
+    int loudest=0;
+    for(int i=1;i<blockSize;i++)
+     if(Math.abs(clip[(from+i)%clip.length])>Math.abs(clip[(from+loudest)%clip.length]))loudest=i;
+    int source=clip[(from+loudest)%clip.length];
+    double scale=source==0?0:(double)stereo[2*loudest]/source;
+    for(int i=0;i<blockSize;i++){
+     double expected=clip[(from+i)%clip.length]*scale;
+     check(Math.abs(stereo[2*i]-expected)<=2,"no dropped or inserted samples at wrap: "+id);
+    }
+   }
+   position+=blockSize;
+   if(position>=clip.length)
+    check(mixer.audiblePositions(solo,0)[index]==((long)(position%clip.length)*1000)/LoomNightMix.RATE,"native loop timeline wraps: "+id);
   }
  }
 }

@@ -1,6 +1,7 @@
 import {createNativeNightMixer} from './loom-native-night-mixer.js';
 import {bindNightScene} from './loom-night-visual-link.js';
-import {nightThunderTimeline,shapeNightAmbience} from './loom-night-layers.js';
+import {joinNightTail,nightThunderTimeline,shapeNightAmbience} from './loom-night-layers.js';
+import {fetchNightRecording,nightRecordingUrl,nightSampleRate} from './loom-night-recordings.js';
 
 export const nightSoundGroups=Object.freeze([
  {id:'rain',name:'Rain'},
@@ -26,7 +27,7 @@ export const nightSoundTracks=Object.freeze([
  {id:'guitar',name:'Afterglow Guitar',detail:'Soft nylon phrases, no percussion',tone:'music',level:44,pan:.09}
 ]);
 const tracks=nightSoundTracks;
-const sampleRate=16000, fadeMs=6000, levelScale=.42, TAU=2*Math.PI;
+const sampleRate=nightSampleRate, fadeMs=6000, levelScale=.42, TAU=2*Math.PI;
 const timers=[0,15,30,45,60,90];
 
 function random(seed){
@@ -39,22 +40,16 @@ function rainBuffer(id){
  const windowRain=id==='window';
  for(let i=0;i<data.length;i++){
   const white=rand()*2-1;
-  low+=(white-low)*(windowRain?.36:.19);
+  low+=(white-low)*(windowRain?.25:.15);
   shade+=(low-shade)*.04;
   if(rand()<(windowRain?.006:.003))drop+=(.17+rand()*.9)*(rand()>.45?1:-1);
   high+=(white-high)*.58;
   ring=.974*ring+.026*drop;
   drop*=windowRain?.964:.98;
   const swell=.86+.12*Math.sin(TAU*i/(length*.57))+.04*Math.cos(TAU*i/(length*.23));
-  data[i]=(low*.26+shade*.39+ring*.15+high*drop*(windowRain?.23:.38))*swell;
+  data[i]=(low*.27+shade*.44+ring*.15+high*drop*(windowRain?.16:.26))*swell;
  }
- // Join equal, neighbouring samples rather than splicing abruptly at the loop seam.
- const loop=data.subarray(0,length);
- for(let i=0;i<overlap;i++){
-  const w=.5-.5*Math.cos(Math.PI*i/overlap);
-  loop[i]=data[i+length]*(1-w)+data[i]*w;
- }
- return loop;
+ return joinNightTail(data,length);
 }
 const toneFrequency=n=>440*2**((n-69)/12);
 function shape(seconds,curve){
@@ -125,10 +120,11 @@ export function renderNightTrack(id){
 
 export function createNightMixer({
  makeContext=()=>{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;return new Context();},
+ loadRecording=typeof document==='undefined'?null:fetchNightRecording,
  now=()=>Date.now(),after=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)
 }={}){
  const selected=new Set(['window','pad']),levels=new Map(tracks.map(x=>[x.id,x.level]));
- const buffers=new Map(),voices=new Map(),listeners=new Set();
+ const buffers=new Map(),loading=new Map(),voices=new Map(),listeners=new Set();
  let context,master,timer=null,deadline=0,minutes=0,playing=false,paused=false,starting=false,version=0,error='',mixStarted=0;
  const read=()=>({playing,paused,starting,error,deadline,minutes,active:selected.size,selected:new Set(selected),levels:new Map(levels)});
  const emit=()=>{for(const fn of listeners)fn();};
@@ -165,14 +161,26 @@ export function createNightMixer({
  function rebalance(seconds){
   for(const [id,voice] of voices)slide(voice.gain.gain,trackGain(id),seconds);
  }
+ function remember(id,samples){
+  const buffer=context.createBuffer(1,samples.length,sampleRate);
+  buffer.getChannelData(0).set(samples);
+  const audio={buffer,loopMs:samples.length/sampleRate*1000};
+  buffers.set(id,audio);return audio;
+ }
+ function prepare(id){
+  const url=loadRecording&&nightRecordingUrl(id);
+  if(!url||buffers.has(id))return;
+  if(!loading.has(id)){
+   const pending=Promise.resolve().then(()=>loadRecording(url))
+    .catch(()=>renderNightTrack(id).samples) // A first offline play must still work on the uncached site.
+    .then(samples=>remember(id,samples)).finally(()=>loading.delete(id));
+   loading.set(id,pending);
+  }
+  return loading.get(id);
+ }
  function attach(id){
   if(voices.has(id))return;
-  let audio=buffers.get(id);
-  if(!audio){
-   const clip=renderNightTrack(id),buffer=context.createBuffer(1,clip.samples.length,clip.sampleRate);
-   buffer.getChannelData(0).set(clip.samples);
-   audio={buffer,loopMs:clip.samples.length/clip.sampleRate*1000};buffers.set(id,audio);
-  }
+  const audio=buffers.get(id)||remember(id,renderNightTrack(id).samples);
   const source=context.createBufferSource();source.loop=true;source.buffer=audio.buffer;
   const gain=context.createGain(),pan=context.createStereoPanner?.();
   gain.gain.setValueAtTime(0,clock());source.connect(gain);
@@ -226,6 +234,11 @@ export function createNightMixer({
     context.addEventListener?.('statechange',()=>{if(context.state==='running')restoreClock();});
    }
    await context.resume();
+   while(attempt===version){
+    const pending=[...selected].map(prepare).filter(Boolean);
+    if(!pending.length)break;
+    await Promise.all(pending);
+   }
    if(attempt!==version)return;
    if(!selected.size){halt();return;}
    if(wasPaused&&deadline&&deadline<=now()){halt();return;}
@@ -251,7 +264,20 @@ export function createNightMixer({
    if(!selected.size&&(playing||paused||starting)){halt();return;}
   }else {
    selected.add(id);
-   if(playing)try{attach(id)}catch{selected.delete(id);error='Couldn’t open that sound. Try again.';}
+   if(playing){
+    const turn=version,onFailure=()=>{
+     if(turn!==version||!selected.delete(id))return;
+     error='Couldn’t open that sound. Try again.';
+     if(!selected.size)halt(error);else {rebalance(.25);emit();}
+    };
+    try{
+     const pending=prepare(id);
+     if(pending)void pending.then(()=>{
+      if(turn===version&&playing&&selected.has(id))attach(id);
+     }).catch(onFailure);
+     else attach(id);
+    }catch{onFailure();}
+   }
   }
   if(playing)rebalance(.25);
   emit();

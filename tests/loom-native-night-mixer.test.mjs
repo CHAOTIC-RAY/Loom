@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {decodeNightRecording,nightRecordingUrl,nightSampleRate} from '../app/loom-night-recordings.js';
 import {createNativeNightMixer} from '../app/loom-native-night-mixer.js';
 import {createNightMixer,nightSoundTracks,renderNightTrack} from '../app/loom-night-sounds.js';
 import {stageNightSoundAssets} from '../scripts/stage-night-sound-assets.mjs';
@@ -42,12 +43,23 @@ test('offline native assets cover the full sound catalog at bounded uncompressed
  const dir=await mkdtemp(join(tmpdir(),'loom-native-night-'));
  try{
   const output=stageNightSoundAssets(dir);
-  assert.equal(output.count,nightSoundTracks.length);assert.ok(output.bytes>2_000_000&&output.bytes<11_500_000);
+  assert.equal(output.count,nightSoundTracks.length);assert.ok(output.bytes>2_000_000&&output.bytes<=12_500_000);
   const source=await readFile(new URL('../android/src/LoomNightMix.java',import.meta.url),'utf8');
   const registered=source.match(/static final String\[\] IDS=\{([^}]+)\};/)[1].match(/\w+/g);
   assert.deepEqual(new Set(registered),new Set(nightSoundTracks.map(x=>x.id)));
   for(const {id} of nightSoundTracks){
    const pcm=await readFile(join(dir,id+'.pcm'));
+   const source=nightRecordingUrl(id);
+   if(source){
+    assert.deepEqual(pcm,await readFile(source),'identical source and packaged PCM: '+id);
+    const samples=decodeNightRecording(pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.byteLength));
+    assert.ok(samples.length>=28*nightSampleRate,'long-form recording: '+id);
+    const rms=Math.sqrt(samples.reduce((sum,x)=>sum+x*x,0)/samples.length);
+    assert.ok(rms>.02&&rms<.048,'moderate recording level: '+id);
+    const steps=Array.from(samples.subarray(1),(s,i)=>Math.abs(s-samples[i])).sort((a,b)=>a-b);
+    assert.ok(Math.abs(samples[0]-samples.at(-1))<steps[Math.floor(.99*steps.length)],'wrap stays below ordinary peaks: '+id);
+    continue;
+   }
    const {samples,sampleRate}=renderNightTrack(id);
    assert.equal(sampleRate,16000);assert.equal(pcm.length,samples.length*2);
    for(let i=0;i<samples.length;i+=127)assert.equal(pcm.readInt16LE(i*2),Math.round(samples[i]*32767)||0);

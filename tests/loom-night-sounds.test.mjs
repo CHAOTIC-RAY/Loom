@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {decodeNightRecording,nightRecordingUrl,nightSampleRate} from '../app/loom-night-recordings.js';
 import {createNightMixer,nightSoundGroups,nightSoundTimelines,nightSoundTracks,renderNightTrack} from '../app/loom-night-sounds.js';
 
-function rig(resume){
+function rig(resume,loadRecording){
  let wall=100000,created=0,sourceCount=0;
  const scheduled=new Map(),sources=[],gains=[];
  function param(){
@@ -18,7 +19,7 @@ function rig(resume){
   },
   createBuffer(_ch,length){const data=new Float32Array(length);return {getChannelData:()=>data};}
  };
- const mix=createNightMixer({makeContext:()=>{created++;return context;},now:()=>wall,
+ const mix=createNightMixer({loadRecording,makeContext:()=>{created++;return context;},now:()=>wall,
   after:(fn,ms)=>{const token=Symbol();scheduled.set(token,{fn,ms});return token;},
   cancel:token=>scheduled.delete(token)});
  return {mix,context,gains,sources,scheduled,created:()=>created,sourceCount:()=>sourceCount,jump(ms){wall+=ms;},
@@ -181,8 +182,6 @@ test('every solo track has usable midrange output within its first three seconds
 test('fireplace has distinct crackle bursts with space between them and a bounded seam',()=>{
  const {samples,sampleRate}=renderNightTrack('hearth');
  assert.equal(samples.length,30*sampleRate);
- assert.equal(samples[0],0);
- assert.equal(samples.at(-1),0);
  const windows=[];let low=0,energy=0,peak=0,jump=0,last=0;
  const span=sampleRate/10;
  for(let i=0;i<samples.length;i++){
@@ -193,4 +192,65 @@ test('fireplace has distinct crackle bursts with space between them and a bounde
  windows.sort((a,b)=>a-b);
  assert.ok(windows[285]>windows[150]*2.5,'distinct louder crackle windows');
  assert.ok(peak>.12&&peak<.22&&jump<.125,'bounded, softened peaks');
+ assert.ok(Math.abs(samples[0]-samples.at(-1))<.016,'bounded seam transition');
+ const bedEnergy=(xs)=>xs.reduce((sum,x)=>sum+x*x,0)/xs.length;
+ const spanNearSeam=sampleRate*.06;
+ assert.ok(bedEnergy(samples.subarray(0,spanNearSeam))>.5*bedEnergy(samples.subarray(spanNearSeam,spanNearSeam*2)),'no fade to silence after seam');
+ assert.ok(bedEnergy(samples.slice(-spanNearSeam))>.5*bedEnergy(samples.slice(-2*spanNearSeam,-spanNearSeam)),'no fade to silence before seam');
+});
+
+
+test('web recording PCM uses the native sample clock and scales signed little-endian samples',()=>{
+ const url=nightRecordingUrl('window');
+ assert.ok(url.pathname.endsWith('/assets/night-sounds/window-v1.pcm'));
+ assert.equal(nightRecordingUrl('waves'),null);
+ for(const length of [0,1,12*nightSampleRate*2-2,45*nightSampleRate*2+2])assert.throws(()=>decodeNightRecording(new ArrayBuffer(length)),RangeError);
+ const data=new ArrayBuffer(12*nightSampleRate*2);
+ const words=new DataView(data);words.setInt16(0,16384,true);words.setInt16(2,-8192,true);
+ const clip=decodeNightRecording(data);
+ assert.deepEqual([...clip.subarray(0,3)],[.5,-.25,0]);
+ assert.equal(clip.length,nightSampleRate*12);
+});
+
+test('the primary recorded layer plays once on a gapless loop using its actual length',async()=>{
+ const requested=[],duration=29.3;
+ const samples=new Float32Array(duration*nightSampleRate).fill(.125);
+ const f=rig(undefined,(url)=>{requested.push(url.pathname);return samples;}),m=f.mix;
+ m.toggle('pad');await m.play();
+ assert.equal(requested.length,1);
+ assert.equal(f.sources[0].loop,true);
+ assert.equal(f.sources[0].buffer.getChannelData(0)[0],.125);
+ assert.equal(f.sources[0].buffer.getChannelData(0).length,samples.length);
+ f.context.currentTime=10+duration-.01;
+ assert.ok(Math.abs(m.timeline().positionsMs.window-(duration*1000-10))<.1);
+ f.context.currentTime=10+duration+.01;
+ assert.ok(Math.abs(m.timeline().positionsMs.window-10)<.1);
+ assert.equal(f.sourceCount(),1);
+ m.stop();await m.play();assert.equal(requested.length,1,'decoded PCM is reused');
+});
+
+test('delayed recording is not attached after stop or after toggling its layer off',async()=>{
+ let resolveWindow,resolveCanopy;
+ const f=rig(undefined,(url)=>new Promise(resolve=>{
+  if(url.pathname.includes('window-'))resolveWindow=resolve;else resolveCanopy=resolve;
+ })),m=f.mix;
+ const play=m.play();
+ await new Promise(resolve=>setImmediate(resolve));
+ m.stop();resolveWindow(new Float32Array(29*nightSampleRate));await play;
+ assert.equal(f.sourceCount(),0);
+ await m.play();m.toggle('canopy');
+ await new Promise(resolve=>setImmediate(resolve));m.toggle('canopy');
+ resolveCanopy(new Float32Array(30*nightSampleRate));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.sourceCount(),2);
+ assert.equal(m.read().playing,true);
+});
+
+test('first offline web play can still use the original local synth',async()=>{
+ const f=rig(undefined,()=>{throw Error('Offline');});
+ await f.mix.play();
+ assert.equal(f.mix.read().playing,true);
+ assert.equal(f.sources.length,2);
+ assert.equal(f.sources[0].buffer.getChannelData(0).length,12*nightSampleRate);
+ assert.equal(f.sources[0].loop,true);
 });
