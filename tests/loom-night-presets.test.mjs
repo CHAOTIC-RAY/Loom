@@ -41,3 +41,9 @@ test('shuffle chooses a new audible ambience and music pair without unrequested 
   assert.ok(mix.selected.every(id=>!old.has(id)&&mix.levels[id]>0&&mix.levels[id]<=100));
  }
 });
+
+test('shuffle prioritizes ready options and does not wait on an optional cold noise layer',()=>{
+ const ready=new Set(['window','waves','pad','keys']);
+ const result=randomNightMix(tracks,new Set(['window','pad']),()=>0,id=>ready.has(id));
+ assert.deepEqual(result.selected,['waves','keys']);
+});

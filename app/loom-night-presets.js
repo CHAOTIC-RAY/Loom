@@ -13,13 +13,16 @@ export function normalizeNightMix(mix,tracks){
  return {selected,levels};
 }
 
-export function randomNightMix(tracks,previous,random=Math.random){
+export function randomNightMix(tracks,previous,random=Math.random,isReady=()=>true){
  const pick=pool=>pool[Math.floor(random()*pool.length)];
  const backdrop=tracks.filter(t=>['rain','outside'].includes(t.tone)&&t.id!=='thunder');
  const music=tracks.filter(t=>t.tone==='music'), steady=tracks.filter(t=>t.tone==='steady');
- const bed=pick(backdrop.filter(t=>!previous?.has(t.id)))||pick(backdrop);
- const tune=pick(music.filter(t=>!previous?.has(t.id)))||pick(music);
- const layers=[bed,tune,random()<.35?pick(steady):null].filter(Boolean);
+ const choose=pool=>{
+  const fresh=pool.filter(t=>!previous?.has(t.id));
+  return pick(fresh.filter(t=>isReady(t.id)))||pick(fresh)||pick(pool);
+ };
+ const bed=choose(backdrop),tune=choose(music);
+ const layers=[bed,tune,random()<.35?pick(steady.filter(t=>isReady(t.id))):null].filter(Boolean);
  const levels=Object.fromEntries(tracks.map(t=>[t.id,t.level]));
  for(const t of layers)levels[t.id]=t.level+Math.round((random()-.5)*12)-(t.tone==='steady'?26:0);
  return normalizeNightMix({selected:layers.map(t=>t.id),levels},tracks);

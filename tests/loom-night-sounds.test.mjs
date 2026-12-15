@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {decodeNightRecording,nightRecordingUrl,nightSampleRate} from '../app/loom-night-recordings.js';
 import {createNightMixer,nightSoundGroups,nightSoundTimelines,nightSoundTracks,renderNightTrack} from '../app/loom-night-sounds.js';
 
-function rig(resume,loadRecording){
+function rig(resume,loadRecording,makeWorker){
  let wall=100000,created=0,sourceCount=0;
  const scheduled=new Map(),sources=[],gains=[];
  function param(){
@@ -19,7 +19,7 @@ function rig(resume,loadRecording){
   },
   createBuffer(_ch,length){const data=new Float32Array(length);return {getChannelData:()=>data};}
  };
- const mix=createNightMixer({loadRecording,makeContext:()=>{created++;return context;},now:()=>wall,
+ const mix=createNightMixer({loadRecording,makeWorker,makeContext:()=>{created++;return context;},now:()=>wall,
   after:(fn,ms)=>{const token=Symbol();scheduled.set(token,{fn,ms});return token;},
   cancel:token=>scheduled.delete(token)});
  return {mix,context,gains,sources,scheduled,created:()=>created,sourceCount:()=>sourceCount,jump(ms){wall+=ms;},
@@ -303,5 +303,30 @@ test('rapid changes ignore a stale mix and preserve a shared layer phase',async(
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(f.sources.length,3);
  assert.deepEqual([...m.read().selected],['pad','waves']);
+ m.stop();
+});
+
+test('warming generates buffers off the UI thread and does not queue the full library ahead of a user choice',async()=>{
+ const requests=[];
+ const worker={postMessage(id){requests.push(id)},terminate(){}};
+ const samples=new Float32Array(16000).fill(.15);
+ const f=rig(undefined,()=>samples,()=>worker),m=f.mix;
+ const finish=id=>worker.onmessage({data:{id,samples}});
+ m.warm();
+ assert.deepEqual(requests,['pad']);
+ m.applyMix({selected:['hearth'],levels:{}});
+ const playing=m.play();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(requests,['pad','hearth']);
+ finish('hearth');await playing;
+ assert.equal(m.read().playing,true);
+ assert.equal(m.ready('hearth'),true);
+ finish('pad');await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(requests.slice(0,3),['pad','hearth','waves']);
+ m.applyMix({selected:['guitar'],levels:{}});
+ assert.equal(f.sources[0].stops.length,0,'keep current audio while the worker makes the replacement');
+ finish('guitar');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.sources.length,2);
+ assert.equal(f.sources[0].stops.length,1);
  m.stop();
 });
