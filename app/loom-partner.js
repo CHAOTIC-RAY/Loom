@@ -1,3 +1,4 @@
+import {setFollowupsEnabled,topicFollowupsEnabled,topicFollowupsSupported} from './loom-casual-client.js';
 import {emberMoodExpression,normalizeMood} from './loom-moods.js';
 import {createMoodPicker} from './loom-mood-picker.js';
 import {homePetsHistory} from './loom-home-pets.js';
@@ -324,7 +325,7 @@ function previewToggle(active,run){
  const b=btn('Preview partner mode',run,'quiet partner-preview-toggle');
  b.setAttribute('role','switch');b.setAttribute('aria-checked',String(active));return b;
 }
-export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup,personalTools,makeUpdateControls,makeScreenshotControls}){
+export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup,personalTools,makeUpdateControls,makeScreenshotControls,connectAi}){
  const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
  delete tabs.dataset.storeNav;document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
  const previousLogReminder=window.loomOpenLogReminder;
@@ -482,12 +483,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   moodRollover=setTimeout(()=>{refreshOwnExpression();scheduleMoodRollover();},Math.max(0,tomorrow-Date.now()));
  }
  scheduleMoodRollover();
- function openMood(opener=document.activeElement){
+ function openMood(opener=document.activeElement,suggested){
   if(moodDialog.open)return;
   const initial=readOwnMood();
   const title=Object.assign(el('h2','Your private mood'),{id:'partner-mood-title'});
   const save=el('button','Save mood','primary');save.type='submit';
-  const picker=createMoodPicker({node:el,initial,onChange:value=>{save.disabled=!value}});
+  const picker=createMoodPicker({node:el,initial:normalizeMood(suggested)??initial,onChange:value=>{save.disabled=!value}});
   save.disabled=!picker.value;
   const feedback=status();
   const commit=value=>{
@@ -512,6 +513,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   moodDialog.showModal();
  }
  const {dialog:shortcut,open:openShortcuts,clearShared:clearEmberContext}=mountAskEmber({node:el,add,button:btn,avatar:mascot,preview,
+  connectAi,allowAi:()=>!devicePrefs.discreet,
   saveDatePlan:!preview?async record=>{const entries=await tracker.save(record);sharedPlans=partnerDateCalendar(entries);latestPlan=projectPartnerNextDate(entries,stamp());todayPanel?.update(todayModel());}:null,
   readContext:()=>{
    const current=!devicePrefs.discreet&&(connectionState==='ready'||preview)&&snapshot?.day===stamp()?snapshot:null;
@@ -520,7 +522,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   },onAction:(name,detail)=>{
    if(page==='Journal'&&name!==page&&!canLeaveJournal())return false;
    if(name==='energy'){shortcut.close();openEnergy();return true}
-   if(name==='mood'){shortcut.close();openMood();return true}
+   if(name==='mood'){shortcut.close();openMood(undefined,detail);return true}
    if(name==='guide'){readGuide(detail);return true}
    if(name==='plan'||name==='log'){dateDraft={planning:name==='plan',day:stamp()};switchPage('PartnerDates',true);return true}
    switchPage(name,true);return true;
@@ -691,6 +693,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     if(screenshots)appendGroup(privacy,'Screenshots','Startup errors can always be captured.',screenshots);
     const battery=batterySettingsControl({node:el,add,button:btn});
     if(battery)appendGroup(device,batterySettingsTitle,null,battery);
+    if(connectAi&&topicFollowupsSupported()){
+     const enabled=topicFollowupsEnabled();
+     appendGroup(device,'AI follow-ups','Only a broad topic is sent for an optional question. Your messages and private logs stay on this device.',
+      btn(enabled?'Turn off AI follow-ups':'Turn on AI follow-ups',()=>{
+       if(topicFollowupsEnabled()){setFollowupsEnabled(false);render();}
+       else connectAi(()=>render());
+      }));
+    }
     const reminder=createDailyInsightReminder();
     if(reminder)appendGroup(device,'Daily reminder','A simple nudge to open Loom. No health or journal details appear in notifications.',reminder);
     const logReminders=createLogReminderSettings('partner',reconcileLogReminders);
@@ -833,7 +843,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   disposed=true;clearTimeout(moodRollover);stopFloatBud();stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();stopHeroBud();generation++;sharedSync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onConnectionStorage);document.removeEventListener('close',reconcileSharedView,true);
   device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
-  shortcut.remove();energyDialog.remove();moodDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
+  clearEmberContext();shortcut.remove();energyDialog.remove();moodDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   memoryView?.stop();stopTodayMemory?.();todayPanel?.destroy();memoryRuntime?.dispose();
   if(window.loomBack===back)window.loomBack=previousBack;
   nestRoute?.stop();

@@ -3,9 +3,11 @@ import {dateKey,pretty} from './model.js';
 import {datePlanningRequest,datePlanChoices,planPrompts,planningSteps,resolvePlanDetail,plannedDate} from './loom-date-planning.js';
 import {searchLoomGuides} from './loom-guide-search.js';
 
-// This partner conversation runs on the device. Only explicitly shared data
-// reaches it; input is never written to logs or sent to a provider.
-export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveDatePlan,preview}){
+import {emberReflection} from './loom-ember-checkin.js';
+import {clinicalReflectionReply,urgentReflectionReply,usableAiQuestion} from './loom-chat.js';
+import {followupDisclosure,followupsCoolingDown,topicFollowup,topicFollowupsEnabled,topicFollowupsSupported} from './loom-casual-client.js';
+
+export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveDatePlan,preview,connectAi,allowAi=()=>false}){
  const dialog=node('dialog',null,'loom-chat partner-ember-chat');
  dialog.setAttribute('aria-labelledby','partner-ember-title');
  const thread=node('div',null,'loom-chat-reflection-thread');
@@ -24,14 +26,18 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
  const input=Object.assign(node('input'),{placeholder:'Message Ember',maxLength:500,autocomplete:'off'});
  input.setAttribute('aria-label','Message Ember');
  const send=node('button','Send','primary');send.type='submit';
- const form=add(node('form'),actions,add(node('div',null,'loom-chat-composer'),input,send),
-  node('p','Only shared updates are visible. This chat stays on this device.','partner-ember-note muted'));
+ const note=node('p',null,'partner-ember-note muted');
+ const aiOn=()=>!preview&&allowAi()&&topicFollowupsEnabled();
+ const describe=()=>aiOn()?'Your messages stay on this device. AI can suggest a question using a broad topic only.':
+  'Only shared updates are visible. This chat stays on this device.';
+ note.textContent=describe();
+ const form=add(node('form'),actions,add(node('div',null,'loom-chat-composer'),input,send),note);
  const header=add(node('header',null,'loom-chat-top'),add(node('div',null,'loom-chat-top-inner'),close,title,controls));
  controls.append(expand);
  dialog.append(header,add(node('div',null,'partner-ember-thread'),portrait,thread),form);
- const turn=(text,kind)=>add(node('div',null,'loom-chat-turn '+kind),node('p',text,'loom-chat-bubble'));
- const append=(text,kind='is-loom')=>{
-  thread.append(turn(text,kind));
+ const bubble=(text,kind)=>add(node('div',null,'loom-chat-turn '+kind),node('p',text,'loom-chat-bubble'));
+ const append=(text,kind='is-loom',source='local')=>{
+  const line=bubble(text,kind);if(kind==='is-loom')line.dataset.replySource=source;thread.append(line);
   while(thread.childElementCount>30)thread.firstChild.remove();
   requestAnimationFrame(()=>{if(dialog.open)thread.lastChild?.scrollIntoView({block:'nearest'})});
  };
@@ -41,10 +47,11 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
  let opener=null;
  let lastSeed='';
  const open=(element,seed)=>{if(dialog.open)return;opener=element?.focus?element:document.activeElement;dialog.showModal();
+  note.textContent=describe();
   if(typeof seed==='string'&&seed&&seed!==lastSeed){append(seed);lastSeed=seed;}
   close.focus();
  };
- dialog.addEventListener('close',()=>{if(opener?.isConnected&&!opener.hidden)opener.focus({preventScroll:true})});
+ dialog.addEventListener('close',()=>{cancelAi();if(opener?.isConnected&&!opener.hidden)opener.focus({preventScroll:true})});
  dialog.addEventListener('click',event=>{
   if(event.target!==dialog||dialog.hasAttribute('data-expanded'))return;
   const r=dialog.getBoundingClientRect();
@@ -93,9 +100,54 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
   }
   thread.append(picker);
  }
+ let pendingAi=null,lastCue=null,reflectionSafety=false;
+ const recent=[];
+ function cancelAi(){if(pendingAi){pendingAi.request.abort();pendingAi.wait.remove();pendingAi=null}}
+ function remember(reply){recent.push(reply);if(recent.length>12)recent.shift()}
+ async function conversationalReply({turn,topic,request}){
+  if(turn.cue)lastCue=turn.cue;
+  const show=(reply,source='local')=>{
+   append(reply,'is-loom',source);remember(reply);
+   if(request?.mood){const review=go('Review mood','mood',request.mood);review.dataset.emberReview='';thread.append(review);}
+  };
+  if(turn.action==='urgent'){reflectionSafety=true;show(urgentReflectionReply);return}
+  if(turn.action==='clinical'){show(clinicalReflectionReply);return}
+  if(turn.action==='journal'){show('You can write it in your private journal.');thread.append(go('Open my private journal','Journal'));return}
+  if(turn.action==='enough'){show('We can leave it there. I’m here if you want to come back.');return}
+  if(request?.explicit){
+   show('I can log '+request.mood.toLowerCase()+' as your private mood. Review it before saving.');return;
+  }
+  const local=turn.reply||'Would you rather talk about what happened or think about what might help next?';
+  if(!topic||reflectionSafety||!aiOn()||followupsCoolingDown()||globalThis.navigator?.onLine===false){
+   show(local);
+   if(topic&&!reflectionSafety&&!preview&&allowAi()&&connectAi&&topicFollowupsSupported()&&!topicFollowupsEnabled()&&globalThis.navigator?.onLine!==false){
+    const enable=add(node('details'),node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'),
+     button('Turn on AI follow-ups',()=>{const anchor=opener;dialog.close();connectAi(()=>{if(!dialog.isConnected)return;open(anchor);})},'quiet'));
+    enable.dataset.emberReview='';thread.append(enable);
+   }
+   return;
+  }
+  const controller=new AbortController();
+  const wait=bubble('Ember is thinking…','is-loom');
+  wait.setAttribute('role','status');
+  thread.append(wait);
+  requestAnimationFrame(()=>{if(wait.isConnected)wait.scrollIntoView({block:'nearest'})});
+  const pending={request:controller,wait};pendingAi=pending;
+  let result;
+  try{result=await topicFollowup(topic,controller.signal)}catch{}
+  if(pendingAi!==pending||controller.signal.aborted||!dialog.open||!dialog.isConnected)return;
+  pendingAi=null;
+  wait.remove();
+  const fromAi=aiOn()&&usableAiQuestion(result,recent);
+  show(fromAi?result.reply.trim():local,fromAi?'ai':'local');
+  if(!fromAi&&aiOn())note.textContent='AI couldn’t add a question just now. This reply was made on this device.';
+ }
  form.addEventListener('submit',event=>{
   event.preventDefault();const text=input.value.trim();if(!text||savingDate)return;
+  cancelAi();for(const old of thread.querySelectorAll('[data-ember-review]'))old.remove();note.textContent=describe();
   input.value='';append(text,'is-you');
+  const reflection=emberReflection(text,recent,lastCue);
+  if(reflection.turn.action==='urgent'){void conversationalReply(reflection);return;}
   if(draft){planReply(text,false);return;}
   const request=saveDatePlan&&datePlanningRequest(text,dateKey());
   if(request){
@@ -104,6 +156,7 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
   }
   const {mine,theirs,period,cycleDay,tip}=readContext(),q=text.toLowerCase();
   if(/\b(?:their|partner|she|he)\b/u.test(q)&&/\b(?:journal|mood|memory|notes)\b/u.test(q))append("I can’t see your partner’s mood, journal, or private notes.");
+  else if(reflection.request||reflection.turn.action==='clinical'||reflection.turn.action==='journal')void conversationalReply(reflection);
   else if(/\b(?:log|record|save|check in)\b/u.test(q)&&/\b(?:mood|feelings)\b/u.test(q)){
    append('You can log a mood privately. It changes how Ember looks today and isn’t shared.');
    thread.append(go('Log my mood','mood'));
@@ -123,12 +176,12 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
    if(matches.length){
     append('Here are a few guides you can open.');
     thread.append(add(node('div',null,'loom-chat-choices'),...matches.map(item=>go(item.title,'guide',item.id))));
-   }else append('I can help with shared updates, guides, date plans, or a mood or energy check-in. What would you like to start with?');
+   }else void conversationalReply(reflection);
   }
  });
  function clearShared(){
   if(dialog.open)dialog.close();
-  draft=null;picker?.remove();picker=null;lastSeed='';input.value='';thread.replaceChildren();
+  cancelAi();lastCue=null;reflectionSafety=false;recent.length=0;draft=null;picker?.remove();picker=null;lastSeed='';input.value='';thread.replaceChildren();
   append('I’m here to help with your own energy, guides, and private journal.');
  }
  return {dialog,open,clearShared};

@@ -1550,7 +1550,7 @@ window.loomOpenPartnerMemories=(destination='camera')=>{
  if(route==='PartnerMemories'){memoryWidgetOpen(destination);return true;}
  launchMemoryDestination=destination;page('PartnerMemories');return true;
 };
-const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,personalTools:partnerToolViews(),makeUpdateControls:createUpdateControls,makeScreenshotControls:createScreenshotControls,makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
+const inPartnerView=isPartnerView()&&mountPartnerView({main,tabs,personalTools:partnerToolViews(),connectAi:openAiConnection,makeUpdateControls:createUpdateControls,makeScreenshotControls:createScreenshotControls,makeConnectionBackup:()=>onNative()&&typeof globalThis.LoomBackupNative?.postMessage!=='function'?null:createPartnerBackupSettings('reader')});
 if(!inPartnerView){
  ownerMemoryRuntime();boot();
  const resumeBackup=()=>{if(!document.hidden&&!stopPartnerPreview)automaticCloudBackup.queue(0)};
@@ -1558,7 +1558,7 @@ if(!inPartnerView){
  window.addEventListener('online',resumeBackup);
  document.addEventListener('visibilitychange',resumeBackup);
  resumeBackup();
-}else checkUpdates();
+}else{void restoreApprovedAi(prepareGoogleAiAccount);checkUpdates();}
 const petRole=inPartnerView?'partner':'owner';
 if(inPartnerView)reconcileHomeWidget('partner',true);
 window.loomHomeWidgetTrusted=()=>{
