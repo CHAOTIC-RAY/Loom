@@ -1,4 +1,4 @@
-import {energyWords,listedMood} from './loom-moods.js';
+import {energyWords,listedMood,moodLabel} from './loom-moods.js';
 import {createMoodPicker} from './loom-mood-picker.js';
 import {checkinUnderstanding} from './loom-checkin-understanding.js';
 import {logDateTopic,cleanLogDateQuestion} from './loom-log-followup.js';
@@ -702,7 +702,7 @@ export function launchCheckin(date,H,startTopic){
    }
    form.onsubmit=e=>{
     e.preventDefault();if(!picker.value)return;
-    commitLog(patchValue('mood',picker.value),picker.value,action,'mood');
+    commitLog(patchValue('mood',picker.value),moodLabel(picker.value),action,'mood');
    };
   }else{
    const multiple=key==='symptoms', vals=multiple?M.symptoms:choices[key];

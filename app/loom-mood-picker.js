@@ -1,4 +1,4 @@
-import {listedMood,moodGroups,normalizeMood,quickMoods} from './loom-moods.js';
+import {listedMood,moodGroups,moodGroupLabel,moodLabel,normalizeMood,quickMoods} from './loom-moods.js';
 
 export function createMoodPicker({node,initial,onChange=()=>{}}){
  const picker=node('div',null,'loom-mood-picker');
@@ -16,20 +16,20 @@ export function createMoodPicker({node,initial,onChange=()=>{}}){
  const own=node('label','Or name your own emotion');
  select.append(Object.assign(node('option','Choose an emotion'),{value:''}));
  for(const [family,...values] of moodGroups){
-  const group=Object.assign(node('optgroup'),{label:family});
-  for(const mood of values)group.append(Object.assign(node('option',mood),{value:mood}));
+  const group=Object.assign(node('optgroup'),{label:moodGroupLabel(family)});
+  for(const mood of values)group.append(Object.assign(node('option',moodLabel(mood)),{value:mood}));
   select.append(group);
  }
  browse.append(select);own.append(custom);
  more.append(summary,browse,own);
  const controls=quickMoods.map(mood=>{
-  const item=Object.assign(node('button',mood,'quiet'),{type:'button'});
+  const item=Object.assign(node('button',moodLabel(mood),'quiet'),{type:'button'});
   item.onclick=()=>{select.value='';custom.value='';choose(mood)};
   quick.append(item);return [mood,item];
  });
  function reflect(){
   for(const [mood,item] of controls)item.setAttribute('aria-pressed',String(mood===selected));
-  selection.textContent=selected?'Selected: '+selected:custom.value.trim()?'Name an emotion here. Energy has its own check-in.':initial&&!normalizeMood(initial)?'Previously logged: '+initial:'Choose an emotion to log.';
+  selection.textContent=selected?'Selected: '+moodLabel(selected):custom.value.trim()?'Name an emotion here. Energy has its own check-in.':initial&&!normalizeMood(initial)?'Previously logged: '+initial:'Choose an emotion to log.';
  }
  function choose(value){selected=normalizeMood(value);reflect();onChange(selected)}
  select.onchange=()=>{custom.value='';choose(select.value)};

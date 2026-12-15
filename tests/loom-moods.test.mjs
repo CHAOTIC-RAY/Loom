@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moods,moodGroups,quickMoods,normalizeMood,energyWords,emberMoodExpression} from '../app/loom-moods.js';
+import {moods,moodGroups,quickMoods,normalizeMood,moodLabel,energyWords,emberMoodExpression} from '../app/loom-moods.js';
 import {resolveMascotAppearance} from '../app/mascot.js';
 import {blank} from '../app/model.js';
 import {parseBackup} from '../app/backup.js';
@@ -30,6 +30,9 @@ test('custom and catalog moods preserve legacy backup format, with independent E
  const emotion=normalizeMood('  homesick   but hopeful  ');
  assert.equal(emotion,'homesick but hopeful');
  assert.equal(normalizeMood('anxious'),'Anxious');
+ assert.equal(normalizeMood('of two minds'),'Ambivalent');
+ assert.equal(moodLabel('Tender'),'Soft-hearted');
+ assert.equal(normalizeMood('Even-keeled'),'Steady');
  assert.equal(normalizeMood('x'.repeat(49)),null);
  const data=blank(),day='2026-01-01';
  data.entries[day]={mood:emotion,energy:'High'};
