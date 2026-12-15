@@ -1,3 +1,5 @@
+import {emberMoodExpression,normalizeMood} from './loom-moods.js';
+import {createMoodPicker} from './loom-mood-picker.js';
 import {homePetsHistory} from './loom-home-pets.js';
 import {mountLoomSettings} from './loom-settings.js';
 import {buildPartnerToday,mountPartnerToday,projectPartnerNextDate,projectPartnerRecentMemory} from './loom-partner-today.js';
@@ -23,7 +25,7 @@ import {createPartnerDatesClient} from './loom-partner-dates-client.js';
 import {createOwnerDateActions} from './loom-private-dates.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
-import {mountVelvetBud,velvetBudMoods,velvetBudSource} from './mascot.js';
+import {mountVelvetBud,velvetBudSource} from './mascot.js';
 import {createPartnerPublisher,partnerSnapshot,publisherKey} from './partner-auto-sharing.js';
 import {guide} from './guides.js';
 import {knowledgeGuide,loadReadings} from './knowledge-library.js';
@@ -333,9 +335,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const moodKey=preview?null:'loom-partner-private-mood:'+p?.slot;
  let moodEntry=null;
  if(!preview)try{moodEntry=JSON.parse(get(moodKey))}catch{}
- const readOwnMood=()=>moodEntry?.day===stamp()&&velvetBudMoods.includes(moodEntry.mood)?moodEntry.mood:null;
+ const readOwnMood=()=>moodEntry?.day===stamp()&&(normalizeMood(moodEntry.mood)||['Sleepy','Low energy'].includes(moodEntry.mood))?moodEntry.mood:null;
  const reducedMotion=()=>document.documentElement.dataset.reduced==='true';
- const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>readOwnMood()||'Tender',reducedMotion,{compact});
+ const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>emberMoodExpression(readOwnMood()),reducedMotion,{compact});
  let sharedRows=null,sharedPlans=partnerDateCalendar([]),calendarDay=null;
  function selectSharedDay(day){
   const focus=document.activeElement,arrow=focus?.dataset?.monthArrow;
@@ -484,17 +486,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(moodDialog.open)return;
   const initial=readOwnMood();
   const title=Object.assign(el('h2','Your private mood'),{id:'partner-mood-title'});
-  const choices=el('fieldset');
-  choices.append(el('legend','How are you feeling today?'));
-  const save=el('button','Save mood','primary');save.type='submit';save.disabled=!initial;
-  for(const mood of velvetBudMoods){
-   const radio=Object.assign(el('input'),{type:'radio',name:'ember-private-mood',value:mood,checked:initial===mood,required:true});
-   radio.onchange=()=>{save.disabled=false};
-   choices.append(add(el('label',null,'choice'),radio,el('span',mood==='Low energy'?'Low':mood)));
-  }
+  const save=el('button','Save mood','primary');save.type='submit';
+  const picker=createMoodPicker({node:el,initial,onChange:value=>{save.disabled=!value}});
+  save.disabled=!picker.value;
   const feedback=status();
   const commit=value=>{
-   if(value!==null&&!velvetBudMoods.includes(value))return;
+   if(value!==null){value=normalizeMood(value);if(!value)return}
    const entry=value&&{day:stamp(),mood:value};
    try{
     if(!preview){
@@ -508,9 +505,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    refreshOwnExpression();
    if(opener?.isConnected)opener.focus({preventScroll:true});
   };
-  const form=add(el('form'),title,choices,el('p','This changes Ember’s expression for today. Your mood stays on this device and is never shared.','muted'),
+  const form=add(el('form'),title,picker.element,el('p','This changes Ember’s expression for today. Your mood stays on this device and is never shared.','muted'),
    feedback,add(el('div',null,'toolbar'),btn('Cancel',()=>moodDialog.close()),initial&&btn('Clear today’s mood',()=>commit(null)),save));
-  form.onsubmit=event=>{event.preventDefault();commit(new FormData(form).get('ember-private-mood'));};
+  form.onsubmit=event=>{event.preventDefault();if(picker.value)commit(picker.value);};
   moodDialog.replaceChildren(form);
   moodDialog.showModal();
  }

@@ -1,3 +1,4 @@
+import {moodFamily,normalizeMood} from './loom-moods.js';
 import {getSpriteKernel} from './mascot-pixels.js';
 import {dateKey,periodOn} from './model.js';
 import {estimatedOvulation,cycleMedicationForDates} from './ovulation-estimate.js';
@@ -780,7 +781,9 @@ function createPlushAvatar() {
 }
 
 const map={Happy:'peony',Steady:'tulip',Tender:'poppy','Low energy':'cosmos'};
-const skinFor=mood=>Object.hasOwn(map,mood)?map[mood]:'peony';
+const familySkins={Joy:'peony',Calm:'tulip',Connection:'poppy','Sadness and loss':'cosmos',
+ 'Fear and worry':'cosmos','Anger and aversion':'poppy','Self-conscious':'poppy','Mixed or hard to name':'tulip'};
+const skinFor=mood=>Object.hasOwn(map,mood)?map[mood]:familySkins[moodFamily(mood)]||'peony';
 
 const cycleSkins=Object.freeze({period:'poppy',follicular:'tulip',ovulation:'peony',luteal:'cosmos'});
 function lookFor(skin){return {skin,form:skin[0].toUpperCase()+skin.slice(1),src:sources[skin]}}
@@ -798,7 +801,7 @@ function mascotCyclePhase(data,date){
 export function resolveMascotAppearance(data,date,preview,{preferCheckin=false}={}){
  const row=data?.entries?.[date];
  const energy=preview?.energy??row?.energy, recorded=preview?.mood??row?.mood;
- const mood=data?.settings?.discreet?'':energy==='Low'?'Low energy':Object.hasOwn(map,recorded)?recorded:'';
+ const mood=data?.settings?.discreet?'':energy==='Low'&&preview?.mood===undefined?'Low energy':recorded==='Low energy'?'Low energy':normalizeMood(recorded)||'';
  const phase=mascotCyclePhase(data,date);
  const checkinPick=preview!=null||(preferCheckin&&Boolean(mood));
  return {mood,phase,...((!checkinPick&&cycleMascotLook(phase))||lookFor(skinFor(mood)))};
@@ -857,7 +860,7 @@ export function mountMascot(stage, getMood, getReduced, {compact=false,getSkin=(
   }
   const activeMood=getMood();
   const picked=velvet?velvetBudMoods.indexOf(activeMood):-1;
-  const expression=velvet?(picked>=0?picked:2):Object.hasOwn(map,activeMood)?plushSprites[skinFor(activeMood)].mood:plushSprites[form].mood;
+  const expression=velvet?(picked>=0?picked:2):(Object.hasOwn(map,activeMood)||Boolean(moodFamily(activeMood)))?plushSprites[skinFor(activeMood)].mood:plushSprites[form].mood;
   const displayMood=(velvet?velvetPresets:moods)[expression];
   const changed=form!==active||nowMood!==expression;
   if(still&&!changed&&!dirty)return;

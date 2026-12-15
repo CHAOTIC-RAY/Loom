@@ -129,3 +129,17 @@
 .loom-date-plan-detail button,.loom-date-plan-picker button{min-height:44px}
 .loom-date-plan-picker{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 .loom-date-plan-picker label{display:grid;gap:3px}
+
+/* Same private emotion picker for Pia and Ember; no scrolling wall of tags. */
+.loom-mood-picker,.loom-mood-more[open]{display:grid;gap:10px;min-width:0}
+.loom-mood-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.loom-mood-quick button{min-height:44px;padding:6px 4px;overflow-wrap:anywhere}
+.loom-mood-quick button[aria-pressed=true]{background:var(--ink);color:var(--white);border-color:var(--ink)}
+.loom-mood-more summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+.loom-mood-more label{display:grid;gap:5px;font-size:.85rem}
+.loom-mood-more :is(select,input){max-width:100%;min-width:0;width:100%;min-height:44px;font-size:max(16px,1rem)}
+.loom-mood-selection{margin:0;overflow-wrap:anywhere}
+@media(max-width:560px){
+ .checkin-page:has(.loom-mood-picker) .talk-mascot.loom-chat-mascot{block-size:86px}
+ .checkin-page:has(.loom-mood-picker) .talk-mascot.loom-chat-mascot :is(canvas,img){inline-size:min(100%,108px)}
+}

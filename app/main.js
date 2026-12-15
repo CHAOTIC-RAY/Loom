@@ -495,7 +495,8 @@ function showToday(){
  if(!discreet&&(mood||log?.energy))garden.dataset.aura=mood?mood.toLowerCase().replace(/\s+/g,'-'):'logged';
  const pillDue=pill&&pack?.scheduled&&!dose&&selected===now;
  const askSymptoms=!discreet&&!pill&&selected===now&&!Array.isArray(log?.symptoms);
- const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':askSymptoms?'Have you noticed any symptoms today?':!log&&d&&!pill&&!hormone?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?({Happy:'I’m feeling bright with you.',Steady:'I’m taking a slow breath with you.',Tender:'I’m here for a gentle moment.','Low energy':'I’m keeping it quiet with you.'}[mood])+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
+ const moodSpeech=new Map([['Happy','I’m feeling bright with you.'],['Steady','I’m taking a slow breath with you.'],['Tender','I’m here for a gentle moment.'],['Low energy','I’m keeping it quiet with you.']]).get(mood);
+ const speech=discreet?'I’m here whenever you want to check in.':selected!==now?(pastOrToday?'Want to check in for '+M.pretty(selected,{weekday:'long',day:'numeric',month:'short'})+'?':'Let’s check in for today.'):pillDue?'Pill scheduled today — tap me when you’ve taken it.':askSymptoms?'Have you noticed any symptoms today?':!log&&d&&!pill&&!hormone?'Cycle day '+d.day+' — how’s your energy or mood today?':mood?(moodSpeech||'I’m here with you.')+' Want to add a note?':'I’m glad you’re here. How are you feeling today?';
  garden.dataset.form=form;
  const tapTarget=pillDue?()=>checkin(now,'pill'):openCheckin;
  const speechAction=askSymptoms?()=>checkin(now,'symptoms'):tapTarget;
@@ -505,7 +506,7 @@ function showToday(){
    'Low energy':'One line about today?',Overwhelmed:'Want to put it into words?',Frustrated:'Want to write about it?'};
   const available=!discreet&&!data.settings.demo;
   const write=available&&selected===now&&Boolean(mood);
-  prompt.textContent=!available?'Ready to check in?':write?(notes[mood]||'Want to write a little?'):
+  prompt.textContent=!available?'Ready to check in?':write?((Object.hasOwn(notes,mood)?notes[mood]:'Want to write a little?')):
    pillDue?'Ready to log your pill?':selected!==now?(pastOrToday?'Check in for '+M.pretty(selected)+'?':'Check in for today?'):'How are you feeling?';
   prompt.onclick=e=>{e.currentTarget.focus({preventScroll:true});if(write)checkin(now,'journal');else tapTarget()};
   queueCenterSticker();

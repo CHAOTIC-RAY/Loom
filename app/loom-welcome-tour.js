@@ -155,7 +155,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   const caption=add(node('div',null,'loom-orbit-caption'),phaseCaption,add(node('p',null,'loom-welcome-bloom-description'),label,description));
   const selection=node('span',null,'loom-orbit-sr');selection.setAttribute('aria-live','polite');
   const moodChoices=node('div',null,'loom-orbit-moods');
-  moodChoices.setAttribute('role','group');moodChoices.setAttribute('aria-label','Preview a mood');
+  moodChoices.setAttribute('role','group');moodChoices.setAttribute('aria-label','Preview reactions to mood and energy');
   const moodButtons=examples.slice(1).map(([mood],offset)=>button(mood,()=>{
    if(drag||spinning)return;
    const id=offset+1;expressionIndex=expressionIndex===id?0:id;refresh();

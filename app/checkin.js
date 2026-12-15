@@ -1,3 +1,5 @@
+import {energyWords,listedMood} from './loom-moods.js';
+import {createMoodPicker} from './loom-mood-picker.js';
 import {checkinUnderstanding} from './loom-checkin-understanding.js';
 import {logDateTopic,cleanLogDateQuestion} from './loom-log-followup.js';
 import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
@@ -23,7 +25,7 @@ const topics=[
  ['notes','A private note','✎','What would you like to remember?']
 ];
 const desireTopic=['desire','Sex drive','personal','How is your sex drive today, compared with usual?'];
-const choices={mood:M.moods,energy:['Low','Medium','High'],flow:M.flows,desire:['Lower than usual','About usual','Higher than usual']};
+const choices={energy:['Low','Medium','High'],flow:M.flows,desire:['Lower than usual','About usual','Higher than usual']};
 
 const typedTopics={mood:['mood','feelings'],energy:['energy','energy level'],symptoms:['symptoms','symptom'],flow:['flow','bleeding flow'],notes:['note','a note','private note','a private note','journal','journal entry'],pill:['pill','my pill','pill log'],dates:['period','period dates','bleeding dates','my period'],desire:['sex drive','desire']};
 const replyExamples={
@@ -46,11 +48,15 @@ export function parseCheckinReply(input,key,allowDesire=false){
  for(const [topic,aliases] of Object.entries(typedTopics))if((topic!=='desire'||allowDesire)&&aliases.includes(bare))return {key:topic};
  if(/^(?:i |i've |i have )?(?:took|taken|skipped|missed|didn't take|did not take) (?:my |the )?pill(?: today)?$/u.test(text)||key==='pill'&&/^(?:taken|skipped)$/u.test(text))return {key:'pill'};
  let match=/^(?:my )?(?:energy(?: level)? (?:is )?(low|medium|high)|(low|medium|high) energy)(?: today)?$/u.exec(text);
- if(match&&key!=='mood')return {key:'energy',values:[(match[1]||match[2]).replace(/^\w/u,c=>c.toUpperCase())]};
+ if(match)return {key:'energy',values:[(match[1]||match[2]).replace(/^\w/u,c=>c.toUpperCase())]};
  match=/^(?:my )?(?:flow (?:is )?(light|medium|heavy)|(light|medium|heavy) flow)(?: today)?$/u.exec(text);
  if(match)return {key:'flow',values:[(match[1]||match[2]).replace(/^\w/u,c=>c.toUpperCase())]};
  const moodPhrase=text.replace(/^(?:today )?(?:i feel |i'm feeling |i am feeling |feeling |i'm |i am |my mood is )/u,'').replace(/ today$/u,'');
- const moodValue=M.moods.find(item=>normalizeReply(item)===moodPhrase);
+ const moodValue=listedMood(moodPhrase);
+ if(energyWords.test(moodPhrase)&&(key==='mood'||moodPhrase!==text||moodPhrase==='low energy')){
+  const level=/^(medium|high) energy$/u.exec(moodPhrase)?.[1];
+  return {key:'energy',values:[level?level[0].toUpperCase()+level.slice(1):/^(?:energized|energetic)$/u.test(moodPhrase)?'High':'Low']};
+ }
  if(moodValue&&(key!=='energy'||moodPhrase!==text))return {key:'mood',values:[moodValue]};
  if(key==='symptoms'&&/^(?:no|none|none of these|no symptoms|nothing|nothing today)$/u.test(text))return {key:'symptoms',values:[]};
  const symptomPhrase=text.replace(/^(?:i(?:'ve| have) got |i have |i feel |i'm having |i am having |feeling |symptoms:? )/u,'').replace(/^(?:log|track|record) /u,'').replace(/ today$/u,'');
@@ -77,11 +83,10 @@ export function suggestCheckinLog(input,{isToday=true}={}){
  const feel=/^(?:i feel|i(?:'m| am) (?:feeling|a bit)|im feeling|ive been feeling|i've been feeling|i am|i'm|im|my mood is) (.+)$/u.exec(text);
  if(feel){
   const value=feel[1].replace(/^(?:(?:really|pretty|quite|very|a bit|a little) )+/u,'');
-  const exact=M.moods.find(item=>normalizeReply(item)===value);
-  if(exact==='Low energy')return {key:'energy',values:['Low']};
+  const exact=listedMood(value);
   if(exact)return {key:'mood',values:[exact]};
   if(/^(?:lo+w|down|sad|upset|anxious|stressed|worried|overwhelmed|angry|frustrated)$/u.test(value))return {key:'mood'};
-  if(/^(?:tired|drained|exhausted|worn out|low on energy)$/u.test(value))return {key:'energy',values:['Low']};
+  if(energyWords.test(value))return parseCheckinReply('I feel '+value,'home');
  }
  if(/^(?:my )?energy(?: level)? (?:is |feels )?(?:low|medium|high)$/u.test(text)||/^(?:i have|i(?:'m| am) feeling) (?:low|medium|high) energy$/u.test(text)){
   const value=/\b(low|medium|high)\b/u.exec(text)[1];
@@ -685,6 +690,20 @@ export function launchCheckin(date,H,startTopic){
    notes.setAttribute('autocorrect','off');form.append(label('Private note',notes));
    footer.append(button('Write with Pia',e=>{const draft=notes.value;openGuidedJournal(e.currentTarget,()=>ask('notes',0,null,draft),()=>ask('notes'))},'journal-guided-link'));
    form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note',Boolean(value))};
+  }else if(key==='mood'){
+   const picker=createMoodPicker({node,initial:typedValues?.[0]??current.mood,onChange:value=>{
+    action.disabled=!value;updateMascot({mood:value||''});
+   }});
+   form.append(picker.element);
+   action.disabled=!picker.value;
+   if(typedValues?.length){updateMascot({mood:picker.value||''});form.append(node('p','Check that this matches what you meant, then save if it looks right.','talk-hint'))}
+   if(current.mood){
+    const clear=button('Clear mood',()=>commitLog(patchValue('mood',''),'Mood cleared',clear,'mood'),'quiet');form.append(clear);
+   }
+   form.onsubmit=e=>{
+    e.preventDefault();if(!picker.value)return;
+    commitLog(patchValue('mood',picker.value),picker.value,action,'mood');
+   };
   }else{
    const multiple=key==='symptoms', vals=multiple?M.symptoms:choices[key];
    const fieldset=node('fieldset',null,'talk-choices'+(multiple?' many loom-symptom-choices':''));fieldset.setAttribute('aria-label',title);
@@ -704,7 +723,7 @@ export function launchCheckin(date,H,startTopic){
     const i=field(multiple?'checkbox':'radio',multiple?'symptom':key,value);
     i.checked=typedValues?(typedValues.includes(value)||multiple&&typedValues.length>0&&Boolean(current.symptoms?.includes(value))):multiple?Boolean(current.symptoms?.includes(value)):current[key]===value;
     if(multiple)i.onchange=()=>{if(i.checked)none.checked=false};
-    if(key==='mood'||key==='energy'){
+    if(key==='energy'){
      if(i.checked&&typedValues)updateMascot({[key]:i.value});
      i.onchange=()=>{if(i.checked)updateMascot({[key]:i.value})};
     }

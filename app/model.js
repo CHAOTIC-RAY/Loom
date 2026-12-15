@@ -1,6 +1,6 @@
 import {normalizePillLabel} from './loom-pill-catalog.js';
 
-export const moods=['Happy','Steady','Tender','Low energy'];
+export {moods} from './loom-moods.js';
 export const symptoms=['Cramps','Headache','Tender breasts','Bloating','Acne','Fatigue','Back pain','Nausea','Mood changes','Spotting','Changes in discharge','Sleep changes','Diarrhea','Irritation'];
 export const forms={Happy:'Peony',Steady:'Tulip',Tender:'Poppy','Low energy':'Cosmos'};
 export const flows=['Light','Medium','Heavy'];
