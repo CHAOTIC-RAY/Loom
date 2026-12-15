@@ -144,10 +144,8 @@
  .checkin-page:has(.loom-mood-picker) .talk-mascot.loom-chat-mascot :is(canvas,img){inline-size:min(100%,108px)}
 }
 .loom-mood-picker [hidden]{display:none!important}
-.loom-mood-guide,.loom-mood-specific{display:grid;gap:9px}
-.loom-mood-family-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.loom-mood-family-grid button{display:grid;gap:4px;text-align:start;align-content:start;min-height:68px;padding:9px}
-.loom-mood-family strong{font-size:.85rem}
-.loom-mood-family span{font-size:.74rem;line-height:1.3;font-weight:400}
-.loom-mood-specific>button{justify-self:start;min-height:44px}
+.loom-mood-guide{display:grid;gap:12px;max-block-size:340px;overflow:auto;overscroll-behavior:contain}
+.loom-mood-catalog-group{display:grid;gap:5px}
+.loom-mood-catalog-group h3{font-size:.95rem;margin:0}
+.loom-mood-catalog-group p{margin:0}
 .loom-mood-selection:empty{display:none}

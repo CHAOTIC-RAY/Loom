@@ -32,18 +32,16 @@ try{
  await wait(()=>ev('Boolean(document.querySelector(".bloom-stage"))'));
  await click('.bloom-stage');await onPage('Checkin');await button('Mood');await wait(()=>ev(`!!document.querySelector('${picker}')`));
  assert.equal(await ev('document.querySelector(".loom-mood-more").open'),false);
- assert.equal(await ev('document.querySelectorAll(".loom-mood-family-grid button").length'),8);
+ assert.equal(await ev('document.querySelectorAll(".loom-mood-catalog-group").length'),8);
  assert.equal(await ev('document.documentElement.scrollWidth'),320);
- await click('.loom-mood-family-grid button:first-child');
  await button('Happy');assert.equal(await selected(),'Selected: Happy');
- await button('← Emotion groups');
- await click('.loom-mood-family-grid button:nth-child(3)');
+ await click('.loom-mood-more summary');await change('.loom-mood-picker input[type=search]','nostalgic','input');
  await button('Nostalgic');assert.equal(await selected(),'Selected: Nostalgic');
  if(process.env.LOOM_MOOD_SCREENSHOT){
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:892,deviceScaleFactor:1,mobile:true});
   await ev('document.querySelector(".loom-mood-picker").scrollIntoView({block:"center",behavior:"instant"})');
   const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile(process.env.LOOM_MOOD_SCREENSHOT,Buffer.from(shot.data,'base64'))}
- await click('.loom-mood-more summary');await change('.loom-mood-picker input','homesick but hopeful','input');assert.equal(await selected(),'Selected: homesick but hopeful');
+ await click('.loom-mood-more:nth-of-type(2) summary');await change('.loom-mood-picker input[type=text]','homesick but hopeful','input');assert.equal(await selected(),'Selected: homesick but hopeful');
  await button('Save mood');
  await wait(()=>ev('document.body.innerText.includes("Want to log anything else?")'));
  const saved=await ev('(async()=>{const d=(await import("/model.js")).dateKey();return (await (await import("/storage.js")).read()).entries[d]})()');
@@ -52,7 +50,7 @@ try{
  await click('[data-tab=Tools]');await onPage('Tools');await click('[data-tool=settings]');await onPage('Settings');
  await button('Partner sharing');await onPage('Partner');await button('Preview partner mode');await onPage('PartnerToday');
  await button('Log my mood');await wait(()=>ev('!!document.querySelector("dialog[open] .loom-mood-picker")'));
- await click('dialog[open] .loom-mood-family-grid button:nth-child(4)');await button('Lonely');
+ await click('dialog[open] .loom-mood-more summary');await change('dialog[open] input[type=search]','lonely','input');await button('Lonely');
  assert.equal(await selected(),'Selected: Lonely');
  await button('Save mood');
  await wait(()=>ev('!document.querySelector("dialog[open] .loom-mood-picker")'));
