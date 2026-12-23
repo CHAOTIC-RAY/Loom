@@ -6,7 +6,7 @@ import * as M from './model.js';
 import {guide} from './guides.js';
 import {suggestedGuideIds} from './knowledge-library.js';
 import {motionAllowed} from './motion.js';
-import {cycleMedicationForDates,ovulationForecast} from './ovulation-estimate.js';
+import {cycleMedicationForDates,ovulationForecast,calendarForecast} from './ovulation-estimate.js';
 import {mountInsightCalendar} from './insight-calendar.js';
 import {resolveMascotAppearance} from './mascot.js';
 
@@ -174,19 +174,20 @@ export function renderDashboard(H){
  const note=forecast.info?.message??({
   pcos:'Loom pauses calendar estimates when PCOS is selected because timing may vary.',
   'profile-restart':'Your medication settings changed. Loom needs four natural period starts recorded after that change before estimating again.',
-  history:'Loom needs four recorded natural period start dates to estimate three complete cycles.',
+  history:'Log your last natural period to see a first estimate.',
   'variable-history':'Your recent cycle lengths vary too much for this calendar estimate.',
   outdated:'The previous estimate has passed. A new recorded natural period can update it.',
   manual:'Your own calendar mark is shown instead of a new ovulation estimate.',
   bleeding:'The estimated day overlaps logged bleeding, so Loom is not showing a new estimate.',
  })[forecast.reason]??'';
- const dates=forecast.estimate;
+ const dates=calendarForecast(data,now);
  const forecastCopy='Estimates update on this device as you edit or add natural period dates. Symptoms, mood, pill doses and bleeding that is not a period are not used to calculate a date.';
  const forecastPanel=!data.settings.discreet&&section('ESTIMATE, NOT A RECORD',dates?'Cycle estimate':'No calendar estimate',
   dates&&add(node('dl',null,'loom-cycle-stats'),
-   add(node('div'),node('dt','Estimated next period'),node('dd',M.pretty(dates.expectedPeriod))),
-   add(node('div'),node('dt','Estimated ovulation'),node('dd',M.pretty(dates.date)))),
-  note&&node('p',note,'muted'),
+   add(node('div'),node('dt','Estimated next period'),node('dd',M.pretty(dates.expectedPeriod)+(dates.end!==dates.expectedPeriod?' – '+M.pretty(dates.end):''))),
+   dates.date&&add(node('div'),node('dt',dates.manual?'Your ovulation estimate':'Estimated ovulation'),node('dd',M.pretty(dates.date)))),
+  dates&&!dates.samples&&node('p','First estimate uses a 28-day cycle. More dates will personalise it.','muted'),
+  !dates&&note&&node('p',note,'muted'),
   forecast.info?.source&&H.sourceLink?.('Read the source',forecast.info.source),
   node('p',forecastCopy+' Estimates do not confirm ovulation and are not for birth control.','muted'));
  if(forecastPanel)forecastPanel.classList.add('loom-cycle-estimate');

@@ -74,3 +74,8 @@ button.insight-day.current,:root[data-theme=dark] button.insight-day.current{bor
  box-shadow:0 0 0 1px var(--cal-marker-seam),0 0 7px 2px color-mix(in srgb,var(--cal-ovulation) 66%,transparent)
 }
 .cal-legend .calendar-partnerDate-shape{inset:auto;width:16px;height:16px;background:transparent}
+.calendar-expected-shape{inset:2px 0;border:2px dotted var(--cal-bleeding);border-radius:50%;background:color-mix(in srgb,var(--cal-period) 45%,transparent)}
+.calendar-discharge-shape,.calendar-private-shape{width:8px;height:8px;left:0;z-index:2;box-shadow:0 0 0 1px var(--cal-marker-seam)}
+.calendar-discharge-shape{bottom:1px;background:#318982;border-radius:70% 0 70% 70%;transform:rotate(-45deg)}
+.calendar-private-shape{top:1px;border-radius:2px;background:var(--plum);transform:rotate(45deg)}
+.cal-legend :is(.calendar-discharge-shape,.calendar-private-shape){inset:auto}

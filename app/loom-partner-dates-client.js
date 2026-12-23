@@ -105,3 +105,19 @@ export async function decryptSharedMarkers(pair,blob){
  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(blob.iv),additionalData:context(pair.slot)},await markersKey(pair,'decrypt'),dec(blob.ciphertext));
  return JSON.parse(new TextDecoder().decode(bytes));
 }
+
+const bookKey=async(pair,mode)=>crypto.subtle.importKey('raw',await material(pair,'daily notebook v1'),'AES-GCM',false,[mode]);
+const bookContext=(pair,id,revision)=>encoder.encode('loom-daily-book-v1:'+pair.slot+':'+id+':'+revision);
+export async function sealPage(pair,id,revision,page){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ciphertext=enc(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bookContext(pair,id,revision)},
+  await bookKey(pair,'encrypt'),encoder.encode(JSON.stringify(page))));
+ if(ciphertext.length>60000)throw Error('This page is full. Remove a photo or shorten the text.');
+ return {iv:enc(iv),ciphertext};
+}
+export async function openPage(pair,id,{revision,iv,ciphertext}){
+ if(!Number.isSafeInteger(revision)||revision<1||!/^[-_a-zA-Z0-9]{16}$/.test(iv)||!/^[-_a-zA-Z0-9]{24,60000}$/.test(ciphertext))throw Error('Invalid page.');
+ const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:dec(iv),additionalData:bookContext(pair,id,revision)},
+  await bookKey(pair,'decrypt'),dec(ciphertext));
+ return JSON.parse(new TextDecoder().decode(bytes));
+}

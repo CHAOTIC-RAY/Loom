@@ -8,7 +8,7 @@ const url='http://127.0.0.1:4308/';
 const port=39438;
 const prof=await mkdtemp(path.join(os.tmpdir(),'loom-dock-qa-'));
 const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'4308'},stdio:'ignore',windowsHide:true});
-const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
+const chrome=spawn(process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new',...(process.env.LOOM_CI_HEADLESS?['--no-sandbox']:[]),'--disable-background-networking','--no-first-run','--disable-default-apps','--disable-sync','--remote-debugging-port='+port,'--user-data-dir='+prof,'about:blank'],{stdio:'ignore',windowsHide:true});
 async function until(fn,label){for(let i=0;i<100;i++){try{const v=await fn();if(v)return v}catch{}await pause(45)}throw Error(label)}
 let cdp;
 try{
@@ -96,13 +96,15 @@ try{
  const privacy=await evalJs('(async()=>{const s=await import("/storage.js");const d=await s.read();return {overlay:d.calendarMarks,exported:JSON.stringify(d)}})()');
  assert.equal(privacy.overlay[dates.now].sex,true);assert.doesNotMatch(privacy.exported,/calendarMarks|ovulationEstimate/);
  await press('Edit date markers');await loaded('Checkin');
+ assert.equal(await evalJs('document.querySelector("input[name=ovulationEstimate],input[name=sex]")'),null);
+ await tap('input[name=marker]');await press('Back');await press('Sex');
  assert.equal(await evalJs('document.querySelector("input[name=sex]").checked'),true);
  assert.equal(await evalJs('document.querySelector(".checkin-reply-dock").hidden'),true,'Private markers must not use the chat composer');
- await tap('input[name=sex]');await press('Save date markers');await until(()=>evalJs('document.querySelector("#talk-question").textContent==="Private date markers saved."'),'Private mark did not save');
+ await tap('input[name=sex]');await press('Save sex log');await until(()=>evalJs('document.querySelector("#talk-question").textContent==="Sex saved."'),'Private mark did not save');
  await press('Done');await loaded('Insights');
  assert.deepEqual((await info(day('#insights-calendar',dates.now))).marks,['calendar-period-shape','calendar-ovulationEstimate-shape']);
- await press('Edit date markers');await loaded('Checkin');
- await tap('input[name=sex]');await press('Save date markers');await until(()=>evalJs('document.querySelector("#talk-question").textContent==="Private date markers saved."'),'Private mark did not save');
+ await press('Log sex');await loaded('Checkin');
+ await tap('input[name=sex]');await press('Save sex log');await until(()=>evalJs('document.querySelector("#talk-question").textContent==="Sex saved."'),'Private mark did not save');
  await press('Done');await loaded('Insights');
  assert.deepEqual((await info(day('#insights-calendar',dates.now))).marks,a.marks);
  await evalJs('document.documentElement.dataset.theme="light"');await tap('.calendar-jump');await pause(250);await shot('calendar-insights-light-preview');

@@ -1,6 +1,7 @@
+import {totalFor} from './loom-water.js';
 import {floralIcon} from './floral-icons.js';
 import * as M from './model.js';
-import {estimatedOvulation} from './ovulation-estimate.js';
+import {calendarForecast} from './ovulation-estimate.js';
 import {calendarLogs,calendarMarkerKinds,calendarDateBadge,calendarDateMarkers} from './calendar-log-icons.js';
 import {motionAllowed} from './motion.js';
 
@@ -13,7 +14,7 @@ export function timelineDay(data,date,display){
 }
 export function mountInsightCalendar(H){
  const {data,node,add,button,primary,checkin}=H;
- const now=M.dateKey(),display={prediction:estimatedOvulation(data,now)};
+ const now=M.dateKey(),display={prediction:calendarForecast(data,now)};
  let selected=insightDay||now;
  const panel=node('section',null,'panel insight-calendar');panel.id='insights-calendar';
  const header=node('h2','Calendar');header.id='insights-calendar-title';header.tabIndex=-1;
@@ -30,7 +31,7 @@ export function mountInsightCalendar(H){
  const legend=node('ul',null,'cal-legend'); legend.setAttribute('aria-label','Calendar key');
  for(const {key,label} of calendarMarkerKinds)legend.append(add(node('li'),calendarDateBadge(node,null,[key]),node('span',label)));
  const markerHint=node('p','Calendar estimates use recent period dates. They do not confirm ovulation and should not be used for birth control.','muted calendar-marker-hint');
- const detail=node('section',null,'calendar-detail');detail.setAttribute('aria-labelledby','calendar-date-label');
+ const detail=node('div');detail.setAttribute('aria-labelledby','calendar-date-label');
  const announcement=node('p',null,'calendar-announcement');announcement.setAttribute('role','status');announcement.setAttribute('aria-live','polite');announcement.setAttribute('aria-atomic','true');
  add(panel,titleBar,summary,bar,grid,legend,markerHint,detail,announcement);
  function moveMonth(by,focus){
@@ -77,28 +78,51 @@ export function mountInsightCalendar(H){
   drawDetail();
  }
  function drawDetail(){
-  const d=selected,{check,bleed,dose,pack,markers}=timelineDay(data,d,display);
-  const heading=node('h3',M.pretty(d,fullDate));heading.id='calendar-date-label';detail.replaceChildren(heading);
+  detail.replaceChildren(dayDetails(H,selected,now,display,true));
+ }
+ draw();return panel;
+}
+
+export function dayDetails(H,d,now=M.dateKey(),display={prediction:calendarForecast(H.data,now)},headingVisible=false){
+  const {data,node,add,button,primary,checkin,periodEditor}=H;
+  const {check,bleed,dose,pack,markers}=timelineDay(data,d,display);
+  const detail=node('section',null,'calendar-detail');
+  if(headingVisible){
+   const heading=node('h3',M.pretty(d,fullDate));heading.id='calendar-date-label';detail.append(heading);
+  }
   const list=node('dl',null,'cal-log');
   function addRow(title,txt){if(txt)list.append(node('dt',title),node('dd',txt))}
   if(bleed){const isPeriod=bleed.kind==='period';addRow(isPeriod?'Menstruation':'Bleeding',(isPeriod?'Day '+(M.delta(d,bleed.start)+1)+' · ':'')+M.pretty(bleed.start)+' to '+M.pretty(bleed.end))}
+  const discharge=M.dischargeOn(data,d),prediction=display.prediction,marks=data.calendarMarks?.[d];
+  if(markers.includes('expected'))addRow('Estimated period',M.pretty(prediction.expectedPeriod)+' to '+M.pretty(prediction.end));
+  if(discharge)addRow('Discharge',discharge.colour+' · '+discharge.texture+' · '+M.pretty(discharge.start)+' to '+M.pretty(discharge.end));
+  if(bleed?.kind==='period')addRow('Flow',bleed.flow||check?.flow);
   if(pack||dose){
    const status=dose==='taken'?'Taken':dose==='skipped'?'Skipped':pack?.scheduled?(d>now?'Scheduled':'Not logged'):'No tablet scheduled';
    addRow('Pill',status+(pack?' · Pack day '+pack.day+' of '+pack.total:''));
   }
-  if(markers.includes('ovulationEstimate'))addRow('Estimated ovulation',data.calendarMarks?.[d]?.ovulationEstimate===true?'Recorded by you':'Estimated from your last 3 complete cycles');
-  if(markers.includes('sex'))addRow('Sex','Logged on this device');
+  if(markers.includes('ovulationEstimate'))addRow('Estimated ovulation',data.calendarMarks?.[d]?.ovulationEstimate===true?'Recorded by you':prediction?.samples===3?'Estimated from your last 3 complete cycles':prediction?.samples?'Based on recent cycles':'First estimate · 28-day cycle');
+  if(markers.includes('sex'))addRow('Sex',marks?.categories?.join(' · ')||'Logged');
+  addRow('Private marker',marks?.marker);
   if(markers.includes('partnerDate'))addRow('Partner dates','A date is saved for this day.');
+  const water=!data.settings.demo&&totalFor(d);
+  detail.dataset.waterDate=d;
   if(check){
-   addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Flow',check.flow);addRow('Symptoms',Array.isArray(check.symptoms)?check.symptoms.join(', ')||'None recorded':undefined);
+   addRow('Mood',check.mood);addRow('Energy',check.energy);addRow('Symptoms',Array.isArray(check.symptoms)?check.symptoms.join(', ')||'None recorded':undefined);
   }
-  detail.append(list.childElementCount?list:node('p',check?.notes?'Private note saved.':check?.desire?'Private check-in saved.':'No records for this date.','muted'));
+  const empty=node('p',check?.notes?'Private note saved.':check?.desire?'Private check-in saved.':'No records for this date.','muted empty-day');
+  empty.hidden=Boolean(water);
+  detail.append(list.childElementCount?list:empty,Object.assign(node('p',water?'Water · '+water+' ml':'','water-detail'),{hidden:!water}));
   if(check?.notes)detail.append(add(node('details',null,'cal-note'),node('summary','Show private note'),node('p',check.notes)));
+  if(!headingVisible&&markers.some(key=>['expected','ovulationEstimate'].includes(key)))detail.append(node('p','Calendar estimates can change. Do not use them for birth control.','muted'));
   if(d<=now){const log=primary('Log this day with Loom',()=>checkin(d));log.id='calendar-log-selected';
    const edit=!data.settings.demo&&button('Edit date markers',()=>checkin(d,'calendar'));
    if(edit)edit.id='calendar-edit-markers';
-   detail.append(add(node('div',null,'cal-actions'),log,edit));
+   detail.append(add(node('div',null,'cal-actions'),log,
+    button(bleed?'Edit period / bleeding':'Log period',()=>periodEditor(bleed,d)),
+    button(discharge?'Edit discharge':'Log discharge',()=>checkin(d,'discharge')),
+    !data.settings.demo&&button(marks?.sex?'Edit sex log':'Log sex',()=>checkin(d,'sex')),
+    !data.settings.demo&&button('Ovulation estimate',()=>checkin(d,'ovulation')),edit));
   }
- }
- draw();return panel;
+  return detail;
 }

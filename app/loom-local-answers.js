@@ -73,7 +73,7 @@ function recorded(data,key,d,single,q){
   const p=packDay(data,d);
   return item(key,p&&!p.scheduled?'No pill scheduled in your saved pack.':p?'No pill status logged.':'No pill status logged; no saved pack covers this date.',d);
  }
- const v=data.entries[d]?.[key==='journal'?'notes':key];
+ const v=(key==='flow'?periodOn(data,d)?.flow:null)??data.entries[d]?.[key==='journal'?'notes':key];
  if(key==='symptoms'){
   const names=symptoms.filter(x=>new RegExp('\\b'+x.toLowerCase()+'\\b','u').test(q));
   if(!Array.isArray(v)||!v.length)return single?item(key,'No symptoms logged.',d):null;
@@ -144,7 +144,9 @@ export function answerLocalQuestion(question,data,{now=dateKey(),revealed=false}
    if(/\bhow many\b/u.test(q)){items.push(item(key,rows.length+' matching records.'));continue;}
    items.push(...rows.slice(0,limit).map(p=>item(key,periodValue(p),p.start)));continue;
   }
-  const available=(key==='pill'?Object.keys(data.pills):Object.keys(data.entries)).filter(match).sort().reverse();
+  const dates=key==='pill'?Object.keys(data.pills):Object.keys(data.entries);
+  if(key==='flow')for(const p of data.periods)if(p.flow)dates.push(scope.start&&p.start<scope.start&&p.end>=scope.start?scope.start:p.start);
+  const available=[...new Set(dates)].filter(match).sort().reverse();
   const rows=[];
   let count=0;
   for(const date of available){

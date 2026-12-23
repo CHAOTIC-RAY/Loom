@@ -1,7 +1,10 @@
-import {periodOn} from './model.js';
+import {periodOn,dischargeOn} from './model.js';
 
 export const calendarMarkerKinds=Object.freeze([
  {key:'period',label:'Menstruation'},
+ {key:'expected',label:'Estimated period'},
+ {key:'discharge',label:'Discharge'},
+ {key:'private',label:'Private marker'},
  {key:'bleeding',label:'Bleeding'},
  {key:'ovulationEstimate',label:'Estimated ovulation'},
  {key:'sex',label:'Sex logged'},
@@ -15,6 +18,9 @@ export function calendarDateMarkers(data,date,{privateHome=false,prediction=null
  const bleeding=periodOn(data,date),privateMarks=data.calendarMarks?.[date],markers=[];
  if(bleeding?.kind==='period')markers.push('period');
  else if(bleeding?.kind==='bleeding')markers.push('bleeding');
+ if(!bleeding&&prediction?.expectedPeriod<=date&&date<=prediction.end)markers.push('expected');
+ if(dischargeOn(data,date))markers.push('discharge');
+ if(privateMarks?.marker)markers.push('private');
  if(privateMarks?.ovulationEstimate===true||prediction?.date===date)markers.push('ovulationEstimate');
  if(privateMarks?.sex===true)markers.push('sex');
  if(!data.settings?.demo&&!data.settings?.discreet&&data.partnerDateDays?.has(date))markers.push('partnerDate');
@@ -27,7 +33,7 @@ export function calendarLogs(data,date,{privateHome=false,prediction=null}={}){
  if(bleeding||hasText(entry?.flow))logs.push({key:'cycle',label:bleeding?(bleeding.kind==='period'?'Menstruation logged':'Bleeding logged'):'Flow logged'});
  for(const key of calendarDateMarkers(data,date,{prediction})){
   if(key==='ovulationEstimate'&&data.calendarMarks?.[date]?.ovulationEstimate!==true)logs.push({key,label:'Estimated ovulation from cycle history'});
-  else if(key==='ovulationEstimate'||key==='sex'||key==='partnerDate')logs.push(calendarMarkerKinds.find(kind=>kind.key===key));
+  else if(!['period','bleeding'].includes(key))logs.push(calendarMarkerKinds.find(kind=>kind.key===key));
  }
  if(hasText(entry?.mood))logs.push({key:'mood',label:'Mood logged'});
  if(dose==='taken'||dose==='skipped')logs.push({key:dose,label:doseLabels[dose]});

@@ -43,6 +43,10 @@ public final class LoomPartnerTransportTest {
   Fixture markers=new Fixture(200,"{\"markers\":null}");
   result(markers,"dates-markers-read",OWNER,"","",false,200,"{\"markers\":null}");
   check(markers.body().contains("\"action\":\"dates-markers-read\""));
+  check(LoomPartnerTransport.allowed("book-index",SLOT,OWNER,"","",false));
+  check(LoomPartnerTransport.allowed("book-read",SLOT,OWNER,"","2026-12-12.partner",false));
+  check(LoomPartnerTransport.allowed("book-write",SLOT,OWNER,IV,"2026-12-12.0."+BLOB,false));
+  check(!LoomPartnerTransport.allowed("book-write",SLOT,OWNER,IV,"2026-12-12.owner."+BLOB,false));
   check(LoomPartnerTransport.allowed("quiz-read",SLOT,OWNER,"","",false));
   check(LoomPartnerTransport.allowed("quiz-submit",SLOT,OWNER,IV,"2026-12-12."+BLOB,false));
   check(!LoomPartnerTransport.allowed("quiz-submit",SLOT,OWNER,IV,BLOB,false));

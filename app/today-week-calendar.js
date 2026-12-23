@@ -1,5 +1,5 @@
 import * as M from './model.js';
-import {estimatedOvulation} from './ovulation-estimate.js';
+import {calendarForecast} from './ovulation-estimate.js';
 import {floralIcon} from './floral-icons.js';
 import {calendarLogs,calendarDateBadge,calendarDateMarkers} from './calendar-log-icons.js';
 
@@ -19,7 +19,7 @@ export function mountWeekCalendar({data,selected,now,node,add,button,visit}){
  const rtl=document.documentElement.dir==='rtl',flow=rtl?-1:1;
  const viewport=node('div',null,'bloom-week-viewport'),track=node('div',null,'bloom-week-track');
  const privateHome=data.settings.discreet;
- const display={privateHome,prediction:privateHome?null:estimatedOvulation(data,now)};
+ const display={privateHome,prediction:privateHome?null:calendarForecast(data,now)};
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const animateMotion=()=>!reduced.matches&&document.documentElement.dataset.reduced!=='true'&&typeof track.animate==='function';
  let touch=null,offset=0,settling=false,suppressClick=false;
@@ -35,7 +35,7 @@ export function mountWeekCalendar({data,selected,now,node,add,button,visit}){
   for(const date of days){
    const markers=calendarDateMarkers(data,date,display);
    const classes='day'+(date===now?' current':'');
-   const b=preview?node('span',null,classes):button('',()=>{if(track.isConnected&&!settling)visit(date)},classes);
+   const b=preview?node('span',null,classes):button('',()=>{if(track.isConnected&&!settling)visit(date,{details:true})},classes);
    if(!preview){
     const logs=calendarLogs(data,date,display);
     b.dataset.date=date;

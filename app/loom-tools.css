@@ -202,3 +202,13 @@
   inset-block-end:max(18px,env(safe-area-inset-bottom));inline-size:min(370px,calc(100vw - var(--loom-desktop-rail) - 50px));
  }
 }
+.water-card,.water-open{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.water-card,.loom-tool-water{background:linear-gradient(115deg,var(--sage),var(--white));color:var(--ink)}
+.water-card .water-open{flex:1;min-width:135px;justify-content:flex-start;text-align:start;background:none;padding:0;border:none;color:var(--ink)}
+.water-copy{display:grid;gap:3px}.water-open .water-title{font-family:Georgia,serif;font-size:1.18rem;margin:0}
+.water-open svg{width:23px;height:23px}
+.water-open strong{font-size:.8rem;color:var(--quiet)}
+.water-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.water-week button{display:grid;padding:9px 0;min-width:0;gap:5px;font-size:.72rem}
+.water-week button[aria-pressed=true]{border-color:var(--accent);background:var(--sage)}
+.water-log [hidden],.talk-form [hidden],.field[hidden]{display:none!important}

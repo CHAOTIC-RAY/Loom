@@ -1,7 +1,7 @@
 import {floralIcon} from './floral-icons.js';
 import {getNightSoundStatus,subscribeNightSounds} from './loom-night-sounds.js';
 
-export function mountTools({node,add,button,openMeditation,openNight,openGames,openNutrition,openDates,openMemories,openStore,openSettings,openPetals,openHome,partner=false}){
+export function mountTools({node,add,button,openMeditation,openNight,openGames,openWater,openDates,openMemories,openStore,openSettings,openPetals,openHome,partner=false}){
  const root=node('div',null,'loom-tools');
  const header=add(node('header',null,'loom-tools-intro'),node('p',partner?'WITH EMBER':'YOUR LOOM','eyebrow'),node('h1','Tools'),node('p',partner?'Tools for you, plus the plans and moments you share.':'A few quiet ways to take care of yourself.','muted'));
  const grid=node('div',null,'loom-tools-grid');
@@ -9,7 +9,7 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
   ['meditate','tool-meditate','Meditation','Follow a blooming flower at a gentle pace.','1, 3 or 5 min',openMeditation],
   ['night','night','Night Sounds','Layer rain and gentle music. Set a timer and drift off.','Sound mixer',openNight],
   ['play','tool-games','Quiet Games','Color, mix paint, or solve a garden puzzle.','8 games',openGames],
-  ['nutrition','nutrition','Calorie tracker','Log food, scan packages and review your nutrition.','Optional food log',openNutrition],
+  ['water','flow','Water intake','Add a drink or change your reminders.','Daily log',openWater],
   ...(openDates?[['dates','dates','Partner dates','Plan dates and save milestones together.','Shared date tracker',openDates]]:[]),
   ...(openMemories?[['memories','tool-memories','Memories','Swap little photo moments with your partner.','Partner photos',openMemories]]:[]),
   ...(openHome?[['home','tool-home','Home & Pets','Decorate your cottage and garden, and care for your streak pets.','The Nest',openHome]]:[]),

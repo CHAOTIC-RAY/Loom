@@ -152,3 +152,12 @@
 /* Ember uses the same available width as Pia on the Settings route. */
 .loom-partner-view.partner-settings-view{width:100%;max-width:none}
 #main .loom-settings .settings-details.settings-backup > .stack{margin-block:8px}
+#app.custom-scenery::before,#app.custom-scenery::after{display:none}
+.loom-scenery{position:fixed;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.scenery-preview{height:135px;position:relative;overflow:hidden;border-radius:14px;background:var(--paper)}
+:is(.scenery-preview,.loom-scenery) canvas{display:block;width:100%;height:100%;object-fit:cover}
+.scenery-settings{padding:12px;gap:12px}
+.scenery-settings [hidden]{display:none!important}
+.scenery-settings input[type=range]{width:100%;accent-color:var(--accent)}
+#app.custom-scenery .panel{background-color:color-mix(in srgb,var(--white) 85%,transparent)}
+#app.custom-scenery:has(#main[data-page=Welcome],#main[data-page=Setup]) .loom-scenery{display:none}

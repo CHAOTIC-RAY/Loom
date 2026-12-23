@@ -11,7 +11,7 @@ Loom is a local-first cycle, pill, and wellness journal for adults. Track what m
 
 From Tools -> Partner dates, open a saved date and select **Make invitation**. Pick a looping pixel scene or your own art, personalize the details, and save locally as a GIF or PNG. Paste a coordinate or full pin link to draw a key-free OpenStreetMap map, with attribution, directly into the invite. Optional notes cover dress code and what to bring. Dates can repeat weekly, monthly, or yearly with no end date.
 
-The optional Calorie tracker adds local meal logging, product lookup, and on-device barcode and nutrition-label scans. Loom chat can prepare an editable food log. You can also connect your own Gemini key for optional follow-up questions and generic greetings. Loom still works without AI.
+The optional food log in Settings supports local meal logging, product lookup, and on-device barcode and nutrition-label scans. Loom chat can prepare an editable food log. You can also connect your own Gemini key for optional follow-up questions and generic greetings. Loom still works without AI.
 
 ## A look inside
 
@@ -25,12 +25,15 @@ _Screenshots show example records._
 
 ## What you can do
 
-- **Today and Insights.** Swipe the calendar, log periods, and review cycle history and patterns. When Loom has enough eligible history, Insights shows approximate next-period and ovulation dates. It is not a confirmed result or a way to prevent pregnancy.
+- **Today and Insights.** Tap a date on Today for its details. In Insights, choose a day in Quick log and record a period, discharge, sex, water, mood, symptoms or other check-ins. Period flow is optional. Discharge colour and texture apply to every date in the selected range.
+- **Water intake.** Add 250 ml from Today or open Water intake for another amount, recent totals and undo. Daytime reminders default to every two hours from 8 am to 8 pm local time. Choose another interval or Off. Android needs notification permission. Web reminders work while Loom is open.
+- **Daily notepad.** Open from Today or Journal. Each local day has a fresh page with writing prompts and room for two photos per person. Pages are saved on this device and move to The book at midnight. Turn on Shared journal on each linked device and tap Share page to send your section. The other person receives updates while their notebook is open. Disabling sharing stops exchanges and leaves saved copies in place. Only the current connection can fetch encrypted pages from the relay. The relay clears them on revocation or link expiry. Deploy the updated partner Worker alongside this client.
+- **Appearance.** In Settings, pick scroll-responsive flowers, a gradient or a picture with filters. Reduce motion keeps the background still. Water, notepad pages, picture settings, private labels and sex categories stay outside journal backups. The shared calendar can show a sex marker without categories.
 - **Journal and check-ins.** Record mood, energy, flow, symptoms, and notes. Loom can suggest a log from an everyday chat turn, but you review it before anything is saved. Check-ins count toward your Petals Streak. In Journal, tap the mascot for guided writing or use the top card to write on your own.
 - **Pill tracking.** Set up a pill pack from details you confirm, mark doses taken or skipped, and optionally set local reminders on Android. Loom does not recommend doses.
 - **Guides and Tools.** Browse and bookmark sourced guides, try flower-paced breathing, mix Night Sounds with a sleep timer, shuffle layers, and save named mixes on this device, or play seven quiet games with endless levels, including Ball Sort.
 - **Petal Store.** Earn mascot cosmetics and coloring pages as your Petal Streak grows. No purchases. Earned rewards stay unlocked on this device after a streak ends.
-- **Daily Games.** Play today’s challenge from Today; find recent scores and seven-day activity in Insights. Quiet Games practice stays in Tools.
+- **Daily Games.** Open the challenge from an enabled Daily Games notification on Android. Quiet Games practice stays in Tools.
 - **Android reminders.** Opt in to discreet mood and Daily Games reminders, and eligible period and phase estimates. Ember’s shared-cycle reminders use only what the partner link already shares. Estimates are not confirmations or guidance for contraception.
 - **Make it yours.** Replay the walkthrough, try Black Cherry dark mode, reduce motion, or use Discreet Home to hide sensitive details on Today.
 
@@ -47,10 +50,10 @@ Loom is for tracking and general information, not diagnosis or medical advice.
 
 The estimate is calculated on the device, not by an AI model. The calculator uses calendar dates from recorded periods; spotting, mood, symptoms, and chat do not enter the formula.
 
-1. Take the **four most recent distinct period start dates** on or before today, giving three completed start-to-start cycle lengths.
+1. The local calendar starts after one eligible natural period. It uses a 28-day reference until it can measure an interval. Each logged start replaces the previous prediction. Reminders and automatic partner forecasts still require four eligible starts.
 2. Check that every interval is **21–35 days** and that the shortest and longest differ by at most **7 days**. These are conservative display rules chosen for Loom, not clinical definitions of regularity.
-3. Add the **median** of the three lengths to the most recent period start. This gives the next expected start used by the calculation. Subtract **14 days** for the estimated ovulation marker.
-4. Withhold dates when history is insufficient, variable, or outdated, when the likely ovulation date overlaps recorded bleeding, or when the user marked their own estimate. Confirmed or reported hormonal medication can pause estimates; pill-break bleeding and spotting are recorded separately. Loom waits for new natural-period dates after a recorded hormone context ends. Tracking mode alone does not imply hormonal use.
+3. Add the rounded **median** of up to three recent lengths to the most recent period start. This gives the next expected start used by the calculation. Subtract **14 days** for the estimated ovulation marker.
+4. Dotted outlines cover the median duration of recent completed periods, with a five-day starting reference if none have ended. Recorded bleeding takes priority. A manually entered estimate replaces the automatic ovulation marker. Loom withholds automatic ovulation if it overlaps recorded bleeding and pauses unreliable forecasts. Confirmed or reported hormonal medication can pause estimates; pill-break bleeding and spotting are recorded separately. Loom waits for new natural-period dates after a recorded hormone context ends. Tracking mode alone does not imply hormonal use.
 
 **Example:** If the three latest cycle lengths are 27, 28, and 30 days, Loom uses 28. A recorded start of January 15 gives February 12 as the estimated next period and January 29 as the estimated ovulation marker, provided the display rules pass. This illustrates the math, not a prediction for any person.
 

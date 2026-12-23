@@ -33,7 +33,7 @@ export const read=()=>state(true,(s,raw,sample,_petals,marks)=>calendarView(sele
 export const saveCalendarMarks=(date,value)=>state(true,(s,raw,sample,_petals,marks)=>{
  const data=select(s,raw,sample);
  if(data.settings.demo)throw Error('Date markers are unavailable in the sample journal.');
- const next=updateCalendarMarks(marks,date,value,dateKey());
+ const next=updateCalendarMarks(marks,date,{sex:false,ovulationEstimate:false,...marks?.[date],...value},dateKey());
  s.put(next,calendarMarksKey);return calendarView(data,next);
 });
 async function welcomeTourMarker(dismiss){
@@ -100,7 +100,7 @@ export const restoreCloud=(next,ensureActive=()=>{})=>state(true,(s,raw,_sample,
  bumpJournalRevision(s);return calendarView(checked,marks);
 });
 export const recoverRaw=()=>state(false,(s,raw,sample)=>({journal:raw??null,sample:sample??null}));
-export const erase=()=>state(true,s=>{s.delete('local');s.delete('sample');s.delete(cloudRestoreKey);s.delete(petalsKey);s.delete(calendarMarksKey);s.delete(nutritionKey);s.delete(autoBackupKey);bumpJournalRevision(s);return blank()});
+export const erase=()=>state(true,s=>{s.delete(IDBKeyRange.bound('book:owner:','book:owner:~'));s.delete('local');s.delete('sample');s.delete(cloudRestoreKey);s.delete(petalsKey);s.delete(calendarMarksKey);s.delete(nutritionKey);s.delete(autoBackupKey);bumpJournalRevision(s);return blank()});
 
 const partnerNutritionKey='partner-nutrition-v1',partnerPetalsKey='partner-petals-v1';
 async function partnerPetalTransaction(write){
@@ -173,3 +173,17 @@ function nutritionAccess(partner){
 }
 export const {read:readNutrition,enable:setNutritionEnabled,save:saveNutritionEntry,remove:removeNutritionEntry,favorite:toggleNutritionFavorite}=nutritionAccess(false);
 export const partnerNutrition=Object.freeze(nutritionAccess(true));
+
+// Each dated notebook contribution is a separate local record. The ordinary
+// journal, backups and automatic partner snapshots never include these pages.
+export async function bookStorage(role,id,value){
+ const database=await db;
+ return new Promise((resolve,reject)=>{
+  const tx=database.transaction('state',value===undefined?'readonly':'readwrite');
+  const store=tx.objectStore('state'),prefix='book:'+role+':',key=prefix+id;
+  const request=!id?store.getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff')):
+   value===undefined?store.get(key):value===null?store.delete(key):store.put(value,key);
+  tx.oncomplete=()=>resolve(id?request.result:request.result.map(k=>k.slice(prefix.length)));
+  tx.onabort=()=>reject(tx.error||Error('The notebook could not be saved.'));
+ });
+}

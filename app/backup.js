@@ -1,4 +1,4 @@
-import {blank,validDate,profileGoals,profileContexts,desireLevels,memoryTopics,normalizeMemory} from './model.js';
+import {blank,flows,dischargeColours,dischargeTextures,validDate,profileGoals,profileContexts,desireLevels,memoryTopics,normalizeMemory} from './model.js';
 
 import {normalizePillLabel} from './loom-pill-catalog.js';
 
@@ -21,7 +21,9 @@ export function parseBackup(text){
  ensure(shape(raw,Object.keys(blank()))&&raw.version===1,'unsupported format or version');
  const {periods,entries,pills,packs,bookmarks,readMessages,goals,settings}=raw;
  const rows=Object.entries;
- ensure(arr(periods,25000)&&periods.every(p=>shape(p,['id','start','end','kind','ongoing'])&&str(p.id,128)&&p.id&&date(p.start)&&date(p.end)&&p.start<=p.end&&['period','bleeding'].includes(p.kind)&&(p.ongoing===undefined||typeof p.ongoing==='boolean')),'period dates');
+ ensure(arr(periods,25000)&&periods.every(p=>shape(p,['id','start','end','kind','ongoing','flow'])&&str(p.id,128)&&p.id&&date(p.start)&&date(p.end)&&p.start<=p.end&&['period','bleeding'].includes(p.kind)&&(p.flow===undefined||p.kind==='period'&&flows.includes(p.flow))&&(p.ongoing===undefined||typeof p.ongoing==='boolean')),'period dates');
+ if(raw.discharges===undefined)raw.discharges=[];
+ ensure(arr(raw.discharges,25000)&&raw.discharges.every(r=>shape(r,['id','start','end','colour','texture'])&&str(r.id,128)&&r.id&&date(r.start)&&date(r.end)&&r.start<=r.end&&dischargeColours.includes(r.colour)&&dischargeTextures.includes(r.texture)),'discharge dates');
  ensure(record(entries)&&Object.keys(entries).length<=100000&&rows(entries).every(([d,e])=>date(d)&&shape(e,['mood','flow','energy','symptoms','notes','desire'])&&['mood','flow','energy'].every(k=>e[k]===undefined||str(e[k],80))&&(e.desire===undefined||desireLevels.includes(e.desire))&&(e.notes===undefined||str(e.notes,1800))&&(e.symptoms===undefined||arr(e.symptoms,40)&&e.symptoms.every(v=>str(v,80)))),'check-ins');
  ensure(record(pills)&&Object.keys(pills).length<=100000&&rows(pills).every(([d,s])=>date(d)&&['taken','skipped'].includes(s)),'pill entries');
  ensure(arr(packs,25000)&&packs.every(p=>shape(p,['id','name','start','count','breakDays','leaflet','cycleHormonal'])&&str(p.id,128)&&p.id&&str(p.name,250)&&p.name.trim()&&date(p.start)&&Number.isInteger(p.count)&&p.count>=1&&p.count<=120&&Number.isInteger(p.breakDays)&&p.breakDays>=0&&p.breakDays<=30&&(p.cycleHormonal===undefined||p.cycleHormonal===true)&&(p.leaflet===undefined||p.leaflet===''||url(p.leaflet))),'pill packs');
@@ -34,5 +36,5 @@ export function parseBackup(text){
  return {...raw,settings:{...blank().settings,...settings,memory:normalizeMemory(m),demo:false}};
 }
 export const backupSummary=d=>[
- [d.periods.length,'bleeding record'],[Object.keys(d.entries).length,'check-in'],[Object.keys(d.pills).length,'pill entry'],[d.packs.length,'pill pack'],
+ [d.periods.length,'bleeding record'],[d.discharges?.length||0,'discharge record'],[Object.keys(d.entries).length,'check-in'],[Object.keys(d.pills).length,'pill entry'],[d.packs.length,'pill pack'],
 ].map(([n,label])=>n+' '+(n===1?label:label==='pill entry'?'pill entries':label+'s')).join(' · ');

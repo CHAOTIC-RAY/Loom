@@ -4,6 +4,7 @@ import { blank } from './model.js';
 export const backupCategories = Object.freeze([
   { id:'mood', label:'Mood', fields:['mood'] },
   { id:'cycle', label:'Cycle (period dates and flow)', fields:['flow'] },
+  { id:'discharge', label:'Discharge dates, colour and thickness', fields:[] },
   { id:'energy', label:'Energy', fields:['energy'] },
   { id:'symptoms', label:'Symptoms', fields:['symptoms'] },
   { id:'journal', label:'Journal notes', fields:['notes'] },
@@ -31,6 +32,7 @@ export function selectCloudBackup(journal, scope){
   const categories=validateBackupScope(scope),fields=fieldsFor(categories);
   const subset=blank();
   if(categories.includes('cycle'))subset.periods=checked.periods;
+  if(categories.includes('discharge'))subset.discharges=checked.discharges;
   if(categories.includes('pills')){
     subset.pills=checked.pills;
     subset.packs=checked.packs;
@@ -68,6 +70,7 @@ export function applyCloudJournal(current, value){
     delete local.settings.cycleRestartAfter;
     if(incoming.settings.cycleRestartAfter)local.settings.cycleRestartAfter=incoming.settings.cycleRestartAfter;
   }
+  if(scope.includes('discharge'))local.discharges=incoming.discharges;
   if(scope.includes('pills')){
     local.pills=incoming.pills;
     local.packs=incoming.packs;

@@ -642,6 +642,9 @@ public final class Main extends Activity {
     previewView.evaluateJavascript("window.loomUpdateResult?.("+quote(status)+","+quote(version)+")",null);
    });
   }
+  @JavascriptInterface public String setWaterReminder(int interval){
+   return web==previewView?LoomWaterReminder.set(Main.this,interval):"unavailable";
+  }
   @JavascriptInterface public String syncLogReminders(String role,String time,String day,int repeating,int skip,String dates){
    if(web!=previewView)return "unavailable";
    return LoomLogReminder.sync(Main.this,role,time,day,repeating,skip,dates);

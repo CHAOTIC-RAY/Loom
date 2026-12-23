@@ -1,3 +1,4 @@
+import {periodFlow,dischargeForm} from './loom-cycle-fields.js';
 import {energyWords,listedMood,moodLabel} from './loom-moods.js';
 import {createMoodPicker} from './loom-mood-picker.js';
 import {checkinUnderstanding} from './loom-checkin-understanding.js';
@@ -292,14 +293,16 @@ export function launchCheckin(date,H,startTopic){
   const tiles=replyChips;
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
+   if(id==='flow')continue;
    const t=title==='Period dates'&&isOtherBleeding()?'Bleeding dates':title;
    const b=button('',()=>{echo(t);ask(id)},'talk-tile '+id);b.setAttribute('aria-label',t);if(logged[id])b.setAttribute('aria-description','Saved for this date');
    const badge=logged[id]?node('span',null,'talk-saved'):null;badge?.setAttribute('aria-hidden','true');
    add(b,floralIcon(id==='desire'?glyph:id,'talk-glyph'),node('span',t),badge);tiles.append(b);
   }
-  if(!getData().settings.demo&&typeof saveDateMarkers==='function'){
-   const t=button('Private date markers',()=>ask('calendar'),'talk-tile calendar');
-   t.prepend(floralIcon('calendar','talk-glyph'));tiles.append(t);
+  for(const [id,caption,icon] of [['discharge','Discharge','flow'],['sex','Sex','personal'],['ovulation','Ovulation estimate','cycle-peony'],['calendar','Private date markers','calendar']]){
+   if(id!=='discharge'&&(getData().settings.demo||!saveDateMarkers))continue;
+   const tile=button(caption,()=>ask(id),'talk-tile '+id);
+   tile.prepend(floralIcon(icon,'talk-glyph'));tiles.append(tile);
   }
   if(openMeditation){const meditate=button('Meditate with Loom',openMeditation,'talk-tile meditation');meditate.prepend(floralIcon('today','talk-glyph'));tiles.append(meditate)}
   footer.append(button(changed?'Done':'Not now',close,'quiet'));
@@ -535,6 +538,7 @@ export function launchCheckin(date,H,startTopic){
   }
   const explicit=isExplicitLog(line);
   const proposal=(replyTopic==='home'||replyTopic==='talk')&&!talkSafety&&!explicit?(pillBreakLog(line)||suggestCheckinLog(line,{isToday:date===M.dateKey()})):null;
+  if(proposal?.key==='flow'){ask('flow',0,proposal.values);return}
   if(proposal){offerLog(line,proposal);return;}
   const next=parseCheckinReply(line,replyTopic,canLogDesire());
   if(next?.key==='talk'&&!/^(?:hi|hey|hello)$/u.test(normalizeReply(line))){casual(line,true);return;}
@@ -590,36 +594,57 @@ export function launchCheckin(date,H,startTopic){
   if(val===''||(Array.isArray(val)&&!val.length&&key!=='symptoms'))delete row[key];else row[key]=val;
   if(row.mood||row.energy||row.flow||row.notes||row.desire||Array.isArray(row.symptoms))x.entries[date]=row;else delete x.entries[date];
  }}
- function showDateMarkers(){
-  if(getData().settings.demo||typeof saveDateMarkers!=='function'){choose();return}
-  display('Private date markers','calendar');
+ function showDateMarkers(key){
+  if(getData().settings.demo||!saveDateMarkers){choose();return}
+  const sex=key==='sex',ovulation=key==='ovulation';
+  const title=sex?'Sex':ovulation?'Ovulation estimate':'Private date markers';
+  display(title,'calendar');
   const state=getData().calendarMarks?.[date]||{};
   const form=node('form',null,'talk-form');
-  const help=node('p','These marks stay on this device and are not included in backups. A manual ovulation estimate replaces the calendar estimate for that cycle. Neither confirms ovulation.','talk-hint');help.id='private-calendar-marker-help';
-  const opts=node('fieldset',null,'talk-choices');opts.setAttribute('aria-label','Date markers');opts.setAttribute('aria-describedby',help.id);
-  const fields=[['sex','Sex logged'],['ovulationEstimate','Estimated ovulation']].map(([key,text])=>{
-   const input=field('checkbox',key,'yes');input.checked=state[key]===true;
-   opts.append(add(node('label',null,'choice'),input,node('span',text)));return input;
-  });
-  const action=node('button','Save date markers','primary');action.type='submit';
-  add(form,help,opts,action);answers.append(form);
+  const help=sex?'Categories stay on this device. If calendar sharing is on, your partner can see that sex was logged.':
+   ovulation?'Your estimate replaces the automatic one for this cycle. It can be shared on your linked calendar. It does not confirm ovulation.':
+   'Mark a personal event. Leave it blank to remove it. Only visible on this device.';
+  const input=sex||ovulation?field('checkbox',key,'yes'):field('text','marker',state.marker||'',{maxLength:80,autocomplete:'off'});
+  input.checked=Boolean(sex?state.sex:state.ovulationEstimate);
+  form.append(node('p',help,'talk-hint'),sex||ovulation?add(node('label',null,'choice'),input,node('span',sex?'Sex logged':'Mark my estimate for this day')):label('Private label',input));
+  const options=node('fieldset',null,'talk-choices');
+  if(sex){
+   options.append(node('legend','Categories (optional)'));
+   for(const value of M.sexCategories){
+    const box=field('checkbox','categories',value);box.checked=state.categories?.includes(value)||false;
+    options.append(add(node('label',null,'choice'),box,node('span',value)));
+   }
+   input.onchange=()=>{options.hidden=!input.checked};input.onchange();form.append(options);
+  }
+  const action=node('button',sex?'Save sex log':ovulation?'Save estimate':'Save date markers','primary');action.type='submit';
+  form.append(action);answers.append(form);
   form.onsubmit=async event=>{
-   event.preventDefault();if(pending||!form.reportValidity())return;
-   pending=true;action.disabled=true;closeButton.disabled=true;scene.setAttribute('aria-busy','true');
+   event.preventDefault();if(pending)return;
+   const patch=sex?{sex:input.checked,categories:new FormData(form).getAll('categories')}:ovulation?{ovulationEstimate:input.checked}:{marker:input.value};
+   pending=true;action.disabled=closeButton.disabled=true;scene.setAttribute('aria-busy','true');
    try{
-    await saveDateMarkers(date,Object.fromEntries(fields.map(item=>[item.name,item.checked])));
+    await saveDateMarkers(date,patch);
     if(scene.isConnected){
-     changed=true;display('Private date markers saved.','calendar');
-     answers.append(node('p','Saved on this device. You can clear a mark here whenever you like.','talk-hint'));
-     footer.append(primary('Done',close),button('Edit marks',showDateMarkers));
+     changed=true;display(title+' saved.','calendar');
+     footer.append(primary('Done',close),button('Edit',()=>showDateMarkers(key)));
     }
-   }catch(errorSave){if(scene.isConnected)error.textContent=errorSave.message||'Could not save the date markers.'}
-   finally{pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');if(action.isConnected)action.disabled=false;onSettled()}
+   }catch(e){error.textContent=e.message}
+   finally{pending=false;closeButton.disabled=action.disabled=false;scene.setAttribute('aria-busy','false');onSettled()}
   };
   footer.append(button('Back',()=>{if(!pending)choose()}));
  }
+ let flowChoice;
  function ask(key,part=0,typedValues=null,noteDraft){
-  if(key==='calendar'){showDateMarkers();return}
+  if(['calendar','sex','ovulation'].includes(key)){showDateMarkers(key);return}
+  if(key==='discharge'){
+   display('Discharge','calendar');
+   answers.append(dischargeForm(H,getData(),date,(fn,action)=>commitLog(fn,'Discharge saved',action,key),
+    fn=>confirmSheet('Remove this discharge entry?','All dates in this range will be removed.',async()=>{
+     if(await save(fn,null,{render:false})){sheet.close();completed('Discharge removed',key)}
+    })));
+   footer.append(button('Back',()=>choose()));return;
+  }
+  if(key==='flow'){flowChoice=typedValues?.[0];ask('dates');return}
   if(key==='desire'&&!canLogDesire()){if(journalMode)journalComposer();else choose();return}
   if(key==='pill'){
    const now=M.dateKey(),pack=M.packDay(getData(),pillDate),status=getData().pills[pillDate];
@@ -656,6 +681,7 @@ export function launchCheckin(date,H,startTopic){
   const action=node('button',key==='dates'?(part?'Save dates':'Continue'):'Save '+(key==='notes'?'note':key==='desire'?'sex drive':key),'primary');action.type='submit';
   if(key==='dates'){
    const latest=M.dateKey(), dateInput=field('date',part?'end':'start',part?dateEnd:dateStart,{max:latest,min:part?dateStart:'',required:true});
+   const flow=periodFlow(label,flowChoice??initial?.flow);
    form.append(label(part?'Last day':'Start date',dateInput));
    if(!initial&&isOtherBleeding())form.append(node('p','Pill-break bleeding and spotting can be recorded separately from natural periods.','talk-hint'));
    if(initial)form.prepend(node('p','Editing the saved dates from '+M.pretty(initial.start)+' to '+M.pretty(initial.end)+'.','talk-hint'));
@@ -666,24 +692,24 @@ export function launchCheckin(date,H,startTopic){
     }
     const defaultKind=()=>cycleDateKind(getData(),dateInput.value||date,dateInput.value||date);
     type.value=dateKindChoice??initial?.kind??defaultKind()??'';
-    type.onchange=()=>{dateKindChoice=type.value};
-    dateInput.onchange=()=>{if(!initial&&!dateKindChoice)type.value=defaultKind()??''};
-    form.append(label('Record as',type));
+    type.onchange=()=>{dateKindChoice=type.value;flow.update(type.value)};
+    dateInput.onchange=()=>{if(!initial&&!dateKindChoice)type.value=defaultKind()??'';flow.update(type.value)};
+    form.append(label('Record as',type),flow.root);flow.update(type.value);
     if(initial){
      const newLabel=isOtherBleeding()?'Log separate bleeding':'Log a separate period';
-     footer.append(button(newLabel,()=>{if(!pending){initial=null;dateKindChoice=null;dateStart=dateEnd='';ask('dates')}},'quiet'));
+     footer.append(button(newLabel,()=>{if(!pending){initial=null;flowChoice=undefined;dateKindChoice=null;dateStart=dateEnd='';ask('dates')}},'quiet'));
     }
     const ongoing=button('Still ongoing',()=>{
      if(!form.reportValidity())return;
      dateStart=dateInput.value;dateEnd=latest;
-     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:dateKindChoice||initial?.kind||cycleDateKind(x,dateStart,latest),start:dateStart,end:latest},latest),'Dates saved · recorded through today',ongoing,'dates');
+     commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:dateKindChoice||initial?.kind||cycleDateKind(x,dateStart,latest),start:dateStart,end:latest,ongoing:true,flow:flow.read()},latest),'Dates saved · recorded through today',ongoing,'dates');
     });
     form.append(node('p','Still ongoing? Loom can save the dates through today. Update the record later when it ends.','talk-hint'),ongoing);
    }
    form.onsubmit=e=>{
-    e.preventDefault();if(part===0){dateStart=dateInput.value;if(dateEnd<dateStart)dateEnd=dateStart;echo('Start date: '+M.pretty(dateStart));ask(key,1);return}
+    e.preventDefault();if(part===0){flowChoice=flow.read();dateStart=dateInput.value;if(dateEnd<dateStart)dateEnd=dateStart;echo('Start date: '+M.pretty(dateStart));ask(key,1);return}
     dateEnd=dateInput.value;
-    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:dateKindChoice||initial?.kind||cycleDateKind(x,dateStart,dateEnd),start:dateStart,end:dateEnd},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action,'dates');
+    commitLog(x=>M.periodRecord(x,{id:initial?.id||crypto.randomUUID(),kind:dateKindChoice||initial?.kind||cycleDateKind(x,dateStart,dateEnd),start:dateStart,end:dateEnd,flow:flowChoice},latest),'Dates saved · '+M.pretty(dateStart)+' to '+M.pretty(dateEnd),action,'dates');
    };
   }else if(key==='notes'){
    const notes=Object.assign(node('textarea'),{name:'notes',autocomplete:'off',spellcheck:false,value:noteDraft??(current.notes||''),maxLength:1800,rows:4,placeholder:'A few words are enough.'});

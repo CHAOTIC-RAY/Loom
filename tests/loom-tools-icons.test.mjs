@@ -8,14 +8,14 @@ class Element {
  append(...children){this.children.push(...children)}
  focus(){}
 }
-const signatures={meditate:'M12 17',night:'M19.9 15.4',play:'M8.3 7',nutrition:'M4 12h16',dates:'M7 3.8',memories:'M3.9 8',home:'M2.8 11.2',pets:'M8.5 14.3',store:'M4.4 10.2',petals:'M12 8.8',settings:'M10 3.9'};
+const signatures={meditate:'M12 17',night:'M19.9 15.4',play:'M8.3 7',water:'M12 3.7',dates:'M7 3.8',memories:'M3.9 8',home:'M2.8 11.2',pets:'M8.5 14.3',store:'M4.4 10.2',petals:'M12 8.8',settings:'M10 3.9'};
 test('each visible Tools card has a distinct matching icon and keeps its action',()=>{
  globalThis.document={createElementNS:(_ns,tag)=>new Element(tag)};
  try{
   const node=(tag,text,cls)=>Object.assign(new Element(tag),{className:cls,textContent:text});
   const add=(el,...children)=>{el.append(...children);return el};
   const button=(text,fn,cls)=>Object.assign(node('button',text,cls),{activate:()=>fn({currentTarget:{focus(){}}})});
-  const keys=['Meditation','Night','Games','Nutrition','Dates','Memories','Home','Store','Petals','Settings'];
+  const keys=['Meditation','Night','Games','Water','Dates','Memories','Home','Store','Petals','Settings'];
   const record=[];
   const actionProps=Object.fromEntries(keys.map(key=>['open'+key,()=>record.push(key)]));
   for(const partner of [false,true]){

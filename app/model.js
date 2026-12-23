@@ -46,21 +46,28 @@ export function profilePreferences(data){
  return {...p,focus,guideIds};
 }
 
-export const blank=()=>({version:1,periods:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false,discreet:false,theme:'system',autoCheck:true,profile:null,memory:emptyMemory()}});
+export const blank=()=>({version:1,periods:[],discharges:[],entries:{},pills:{},packs:[],bookmarks:[],readMessages:[],goals:[],settings:{reduced:false,reminder:null,mode:'cycle',rtl:false,demo:false,discreet:false,theme:'system',autoCheck:true,profile:null,memory:emptyMemory()}});
 export function migrate(v){if(!v)return blank();if(v.version!==1)throw Error('This data version is not supported.');const d=blank();return {...d,...v,settings:{...d.settings,...v.settings,profile:v.settings?.profile==null?null:normalizeProfile(v.settings.profile),memory:normalizeMemory(v.settings?.memory)}}}
 // Sensitive calendar observations are device-only and held outside the journal/backup object.
 export function updateCalendarMarks(table,date,value,today){
  if(!validDate(date)||date<'1900-01-01'||date>today)throw Error('Choose today or an earlier date.');
  if(typeof value?.sex!=='boolean'||typeof value?.ovulationEstimate!=='boolean')throw Error('Invalid calendar marks.');
  const next={...table},row={};
- if(value.sex)row.sex=true;
+ if(value.sex){
+  row.sex=true;
+  const categories=knownOptions(value.categories,sexCategories);
+  if(categories.length)row.categories=categories;
+ }
+ if(typeof value.marker==='string'&&value.marker.trim())row.marker=value.marker.trim().slice(0,80);
  if(value.ovulationEstimate)row.ovulationEstimate=true;
  if(Object.keys(row).length)next[date]=row;else delete next[date];
  return next;
 }
 export function periodOn(d,s){return d.periods.find(p=>p.start<=s&&s<=p.end)}
 export function cycle(d,s){const p=[...d.periods].filter(p=>p.kind==='period'&&p.start<=s).sort((a,b)=>b.start.localeCompare(a.start))[0];return p?{start:p.start,day:delta(s,p.start)+1,bleeding:!!periodOn(d,s)}:null}
-export function periodRecord(d,p,today){if(!validDate(p.start)||!validDate(p.end)||p.start>p.end||p.end>today)throw Error('Choose valid dates up to today, with the start first.');if(d.periods.some(x=>x.id!==p.id&&x.start<=p.end&&x.end>=p.start))throw Error('Those dates overlap a saved entry. Edit that entry instead.');const kind=p.kind==='bleeding'?'bleeding':'period';d.periods=[...d.periods.filter(x=>x.id!==p.id),{...p,kind}].sort((a,b)=>b.start.localeCompare(a.start))}
+export function periodRecord(d,p,today){if(!validDate(p.start)||!validDate(p.end)||p.start>p.end||p.end>today)throw Error('Choose valid dates up to today, with the start first.');if(d.periods.some(x=>x.id!==p.id&&x.start<=p.end&&x.end>=p.start))throw Error('Those dates overlap a saved entry. Edit that entry instead.');const kind=p.kind==='bleeding'?'bleeding':'period';
+ if(kind!=='period'||!flows.includes(p.flow)){p={...p};delete p.flow}
+ d.periods=[...d.periods.filter(x=>x.id!==p.id),{...p,kind}].sort((a,b)=>b.start.localeCompare(a.start))}
 export function cycleStats(d){const a=d.periods.filter(p=>p.kind==='period').sort((x,y)=>y.start.localeCompare(x.start));const gaps=a.slice(0,-1).map((p,i)=>delta(p.start,a[i+1].start));return {last:gaps[0]??null,length:a[0]?delta(a[0].end,a[0].start)+1:null,range:gaps.length>1?[Math.min(...gaps),Math.max(...gaps)]:null,samples:gaps.length}}
 export function packAt(d,s){return d.packs.find(p=>delta(s,p.start)>=0&&delta(s,p.start)<p.count+p.breakDays)}
 export function packDay(d,s){const p=packAt(d,s);if(!p)return null;const day=delta(s,p.start)+1;return {p,day,total:p.count+p.breakDays,scheduled:day<=p.count}}
@@ -68,3 +75,17 @@ export function packRecord(d,p,today){const name=p.name.trim();if(!name||!validD
 export function dose(d,s,status,today){if(!validDate(s)||s>today)throw Error('Choose today or an earlier date.');if(status===null){delete d.pills[s];return;}if(!packDay(d,s)?.scheduled)throw Error('No pill is scheduled in this pack on that date.');if(status!=='taken'&&status!=='skipped')throw Error('Unknown pill status.');d.pills[s]=status}
 export function insight(d,s){if(d.settings.mode==='pill')return {id:'pill-record',reason:'Pill tracking is selected.'};if(d.entries[s]?.symptoms?.includes('Cramps'))return {id:'cramps',reason:'You recorded cramps on this date.'};if(periodOn(d,s))return {id:'flow',reason:'You recorded bleeding on this date.'};if(cycle(d,s))return {id:'cycle-days',reason:'You’ve recorded a period start.'};return {id:'journal',reason:'No cycle history is needed to start a check-in.'}}
 export function messageCards(d,today){return [{id:'period-support',title:'Period support',text:'Choose a guide about flow, products or comfort.',guides:['flow','products','comfort'],available:true},{id:'cycle-check',title:'Know your cycle',text:'Look at what you logged, with no diagnostic labels.',guides:['cycle-days','changes','questions'],available:true},{id:'pill-check',title:'Pill check-in',text:'Review your own record and find the right leaflet.',guides:['pill-record','combined','mini'],available:true},{id:'intimacy-check',title:'Sex and intimacy',text:'Open reliable resources privately, whenever you choose.',guides:['intimacy','fertility'],available:true}]}
+
+export const dischargeColours=['Clear','White','Cream','Yellow','Green','Grey','Pink','Brown','Red','Other'];
+export const dischargeTextures=['Watery','Thin','Creamy','Sticky','Stretchy','Thick','Clumpy','Other'];
+export const sexCategories=['Protected','Unprotected','Vaginal','Oral','Anal','Other'];
+export const dischargeOn=(data,day)=>data.discharges?.find(r=>r.start<=day&&day<=r.end);
+export function dischargeRecord(data,row,today=dateKey()){
+ const {id,start,end,colour,texture}=row;
+ if(!id||!validDate(start)||start<'1900-01-01'||!validDate(end)||end<start||end>today)
+  throw Error('Choose valid dates up to today, with the start first.');
+ if(!dischargeColours.includes(colour)||!dischargeTextures.includes(texture))throw Error('Choose a colour and thickness.');
+ const other=(data.discharges??[]).filter(item=>item.id!==id);
+ if(other.some(item=>start<=item.end&&end>=item.start))throw Error('Edit the existing discharge entry for these dates.');
+ data.discharges=[...other,{id,start,end,colour,texture}].sort((a,b)=>b.start.localeCompare(a.start));
+}

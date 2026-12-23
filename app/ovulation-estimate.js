@@ -56,3 +56,30 @@ export function ovulationForecast(data,today=dateKey()){
 export function estimatedOvulation(data,today=dateKey()){
  return ovulationForecast(data,today).estimate;
 }
+
+// Calendar previews are separate from reminder and partner-sharing eligibility.
+// Use a starting reference only until observed intervals are available.
+export function calendarForecast(data,today=dateKey()){
+ const {reason}=ovulationForecast(data,today);
+ if(![null,'history','outdated','manual','bleeding'].includes(reason))return null;
+ const periods=data.periods.filter(p=>p.kind==='period'&&p.start<=today)
+  .sort((a,b)=>b.start.localeCompare(a.start)).slice(0,4);
+ if(!periods.length)return null;
+ const median=values=>{
+  values.sort((a,b)=>a-b);
+  const i=Math.floor(values.length/2);
+  return Math.round((values[i]+values[(values.length-1)-i])/2);
+ };
+ const gaps=periods.slice(1).map((p,i)=>delta(periods[i].start,p.start));
+ if(gaps.some(n=>n<MIN_INTERVAL||n>MAX_INTERVAL)||Math.max(...gaps)-Math.min(...gaps)>MAX_SPREAD)return null;
+ const cycleLength=gaps.length?median(gaps):28;
+ const lengths=periods.filter(p=>!p.ongoing&&!(p.start===today&&p.end===today)).map(p=>delta(p.end,p.start)+1);
+ const duration=lengths.length?median(lengths):5;
+ const last=periods[0],expectedPeriod=shift(last.start,cycleLength),end=shift(expectedPeriod,duration-1);
+ if(end<today||expectedPeriod<=last.end||duration>=cycleLength||
+    hormonalPacks(data).some(p=>overlap(p,periods.at(-1).start,end)))return null;
+ const manual=Object.entries(data.calendarMarks??{}).find(([day,row])=>day>=last.start&&day<=today&&row.ovulationEstimate);
+ const guess=shift(expectedPeriod,-LUTEAL_REFERENCE_DAYS);
+ return {expectedPeriod,end,cycleLength,samples:gaps.length,
+  date:manual?.[0]??(periodOn(data,guess)?null:guess),manual:Boolean(manual)};
+}

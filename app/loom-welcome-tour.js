@@ -302,13 +302,13 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   if(key==='cycle'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
     add(node('p'),node('strong','Menstruation: '),node('span','Pink marks show your logged period days. The first day of your period is cycle day 1.')),
-    add(node('p'),node('strong','Estimated ovulation: '),node('span','Loom uses your last 3 completed cycles to estimate your next period. The circle shows estimated ovulation, about 14 days before that.')),
-    node('p','The circle only appears when there is enough cycle history. Do not use the estimate for birth control.','muted'));
+    add(node('p'),node('strong','Estimated ovulation: '),node('span','Dotted outlines show expected period days. A filled circle marks estimated ovulation. The first estimate uses a 28-day cycle, then adjusts with your logs.')),
+    node('p','Do not use the estimate for birth control.','muted'));
    return add(details,node('summary','How Loom estimates ovulation'),body);
   }
   if(key==='privacy'){
    const body=add(node('div',null,'loom-welcome-detail-body'),
-    add(node('p'),node('strong','Partner sharing: '),node('span','A linked partner can see the shared calendar and date plans. Logged energy is optional; moods and journals stay private.')),
+    add(node('p'),node('strong','Partner sharing: '),node('span','A linked partner can see the shared calendar and date plans. Sharing energy is optional. Only pages you explicitly share from the daily notepad go to your partner.')),
     add(node('p'),node('strong','Backups: '),node('span','Google handles sign-in. Loom encrypts your backup on this device before uploading it.')),
     add(node('p'),node('strong','AI follow-ups: '),node('span','If you opt in, Loom sends a broad topic. It does not send your name, email, messages, journal or health logs.')),
     add(node('p'),node('strong','Settings: '),node('span','Change the look of Loom or use Discreet Home to hide personal details on Today.')));

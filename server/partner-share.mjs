@@ -18,6 +18,7 @@ async function smallJson(request){
  }return JSON.parse(raw+decoder.decode())}finally{reader.releaseLock()}
 }
 const matches=(v,pattern)=>typeof v==='string'&&pattern.test(v);
+const bookActions=['book-index','book-read','book-write'];
 const petActions=['pets-read','pets-write','pets-clear'];
 const validPetBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,6100}$/u);
 const validBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,640}$/u);
@@ -36,17 +37,26 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit','pigment-read','pigment-submit',...petActions].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit','pigment-read','pigment-submit',...petActions,...bookActions].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
-    ['revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','quiz-read','pigment-read','pets-read','pets-clear'].includes(b.action)?['action','slot','owner']:
-  b.action==='dates-init'?['action','slot','owner','ciphertext']:
-  ['dates-write','dates-markers-set','energy-write','quiz-submit','pigment-submit','pets-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
+    ['book-index','revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','quiz-read','pigment-read','pets-read','pets-clear'].includes(b.action)?['action','slot','owner']:
+  ['dates-init','book-read'].includes(b.action)?['action','slot','owner','ciphertext']:
+  ['book-write','dates-write','dates-markers-set','energy-write','quiz-submit','pigment-submit','pets-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
  if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
  if(b.action==='dates-markers-set'&&(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,10000}$/u)))return err('invalid_request',400);
  if(b.action==='pets-write'&&!validPetBlob(b))return err('invalid_request',400);
  if(b.action==='energy-write'&&!validBlob(b))return err('invalid_request',400);
+ let book;
+ if(b.action==='book-read'||b.action==='book-write'){
+  const write=b.action==='book-write';
+  const parts=typeof b.ciphertext==='string'&&(write
+   ?/^(\d{4}-\d\d-\d\d)\.(\d{1,9})\.([A-Za-z0-9_-]{24,60000})$/u
+   :/^(\d{4}-\d\d-\d\d)\.(owner|partner)$/u).exec(b.ciphertext);
+  if(!parts||write&&!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u))return err('invalid_request',400);
+  book=write?{date:parts[1],revision:Number(parts[2]),ciphertext:parts[3],iv:b.iv}:{date:parts[1],author:parts[2]};
+ }
  let roundDay,roundCipher;
  if(b.action==='quiz-submit'||b.action==='pigment-submit'){
   if(typeof b.ciphertext!=='string'||!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u))return err('invalid_request',400);
@@ -67,6 +77,7 @@ export async function handlePartnerShare(request,env){
   const limit=await env.LOOM_PARTNER_RATE.limit({key:b.action+':'+remote});
   if(!limit.success)return err('rate_limited',429);
   const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
+  if(book)Object.assign(data,book);
   if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
   if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
   if(b.action==='dates-markers-set'||b.action==='energy-write'||b.action==='pets-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
@@ -90,6 +101,28 @@ export class PartnerShare {
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
     return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
+   }
+   if(bookActions.includes(action.slice(1))){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    const role=same(r.ownerHash,b.ownerHash)?'owner':same(r.datesHash,b.ownerHash)?'partner':null;
+    if(!role)return err('not_found',404);
+    if(!r.datesHash)return err('dates_not_ready',412);
+    const index=r.book||{};
+    if(action==='/book-index')return reply({index});
+    const id=b.date+'.'+(action==='/book-write'?role:b.author);
+    if(action==='/book-read'){
+     const page=index[id]&&await store.get('book:'+id);
+     return page?reply(page):err('missing_page',404);
+    }
+    // Allow the local date on either side of UTC midnight. Never accept arbitrary archive writes.
+    const utc=Date.parse(b.date+'T00:00:00Z');
+    if(!Number.isFinite(utc)||new Date(utc).toISOString().slice(0,10)!==b.date||
+       utc>now+14*3600000||utc+36*3600000<=now)return err('day_changed',409);
+    if((index[id]||0)!==b.revision)return err('conflict',409);
+    const revision=b.revision+1;
+    await store.put('book:'+id,{iv:b.iv,ciphertext:b.ciphertext,revision});
+    await store.put('share',{...r,book:{...index,[id]:revision}});
+    return reply({revision});
    }
    if(petActions.includes(action.slice(1))){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
@@ -182,6 +215,7 @@ export class PartnerShare {
    if(action==='/revoke'){
     const expires=r?.expires??now+shareLifetime;
     await store.setAlarm(expires);await store.put('share',{revoked:true,expires});
+    for(const id of Object.keys(r?.book||{}))await store.delete('book:'+id);
     await expirePartnerMoments(store,now,{remove:true});
     await cleanupPartnerPhotos(store,await store.get('photos'),now,{all:true,remove:true});
     return reply({ok:true});

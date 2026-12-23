@@ -1,0 +1,51 @@
+import {validDate} from './model.js';
+import {datesAccess,sealPage,openPage} from './loom-partner-dates-client.js';
+
+export const prompts=['Free writing','Three things you did that made me happy','Three things you did that made me sad','Three things I appreciated about you','Three things I want us to try'];
+export const emptyPage=()=>({prompt:0,text:'',photos:[]});
+export function cleanPage(page){
+ if(!Number.isInteger(page?.prompt)||!prompts[page.prompt]||typeof page.text!=='string'||page.text.length>1800||
+    !Array.isArray(page.photos)||page.photos.length>2||page.photos.some(value=>typeof value!=='string'||value.length>17500||
+     !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/u.test(value)))throw Error('Invalid notebook page.');
+ return {prompt:page.prompt,text:page.text,photos:[...page.photos]};
+}
+export const hasContent=page=>Boolean(page?.text.trim()||page?.photos.length);
+export const pageId=(day,role)=>day+'.'+role;
+export function bookClient(getPair,exchange){
+ const pair=getPair(),role=pair?.owner?'owner':'partner';
+ const check=()=>{
+  const current=getPair();
+  if(!pair||current?.slot!==pair.slot||current.key!==pair.key||current.owner!==pair.owner)throw Error('Partner connection changed. Reopen the notebook.');
+ };
+ async function request(action,payload){
+  const auth={...pair,access:await datesAccess(pair)};
+  check();
+  let result;
+  try{result=await exchange(action,auth,payload)}
+  catch(error){
+   if(!pair.owner||error.code!=='not-ready')throw error;
+   check();await exchange('dates-init',auth,{ciphertext:auth.access});
+   check();result=await exchange(action,auth,payload);
+  }
+  check();return result;
+ }
+ return {
+  async index(){
+   const {index}=await request('book-index');
+   if(!index||Object.keys(index).length>40||Object.entries(index).some(([id,revision])=>
+     !/^\d{4}-\d\d-\d\d\.(owner|partner)$/.test(id)||!validDate(id.slice(0,10))||!Number.isSafeInteger(revision)||revision<1))throw Error('Invalid book index.');
+   return index;
+  },
+  async read(id){
+   const packet=await request('book-read',{ciphertext:id});
+   const page=cleanPage(await openPage(pair,id,packet));check();
+   return {page,revision:packet.revision};
+  },
+  async write(day,revision,page){
+   const {iv,ciphertext}=await sealPage(pair,pageId(day,role),revision+1,cleanPage(page));
+   const saved=await request('book-write',{iv,ciphertext:day+'.'+revision+'.'+ciphertext});
+   if(saved.revision!==revision+1)throw Error('Could not verify notebook update.');
+   return saved.revision;
+  }
+ };
+}
