@@ -7,7 +7,7 @@
 
 Loom is a local-first cycle, pill, and wellness journal for adults. Track what matters to you without making an account. The peony companion helps you check in, and your entries stay on your device unless you choose to back them up or share supported information.
 
-[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download Android 0.1.87 (test build)](https://github.com/CHAOTIC-RAY/Loom/releases/tag/android-test-0.1.87) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
+[Open Loom on the web](https://loom.chaoticstudio.workers.dev/) · [Download the official Android APK](https://github.com/CHAOTIC-RAY/Loom/releases/latest) · [All releases](https://github.com/CHAOTIC-RAY/Loom/releases)
 
 From Tools -> Partner dates, open a saved date and select **Make invitation**. Pick a looping pixel scene or your own art, personalize the details, and save locally as a GIF or PNG. Paste a coordinate or full pin link to draw a key-free OpenStreetMap map, with attribution, directly into the invite. Optional notes cover dress code and what to bring. Dates can repeat weekly, monthly, or yearly with no end date.
 

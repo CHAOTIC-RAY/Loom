@@ -32,3 +32,18 @@ test('cards select one next occurrence and only the latest received Memory after
  assert.equal(projectPartnerRecentMemory({ready:false,rows}),null);
  assert.equal(projectPartnerRecentMemory({ready:true,rows}).id,'memory');
 });
+
+test('Home week uses only consented shared markers and date-only plans, never paused or discreet details',()=>{
+ const rows=[[day,['period','sex']],['2026-12-12',['ovulationEstimate']]];
+ const dates=new Set([day]);
+ const ready=buildPartnerToday({day,status:'ready',rows,dates});
+ assert.equal(ready.calendar.days.length,7);
+ assert.deepEqual(ready.calendar.days.find(x=>x.date===day).kinds,['period','sex','partnerDate']);
+ assert.equal(ready.calendar.confirmed,true);
+ const plansOnly=buildPartnerToday({day,status:'ready',rows:null,dates});
+ assert.deepEqual(plansOnly.calendar.days.find(x=>x.date===day).kinds,['partnerDate']);
+ assert.equal(plansOnly.calendar.confirmed,false);
+ for(const options of [{status:'offline'},{status:'paused'},{status:'loading'},{status:'revoked'},{status:'preview'},{status:'ready',discreet:true}]){
+  assert.equal(buildPartnerToday({day,rows,dates,...options}).calendar,null);
+ }
+});

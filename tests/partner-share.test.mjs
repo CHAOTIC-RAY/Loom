@@ -4,6 +4,7 @@ import { newShare,getCode,parseCode,encryptUpdate,decryptUpdate } from '../app/p
 import {dailyCouplesQuestion,sealQuizAnswer,openQuizAnswer} from '../app/loom-daily-couples-quiz.js';
 import {datesAccess,encryptPartnerEnergy,decryptPartnerEnergy} from '../app/loom-partner-dates-client.js';
 import { PartnerShare,handlePartnerShare } from '../server/partner-share.mjs';
+import { sealSharedMood,openSharedMood,moodCardModel } from '../app/loom-shared-mood.js';
 const origin='https://loom.test';
 const update={v:2,day:'2026-12-10',cycleDay:2,stage:'period-recorded',energy:'Low'};
 const request=(body,site=origin)=>new Request(origin+'/api/partner-share',{
@@ -193,4 +194,54 @@ test('daily quiz never reveals ciphertext until both roles submit the same day',
  assert.deepEqual(await (await call(readA)).json(),{day,submitted:false,ready:false});
  await call({action:'revoke',slot,owner});
  assert.equal((await call(readB)).status,404);
+});
+
+test('shared mood is explicit, role-bound, encrypted, independently removable and expiring',async()=>{
+ const {call,objects}=fixture(),p=newShare(),viewer=parseCode(getCode(p)),access=await datesAccess(viewer);
+ const day='2026-12-10',slot=p.slot,owner=p.owner;
+ const publish=()=>call({action:'publish',slot,owner,protocol:2,...fixtureBlob});
+ const fixtureBlob=await encryptUpdate(p,update);
+ assert.equal((await publish()).status,200);
+ const read=who=>({action:'mood-read',slot,owner:who});
+ assert.equal((await call(read(owner))).status,412);
+ assert.equal((await call({action:'dates-init',slot,owner,ciphertext:access})).status,200);
+ assert.deepEqual(await (await call(read(owner))).json(),{mine:null,theirs:null});
+ const pia=await sealSharedMood(p,'owner',day,'Hopeful'),ember=await sealSharedMood(viewer,'partner',day,'Tender');
+ const write=(who,packet)=>call({action:'mood-write',slot,owner:who,...packet});
+ assert.equal((await write(newShare().owner,pia)).status,404);
+ assert.equal((await call({action:'mood-write',slot,owner,...pia,privateNote:'do not transmit'})).status,400);
+ assert.equal((await write(owner,pia)).status,200);
+ assert.equal((await write(access,ember)).status,200);
+ const ownerRead=await (await call(read(owner))).json(),partnerRead=await (await call(read(access))).json();
+ assert.equal(await openSharedMood(p,'owner',day,ownerRead.mine),'Hopeful');
+ assert.equal(await openSharedMood(viewer,'owner',day,partnerRead.theirs),'Hopeful');
+ assert.equal(await openSharedMood(p,'partner',day,ownerRead.theirs),'Tender');
+ assert.equal(await openSharedMood(viewer,'partner',day,partnerRead.mine),'Tender');
+ await assert.rejects(openSharedMood(p,'owner',day,ownerRead.theirs));
+ await assert.rejects(openSharedMood(newShare(),'owner',day,ownerRead.mine));
+ assert.equal(await openSharedMood(p,'owner','2026-12-11',ownerRead.mine),null);
+ await assert.rejects(sealSharedMood(p,'owner',day,'private custom sentence'));
+ const stored=objects.get(slot).records.get('share');
+ assert.ok(!JSON.stringify(stored.moods).includes('Hopeful'));assert.ok(!JSON.stringify(stored.moods).includes('Tender'));
+ // Ordinary publication doesn't introduce or overwrite these optional moods.
+ assert.equal((await publish()).status,200);
+ assert.deepEqual(await (await call(read(owner))).json(),ownerRead);
+ assert.equal((await call({action:'mood-clear',slot,owner:access})).status,200);
+ assert.deepEqual(await (await call(read(owner))).json(),{mine:ownerRead.mine,theirs:null});
+ const active=objects.get(slot).records.get('share');active.moods.owner.until=0;
+ assert.deepEqual(await (await call(read(access))).json(),{mine:null,theirs:null});
+ await objects.get(slot).obj.alarm();assert.equal(active.moods.owner,undefined);
+ assert.equal((await write(owner,pia)).status,200);
+ assert.equal((await call({action:'revoke',slot,owner})).status,200);
+ assert.equal((await call(read(access))).status,404);
+ assert.equal(objects.get(slot).records.get('share').moods,undefined);
+});
+test('Home paired mood model shows only explicitly shared current role data and respects discreet/offline',()=>{
+ const base={role:'owner',day:'2026-12-10',own:'My private thought',linked:true,sharedOwn:null,sharedOther:'Tender'};
+ assert.equal(moodCardModel(base).own,'My private thought');
+ assert.equal(moodCardModel(base).sharedOther,'Tender');assert.equal(moodCardModel(base).sharedOwn,null);
+ for(const status of ['loading','offline','paused','expired']){const model=moodCardModel({...base,status});assert.equal(model.sharedOther,null);assert.equal(model.canShare,false)}
+ const discreet=moodCardModel({...base,discreet:true});assert.equal(discreet.own,null);assert.equal(discreet.sharedOther,null);assert.equal(discreet.canShare,false);
+ assert.equal(moodCardModel({...base,linked:false}).sharedOther,null);
+ assert.equal(moodCardModel({...base,sharedOther:'an unlisted private sentence'}).sharedOther,null);
 });

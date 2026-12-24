@@ -1,5 +1,5 @@
 import {pickPhoto} from './loom-photo-input.js';
-import {SCENES,SCENE_BY_ID,FILTERS,ACCENTS,FINISHES,MOTION,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,paintScene} from './loom-background-scenes.js';
+import {SCENES,SCENE_BY_ID,FILTERS,ACCENTS,FINISHES,MOTION,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,paintScene} from './loom-background-scenes.js';
 
 const filterCss={natural:'none',pixel:'none',soft:'blur(6px)',mono:'grayscale(1)',warm:'sepia(.48) saturate(1.3)',cool:'hue-rotate(35deg) saturate(.8)',vintage:'sepia(.28) contrast(.83) saturate(.72)',contrast:'contrast(1.25) saturate(1.1)'};
 const key=role=>'loom-background-v1:'+role;
@@ -66,6 +66,14 @@ function surface(root,prefs){
  if(prefs.photo)image.src=prefs.photo;
  return t=>{canvas.style.transform='translateY('+(3-6*t)+'%) scale(1.09)'};
 }
+function applyGlass(root,prefs){
+ const g=sceneGlassProfile(prefs);
+ root.dataset.sceneryFinish=prefs.finish;
+ root.style.setProperty?.('--glass-light',g.light+'%');
+ root.style.setProperty?.('--glass-dark',g.dark+'%');
+ root.style.setProperty?.('--glass-blur',g.blur+'px');
+ return g;
+}
 let refresh=()=>{};
 function appScroll(app){
  const main=document.getElementById('main'),doc=document.scrollingElement||document.documentElement;
@@ -88,7 +96,7 @@ export function startBackground(role){
   const active=prefs.mode!=='default'&&(prefs.mode!=='photo'||Boolean(prefs.photo));
   app.classList.toggle('custom-scenery',active);root.hidden=!active;root.replaceChildren();
   const accent=active?sceneAccent(prefs):'theme';
-  app.dataset.sceneryAccent=accent;app.dataset.sceneryFinish=active?prefs.finish:'soft';
+  app.dataset.sceneryAccent=accent;applyGlass(app,active?prefs:DEFAULT_BACKGROUND);
   draw=active?surface(root,prefs):null;update();
  };
  refresh();
@@ -100,35 +108,53 @@ export function startBackground(role){
  if(typeof MutationObserver==='function')new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced']});
 }
 export function clearBackground(role){try{localStorage.removeItem(key(role));localStorage.removeItem(presetKey(role))}finally{refresh()}}
-export function backgroundControls({node,add,button},role){
- let draft=readBackground(role);let selectedCategory='All';
+export function backgroundControls({node,add,button,onOpen},role){
+ const savedLook=readBackground(role),scene=SCENE_BY_ID[savedLook.mode];
+ const swatch=node('span',null,'scenery-launcher-swatch');swatch.style.background='linear-gradient(135deg,'+scene.colors.join(',')+')';swatch.setAttribute('aria-hidden','true');
+ const open=button('Open studio',onOpen);open.classList.add('scenery-open');open.setAttribute('aria-label','Open appearance studio');
+ return add(node('div',null,'scenery-settings'),add(node('div',null,'scenery-launcher'),swatch,add(node('div',null,'scenery-launcher-copy'),node('span','Current appearance','scenery-help'),node('strong',scene.name,'scenery-launcher-name')),open));
+}
+export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
+ let draft=readBackground(role);let selectedCategory='All',browseAll=false;
  const select=(items,value)=>{const picker=node('select');for(const [id,name] of Object.entries(items))picker.append(new Option(name,id));picker.value=value;return picker};
  const field=(title,input)=>add(node('label',null,'field'),node('span',title),input);
  const message=node('p','','muted');message.setAttribute('role','status');
- const category=select(Object.fromEntries(['All','Botanical','Atmosphere','Pixel & ASCII','Original'].map(s=>[s,s])),selectedCategory);
+ const categories=['All','Botanical','Atmosphere','Pixel & ASCII','Original'];
+ const categoryBar=node('div',null,'scenery-category-bar');categoryBar.setAttribute('aria-label','Filter backgrounds');
+ const categoryButtons=categories.map(name=>{
+  const b=node('button',name,'scenery-category');b.type='button';b.setAttribute('aria-pressed',String(name===selectedCategory));
+  b.onclick=()=>{selectedCategory=name;for(const c of categoryButtons)c.setAttribute('aria-pressed',String(c.textContent===name));updateGallery(true)};
+  categoryBar.append(b);return b;
+ });
  const gallery=node('div',null,'scenery-library');gallery.setAttribute('aria-label','Background library');
  const filter=select(FILTERS,draft.filter),accent=select(ACCENTS,draft.accent),finish=select(FINISHES,draft.finish),motion=select(MOTION,draft.motion);
  const range=(min,max,v)=>Object.assign(node('input'),{type:'range',min,max,value:v});
  const strength=range(10,70,draft.strength),density=range(1,5,draft.density),sensitivity=range(10,100,draft.sensitivity);
  const frame=node('div',null,'scenery-preview-frame'),preview=node('div',null,'scenery-preview'),scroll=node('div',null,'scenery-preview-scroll');
  preview.setAttribute('aria-hidden','true');scroll.tabIndex=0;scroll.setAttribute('aria-label','Scroll this preview to animate scenery');
- const previewTitle=node('h3','Hello, you.');const previewHeader=node('p','PREVIEW','eyebrow');
+ const previewTitle=node('h3','Hello, you.');const previewHeader=node('p','YOUR LOOM','eyebrow');
  const sample=(title,copy)=>add(node('div',null,'scenery-sample-card'),node('p',title,'eyebrow'),node('p',copy));
  scroll.append(add(node('div',null,'scenery-preview-heading'),previewHeader,previewTitle),sample('YOUR WEEK','Mon · Tue · Wed · Thu · Fri'),sample('YOUR GARDEN','Scroll to see your scene grow.'),sample('QUIET MOMENT','A little softness goes a long way.'),sample('YOUR NOTEBOOK','Take a moment for yourself.'),sample('FULL SCENE','Scroll upward to reverse the motion.'));
  frame.append(preview,scroll);
- const previewHint=node('p','Scroll inside the preview to explore. Nothing changes until you apply.','muted');
+ const previewHint=node('p','Swipe inside to preview motion','scenery-preview-hint');
+ const currentScene=node('strong',SCENE_BY_ID[draft.mode].name,'scenery-current-name');
+ const glassLabel=node('span','','scenery-glass-badge');
+ const previewHeading=add(node('div',null,'scenery-preview-label'),currentScene,glassLabel);
  let previewDraw=()=>{},previewFrame=0;
- function syncPreview(){const extent=scroll.scrollHeight-scroll.clientHeight;previewDraw(sceneProgress(scroll.scrollTop,extent,draft,reduced()));}
+ function syncPreview(){const extent=scroll.scrollHeight-scroll.clientHeight;const t=sceneProgress(scroll.scrollTop,extent,draft,reduced());previewDraw(.42+.58*t);}
  function queuePreview(){if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;syncPreview()})}
  scroll.addEventListener('scroll',queuePreview,{passive:true});
  const choose=button('Choose a picture',()=>pickPhoto(source=>{
   if(!choose.isConnected)return;
-  try{draft.photo=pictureData(source);draft.mode='photo';changed('Picture ready to preview. Apply to save it.')}catch(e){message.textContent=e.message}
+  try{draft.photo=pictureData(source);if(draft.mode!=='photo')draft.finish='auto';draft.mode='photo';changed('Picture ready to preview. Apply to save it.')}catch(e){message.textContent=e.message}
  },e=>{message.textContent=e.message}));
  const remove=button('Remove picture',()=>{delete draft.photo;draft.mode='default';changed('Picture removal is pending. Apply to save.')});
  const photo=add(node('div',null,'stack'),choose,field('Picture filter',filter),remove);
- const intensity=field('Background intensity',strength),dLevel=field('Scene density',density),sLevel=field('Scroll sensitivity',sensitivity);
+ const valueLabel=(title,input)=>{const output=node('output',String(input.value),'scenery-range-value');const lab=add(node('label',null,'field scenery-range-field'),add(node('div',null,'scenery-range-label'),node('span',title),output),input);return {lab,output}};
+ const intensityValue=valueLabel('Background intensity',strength),densityValue=valueLabel('Scene density',density),sensitivityValue=valueLabel('Scroll sensitivity',sensitivity);
+ const intensity=intensityValue.lab,dLevel=densityValue.lab,sLevel=sensitivityValue.lab;
  const motionField=field('Motion',motion),accentField=field('Accent palette',accent),finishField=field('Card finish',finish);
+ const glassHelp=node('p','Adaptive glass automatically balances scene detail and card readability.','scenery-help');
  const presetName=Object.assign(node('input'),{type:'text',placeholder:'Name your look',maxLength:36});
  const saved=select({'':'Choose a saved look'},'');
  const save=button('Save custom preset',()=>{
@@ -137,7 +163,7 @@ export function backgroundControls({node,add,button},role){
  });
  const load=button('Preview saved look',()=>{
   const item=readAppearancePresets(role).find(p=>p.id===saved.value);if(!item)return;
-  draft=applyAppearancePreset(item,draft);if(draft.mode==='photo'&&!draft.photo)message.textContent='Choose a picture for this preset.';changed();
+  draft=applyAppearancePreset(item,draft);changed(draft.mode==='photo'&&!draft.photo?'Choose a picture for this preset.':'Saved look ready. Apply to use it.');
  });
  const drop=button('Remove saved look',()=>{
   if(!saved.value)return;
@@ -146,18 +172,34 @@ export function backgroundControls({node,add,button},role){
  });
  function refreshSaved(id=''){const savedItems=readAppearancePresets(role);saved.replaceChildren(new Option('Choose a saved look',''));for(const p of savedItems)saved.append(new Option(p.name,p.id));saved.value=id;load.disabled=drop.disabled=!saved.value;}
  saved.onchange=()=>{load.disabled=drop.disabled=!saved.value};
- const presets=add(node('details',null,'scenery-saved'),node('summary','My custom presets'),add(node('div',null,'stack'),field('Saved looks',saved),add(node('div',null,'scenery-actions'),load,drop),field('New preset name',presetName),save,node('p','Photo presets reuse your current local picture. Up to 12 looks are saved per profile.','muted')));
+ const presets=add(node('section',null,'scenery-section scenery-saved'),node('h3','My custom presets'),add(node('div',null,'stack'),field('Saved looks',saved),add(node('div',null,'scenery-actions'),load,drop),field('New preset name',presetName),save,node('p','Photo presets reuse your current local picture. Up to 12 looks are saved per profile.','muted')));
  const apply=button('Apply appearance',()=>{
   if(draft.mode==='photo'&&!draft.photo){message.textContent='Choose a picture before applying.';return;}
-  try{localStorage.setItem(key(role),JSON.stringify(normalizeBackground(draft)));refresh();message.textContent='Appearance saved on this device.'}
+  try{localStorage.setItem(key(role),JSON.stringify(normalizeBackground(draft)));refresh();message.textContent='Appearance saved on this device.';onBack()}
   catch{message.textContent='Could not save this appearance. Try a smaller photo.'}
  });
  apply.classList.add('primary');
- const cancel=button('Cancel changes',()=>{draft=readBackground(role);changed('Restored your saved appearance.')});
+ const cancel=button('Cancel',()=>{draft=readBackground(role);changed('Restored your saved appearance.');onBack()});cancel.setAttribute('aria-label','Cancel changes');
  const reset=button('Loom original',()=>{draft=normalizeBackground({...DEFAULT_BACKGROUND,photo:draft.photo});changed('Original look ready. Apply to save.')});
- const actions=add(node('div',null,'scenery-actions scenery-apply'),apply,cancel,reset);
- const panel=add(node('div',null,'stack scenery-settings'),node('h3','Appearance studio'),node('p','Choose a complete scene, fine-tune its motion and save your own look.','muted'),
-   field('Browse library',category),gallery,previewHint,frame,photo,intensity,dLevel,sLevel,motionField,accentField,finishField,presets,actions,message);
+ const actions=add(node('div',null,'scenery-actions scenery-apply'),cancel,apply);
+ const defaultHint=node('p','Choose a background to customize motion, tint and glass.','scenery-help');
+ const advanced=add(node('section',null,'scenery-section scenery-saved scenery-advanced'),node('h3','Fine-tune appearance'),defaultHint,add(node('div',null,'scenery-controls'),intensity,dLevel,sLevel,motionField,accentField,finishField,glassHelp,reset));
+ const browse=button('Browse all',()=>{browseAll=!browseAll;updateBrowse();if(!browseAll)centerSelection()});browse.classList.add('scenery-browse');browse.setAttribute('aria-pressed','false');
+ const library=add(node('section',null,'scenery-section scenery-wallpapers'),add(node('div',null,'scenery-library-heading'),node('h3','Backgrounds'),browse),categoryBar,gallery,photo);
+ function updateBrowse(){if(!browseAll&&selectedCategory!=='All'){selectedCategory='All';for(const c of categoryButtons)c.setAttribute('aria-pressed',String(c.textContent==='All'));updateGallery(true)}gallery.dataset.layout=browseAll?'grid':'rail';categoryBar.hidden=!browseAll;browse.textContent=browseAll?'Compact view':'Browse all';browse.setAttribute('aria-pressed',String(browseAll));}
+ function centerSelection(){if(browseAll)return;requestAnimationFrame(()=>{const tile=gallery.querySelector?.('[aria-pressed=true]');if(tile&&gallery.clientWidth){const left=gallery.scrollLeft+tile.getBoundingClientRect().left-gallery.getBoundingClientRect().left-(gallery.clientWidth-tile.clientWidth)/2;gallery.scrollTo?.({left:Math.max(0,left),behavior:reduced()?'auto':'smooth'})}})}
+ const editor=node('section',null,'scenery-editor');editor.setAttribute('aria-label','Appearance studio');
+ const done=button('Back',()=>{draft=readBackground(role);changed();onBack()});done.classList.add('scenery-close');done.setAttribute('aria-label','Back to settings');
+ const heading=add(node('header',null,'scenery-editor-head'),add(node('div'),node('p','MAKE IT YOURS','eyebrow'),node('h1','Appearance studio')),done);
+ const tabBar=node('div',null,'scenery-tab-bar');tabBar.setAttribute('aria-label','Studio sections');
+ const sections=[['Backgrounds',library],['Fine-tune',advanced],['Saved looks',presets]];
+ const tabs=sections.map(([name,section])=>{const b=node('button',name,'scenery-tab');b.type='button';b.onclick=()=>setStudioTab(name);tabBar.append(b);return b});
+ function setStudioTab(name){sections.forEach(([key,section],i)=>{section.hidden=key!==name;tabs[i].setAttribute('aria-pressed',String(key===name))});if(name==='Backgrounds')centerSelection()}
+ const body=add(node('div',null,'scenery-editor-body'),add(node('section',null,'scenery-section scenery-feature'),previewHeading,frame,previewHint),tabBar,library,advanced,presets);
+ setStudioTab('Backgrounds');
+ const peek=button('View preview',()=>{body.scrollTo?.({top:0,behavior:reduced()?'auto':'smooth'});queuePreview()});peek.classList.add('scenery-jump-preview');
+ editor.append(heading,body,add(node('footer',null,'scenery-editor-footer'),add(node('div',null,'scenery-footer-status'),message,peek),actions));
+ updateBrowse();
  function updateGallery(rebuild=false){
   if(!rebuild&&gallery.children.length){for(const item of gallery.children)item.setAttribute('aria-pressed',String(item.dataset.scene===draft.mode));return;}
   gallery.replaceChildren();
@@ -167,11 +209,11 @@ export function backgroundControls({node,add,button},role){
    const swatch=node('span',scene.kind.startsWith('ascii')?'·:#@✳':scene.kind==='garden'||scene.kind==='meadow'||scene.kind==='classic'?'❧ ✿ ❧':scene.kind==='pixel'?'▧ ░ ▨':scene.kind==='constellation'?'· ✧ ⋆':scene.kind==='photo'?'▣':scene.kind==='original'?'Loom':'~ ~','scenery-swatch');
    swatch.style.background='linear-gradient(135deg,'+scene.colors.join(',')+')';swatch.setAttribute('aria-hidden','true');
    if(scene.kind!=='photo'&&scene.kind!=='original'){
-    const thumbnail=Object.assign(node('canvas'),{width:150,height:66});
-    const ctx=thumbnail.getContext?.('2d');if(ctx){paintScene(ctx,150,66,normalizeBackground({mode:scene.id,density:2}),.87);swatch.replaceChildren(thumbnail);}
+    const botanical=['garden','meadow','classic'].includes(scene.kind);const thumbnail=Object.assign(node('canvas'),{width:220,height:botanical?330:126});
+    const ctx=thumbnail.getContext?.('2d');if(ctx){paintScene(ctx,thumbnail.width,thumbnail.height,normalizeBackground({mode:scene.id,density:3}),1);swatch.replaceChildren(thumbnail);}
    }
-   item.append(swatch,node('span',scene.name,'scenery-option-name'),node('span',scene.description,'scenery-option-desc'));
-   item.onclick=()=>{if(draft.mode==='default'&&scene.id!=='default')draft.strength=scene.kind.startsWith('ascii')?42:48;draft.mode=scene.id;if(scene.id==='photo'&&!draft.photo)changed('Choose a picture to preview.');else changed('Preview ready. Apply to save.');};
+   item.append(swatch,add(node('span',null,'scenery-option-copy'),node('span',scene.name,'scenery-option-name'),node('span',scene.description,'scenery-option-desc')));
+   item.onclick=()=>{if(draft.mode==='default'&&scene.id!=='default')draft.strength=scene.kind.startsWith('ascii')?42:48;draft.finish='auto';draft.mode=scene.id;if(scene.id==='photo'&&!draft.photo)changed('Choose a picture to preview.');else changed('Preview ready. Apply to save.');centerSelection();};
    gallery.append(item);
   }
  }
@@ -180,18 +222,21 @@ export function backgroundControls({node,add,button},role){
   photo.hidden=draft.mode!=='photo';remove.hidden=!draft.photo;const active=draft.mode!=='default';
   intensity.hidden=motionField.hidden=accentField.hidden=finishField.hidden=!active;dLevel.hidden=sLevel.hidden=!active||draft.mode==='photo'||['dawn','lagoon'].includes(draft.mode);
   apply.disabled=draft.mode==='photo'&&!draft.photo;
-  frame.dataset.sceneryAccent=sceneAccent(draft);frame.dataset.sceneryFinish=draft.finish;
+  frame.dataset.sceneryAccent=sceneAccent(draft);const g=applyGlass(frame,draft);currentScene.textContent=SCENE_BY_ID[draft.mode].name;glassLabel.textContent=g.label;
+  intensityValue.output.textContent=draft.strength+'%';densityValue.output.textContent=String(draft.density);sensitivityValue.output.textContent=draft.sensitivity+'%';
+  defaultHint.hidden=active;glassHelp.hidden=!active;
   const drawPrefs=draft.mode==='photo'&&!draft.photo?{...draft,mode:'default'}:draft;
   previewDraw=surface(preview,drawPrefs);queuePreview();updateGallery();message.textContent=status;
  }
  function adjust(){Object.assign(draft,{filter:filter.value,accent:accent.value,finish:finish.value,motion:motion.value,strength:Number(strength.value),density:Number(density.value),sensitivity:Number(sensitivity.value)});changed()}
- category.onchange=()=>{selectedCategory=category.value;updateGallery(true)};
+
  filter.onchange=accent.onchange=finish.onchange=motion.onchange=adjust;
  // Keep the same input elements focused while dragging a range; no page repaint.
  strength.oninput=density.oninput=sensitivity.oninput=adjust;
  refreshSaved();changed('Choose a preset to start. Your saved appearance stays unchanged.');
  if(typeof ResizeObserver==='function'){
-  const observer=new ResizeObserver(()=>{if(!panel.isConnected){observer.disconnect();return}queuePreview()});observer.observe(frame);
+  const observer=new ResizeObserver(()=>{if(!editor.isConnected){observer.disconnect();return}queuePreview()});observer.observe(frame);
  }
- return panel;
+ centerSelection();
+ return editor;
 }

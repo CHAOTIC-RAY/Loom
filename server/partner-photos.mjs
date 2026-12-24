@@ -86,6 +86,7 @@ export function nextPartnerAlarm(share, photos, now){
  const pending=photos?.pending??[];
  return Math.min(share.expires,share.snapshot?.until?Math.max(now+1,share.snapshot.until):Infinity,
   share.partnerEnergy?.until?Math.max(now+1,share.partnerEnergy.until):Infinity,
+  ...Object.values(share.moods||{}).map(m=>Math.max(now+1,m.until)),
   share.quiz?.until?Math.max(now+1,share.quiz.until):Infinity,
   share.pigment?.until?Math.max(now+1,share.pigment.until):Infinity,
   ...pending.filter(item=>item.until>now).map(item=>item.until));

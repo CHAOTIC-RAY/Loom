@@ -9,7 +9,7 @@ test "$(emulator_shell getprop sys.boot_completed)" = 1
 test "$(emulator_shell getprop ro.build.version.sdk)" = 34
 adb_cmd install baseline.apk | grep -Fx Success
 baseline_dump="$(emulator_shell dumpsys package "$pkg")"
-grep -F 'versionName=0.1.88' <<<"$baseline_dump"
+grep -F 'versionName=0.1.90' <<<"$baseline_dump"
 adb_cmd shell am start -W -n "$pkg/.Main" | grep -F 'Status: ok'
 sleep 8
 emulator_shell pidof "$pkg" | grep -E '^[0-9]+'
@@ -37,4 +37,4 @@ adb_cmd shell am start -W -n "$pkg/.Main" | grep -F 'Status: ok'
 sleep 10
 emulator_shell pidof "$pkg" | grep -E '^[0-9]+'
 emulator_shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.chaosstudio.loom'
-printf '%s\n' "Android 14 exact signed release upgraded compatible 0.1.88 in place; install timestamp, app UID and a synthetic private-storage marker survived. Candidate launched. Real Google-account authentication and journal UI remain device checks." >> "$GITHUB_STEP_SUMMARY"
+printf '%s\n' "Android 14 exact signed release upgraded compatible 0.1.90 in place; install timestamp, app UID and a synthetic private-storage marker survived. Candidate launched. Real Google-account authentication and journal UI remain device checks." >> "$GITHUB_STEP_SUMMARY"

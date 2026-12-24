@@ -7,7 +7,7 @@ import {calendarDateMarkers} from '../app/calendar-log-icons.js';
 import {calendarForecast} from '../app/ovulation-estimate.js';
 import {projectSharedMarkers} from '../app/loom-shared-calendar.js';
 import {changeWater,waterTotal} from '../app/loom-water.js';
-import {bookClient,emptyPage,cleanPage} from '../app/loom-book-model.js';
+import {bookClient,emptyPage,cleanPage,notebookScope,notebookArchiveMatches} from '../app/loom-book-model.js';
 import {newShare,parseCode,getCode,encryptUpdate} from '../app/partner-crypto.js';
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 
@@ -59,6 +59,18 @@ test('water amounts accumulate and undo only the most recent drink',()=>{
  const drinks=changeWater(changeWater([],250),330);
  assert.equal(waterTotal(drinks),580);assert.equal(waterTotal(changeWater(drinks,null)),250);
  for(const invalid of [-2,0,2.5,NaN,6000])assert.throws(()=>changeWater(drinks,invalid));
+});
+test('Together always has a distinct linked scope, and Just me stays private',()=>{
+ const pair={slot:'linked-123'};
+ assert.equal(notebookScope('shared',pair),'linked-123');
+ assert.equal(notebookScope('shared',null),'shared-unlinked');
+ assert.equal(notebookScope('private',pair),'personal');
+ assert.equal(notebookScope('private',null),'personal');
+ assert.equal(notebookArchiveMatches('shared','linked-123'),true);
+ assert.equal(notebookArchiveMatches('shared','former-link'),true);
+ assert.equal(notebookArchiveMatches('shared','personal'),false);
+ assert.equal(notebookArchiveMatches('private','personal'),true);
+ assert.equal(notebookArchiveMatches('private','former-link'),false);
 });
 test('linked notebook keeps authors separate, rejects stale writes and purges pages on revoke',async()=>{
  const p=newShare(),peer=parseCode(getCode(p)),day=dateKey(),records=new Map();

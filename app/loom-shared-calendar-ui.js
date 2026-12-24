@@ -1,13 +1,22 @@
 import {dateKey,shift,week,pretty} from './model.js';
 import {calendarDateBadge} from './calendar-log-icons.js';
 import {floralIcon} from './floral-icons.js';
-const labels={period:'Menstruation',ovulationEstimate:'Estimated ovulation',sex:'Sex logged',partnerDate:'Partner date'};
+export const sharedCalendarLabels={period:'Menstruation',ovulationEstimate:'Estimated ovulation',sex:'Sex logged',partnerDate:'Partner date'};
+const labels=sharedCalendarLabels;
+export function sharedCalendarMarkers(rows,dates){
+ const health=new Map(rows||[]),plans=typeof dates?.has==="function"?dates:new Set(dates||[]);
+ return day=>[...(health.get(day)||[]),...(plans.has(day)?['partnerDate']:[])];
+}
+export function sharedCalendarWeek({day,rows,dates,visible}){
+ if(!visible)return null;
+ const all=sharedCalendarMarkers(rows,dates);
+ return {day,confirmed:rows!==null&&rows!==undefined,days:week(day).map(date=>({date,kinds:all(date)}))};
+}
 export function sharedCalendarView({node,add,button,rows,dates,selection,onSelect,today=dateKey()}){
  const date=selection||today, first=date.slice(0,7)+'-01', start=week(first)[0];
  const next=new Date(first+'T12:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
  const count=Math.ceil((Date.parse(next.toISOString().slice(0,10))-Date.parse(start))/604800000)*7;
- const health=new Map(rows||[]),plans=typeof dates?.has==="function"?dates:new Set(dates||[]);
- const all=day=>[...(health.get(day)||[]),...(plans.has(day)?['partnerDate']:[])];
+ const all=sharedCalendarMarkers(rows,dates);
  const panel=node('section',null,'panel insight-calendar partner-shared-calendar');
  const monthText=pretty(first,{month:'long',year:'numeric'});
  const heading=node('h2','Shared calendar');heading.id='partner-shared-calendar-heading';

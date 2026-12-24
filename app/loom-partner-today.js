@@ -2,13 +2,15 @@ import {partnerDailyInsight} from './loom-daily-insight.js';
 import {groupPartnerDates} from './loom-partner-dates-model.js';
 import {pretty,validDate} from './model.js';
 import {floralIcon} from './floral-icons.js';
+import {calendarDateBadge} from './calendar-log-icons.js';
+import {sharedCalendarWeek,sharedCalendarLabels} from './loom-shared-calendar-ui.js';
 import {partnerEnergyLevels} from './loom-partner-dates-client.js';
 
 const label={loading:'Checking',ready:'Linked',offline:'Offline',paused:'Sync paused',revoked:'Link ended',preview:'Preview'};
 const neutral='Ask what would make their day a little easier.';
 const allowedEnergy=new Set(partnerEnergyLevels);
 const newestReceived=rows=>Array.isArray(rows)?rows.find(row=>row?.direction==='received'&&typeof row.id==='string'&&typeof row.createdAt==='number'):null;
-export function buildPartnerToday({day,status='loading',snapshot,rows,ownEnergy,ownEnergyHint,discreet=false,nextDate,memory}={}){
+export function buildPartnerToday({day,status='loading',snapshot,rows,dates,ownEnergy,ownEnergyHint,discreet=false,nextDate,memory}={}){
  const shared=!discreet&&(status==='ready'||status==='preview');
  const fresh=shared&&validDate(day)&&snapshot?.day===day?snapshot:null;
  const insight=partnerDailyInsight(fresh,shared?rows:null,day);
@@ -22,6 +24,7 @@ export function buildPartnerToday({day,status='loading',snapshot,rows,ownEnergy,
   insight.action||neutral;
  return {
   connection:label[status]||label.loading,copy,eyebrow,
+  calendar:sharedCalendarWeek({day,rows,dates,visible:status==='ready'&&!discreet&&validDate(day)}),
   myEnergy:allowedEnergy.has(ownEnergy)?ownEnergy:null,
   ownEnergyHint,
   theirEnergy:allowedEnergy.has(fresh?.energy)?fresh.energy:null,
@@ -41,19 +44,42 @@ export function projectPartnerRecentMemory(state){
  return item?{id:item.id,kind:item.kind==='clip'?'clip':'photo',createdAt:item.createdAt,blob:item.blob}:null;
 }
 
-export function mountPartnerToday({node,add,button,avatar,quiz,actions}){
+export function mountPartnerToday({node,add,button,quiz,moodCard,actions}){
  const root=node('div',null,'ember-today');
  const date=node('span',null,'ember-day-kicker eyebrow');
  const sync=button('',()=>actions.sync(sync),'quiet ember-sync-chip');
  const headline=add(node('header',null,'ember-today-header'),
   add(node('div'),date,node('h1','Today')),sync);
- const heroTitle=node('h2','A little closer today');
- const heroCopy=node('p',null,'ember-today-copy');
- const context=node('span',null,'ember-today-context');
- const ask=button('Ask Ember',event=>actions.ask(event.currentTarget),'primary ember-today-ask');
- ask.setAttribute('aria-haspopup','dialog');
- const hero=add(node('section',null,'ember-today-hero'),
-  add(node('div',null,'ember-today-hero-content'),node('p','A NOTE FROM EMBER','eyebrow'),heroTitle,heroCopy,context,ask),avatar);
+ const calendarTitle=node('h2','Shared calendar'),calendarCaption=node('p',null,'ember-week-caption muted');
+ const calendarAction=button('Open calendar',()=>actions.calendar(),'quiet ember-week-open');
+ const weekGrid=node('div',null,'ember-week-grid');weekGrid.setAttribute('role','group');weekGrid.setAttribute('aria-label','Shared calendar this week');
+ const weekLegend=node('ul',null,'cal-legend ember-week-legend');weekLegend.setAttribute('aria-label','Shared calendar key');
+ const calendarCard=add(node('section',null,'ember-home-calendar'),add(node('header',null,'ember-week-header'),
+  add(node('div'),node('p','THIS WEEK','eyebrow'),calendarTitle,calendarCaption),calendarAction),weekGrid,weekLegend);
+ let calendarSignature='';
+ function paintCalendar(data){
+  calendarCard.hidden=data.privateView;
+  const week=data.calendar;
+  calendarAction.disabled=!week;
+  const signature=JSON.stringify(week);
+  if(signature===calendarSignature)return;
+  calendarSignature=signature;
+  weekGrid.replaceChildren();weekLegend.replaceChildren();
+  weekGrid.hidden=weekLegend.hidden=!week;
+  if(!week){calendarCaption.textContent='Waiting for shared updates.';return}
+  const first=week.days[0].date,last=week.days[6].date;
+  const monthA=pretty(first,{month:'short'}),monthB=pretty(last,{month:'short'});
+  calendarCaption.textContent=monthA+' '+Number(first.slice(-2))+' – '+(monthA===monthB?'':monthB+' ')+Number(last.slice(-2))+' · '+(week.confirmed?'Shared dates':'Date plans only');
+  for(const {date,kinds} of week.days){
+   const cell=button('',()=>actions.calendar(date),'insight-day ember-week-day'+(date===week.day?' current':''));
+   cell.dataset.date=date;cell.setAttribute('aria-label',[pretty(date),...kinds.map(k=>sharedCalendarLabels[k])].join(', '));
+   if(date===week.day)cell.setAttribute('aria-current','date');
+   weekGrid.append(add(cell,node('span',pretty(date,{weekday:'short'}),'cal-weekday'),calendarDateBadge(node,String(Number(date.slice(-2))),kinds)));
+  }
+  const showed=new Set(week.days.flatMap(d=>d.kinds));
+  for(const kind of Object.keys(sharedCalendarLabels))if(showed.has(kind))weekLegend.append(add(node('li'),calendarDateBadge(node,null,[kind]),node('span',sharedCalendarLabels[kind])));
+  weekLegend.hidden=!weekLegend.children.length;
+ }
  const mine=node('strong'),theirs=node('strong');
  const edit=button('Log my energy',()=>actions.energy(),'quiet ember-energy-edit');
  const other=add(node('div',null,'ember-energy-person'),node('span','Partner','eyebrow'),theirs);
@@ -73,12 +99,11 @@ export function mountPartnerToday({node,add,button,avatar,quiz,actions}){
  const memory=add(node('section',null,'ember-small-card ember-memory-card'),symbol('tool-memories'),thumb,
   add(node('div'),node('h2','Memories'),received,memoryAction));
  const home=button('Visit our Home',()=>actions.home(),'quiet');home.hidden=!actions.home;
- const calendar=button('Shared calendar',()=>actions.calendar(),'quiet');
- const mood=actions.mood&&button('Log my mood',event=>actions.mood(event.currentTarget),'quiet');
+ const mood=!moodCard&&actions.mood?button('Log my mood',event=>actions.mood(event.currentTarget),'quiet'):null;
  mood?.setAttribute('aria-haspopup','dialog');
- const shortcuts=add(node('div',null,'ember-today-shortcuts'),mood,calendar,home);
+ const shortcuts=add(node('div',null,'ember-today-shortcuts'),mood,home);
  const extra=add(node('div',null,'ember-today-extras'),plan,memory);
- root.append(headline,hero,energy,together,extra,shortcuts);
+ root.append(headline,calendarCard,...(moodCard?[moodCard]:[]),energy,together,extra,shortcuts);
  let model={},blob=null,url=null;
  const sameText=(el,t)=>{if(el.textContent!==t)el.textContent=t};
  function paintThumbnail(next){
@@ -95,9 +120,7 @@ export function mountPartnerToday({node,add,button,avatar,quiz,actions}){
   sync.setAttribute('aria-label',data.connection+(data.connection==='Preview'?'':' · shared connection'));
   sync.disabled=data.connection==='Preview';
   sync.dataset.status=data.connection;
-  sameText(heroTitle,data.privateView?'Take today at your pace':'A little closer today');
-  sameText(heroCopy,data.copy);
-  context.hidden=!data.eyebrow;sameText(context,data.eyebrow||'');
+  paintCalendar(data);
   sameText(mine,data.myEnergy||data.ownEnergyHint||'Not logged');
   sameText(theirs,data.theirEnergy||'Not shared');
   other.hidden=data.privateView;
@@ -115,6 +138,5 @@ export function mountPartnerToday({node,add,button,avatar,quiz,actions}){
   sameText(memoryAction,data.memory?'Open latest':'Open Memories');
   memoryAction.disabled=!data.canShare;
   paintThumbnail(data.memory?.blob instanceof Blob?data.memory.blob:null);
-  calendar.hidden=data.privateView;
  },destroy(){paintThumbnail(null);}};
 }

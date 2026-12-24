@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SCENES,SCENE_BY_ID,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,paintScene} from '../app/loom-background-scenes.js';
-import {readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls} from '../app/loom-background.js';
+import {SCENES,SCENE_BY_ID,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,paintScene} from '../app/loom-background-scenes.js';
+import {readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls,mountAppearanceStudio} from '../app/loom-background.js';
 
 const fakeStorage=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)}};
 const photo='data:image/jpeg;base64,'+'A'.repeat(24);
@@ -11,6 +11,20 @@ test('appearance library has distinct selectable presets, including all old choi
  for(const id of ['default','flower','dawn','lagoon','photo','paper-garden','rose-hour','stillwater','velvet-bloom','moonlit','pixel-meadow','ascii-bloom','ascii-tide','ascii-orbit'])assert.ok(SCENE_BY_ID[id],id);
  assert.equal(normalizeBackground({mode:'bad',strength:100,density:-10,filter:'bad',motion:'bad',sensitivity:NaN,accent:'bad',finish:'bad'}).mode,'default');
  assert.deepEqual(normalizeBackground(null),DEFAULT_BACKGROUND);
+});
+test('adaptive glass varies by scene, strength and theme and preserves explicit legacy finishes',()=>{
+ assert.equal(DEFAULT_BACKGROUND.finish,'auto');
+ assert.equal(normalizeBackground({mode:'paper-garden',finish:'solid'}).finish,'solid');
+ assert.equal(normalizeBackground({mode:'paper-garden',finish:'soft'}).finish,'soft');
+ const light=sceneGlassProfile({mode:'paper-garden',strength:60}),dark=sceneGlassProfile({mode:'moonlit',strength:60}),ascii=sceneGlassProfile({mode:'ascii-tide',strength:60}),photo=sceneGlassProfile({mode:'photo',strength:60});
+ assert.notDeepEqual(light,dark);assert.ok(light.dark>light.light);assert.ok(dark.light>dark.dark);
+ assert.ok(ascii.blur>light.blur);assert.ok(photo.light>=90&&photo.dark>=90);
+ assert.ok(sceneGlassProfile({mode:'ascii-tide',strength:70}).light>sceneGlassProfile({mode:'ascii-tide',strength:10}).light);
+ assert.deepEqual(sceneGlassProfile({mode:'paper-garden',finish:'solid'}),{light:100,dark:100,blur:0,label:'Solid'});
+ for(const scene of SCENES){
+  const g=sceneGlassProfile({mode:scene.id,strength:70});
+  assert.ok(g.light>=61&&g.light<=94);assert.ok(g.dark>=64&&g.dark<=94);
+ }
 });
 test('legacy data and large existing photos remain intact, and owner and partner choices stay separate',()=>{
  const s=fakeStorage(),legacy={mode:'flower',strength:40,filter:'warm',photo};
@@ -83,17 +97,25 @@ test('appearance controls preview without writing to the device until Apply, and
  for(const [k,v] of Object.entries(values))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:v});
  try{
   const node=(t,s,c)=>new Element(t,s,c),add=(e,...els)=>(e.append(...els),e),button=(s,fn)=>Object.assign(node('button',s),{onclick:fn});
-  const panel=backgroundControls({node,add,button},'owner');
+  let back=0;const entry=backgroundControls({node,add,button,onOpen:()=>back++},'owner');entry.queryAll(e=>e.attrs['aria-label']==='Open appearance studio')[0].onclick();assert.equal(back,1);
+  const panel=mountAppearanceStudio({node,add,button,onBack:()=>back++},'owner');
   const find=fn=>{const e=panel.queryAll(fn)[0];assert.ok(e);return e};
   const original=storage.getItem('loom-background-v1:owner');
+  assert.ok(find(e=>e.tag==='section'&&e.className==='scenery-editor'));assert.equal(panel.queryAll(e=>e.tag==='dialog').length,0);
+  assert.equal(panel.queryAll(e=>Boolean(e.dataset.scene)).length,SCENES.length);
+  find(e=>e.className==='scenery-category'&&e.textContent==='Botanical').onclick();
+  assert.equal(panel.queryAll(e=>Boolean(e.dataset.scene)).length,3);
+  find(e=>e.className==='scenery-category'&&e.textContent==='All').onclick();
+  assert.equal(panel.queryAll(e=>Boolean(e.dataset.scene)).length,SCENES.length);
   find(e=>e.dataset.scene==='paper-garden').onclick();
   assert.equal(storage.getItem('loom-background-v1:owner'),original);
   find(e=>e.dataset.scene==='ascii-orbit').onclick();
-  find(e=>e.textContent==='Cancel changes').onclick();
+  find(e=>e.attrs['aria-label']==='Cancel changes').onclick();
   assert.equal(find(e=>e.dataset.scene==='flower').attrs['aria-pressed'],'true');
   find(e=>e.dataset.scene==='paper-garden').onclick();
   find(e=>e.textContent==='Apply appearance').onclick();
   assert.equal(readBackground('owner',storage).mode,'paper-garden');
+  assert.equal(readBackground('owner',storage).finish,'auto');
   assert.equal(readBackground('owner',storage).photo,photo);
   assert.equal(readBackground('partner',storage).mode,'default');
  }finally{for(const [k,d] of Object.entries(oldDescriptors))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}

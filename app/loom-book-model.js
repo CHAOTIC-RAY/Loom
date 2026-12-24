@@ -11,6 +11,10 @@ export function cleanPage(page){
 }
 export const hasContent=page=>Boolean(page?.text.trim()||page?.photos.length);
 export const pageId=(day,role)=>day+'.'+role;
+// A disconnected shared notebook must never silently fall back to a private
+// page: unlinked shared drafts are stored in a separate local scope.
+export const notebookScope=(mode,pair)=>mode==='private'?'personal':pair?.slot||'shared-unlinked';
+export const notebookArchiveMatches=(mode,scope)=>mode==='private'?scope==='personal':scope!=='personal';
 export function bookClient(getPair,exchange){
  const pair=getPair(),role=pair?.owner?'owner':'partner';
  const check=()=>{

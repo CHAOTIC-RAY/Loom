@@ -58,6 +58,14 @@ public final class LoomPartnerTransportTest {
   result(energyWrite,"energy-write",OWNER,IV,BLOB,false,200,"{\"ok\":true}");
   verifyHeaders(energyWrite);
   check(energyWrite.body().equals("{\"action\":\"energy-write\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\",\"iv\":\""+IV+"\",\"ciphertext\":\""+BLOB+"\"}"));
+  check(LoomPartnerTransport.allowed("mood-read",SLOT,OWNER,"","",false));
+  check(LoomPartnerTransport.allowed("mood-clear",SLOT,OWNER,"","",false));
+  check(LoomPartnerTransport.allowed("mood-write",SLOT,OWNER,IV,BLOB,false));
+  check(!LoomPartnerTransport.allowed("mood-write",SLOT,OWNER,IV,"",false));
+  check(!LoomPartnerTransport.allowed("mood-clear",SLOT,OWNER,IV,BLOB,false));
+  Fixture moodWrite=new Fixture(200,"{\"mine\":null,\"theirs\":null}");
+  result(moodWrite,"mood-write",OWNER,IV,BLOB,false,200,"{\"mine\":null,\"theirs\":null}");
+  check(moodWrite.body().contains("\"action\":\"mood-write\"")&&moodWrite.body().contains("\"iv\":\""+IV+"\"")&&moodWrite.body().contains("\"ciphertext\":\""+BLOB+"\""));
   Fixture petWrite=new Fixture(200,"{\"mine\":null,\"theirs\":null}");
   result(petWrite,"pets-write",OWNER,IV,BLOB,false,200,"{\"mine\":null,\"theirs\":null}");
   check(petWrite.body().contains("\"iv\":\""+IV+"\"")&&petWrite.body().contains("\"ciphertext\":\""+BLOB+"\""));

@@ -195,3 +195,18 @@ dialog.partner-ember-chat::backdrop,dialog.partner-energy-editor::backdrop{backg
 @media(max-width:350px){.ember-today{gap:8px}.ember-today-hero{padding:11px}.ember-today-hero-content{gap:4px}.ember-energy-card,.ember-together{padding:8px 10px}}
 
 .partner-float-stage{display:block;inline-size:100%;block-size:100%}
+
+/* The partner Home uses the same shared-calendar marker shapes as Insights. */
+.ember-home-calendar{display:grid;gap:4px;min-width:0;padding:2px 3px 4px;background:none;border:0;}
+.ember-home-calendar[hidden],.ember-week-grid[hidden],.ember-week-legend[hidden]{display:none!important}
+.ember-week-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ember-week-header h2{font-size:clamp(1.19rem,5.1vw,1.6rem);line-height:1.13}
+.ember-week-header .eyebrow{color:var(--accent)}
+.ember-week-caption{font-size:.72rem;line-height:1.35;margin-block-start:4px}
+.ember-week-open{border-radius:99px;min-height:44px;padding:7px 10px;font-size:.75rem;flex:none}
+.ember-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+:root[data-theme] button.ember-week-day{grid-template-rows:auto auto;gap:1px;padding:2px;min-height:60px;justify-items:center}
+.ember-week-day .cal-weekday{padding:1px 0}
+.ember-week-day .calendar-date-badge{width:33px;height:33px}
+.ember-week-legend{margin:0;font-size:.72rem;padding:0}
+@media(max-width:350px){.ember-home-calendar{padding:2px 0 4px}.ember-week-grid{gap:1px}.ember-week-day .calendar-date-badge{width:29px;height:29px}}

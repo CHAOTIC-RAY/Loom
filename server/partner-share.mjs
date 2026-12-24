@@ -20,6 +20,7 @@ async function smallJson(request){
 const matches=(v,pattern)=>typeof v==='string'&&pattern.test(v);
 const bookActions=['book-index','book-read','book-write'];
 const petActions=['pets-read','pets-write','pets-clear'];
+const moodActions=['mood-read','mood-write','mood-clear'];
 const validPetBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,6100}$/u);
 const validBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,640}$/u);
 async function digest(secret){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret)))].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -37,17 +38,17 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit','pigment-read','pigment-submit',...petActions,...bookActions].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit','pigment-read','pigment-submit',...petActions,...moodActions,...bookActions].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
-    ['book-index','revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','quiz-read','pigment-read','pets-read','pets-clear'].includes(b.action)?['action','slot','owner']:
+    ['book-index','revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','mood-read','mood-clear','quiz-read','pigment-read','pets-read','pets-clear'].includes(b.action)?['action','slot','owner']:
   ['dates-init','book-read'].includes(b.action)?['action','slot','owner','ciphertext']:
-  ['book-write','dates-write','dates-markers-set','energy-write','quiz-submit','pigment-submit','pets-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
+  ['book-write','dates-write','dates-markers-set','energy-write','mood-write','quiz-submit','pigment-submit','pets-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
  if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
  if(b.action==='dates-markers-set'&&(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,10000}$/u)))return err('invalid_request',400);
  if(b.action==='pets-write'&&!validPetBlob(b))return err('invalid_request',400);
- if(b.action==='energy-write'&&!validBlob(b))return err('invalid_request',400);
+ if(['energy-write','mood-write'].includes(b.action)&&!validBlob(b))return err('invalid_request',400);
  let book;
  if(b.action==='book-read'||b.action==='book-write'){
   const write=b.action==='book-write';
@@ -80,7 +81,7 @@ export async function handlePartnerShare(request,env){
   if(book)Object.assign(data,book);
   if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
   if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
-  if(b.action==='dates-markers-set'||b.action==='energy-write'||b.action==='pets-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
+  if(b.action==='dates-markers-set'||b.action==='energy-write'||b.action==='mood-write'||b.action==='pets-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
   if(b.action==='quiz-submit'||b.action==='pigment-submit')Object.assign(data,{day:roundDay,ciphertext:roundCipher,iv:b.iv});
   if(b.action==='publish'){data.iv=b.iv;data.ciphertext=b.ciphertext;data.protocol=2;data.resumeOnly=b.resumeOnly===true}
   const stub=env.LOOM_PARTNER_SHARE.get(env.LOOM_PARTNER_SHARE.idFromName(b.slot));
@@ -164,6 +165,26 @@ export class PartnerShare {
     const ready=Boolean(round.owner&&round.partner);
     return reply({day:date,submitted:Boolean(round[role]),ready,...(ready?{owner:round.owner,partner:round.partner}:{})});
    }
+   // Explicit mood share has separate author slots; it is never supplied by
+   // the automatic cycle/energy publisher. Never return an expired packet.
+   if(moodActions.includes(action.slice(1))){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    const role=same(r.ownerHash,b.ownerHash)?'owner':same(r.datesHash,b.ownerHash)?'partner':null;
+    if(!role)return err('not_found',404);
+    if(!r.datesHash)return err('dates_not_ready',412);
+    const next={...r.moods};
+    if(action==='/mood-write'){
+     if(!validBlob(b))return err('invalid_request',400);
+     next[role]={iv:b.iv,ciphertext:b.ciphertext,until:Math.min(now+day,r.expires)};
+    }else if(action==='/mood-clear')delete next[role];
+    if(action!=='/mood-read'){
+     const updated={...r,moods:next};
+     await store.setAlarm(await nextPartnerStorageAlarm(store,updated,await store.get('photos'),now));
+     await store.put('share',updated);
+    }
+    const packet=key=>next[key]?.until>now?{iv:next[key].iv,ciphertext:next[key].ciphertext}:null;
+    return reply({mine:packet(role),theirs:packet(role==='owner'?'partner':'owner')});
+   }
    if(action.startsWith('/energy-')){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(action==='/energy-read'){
@@ -232,11 +253,12 @@ export class PartnerShare {
   return this.state.blockConcurrencyWhile(async()=>{
   const store=this.state.storage,now=Date.now(),r=await store.get('share');
   if(!r||r.expires<=now){await store.deleteAll();return}
-  if(r.snapshot?.until<=now||r.partnerEnergy?.until<=now||r.quiz?.until<=now||r.pigment?.until<=now){
+  if(r.snapshot?.until<=now||r.partnerEnergy?.until<=now||r.quiz?.until<=now||r.pigment?.until<=now||Object.values(r.moods||{}).some(m=>m.until<=now)){
    if(r.snapshot?.until<=now)delete r.snapshot;
    if(r.partnerEnergy?.until<=now)delete r.partnerEnergy;
    if(r.quiz?.until<=now)delete r.quiz;
    if(r.pigment?.until<=now)delete r.pigment;
+   for(const role of ['owner','partner'])if(r.moods?.[role]?.until<=now)delete r.moods[role];
    await store.put('share',r);
   }
   await expirePartnerMoments(store,now);

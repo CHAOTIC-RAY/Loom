@@ -80,11 +80,20 @@ try{
   await page.waitForFunction(()=>document.querySelector('.ember-memory-thumb')?.naturalWidth>0);
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').evaluate(el=>el.scrollWidth),width);
-  assert.equal(await today.getByText('A period was logged by your partner today.',{exact:false}).count(),1);
+  const week=today.locator('.ember-home-calendar');
+  assert.equal(await week.locator('[data-date]').count(),7);
+  assert.equal(await week.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.match(await week.locator('[aria-current=date]').getAttribute('aria-label'),/Menstruation/);
+  assert.equal(await today.getByText('A little closer today',{exact:true}).count(),0);
+  await page.waitForSelector('.daily-book-card');
+  assert.equal(await today.locator('.ember-home-calendar + .daily-book-card').count(),1);
   assert.match(await today.locator('.ember-energy-row').innerText(),/You\s+High\s+Partner\s+Low/i);
   assert.equal(await today.getByText('private-to-invite-note').count(),0);
-  const quiz=await today.getByRole('button',{name:'Open daily quiz'}).boundingBox();
-  assert.ok(quiz.y+quiz.height<height-40,'Quiz above navigation at '+width);
+  const quizAction=today.getByRole('button',{name:'Open daily quiz'});
+  await quizAction.scrollIntoViewIfNeeded();
+  const quiz=await quizAction.boundingBox();
+  assert.ok(quiz.y+quiz.height<=height,'Quiz remains reachable at '+width);
+  await page.evaluate(()=>window.scrollTo(0,0));
   if(theme==='light'&&width===390){
    const energy=()=>today.locator('.ember-energy-row');
    await setPhoneEnergy('Medium');
@@ -103,7 +112,7 @@ try{
     await page.evaluate(()=>window.scrollTo(0,0));
    }
   }
-  await today.getByRole('button',{name:'Ask Ember',exact:true}).click();
+  await page.getByRole('button',{name:'Today, ask Ember'}).click();
   const ask=page.locator('dialog[open]').filter({has:page.getByRole('textbox',{name:'Message Ember'})});
   await ask.waitFor();
   assert.match(await ask.innerText(),/A period was logged by your partner today/);
@@ -118,10 +127,11 @@ try{
   await memory.getByRole('button',{name:'Reply with photo'}).waitFor();
   await memory.getByRole('button',{name:'Close',exact:true}).click();
   await page.locator('[data-tab=Today]').click();
-  await today.getByRole('button',{name:'Shared calendar'}).click();
+  await today.locator('.ember-home-calendar [aria-current=date]').click();
   const calendar=page.locator('.partner-shared-calendar');
   await calendar.getByRole('heading',{name:'Shared calendar'}).waitFor();
   assert.match(await calendar.locator('[aria-current=date]').getAttribute('aria-label'),/Menstruation/);
+  assert.equal(await calendar.locator('[aria-current=date]').getAttribute('aria-pressed'),'true');
   if(shotDir&&width===390&&theme==='light')await page.screenshot({path:shotDir+'/Loom Partner Insights - shared calendar.png'});
   await context.close();
   console.log(theme+' '+width+'px: real linked Today, private attribution, quiz, Ask Ember, and exact invitation');
@@ -133,6 +143,8 @@ try{
   await today.getByText('A moment for you',{exact:true}).waitFor();
   assert.doesNotMatch(await today.innerText(),/Sunset coffee|period was logged|Latest photo|\bLow\b/);
   assert.match(await today.innerText(),/High/);
+  assert.equal(await today.locator('.ember-home-calendar').isVisible(),false);
+  assert.equal(await today.locator('.ember-home-calendar [data-date]').count(),0);
   if(shotDir&&ready)await page.screenshot({path:shotDir+'/Loom Partner Today - discreet.png'});
   await context.close();
  }

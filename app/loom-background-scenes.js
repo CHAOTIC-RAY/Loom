@@ -22,19 +22,19 @@ export const SCENES=Object.freeze([
 export const SCENE_BY_ID=Object.freeze(Object.fromEntries(SCENES.map(s=>[s.id,s])));
 export const FILTERS=Object.freeze({natural:'Original',pixel:'Pixelated',soft:'Soft focus',mono:'Black and white',warm:'Warm film',cool:'Cool tint',vintage:'Vintage fade',contrast:'High contrast'});
 export const ACCENTS=Object.freeze({theme:'App theme',preset:'Match scene',rose:'Rose',lilac:'Lilac',sage:'Sage',amber:'Amber',ocean:'Ocean',ink:'Ink'});
-export const FINISHES=Object.freeze({soft:'Soft glass',solid:'Solid cards',outline:'Outlined cards'});
+export const FINISHES=Object.freeze({auto:'Adaptive liquid glass',soft:'Light glass',solid:'Solid cards',outline:'Outlined cards'});
 export const MOTION=Object.freeze({scroll:'Scroll-reactive',gentle:'Gentle scroll',still:'Still scene'});
 const own=(object,key)=>Object.hasOwn(object,key);
 export const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
 const number=(n,min,max,fallback)=>Number.isFinite(Number(n))&&n!==null&&n!==''?clamp(Number(n),min,max):fallback;
-export const DEFAULT_BACKGROUND=Object.freeze({mode:'default',filter:'natural',strength:32,density:3,sensitivity:60,motion:'scroll',accent:'theme',finish:'soft'});
+export const DEFAULT_BACKGROUND=Object.freeze({mode:'default',filter:'natural',strength:32,density:3,sensitivity:60,motion:'scroll',accent:'theme',finish:'auto'});
 // Preserve the original stored photo even when another background is selected.
 export function normalizeBackground(value){
  const v=value&&typeof value==='object'?value:{};
  return {mode:own(SCENE_BY_ID,v.mode)?v.mode:'default',filter:own(FILTERS,v.filter)?v.filter:'natural',
   strength:number(v.strength,10,70,32),density:Math.round(number(v.density,1,5,3)),sensitivity:number(v.sensitivity,10,100,60),
   motion:own(MOTION,v.motion)?v.motion:'scroll',accent:own(ACCENTS,v.accent)?v.accent:'theme',
-  finish:own(FINISHES,v.finish)?v.finish:'soft',
+  finish:own(FINISHES,v.finish)?v.finish:'auto',
   ...(typeof v.photo==='string'&&v.photo.startsWith('data:image/jpeg;base64,')?{photo:v.photo}:{})};
 }
 export function sceneProgress(offset,extent,{motion='scroll',sensitivity=60}={},reduced=false){
@@ -46,6 +46,27 @@ export function sceneProgress(offset,extent,{motion='scroll',sensitivity=60}={},
 export function sceneAccent(prefs){
  if(prefs.accent!=='preset')return prefs.accent;
  return ({garden:'sage',meadow:'sage',classic:'rose',silk:'rose',water:'ocean',velvet:'rose',aurora:'lilac',gradient:prefs.mode==='dawn'?'amber':'ocean',ribbons:'lilac',rain:'ocean',pixel:'lilac','ascii-bloom':'sage','ascii-tide':'ocean','ascii-orbit':'lilac',constellation:'ocean'})[SCENE_BY_ID[prefs.mode]?.kind]||'theme';
+}
+// Contrast-aware, deterministic glass recipe. Animated textures are deliberately
+// more opaque than soft washes; user photos use a conservative unknown-image bound.
+const luminance=hex=>{
+ const rgb=hex.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16)/255);
+ return rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4),0);
+};
+export function sceneGlassProfile(value){
+ const p=normalizeBackground(value),scene=SCENE_BY_ID[p.mode];
+ const texture=scene.kind.startsWith('ascii')||['pixel','constellation','rain','photo'].includes(scene.kind);
+ const colors=scene.colors.map(luminance),lo=Math.min(...colors),hi=Math.max(...colors);
+ const strong=(p.strength-10)/60,detail=texture?Math.min(1,.55+.09*p.density):Math.min(.65,(hi-lo)*1.4);
+ // Both palettes retain a readable foreground; dark mode needs stronger tint
+ // against a bright scene, while light mode needs it against darker scenery.
+ const light=Math.round(clamp(.61+.09*strong+.075*detail+.14*(1-lo)*strong,.61,.90)*100);
+ const dark=Math.round(clamp(.64+.09*strong+.075*detail+.15*hi*strong,.64,.93)*100);
+ const photo=scene.kind==='photo';
+ if(p.finish==='solid')return {light:100,dark:100,blur:0,label:'Solid'};
+ if(p.finish==='outline')return {light:96,dark:96,blur:0,label:'Outlined'};
+ if(p.finish==='soft')return {light:Math.max(64,light-6),dark:Math.max(68,dark-5),blur:18,label:'Light glass'};
+ return {light:photo?92:light,dark:photo?94:dark,blur:texture?20:14,label:texture?'Adaptive · clarity':'Adaptive · soft glass'};
 }
 const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453123;return x-Math.floor(x);};

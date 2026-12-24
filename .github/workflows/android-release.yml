@@ -126,8 +126,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd release-files && sha256sum -c Loom.apk.sha256)
-          curl --fail --location --silent --show-error --retry 2 --max-time 120 -o baseline.apk https://github.com/CHAOTIC-RAY/Loom/releases/download/android-test-0.1.88/Loom.apk
-          printf '%s  baseline.apk\n' '830ec8004f91888835346a05536b458ecc50426da674f6fae155cc8ab53fa651' | sha256sum -c -
+          curl --fail --location --silent --show-error --retry 2 --max-time 120 -o baseline.apk https://github.com/CHAOTIC-RAY/Loom/releases/download/v0.1.90/Loom.apk
+          printf '%s  baseline.apk\n' '462ac31a6a13b59db943276e814ea2b9309af6b640b2c1cd4ca5d16cff924007' | sha256sum -c -
       - name: Enable KVM on the isolated runner
         run: |
           test -c /dev/kvm

@@ -1,44 +1,49 @@
 import {dateKey,pretty} from './model.js';
 import {bookStorage} from './storage.js';
-import {bookClient,emptyPage,hasContent,prompts,pageId} from './loom-book-model.js';
+import {bookClient,emptyPage,hasContent,prompts,pageId,notebookScope,notebookArchiveMatches} from './loom-book-model.js';
 import {pickPhoto,notebookPhoto} from './loom-photo-input.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
-import {floralIcon} from './floral-icons.js';
+import {floralIcon,backArrow} from './floral-icons.js';
 
 const stamp=day=>pretty(day,{day:'numeric',month:'long',year:'numeric'});
 const el=(tag,text,className)=>Object.assign(document.createElement(tag),{textContent:text??'',className:className??''});
 const action=(text,fn,cls='quiet')=>Object.assign(el('button',text,cls),{type:'button',onclick:fn});
-const preference=role=>'loom-shared-book-v1:'+role;
-const enabled=(role,pair)=>Boolean(pair&&localStorage.getItem(preference(role))===pair.slot);
 const opposite=role=>role==='owner'?'partner':'owner';
 
-export function bookCard({role,getPair,exchange,openSheet,compact=false}){
+// Home always opens the shared workspace; the Journal shortcut opens the
+// separate, local-only notebook. Neither route publishes a page implicitly.
+export function bookCard({openBook,compact=false}){
+ const mode=compact?'shared':'private';
  const card=el('section',null,'panel daily-book-card');
- const icon=floralIcon('journal');
- const open=action('Daily notepad',()=>openBook({role,getPair,exchange,openSheet}),'quiet book-launch');
- open.prepend(icon);open.append(floralIcon('next'));
+ const open=action(mode==='shared'?'Shared notebook':'Private notebook',()=>openBook(mode),'quiet book-launch');
+ const mark=el('span',null,'book-launch-icon');mark.append(floralIcon('journal'));
+ const copy=el('span',null,'book-launch-copy');
+ copy.append(el('span','DAILY NOTEPAD','eyebrow'),el('strong',mode==='shared'?'Shared notebook':'Private notebook'),el('span',mode==='shared'?'A new page together, every day.':'A little room just for you.','muted'));
+ open.replaceChildren(mark,copy,floralIcon('next'));
+ open.setAttribute('aria-label',mode==='shared'?'Open shared daily notepad':'Open private daily notepad');
  card.append(open);
- if(!compact)card.append(el('p','A fresh page every midnight. Add photos, share with your partner or revisit the book.','muted'));
  return card;
 }
-function openBook({role,getPair,exchange,openSheet}){
- const pair=getPair(),scope=pair?.slot||'personal',client=pair&&bookClient(getPair,exchange);
- const root=el('section',null,'daily-book stack'),status=el('p','','muted'),content=el('div',null,'stack');
- status.setAttribute('role','status');
- const toggle=el('input');toggle.type='checkbox';toggle.setAttribute('role','switch');
- toggle.disabled=!pair;toggle.checked=enabled(role,pair);
- const label=el('label',null,'choice');label.append(toggle,el('strong','Shared journal'));
- const help=el('p',pair?'Only pages you choose to share go to your partner. Private journal entries stay private. Switching off stops new exchanges. Saved copies stay in the book.':'Connect in Partner sharing to share a page. You can write privately here anytime.','muted');
- const today=action('Today',()=>load(dateKey())),archive=action('The book',showArchive);
- const tabs=el('div',null,'chips');tabs.append(today,archive);
- root.append(label,help,tabs,status,content);
- openSheet('OUR NOTEBOOK','Daily notepad',root);
- const dialog=root.closest('dialog');
- let active=dateKey(),version=0,busy=false,day=dateKey(),editor=null,saving=Promise.resolve(),sync;
+export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onConnect}){
+ const pair=getPair(),client=pair&&bookClient(getPair,exchange);
+ const scope=notebookScope(mode,pair),isShared=mode==='shared';
+ const root=el('section',null,'daily-book daily-book-page'),status=el('p','','book-status'),content=el('div',null,'book-content');
+ root.setAttribute('aria-label','Daily notepad');status.setAttribute('role','status');
+ const header=el('header',null,'book-heading');
+ const back=backArrow(action,onBack,'Back','book-back');header.append(back,el('p','A LITTLE SPACE FOR EVERY DAY','eyebrow'),el('h1',isShared?'Shared notebook':'Private notebook'));
+ header.append(el('p',isShared?'A page for the two of you, every day.':'Your own thoughts, memories and little moments.','book-intro'));
+ const connection=el('div',null,'book-connection');
+ connection.append(el('span',null,'book-connection-dot'),el('span',isShared?(pair?'Visible to your partner when saved':'Not connected · drafts stay here'):'Only on this device'));
+ if(isShared&&!pair&&onConnect)connection.append(action('Connect',onConnect,'quiet book-connect-link'));
+ const today=action('Today',()=>load(dateKey()).catch(report)),archive=action('Past pages',()=>showArchive().catch(report));
+ const tabs=el('nav',null,'book-segment book-time-tabs');tabs.setAttribute('aria-label','Notebook pages');tabs.append(today,archive);
+ root.append(header,connection,tabs,status,content);
+ let active=dateKey(),version=0,busy=false,day=dateKey(),editor=null,saving=Promise.resolve(),sync,stopped=false;
  const key=(day,author)=>scope+':'+pageId(day,author);
- const sharing=()=>toggle.checked&&enabled(role,pair)&&getPair()?.slot===scope;
- const live=rev=>rev===version&&root.isConnected&&dialog.open;
- const report=error=>{status.textContent=error.message||'Could not update the book.'};
+ const sharing=()=>isShared&&Boolean(pair)&&getPair()?.slot===scope;
+ const live=rev=>rev===version&&!stopped&&root.isConnected;
+ const visible=()=>!stopped&&root.isConnected;
+ const report=error=>{if(!stopped)status.textContent=error.message||'Could not update the book.'};
  function tabState(isToday){
   today.setAttribute('aria-pressed',String(isToday));archive.setAttribute('aria-pressed',String(!isToday));
  }
@@ -59,16 +64,16 @@ function openBook({role,getPair,exchange,openSheet}){
   const groups=new Map();
   for(const id of ids){
    const [link,when]=id.split(':');
-   if(when.slice(0,10)>=dateKey())continue;
+   if(when.slice(0,10)>dateKey()||(link===scope&&when.slice(0,10)===dateKey())||!notebookArchiveMatches(mode,link))continue;
    groups.set(link+':'+when.slice(0,10),{link,date:when.slice(0,10)});
   }
-  if(!groups.size)content.append(el('p','Saved pages appear here after midnight.','muted'));
+  if(!groups.size)content.append(el('p','Your finished pages will live here after midnight.','book-empty'));
   for(const {link,date} of [...groups.values()].sort((a,b)=>b.date.localeCompare(a.date))){
    const entry=el('details',null,'book-entry');
-   entry.append(el('summary',stamp(date)+(link===scope?'':link==='personal'?' · Private':' · Earlier connection')));
+   entry.append(el('summary',stamp(date)+(link===scope||mode==='private'?'':(link===notebookScope('shared',null)?' · Unlinked draft':' · Earlier connection'))));
    entry.ontoggle=async()=>{
     if(!entry.open||entry.children.length>1)return;
-    for(const author of [role,opposite(role)]){
+    for(const author of mode==='private'?[role]:[role,opposite(role)]){
      const stored=await bookStorage(role,link+':'+pageId(date,author));
      if(stored)entry.append(pageView(author===role?'Me':'Partner',stored.page));
     }
@@ -80,30 +85,38 @@ function openBook({role,getPair,exchange,openSheet}){
   active=date;editor=null;const rev=++version;
   tabState(true);status.textContent='';content.replaceChildren();
   await saving;
+  if(!live(rev))return;
   const mine=key(date,role),other=key(date,opposite(role));
-  const [stored,theirs]=await Promise.all([bookStorage(role,mine),bookStorage(role,other)]);
+  const [stored,theirs,unlinkedDraft]=await Promise.all([bookStorage(role,mine),isShared&&pair?bookStorage(role,other):null,isShared&&pair?bookStorage(role,notebookScope('shared',null)+':'+pageId(date,role)):null]);
   if(!live(rev))return;
   let revision=stored?.revision||0,dirty=stored?.dirty||false;
-  const page=stored?.page||emptyPage(),paper=el('div',null,'book-paper stack');
+  const page=stored?.page||emptyPage(),paper=el('article',null,'book-paper book-editor');
   const prompt=el('select');prompt.setAttribute('aria-label','Writing template');
   prompts.forEach((text,i)=>prompt.append(new Option(text,i)));
   prompt.value=String(page.prompt);
-  const notes=Object.assign(el('textarea'),{rows:5,maxLength:1800,value:page.text,placeholder:'A few words about today…'});
+  const notes=Object.assign(el('textarea'),{rows:8,maxLength:1800,value:page.text,placeholder:'Start anywhere. What’s on your mind today?'});
   notes.setAttribute('aria-label','My daily note');
-  const photos=el('div',null,'book-photos'),peer=el('div');
-  function showPeer(row){peer.replaceChildren(...(row?[pageView('Partner',row.page)]:[]))}
+  const photos=el('div',null,'book-photos'),peer=el('div',null,'book-peer');
+  const count=el('span','','book-count'),draftBadge=el('span','','book-draft-badge');
+  function showPeer(row){
+   if(!isShared||!pair){peer.hidden=true;return}
+   peer.hidden=false;
+   if(row){peer.replaceChildren(pageView('From your partner',row.page));return}
+   const empty=el('div',null,'book-peer-empty');empty.append(el('p','FROM YOUR PARTNER','eyebrow'),el('p','Their page will appear here once they share it.','muted'));peer.replaceChildren(empty);
+  }
   showPeer(theirs);
-  const share=action('Share page',async()=>{
+  const share=action('Save & share',async()=>{
    if(!sharing()||!live(rev)||date!==dateKey()||busy||!hasContent(page)||warning.childElementCount)return;
    busy=true;refresh();
    const snapshot=structuredClone(page);
    try{
+    await saving;
     const next=await client.write(date,revision,snapshot);
     revision=next;
     dirty=JSON.stringify(snapshot)!==JSON.stringify(page);
     await persist();
-    if(live(rev))status.textContent=dirty?'Previous edit shared. New changes are private.':'Page shared.';
-   }catch(e){if(live(rev))report(e)}
+    if(live(rev))status.textContent=dirty?'Previous edit shared. New changes remain a draft.':'Page saved and shared.';
+   }catch(e){if(live(rev))status.textContent='Could not share. Your draft stays on this device. '+(e.message||'Try again.')}
    finally{busy=false;refresh()}
   },'primary');
   const addPhoto=action('Add photo',()=>pickPhoto(source=>{
@@ -119,9 +132,10 @@ function openBook({role,getPair,exchange,openSheet}){
    addPhoto.disabled=page.photos.length>=2;
   }
   function refresh(){
-   share.hidden=!sharing();share.disabled=busy||!hasContent(page)||!dirty;
-   share.textContent=busy?'Sharing…':revision&&!dirty?'Shared':revision?'Share changes':'Share page';
-   today.disabled=archive.disabled=busy;toggle.disabled=!pair||busy;
+   share.hidden=!isShared;share.disabled=!sharing()||busy||!hasContent(page)||!dirty;
+   share.textContent=busy?'Saving…':!pair?'Connect to share':revision&&!dirty?'Saved & shared':revision?'Save & share changes':'Save & share';
+   today.disabled=archive.disabled=busy;
+   count.textContent=notes.value.length+' / 1800';draftBadge.textContent=mode==='private'?'Only you':revision&&!dirty?'Shared with partner':'Draft on device';
   }
   function persist(){
    const record=hasContent(page)||revision?{page:structuredClone(page),revision,dirty}:null;
@@ -129,6 +143,7 @@ function openBook({role,getPair,exchange,openSheet}){
    saving=task.catch(report);return task;
   }
   function changed(){
+   if(!live(rev))return;
    if(date!==dateKey()){rollover();return}
    dirty=true;page.text=notes.value;page.prompt=Number(prompt.value);refresh();
    status.textContent='Saving…';
@@ -139,8 +154,19 @@ function openBook({role,getPair,exchange,openSheet}){
    changed();notes.focus();
   };
   notes.oninput=changed;
-  const controls=el('div',null,'toolbar');controls.append(addPhoto,share);
-  paper.append(el('p',stamp(date),'eyebrow'),prompt,notes,photos,controls);
+  const controls=el('div',null,'book-controls');controls.append(addPhoto,share);
+  const pageHead=el('header',null,'book-paper-head'),dateHead=el('div');
+  dateHead.append(el('p','TODAY’S PAGE','eyebrow'),el('h2',stamp(date)));pageHead.append(dateHead,draftBadge);
+  const promptField=el('label',null,'book-prompt');promptField.append(el('span','Writing prompt'),prompt);
+  const writing=el('div',null,'book-writing');writing.append(notes,count);
+  if(unlinkedDraft&&hasContent(unlinkedDraft.page)&&!hasContent(page)){
+   const restore=action('Use unlinked draft',()=>{
+    if(!live(rev)||hasContent(page))return;
+    const draft=structuredClone(unlinkedDraft.page);notes.value=draft.text;prompt.value=String(draft.prompt);page.photos=draft.photos;
+    changed();paintPhotos();restore.remove();status.textContent='Draft copied. Save & share when ready.';
+   });
+   paper.append(pageHead,restore,promptField,writing,photos,controls);
+  }else paper.append(pageHead,promptField,writing,photos,controls);
   content.append(paper,peer);refresh();paintPhotos();
   const warning=el('div',null,'stack');content.append(warning);
   editor={showPeer,refresh,conflict(incoming){
@@ -148,7 +174,7 @@ function openBook({role,getPair,exchange,openSheet}){
    share.disabled=true;
    warning.replaceChildren(pageView('Your other device',incoming.page),action('Keep my draft',async()=>{
     revision=incoming.revision;dirty=true;await persist();warning.replaceChildren();refresh();
-    status.textContent='Draft kept. Share changes to replace your earlier page.';
+    status.textContent='Draft kept. Save & share to replace your earlier page.';
    }),action('Use the shared version',async()=>{
     if(!confirm('Replace this local draft with the version from your other device?'))return;
     await saving;await bookStorage(role,mine,incoming);await load(date);
@@ -159,15 +185,15 @@ function openBook({role,getPair,exchange,openSheet}){
   if(!sharing()||busy)return;
   const index=await client.index();
   for(const [id,revision] of Object.entries(index).sort().reverse()){
-   if(!sharing()||!root.isConnected||busy)return;
+   if(!sharing()||!visible()||busy)return;
    const [date,author]=id.split('.'),local=key(date,author);
    const stored=await bookStorage(role,local);
    if((stored?.revision||0)>=revision)continue;
    const incoming=await client.read(id);
-   if(!sharing()||!root.isConnected||busy)return;
+   if(!sharing()||!visible()||busy)return;
    await saving;
    const current=await bookStorage(role,local);
-   if(!sharing()||!root.isConnected||busy)return;
+   if(!sharing()||!visible()||busy)return;
    if(current?.dirty&&author===role){
     if((current.revision||0)<revision&&active===date&&editor){
      status.textContent='Another device edited this page. Your draft is still here.';
@@ -185,14 +211,9 @@ function openBook({role,getPair,exchange,openSheet}){
  function connect(){
   sync?.stop();editor?.refresh();
   if(sharing())sync=startPartnerForegroundSync(async()=>{
-   try{await pull()}catch(e){if(sharing())report(e);throw e}
-  },{canRun:()=>root.isConnected&&dialog.open&&sharing(),minMs:15000});
+   try{await pull()}catch(e){if(sharing()&&visible())status.textContent='Sync unavailable. Drafts stay on this device. '+(e.message||'Try again.');throw e}
+  },{canRun:()=>visible()&&sharing(),minMs:15000});
  }
- toggle.onchange=()=>{
-  if(toggle.checked)localStorage.setItem(preference(role),scope);else localStorage.removeItem(preference(role));
-  status.textContent=toggle.checked?'Review your page and tap Share page when ready.':'Sharing is off.';
-  connect();
- };
  const rollover=()=>{
   if(day===dateKey())return;
   day=dateKey();if(active)load(day).catch(report);else showArchive().catch(report);
@@ -200,10 +221,9 @@ function openBook({role,getPair,exchange,openSheet}){
  const timer=setInterval(rollover,1000);
  document.addEventListener('visibilitychange',rollover);
  function stop(){
-  version++;sync?.stop();clearInterval(timer);
+  if(stopped)return;stopped=true;version++;sync?.stop();clearInterval(timer);
   document.removeEventListener('visibilitychange',rollover);
-  dialog.removeEventListener('close',stop);dialog.removeEventListener('loom:switch-sheet',stop);
  }
- dialog.addEventListener('close',stop);dialog.addEventListener('loom:switch-sheet',stop);
  load(day).then(connect,report);
+ return {root,stop};
 }
