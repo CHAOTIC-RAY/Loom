@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SCENES,SCENE_BY_ID,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,paintScene} from '../app/loom-background-scenes.js';
+import {SCENES,SCENE_BY_ID,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,photoAccent,visibleSceneStrength,paintScene} from '../app/loom-background-scenes.js';
 import {readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls,mountAppearanceStudio} from '../app/loom-background.js';
 
 const fakeStorage=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)}};
@@ -20,11 +20,27 @@ test('adaptive glass varies by scene, strength and theme and preserves explicit 
  assert.notDeepEqual(light,dark);assert.ok(light.dark>light.light);assert.ok(dark.light>dark.dark);
  assert.ok(ascii.blur>light.blur);assert.ok(photo.light>=90&&photo.dark>=90);
  assert.ok(sceneGlassProfile({mode:'ascii-tide',strength:70}).light>sceneGlassProfile({mode:'ascii-tide',strength:10}).light);
- assert.deepEqual(sceneGlassProfile({mode:'paper-garden',finish:'solid'}),{light:100,dark:100,blur:0,label:'Solid'});
+ assert.deepEqual(sceneGlassProfile({mode:'paper-garden',finish:'solid'}),{light:100,dark:100,blur:0,label:'Solid',distortion:0});
  for(const scene of SCENES){
   const g=sceneGlassProfile({mode:scene.id,strength:70});
   assert.ok(g.light>=61&&g.light<=94);assert.ok(g.dark>=64&&g.dark<=94);
  }
+});
+test('automatic accent uses local photo colour and manual glass controls are independent, bounded and preserved',()=>{
+ assert.equal(sceneAccent(normalizeBackground({mode:'paper-garden'})),'sage');
+ assert.equal(photoAccent(Uint8Array.of(20,145,160,255,30,160,180,255)),'ocean');
+ assert.equal(photoAccent(Uint8Array.of(202,202,202,255)),'ink');
+ assert.equal(photoAccent(Uint8Array.of(220,135,35,255)),'amber');
+ assert.equal(sceneAccent(normalizeBackground({mode:'photo'}),'ocean'),'ocean');
+ assert.equal(sceneAccent(normalizeBackground({mode:'photo',accent:'rose'}),'ocean'),'rose');
+ assert.ok(visibleSceneStrength({mode:'moonlit',strength:70},'light')<70);
+ assert.ok(visibleSceneStrength({mode:'photo',strength:70},'dark')<70);
+ assert.equal(visibleSceneStrength({mode:'paper-garden',strength:70},'light'),70);
+ const custom=normalizeBackground({mode:'moonlit',opacity:78,distortion:88});
+ assert.equal(sceneGlassProfile(custom).light,78);assert.equal(sceneGlassProfile(custom).dark,78);assert.equal(sceneGlassProfile(custom).distortion,88);
+ assert.equal(normalizeBackground({opacity:1}).opacity,75);assert.equal(normalizeBackground({distortion:999}).distortion,100);
+ const solid=sceneGlassProfile({...custom,finish:'solid'});assert.equal(solid.distortion,0);assert.equal(solid.light,100);
+ assert.equal(presetValues(custom).opacity,78);assert.equal(presetValues(custom).distortion,88);
 });
 test('legacy data and large existing photos remain intact, and owner and partner choices stay separate',()=>{
  const s=fakeStorage(),legacy={mode:'flower',strength:40,filter:'warm',photo};

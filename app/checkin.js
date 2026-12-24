@@ -119,7 +119,7 @@ function pillBreakLog(input){
 }
 
 export function launchCheckin(date,H,startTopic){
- const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,connectAi,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,openUnderstandingGuide,onSettled=()=>{}}=H;
+ const {main,sheet,node,button,primary,add,save,field,label,getData,confirmSheet,packEditor,connectAi,onExit,controls,openMeditation,openNutritionDraft,datePlanning,saveDateMarkers,openUnderstandingGuide,moodShareScope=()=>null,onSettled=()=>{}}=H;
  const manualJournal=startTopic==='journal-manual';
  const journalMode=manualJournal||startTopic==='journal'||startTopic==='journal-guided';
  const isOtherBleeding=()=>Boolean(cycleMedicationForDates(getData(),date)),appearance=resolveMascotAppearance(getData(),date,undefined,{preferCheckin:true});
@@ -127,7 +127,7 @@ export function launchCheckin(date,H,startTopic){
  let talkCue=null,reflectionAbort=null,talkSafety=false,pendingLog=null,datePlan=null,planStep=null,editingPlan=false,planScope=null;
  const recentTalkReplies=[];
  let lastLookupTopic='';
- let current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
+ let disclosedMoodScope=null,current=getData().entries[date]||{},mood=appearance.mood,skin=appearance.skin,changed=false,dateStart=initial?.start||date,dateEnd=initial?.end||date,pillDate=date,pending=false,replyTopic='home';
  const scene=node('section',null,'loom-talk checkin-page'+(journalMode?' journal-talk':''));
  const stage=node('div',null,'talk-mascot loom-chat-mascot'),body=node('div',null,'talk-body');
  const canvas=Object.assign(node('canvas'),{width:360,height:360,hidden:true});
@@ -221,7 +221,7 @@ export function launchCheckin(date,H,startTopic){
   if(canLogDesire())footer.append(button(current.desire?'Edit sex drive':'Log sex drive',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo('Sex drive');ask('desire')}));
   if(Object.keys(current).length)footer.append(button('Remove entry',()=>{
    if(pending)return;
-   confirmSheet('Remove this journal entry?','This removes the note and check-in details for this day. Period dates and pill records stay.',
+   confirmSheet('Remove this journal entry?','This removes the note and check-in details for this day. A shared mood for today is removed too. Period dates and pill records stay.',
     async()=>{
      if(await save(x=>delete x.entries[date],'Journal entry removed',{render:false})){changed=true;sheet.close();close()}
     });
@@ -586,7 +586,7 @@ export function launchCheckin(date,H,startTopic){
  function commitLog(fn,caption,submit,topic,said){return commit(fn,caption,submit,topic,said,true)}
  async function commit(fn,caption,submit,topic,said=caption,journalLog=false){
   if(pending)return;pending=true;submit.disabled=true;closeButton.disabled=true;scene.setAttribute('aria-busy','true');
-  try{if(await save(fn,null,{render:false,journalLog})&&scene.isConnected){echo(said);completed(caption,topic)}}
+  try{if(await save(fn,null,{render:false,journalLog,...(topic==='mood'?{moodLog:{date,scope:disclosedMoodScope}}:{})})&&scene.isConnected){echo(said);completed(caption,topic)}}
   finally{pending=false;closeButton.disabled=false;scene.setAttribute('aria-busy','false');if(submit.isConnected)submit.disabled=false;onSettled()}
  }
  function patchValue(key,val){return x=>{
@@ -717,6 +717,8 @@ export function launchCheckin(date,H,startTopic){
    footer.append(button('Write with Pia',e=>{const draft=notes.value;openGuidedJournal(e.currentTarget,()=>ask('notes',0,null,draft),()=>ask('notes'))},'journal-guided-link'));
    form.onsubmit=e=>{e.preventDefault();const value=notes.value.trim();if(!value&&!current.notes){error.textContent='Write a note, or go back to skip this.';return}commit(patchValue(key,value),value?'Private note saved':'Private note cleared',action,null,value?'A private note':'Clear the private note',Boolean(value))};
   }else if(key==='mood'){
+   disclosedMoodScope=date===M.dateKey()?moodShareScope():null;
+   form.append(node('p',disclosedMoodScope?'Today’s listed mood shares automatically with your linked partner. Custom mood text and journal notes stay private.':'This mood stays on this device.','talk-hint'));
    const picker=createMoodPicker({node,initial:typedValues?.[0]??current.mood,onChange:value=>{
     action.disabled=!value;updateMascot({mood:value||''});
    }});

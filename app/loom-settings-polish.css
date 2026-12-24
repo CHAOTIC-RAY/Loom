@@ -230,33 +230,71 @@
    No SVG distortion or per-frame filter on the animated backdrop itself. */
 :is(#app,.scenery-preview-frame){--glass-opacity:var(--glass-light,85%);--glass-edge:color-mix(in srgb,#fff 62%,var(--rule));--glass-shine:color-mix(in srgb,#fff 12%,transparent);--glass-shadow:#38243c18}
 :root[data-theme=dark] :is(#app,.scenery-preview-frame){--glass-opacity:var(--glass-dark,88%);--glass-edge:color-mix(in srgb,#fff 23%,var(--rule));--glass-shine:#ffffff0b;--glass-shadow:#0d071b45}
-#app.custom-scenery:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row):not(.panel .panel),
-#app.custom-scenery:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #main .loom-settings .settings-section.panel,
+#app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card):not(.panel .panel),
+#app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #main .loom-settings .settings-section.panel,
 .scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{
  background:linear-gradient(155deg,var(--glass-shine),transparent 48%),color-mix(in srgb,var(--white) var(--glass-opacity),transparent);
  border-color:var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-shine),0 6px 18px var(--glass-shadow);
  -webkit-backdrop-filter:blur(var(--glass-blur,14px)) saturate(135%);backdrop-filter:blur(var(--glass-blur,14px)) saturate(135%)
 }
-#app.custom-scenery:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #tabs:not([data-layout=center]){background:color-mix(in srgb,var(--white) max(90%,var(--glass-opacity)),transparent);border-color:var(--glass-edge);-webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%)}
+#app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #tabs:not([data-layout=center]){background:color-mix(in srgb,var(--white) max(90%,var(--glass-opacity)),transparent);border-color:var(--glass-edge);-webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- #app.custom-scenery:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row),.scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{background:var(--white)}
+ #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card),.scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{background:var(--white)}
 }
-@media(prefers-reduced-transparency:reduce){#app.custom-scenery:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row),.scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{background:var(--white);backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce){#app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card),.scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{background:var(--white);backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){.scenery-editor .scenery-option:active{transform:none}}
-:is(#app,.scenery-preview-frame)[data-scenery-accent=rose]{--accent:#964462}
-:is(#app,.scenery-preview-frame)[data-scenery-accent=lilac]{--accent:#6e4c91}
-:is(#app,.scenery-preview-frame)[data-scenery-accent=sage]{--accent:#356c52}
-:is(#app,.scenery-preview-frame)[data-scenery-accent=amber]{--accent:#8c5927}
-:is(#app,.scenery-preview-frame)[data-scenery-accent=ocean]{--accent:#246d7a}
-:is(#app,.scenery-preview-frame)[data-scenery-accent=ink]{--accent:#4c4a73}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=rose]{--accent:#ffacd0}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=lilac]{--accent:#d1b8ff}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=sage]{--accent:#a8d8b9}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=amber]{--accent:#f6d293}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=ocean]{--accent:#a3e1ea}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=ink]{--accent:#d0caef}
-#app.custom-scenery[data-scenery-finish=solid] :is(.panel,.journal-entry,.message-row),#app.custom-scenery[data-scenery-finish=solid] #main .loom-settings .settings-section.panel,.scenery-preview-frame[data-scenery-finish=solid] .scenery-sample-card{background:var(--white)}
-#app.custom-scenery[data-scenery-finish=outline] :is(.panel,.journal-entry,.message-row),#app.custom-scenery[data-scenery-finish=outline] #main .loom-settings .settings-section.panel,.scenery-preview-frame[data-scenery-finish=outline] .scenery-sample-card{background:color-mix(in srgb,var(--white) 96%,transparent);border-color:var(--rule);box-shadow:none}
+/* A complete, contrast-bounded palette: medical/status marker colours retain their meaning. */
+:root[data-theme=light] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=rose],:root[data-theme=light][data-scenery-accent=rose] dialog{--appearance-tone:#813451}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=rose],:root[data-theme=dark][data-scenery-accent=rose] dialog{--appearance-tone:#ffb4d4}
+:root[data-theme=light] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=lilac],:root[data-theme=light][data-scenery-accent=lilac] dialog{--appearance-tone:#543776}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=lilac],:root[data-theme=dark][data-scenery-accent=lilac] dialog{--appearance-tone:#d9c6ff}
+:root[data-theme=light] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=sage],:root[data-theme=light][data-scenery-accent=sage] dialog{--appearance-tone:#27563d}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=sage],:root[data-theme=dark][data-scenery-accent=sage] dialog{--appearance-tone:#b7e7c5}
+:root[data-theme=light] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=amber],:root[data-theme=light][data-scenery-accent=amber] dialog{--appearance-tone:#764719}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=amber],:root[data-theme=dark][data-scenery-accent=amber] dialog{--appearance-tone:#f9dba4}
+:root[data-theme=light] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=ocean],:root[data-theme=light][data-scenery-accent=ocean] dialog{--appearance-tone:#185765}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=ocean],:root[data-theme=dark][data-scenery-accent=ocean] dialog{--appearance-tone:#b0e8f2}
+:root[data-theme=light] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=ink],:root[data-theme=light][data-scenery-accent=ink] dialog{--appearance-tone:#424065}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent=ink],:root[data-theme=dark][data-scenery-accent=ink] dialog{--appearance-tone:#d6d1f6}
+:is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent]:not([data-scenery-accent=theme]),:root[data-scenery-accent]:not([data-scenery-accent=theme]) dialog{
+ --accent:var(--appearance-tone);--plum:var(--appearance-tone);
+ --paper:color-mix(in srgb,var(--appearance-tone) 6%,#f8f6f1);
+ --white:color-mix(in srgb,var(--appearance-tone) 10%,#fffefa);
+ --ink:#262329;--quiet:#4d454e;
+ --rule:color-mix(in srgb,var(--appearance-tone) 31%,#eae5df);
+ --rose:color-mix(in srgb,var(--appearance-tone) 16%,#fff6ee);
+ --sage:color-mix(in srgb,var(--appearance-tone) 10%,#f0f2e9);
+ --gold:color-mix(in srgb,var(--appearance-tone) 9%,#f6edda);
+ --lav:color-mix(in srgb,var(--appearance-tone) 19%,#f6f1f9);
+ --loom-blossom:color-mix(in srgb,var(--appearance-tone) 25%,#fff8f0);
+ --loom-blossom-soft:color-mix(in srgb,var(--appearance-tone) 12%,#fffdf8);
+ --loom-blossom-line:var(--rule);--loom-day-line:var(--accent);--loom-halo:var(--rose);
+ --loom-day-fill:var(--accent);--loom-day-ink:#fff;--loom-dot:var(--accent);
+ color:var(--ink);
+}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent]:not([data-scenery-accent=theme]),:root[data-theme=dark][data-scenery-accent]:not([data-scenery-accent=theme]) dialog{
+ --paper:color-mix(in srgb,var(--appearance-tone) 7%,#18151b);
+ --white:color-mix(in srgb,var(--appearance-tone) 13%,#211c24);
+ --ink:#fff7fa;--quiet:#e1d8df;--night-on-accent:#211c24;
+ --rule:color-mix(in srgb,var(--appearance-tone) 38%,#241f26);
+ --rose:color-mix(in srgb,var(--appearance-tone) 20%,#201922);
+ --sage:color-mix(in srgb,var(--appearance-tone) 16%,#171f1d);
+ --gold:color-mix(in srgb,var(--appearance-tone) 14%,#251e18);
+ --lav:color-mix(in srgb,var(--appearance-tone) 18%,#201e28);
+ --night-raised:color-mix(in srgb,var(--appearance-tone) 19%,#211c24);
+ --loom-blossom:color-mix(in srgb,var(--appearance-tone) 23%,#221b25);
+ --loom-blossom-soft:color-mix(in srgb,var(--appearance-tone) 11%,#221b25);
+ --loom-day-ink:#211c24;
+}
+:is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent]:not([data-scenery-accent=theme]) .eyebrow,:root[data-scenery-accent]:not([data-scenery-accent=theme]) dialog .eyebrow{color:var(--accent)}
+:is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent]:not([data-scenery-accent=theme]) :is(.quiet,.row-button):hover,:root[data-scenery-accent]:not([data-scenery-accent=theme]) dialog :is(.quiet,.row-button):hover{background:var(--loom-blossom-soft)}
+:is(#app,.scenery-preview-frame,.scenery-palette-preview)[data-scenery-accent]:not([data-scenery-accent=theme]) .primary:hover,:root[data-scenery-accent]:not([data-scenery-accent=theme]) dialog .primary:hover{background:color-mix(in srgb,var(--plum) 88%,var(--ink))}
+.scenery-palette-preview{display:flex;align-items:center;gap:5px;flex-wrap:wrap;border-radius:10px;background:var(--paper);padding:7px 9px}
+.scenery-palette-preview i{width:20px;height:20px;border-radius:50%;border:1px solid var(--rule);background:var(--white)}
+.scenery-palette-preview i:first-child{background:var(--accent)}.scenery-palette-preview i:nth-child(2){background:var(--rose)}
+.scenery-palette-preview .scenery-help{margin-inline-start:4px;color:var(--quiet)}
+#app.appearance-glass[data-scenery-finish=solid] :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card),#app.appearance-glass[data-scenery-finish=solid] #main .loom-settings .settings-section.panel,.scenery-preview-frame[data-scenery-finish=solid] .scenery-sample-card{background:var(--white)}
+#app.appearance-glass[data-scenery-finish=outline] :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card),#app.appearance-glass[data-scenery-finish=outline] #main .loom-settings .settings-section.panel,.scenery-preview-frame[data-scenery-finish=outline] .scenery-sample-card{background:color-mix(in srgb,var(--white) 96%,transparent);border-color:var(--rule);box-shadow:none}
 
 .scenery-tab-bar{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:3px;border-radius:15px;padding:4px;background:color-mix(in srgb,var(--rule) 32%,var(--paper));border:1px solid color-mix(in srgb,var(--rule) 55%,transparent)}
 .scenery-editor .scenery-tab{width:auto;min-width:0;min-height:42px;border:0;border-radius:11px;background:transparent;color:var(--quiet);font:650 .78rem/1.2 Space,sans-serif;padding:5px 4px;text-align:center}
@@ -283,3 +321,36 @@
 @media(min-width:900px){#app:has(>#main:is([data-page=Appearance],[data-page=PartnerAppearance])){padding:0}}
 
 .scenery-editor .scenery-section{scroll-margin-top:64px}
+
+/* The static liquid filter bends only the backdrop. No timer, scroll JS or text distortion.
+   Subtle rim glints provide the same visual language on engines without SVG backdrops. */
+:is(#app,.scenery-preview-frame){--glass-rim:color-mix(in srgb,var(--accent) calc(19% * var(--glass-refraction,0)),transparent)}
+#app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card):not(.panel .panel),
+.scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{
+ background:radial-gradient(ellipse at 8% 0%,var(--glass-rim),transparent 44%),linear-gradient(160deg,var(--glass-shine),transparent 45%),color-mix(in srgb,var(--white) var(--glass-opacity),transparent);
+ box-shadow:inset 0 1px 0 var(--glass-shine),inset 1px 0 0 var(--glass-rim),0 6px 18px var(--glass-shadow)
+}
+@supports (backdrop-filter:url(#loom-app-refraction)){
+ @media(prefers-reduced-motion:no-preference){
+  :root:not([data-reduced=true]) #app.appearance-glass[data-liquid-distortion=true]:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card):not(.panel .panel),
+  :root:not([data-reduced=true]) .scenery-preview-frame[data-liquid-distortion=true]:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{
+   backdrop-filter:blur(var(--glass-blur,14px)) saturate(135%) var(--glass-svg)
+  }
+ }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card),
+ .scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{background:var(--white);box-shadow:none;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+#app[data-scenery-accent]:not([data-scenery-accent=theme]) #tabs:not([data-layout=center]){
+ background:color-mix(in srgb,var(--paper) 94%,transparent);border-color:var(--rule)
+}
+#app[data-scenery-accent]:not([data-scenery-accent=theme]) #tabs[data-layout=center]{
+ --today-shelf:color-mix(in srgb,var(--paper) 86%,var(--white))
+}
+#app[data-scenery-accent]:not([data-scenery-accent=theme]) #tabs .tab:not([aria-current=page]){color:var(--ink)}
+
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card),
+ .scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{background:var(--white)}
+}

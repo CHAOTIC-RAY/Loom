@@ -1,7 +1,7 @@
 import {setFollowupsEnabled,topicFollowupsEnabled,topicFollowupsSupported} from './loom-casual-client.js';
-import {emberMoodExpression,normalizeMood} from './loom-moods.js';
+import {emberMoodExpression,normalizeMood,listedMood} from './loom-moods.js';
 import {createMoodPicker} from './loom-mood-picker.js';
-import {mountMoodCard,openSharedMoodDialog,sealSharedMood,openSharedMood} from './loom-shared-mood.js';
+import {mountMoodCard,sealSharedMood,openSharedMood} from './loom-shared-mood.js';
 import {homePetsHistory} from './loom-home-pets.js';
 import {mountLoomSettings} from './loom-settings.js';
 import {buildPartnerToday,mountPartnerToday,projectPartnerNextDate,projectPartnerRecentMemory} from './loom-partner-today.js';
@@ -97,7 +97,7 @@ const markerPublisher=createSharedMarkerPublisher({
  withLock:fn=>navigator.locks?.request?navigator.locks.request('loom-partner-shared-markers-v1',fn):fn()
 });
 export const syncPartnerSharing=(data,force=false)=>publisher.queue(data,force).then(()=>markerPublisher.queue(data,{force}));
-const calendarDisclosure='Linking shares period dates and sex logs from the last 90 days, estimated ovulation, and shared date plans with anyone linked by this code. New logs update while linked. Private mood logs and personal journals stay private.';
+const calendarDisclosure='Linking shares period dates and sex logs from the last 90 days, estimated ovulation, and shared date plans with anyone linked by this code. New logs update while linked. New listed moods logged today are automatically shared while linked. Past moods, custom mood text and personal journals stay private.';
 function startPartnerLink(data){
  const published=publisher.enable(data);
  return markerPublisher.set(true,data,{defer:true}).then(()=>published).then(()=>markerPublisher.queue(data,{force:true}));
@@ -107,7 +107,7 @@ export function createPartnerJoinForm({onVerified}={}){
  if(onVerified)submit.textContent='Verify partner code';
  input.autocomplete='off';input.spellcheck=false;input.autocapitalize='none';input.maxLength=80;input.required=true;input.placeholder='Paste your partner’s code';
  feedback.setAttribute('aria-live','polite');submit.type='submit';
- form.append(label('Partner code',input),createPartnerQrScanner(input,{confirmLabel:submit.textContent}),submit,feedback);
+ form.append(label('Partner code',input),createPartnerQrScanner(input,{confirmLabel:submit.textContent}),el('p','While linked, newly logged mood labels for today are automatically visible to each other. Past moods and personal notes stay private.','muted'),submit,feedback);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(submit.disabled)return;
   const p=parseCode(input.value);
@@ -178,70 +178,88 @@ export function dailyBookCard(role,openBook,compact=false){
 export function mountDailyBookPage(role,options){
  return mountDailyBook({role,exchange,getPair:role==='owner'?activePublisherPair:()=>parseCode(get(readerKey)),...options});
 }
-// Mood sharing is opt-in per day and separate from the automatic publisher.
+// A pending record is created only by a disclosed current-day mood save/clear,
+// never by reading the local journal. Pair scope prevents reuse across links.
+const moodPair=role=>role==='owner'?activePublisherPair():parseCode(get(readerKey));
+const moodPendingKey=role=>'loom-current-mood-pending-v1:'+role;
+const moodFlushes=new Map(),moodRetries=new Map();
+const moodPairAllowed=(role,settings)=>!settings?.demo&&!settings?.discreet&&(!window.LoomAndroid||nativePartnerSupported())?moodPair(role):null;
+export const moodShareScope=(role,settings)=>moodPairAllowed(role,settings)?.slot||null;
+const sameMoodPair=(a,b)=>Boolean(a&&b&&a.slot===b.slot&&a.key===b.key&&a.owner===b.owner);
+const pendingMood=role=>{try{return JSON.parse(get(moodPendingKey(role)))}catch{return null}};
+const clearPendingMood=(role,id)=>{if(pendingMood(role)?.id===id)remove(moodPendingKey(role))};
+function discardQueuedMood(role){moodRetries.get(role)?.stop();moodRetries.delete(role);remove(moodPendingKey(role))}
+async function moodAuth(pair,role){return role==='owner'?pair:{...pair,access:await datesAccess(pair)}}
+async function flushMood(role,getPair){
+ const key=moodPendingKey(role),previous=moodFlushes.get(key)||Promise.resolve();
+ const task=previous.catch(()=>{}).then(async()=>{
+  const item=pendingMood(role),pair=getPair();
+  if(!item)return false;
+  if(item.day!==stamp()||!pair||item.slot!==pair.slot){clearPendingMood(role,item.id);return false}
+  if(navigator.onLine===false||document.hidden)return true;
+  const mood=item.mood&&listedMood(item.mood);
+  try{
+   const packet=mood?await sealSharedMood(pair,role,item.day,mood):{},auth=await moodAuth(pair,role);
+   if(!sameMoodPair(pair,getPair())||item.day!==stamp()||pendingMood(role)?.id!==item.id)return true;
+   await exchange(mood?'mood-write':'mood-clear',auth,packet);
+   clearPendingMood(role,item.id);return Boolean(pendingMood(role));
+  }catch(error){if(error.code==='expired')clearPendingMood(role,item.id);throw error}
+ });
+ moodFlushes.set(key,task);try{return await task}finally{if(moodFlushes.get(key)===task)moodFlushes.delete(key)}
+}
+export function queueRoleMood({role,settings,scope,value,disclosed=false}){
+ const getPair=()=>moodPairAllowed(role,settings()),pair=getPair();
+ if(!pair||scope!==pair.slot||!disclosed)return false;
+ try{localStorage.setItem(moodPendingKey(role),JSON.stringify({id:crypto.randomUUID(),slot:scope,day:stamp(),mood:listedMood(value)}))}catch{return false}
+ moodRetries.get(role)?.stop();
+ const sync=startPartnerForegroundSync(async()=>{
+  if(!await flushMood(role,getPair)){sync.stop();if(moodRetries.get(role)===sync)moodRetries.delete(role)}
+ },{minMs:8000,jitterMs:1000});
+ moodRetries.set(role,sync);
+ return true;
+}
 export function mountRoleMoodCard({role,settings={},readOwn,onLog,preview=false,getPair:providedPair}={}){
- if(settings.discreet||settings.demo)return {root:null,refresh:()=>{},stop:()=>{}};
- const getPair=providedPair||(role==='owner'?activePublisherPair:()=>parseCode(get(readerKey)));
+ if(settings.discreet||settings.demo){if(settings.discreet&&!settings.demo&&!preview)discardQueuedMood(role);return {root:null,refresh:()=>{},stop:()=>{}}}
+ const getPair=providedPair||(()=>moodPairAllowed(role,settings));
  const pair=preview?null:getPair();
- let state=preview?'ready':pair?'loading':'ready',mine=null,theirs=null,day=stamp(),revision=0,writing=false,disposed=false,dialog=null;
- const linked=()=>{const current=getPair();return Boolean(pair&&current?.slot===pair.slot&&current.key===pair.key&&current.owner===pair.owner)};
- const auth=async()=>role==='owner'?pair:{...pair,access:await datesAccess(pair)};
+ let state=pair?'loading':'ready',mine=null,theirs=null,day=stamp(),disposed=false;
+ const linked=()=>sameMoodPair(pair,getPair());
  let sync=null;
- const card=mountMoodCard({node:el,add,button:btn,onChoose:()=>{
-  if(disposed||settings.discreet||dialog?.open)return;
-  refresh();const active=!preview&&linked(),canShare=active&&state==='ready'&&navigator.onLine!==false;
-  dialog=openSharedMoodDialog({node:el,add,button:btn,initial:readOwn(),shared:canShare?mine:null,commit:write,onLog,canShare,linked:active});
- }});
- function refresh(){
-  const now=stamp();if(day!==now){day=now;mine=theirs=null;}
-  const active=!preview&&linked();
-  card.update({role,day,own:readOwn(),sharedOwn:mine,sharedOther:theirs,linked:active,discreet:settings.discreet,
+ const card=mountMoodCard({node:el,add,button:btn,onChoose:()=>{if(!disposed&&!settings.discreet)onLog?.()}});
+ const refresh=()=>{
+  const now=stamp();if(day!==now){day=now;mine=theirs=null}
+  card.update({role,day,own:readOwn(),sharedOwn:mine,sharedOther:theirs,linked:!preview&&linked(),discreet:settings.discreet,
    status:preview?'ready':navigator.onLine===false?'offline':state});
- }
- async function unpack(response,readDay){
-  const [own,received]=await Promise.all([openSharedMood(pair,role,readDay,response.mine),openSharedMood(pair,role==='owner'?'partner':'owner',readDay,response.theirs)]);
-  return {own,received};
- }
+ };
  async function read(){
   if(!linked()){state='expired';mine=theirs=null;refresh();sync?.stop();return}
-  const epoch=revision,readDay=stamp();
+  const readDay=stamp();
   try{
-   const response=await exchange('mood-read',await auth()),result=await unpack(response,readDay);
-   if(disposed||epoch!==revision||writing||navigator.onLine===false)return;
+   await flushMood(role,getPair);
+   const response=await exchange('mood-read',await moodAuth(pair,role));
+   const [own,received]=await Promise.all([openSharedMood(pair,role,readDay,response.mine),openSharedMood(pair,role==='owner'?'partner':'owner',readDay,response.theirs)]);
+   if(disposed||navigator.onLine===false)return;
    if(!linked()){state='expired';mine=theirs=null;refresh();sync?.stop();return}
    if(readDay!==stamp()){refresh();return}
-   state='ready';day=readDay;mine=result.own;theirs=result.received;refresh();
+   state='ready';day=readDay;mine=own;theirs=received;refresh();
   }catch(error){
-   if(disposed||epoch!==revision)return;
+   if(disposed)return;
    state=error.code==='expired'?'expired':'paused';mine=theirs=null;refresh();
    if(error.code==='expired'){sync?.stop();return}
    throw error;
   }
  }
- async function write(value){
-  if(disposed||!linked()||navigator.onLine===false||state!=='ready')throw Error('Your partner connection changed. Reopen Home and try again.');
-  writing=true;revision++;const writeDay=stamp();
-  try{
-   const packet=value?await sealSharedMood(pair,role,writeDay,value):{};
-   const access=await auth();if(disposed||!linked()||writeDay!==stamp())throw Error('Reopen Home to share a current mood.');
-   const response=await exchange(value?'mood-write':'mood-clear',access,packet);
-   const result=await unpack(response,writeDay);
-   if(!disposed&&linked()&&writeDay===stamp()){day=writeDay;mine=result.own;theirs=result.received;state='ready';refresh();}
-  }catch(error){mine=theirs=null;state='paused';refresh();throw error}
-  finally{writing=false;revision++;sync?.wake()}
- }
  function onOffline(){state='offline';mine=theirs=null;refresh()}
  function onStorage(){if(!linked()){state='expired';mine=theirs=null;refresh();sync?.stop()}}
  if(pair&&!preview){
-  sync=startPartnerForegroundSync(read,{canRun:()=>card.root.isConnected&&!writing,minMs:16000,jitterMs:3000});
+  sync=startPartnerForegroundSync(read,{canRun:()=>card.root.isConnected,minMs:12000,jitterMs:2000});
   window.addEventListener('offline',onOffline);window.addEventListener('storage',onStorage);
   queueMicrotask(sync.wake);
  }
- // No stale mood after local midnight, even if offline.
  let roll;
  const rollover=()=>{const next=new Date();next.setHours(24,0,0,100);roll=setTimeout(()=>{refresh();sync?.wake();rollover()},Math.max(0,next-Date.now()))};
  rollover();refresh();
- return {root:card.root,refresh,stop(){disposed=true;clearTimeout(roll);sync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onStorage);dialog?.close();dialog?.remove()}};
+ return {root:card.root,refresh(){refresh();sync?.wake()},stop(){disposed=true;clearTimeout(roll);sync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onStorage)}};
 }
 export const ownerPartnerMemoryPair=()=>activePublisherPair();
 export function linkedStreakPets(role,settings){
@@ -316,7 +334,7 @@ export function ownerPartnerDates(getSettings){
 }
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),
-  heading('YOUR CHOICE','Partner sharing','Link with a partner to share your calendar. Your personal journal, private mood logs, memory and pills stay private. Share daily notepad pages separately.'));
+  heading('YOUR CHOICE','Partner sharing','Link with a partner to share your calendar. New current mood labels share automatically while linked. Your personal journal, past moods, custom mood text, memory and pills stay private. Share daily notepad pages separately.'));
  main.append(root);
  if(onPreview)root.append(panel('Try partner view',el('p',"See a sample update and try the partner's private notebook. No code or real records are used.",'muted'),previewToggle(false,onPreview)));
  if(window.LoomAndroid&&!nativePartnerSupported()){
@@ -335,7 +353,7 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  }
  function drawCalendarConsent(state,data){
   const {enabled,clearing,error}=markerPublisher.status();
-  calendarBox.replaceChildren(el('p','Share period dates, estimated ovulation and sex logs with your linked partner. Private mood logs, journals and other private logs stay on this side.','muted'));
+  calendarBox.replaceChildren(el('p','Share period dates, estimated ovulation and sex logs with your linked partner. Only newly logged current mood labels are shared; past moods, custom mood text, journals and other private logs stay on this side.','muted'));
   if(!state.active||!state.code||state.revoking||data?.settings?.demo){
    calendarBox.append(el('p','The calendar is included when you link with a partner.','muted'));return;
   }
@@ -362,9 +380,9 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   }
   const title=state.active?'Cycle sharing is on':'Cycle sharing is off';
   const turningOff=btn(state.revoking?'Retry disconnecting':'Disconnect partner link',()=>{
-   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access to the shared calendar and date plans through this code.'))return;
+   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access to shared moods, calendar and date plans through this code.'))return;
    try{window.LoomAndroid?.setPartnerMemoryWidgetPhoto?.('')}catch{}
-   act(()=>publisher.disable(getData?.()));
+   discardQueuedMood('owner');act(()=>publisher.disable(getData?.()));
   });
   const previouslyAllowed=state.hasOwner&&!state.active&&!state.revoking;
   const primary=btn(previouslyAllowed?'Restore partner link':'Link and share calendar',()=>{
@@ -547,7 +565,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   form.addEventListener('submit',event=>{event.preventDefault();void commit(new FormData(form).get('partner-energy'))});
   energyDialog.oncancel=event=>{if(pending)event.preventDefault()};
   energyDialog.replaceChildren(add(form,caption,row,
-   el('p',preview?'Sample only. Nothing is shared.':'Shares only this energy level for today. Private mood logs and journal stay private.','muted'),
+   el('p',preview?'Sample only. Nothing is shared.':'Shares only this energy level for today. Past moods, custom mood text and journal stay private.','muted'),
    feedback,add(el('div',null,'toolbar'),cancel,save,clear)));
   energyDialog.showModal();
  }
@@ -568,7 +586,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  function openMood(opener=document.activeElement,suggested){
   if(moodDialog.open)return;
   const initial=readOwnMood();
-  const title=Object.assign(el('h2','Your private mood'),{id:'partner-mood-title'});
+  const scope=preview||linkEnded?null:moodShareScope('partner',devicePrefs);
+  const title=Object.assign(el('h2','Your mood'),{id:'partner-mood-title'});
   const save=el('button','Save mood','primary');save.type='submit';
   const picker=createMoodPicker({node:el,initial:normalizeMood(suggested)??initial,onChange:value=>{save.disabled=!value}});
   save.disabled=!picker.value;
@@ -582,13 +601,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
      else localStorage.removeItem(moodKey);
     }
     moodEntry=entry;
+    if(!preview&&!linkEnded&&scope)queueRoleMood({role:'partner',settings:()=>devicePrefs,scope,value,disclosed:true});
    }catch{feedback.textContent='Couldn’t save your mood on this device.';return}
    moodDialog.close();
    reconcileLogReminders();
    refreshOwnExpression();pairMoodPanel?.refresh();
    if(opener?.isConnected)opener.focus({preventScroll:true});
   };
-  const form=add(el('form'),title,picker.element,el('p','This changes Ember’s expression for today. This private log stays on this device. To share a mood, use the separate Home sharing action.','muted'),
+  const form=add(el('form'),title,picker.element,el('p',scope?'Today’s listed mood shares automatically with your linked partner. Custom mood text stays private.':'This changes Ember’s expression for today. Your mood stays on this device.','muted'),
    feedback,add(el('div',null,'toolbar'),btn('Cancel',()=>moodDialog.close()),initial&&btn('Clear today’s mood',()=>commit(null)),save));
   form.onsubmit=event=>{event.preventDefault();if(picker.value)commit(picker.value);};
   moodDialog.replaceChildren(form);
@@ -722,7 +742,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
      current?.stage==='period-recorded'&&el('p','Your partner logged a period for today.','muted')),
     devicePrefs.discreet?panel('Your energy',btn('Log my energy',openEnergy,'primary')):energyCard(readOwnEnergy(),current?.energy,btn('Log my energy',openEnergy,'primary')),
     panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
-    panel('What stays private',el('p','Private mood logs, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
+    panel('What stays private',el('p','Past moods, custom mood text, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
     !devicePrefs.discreet&&renderDailyInsight(partnerDailyInsight(current,current?sharedRows:null,stamp()),el,add));
    if(personalTools&&!devicePrefs.discreet)add(root,personalTools.waterCard(true));
    if(!preview&&!linkEnded)root.append(btn('Refresh shared updates',()=>sharedSync?.wake()));
@@ -774,7 +794,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     if(backup)backup.classList.add('settings-details','settings-backup');
     appendGroup(privacy,'Partner connection',null,backup,details('Connection options',btn('Disconnect and return to my Loom',()=>{
      if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
-     memoryRuntime?.sync.clearWidget();clearLogReminderSettings('partner');syncLogReminders('partner',{paused:true});remove(readerKey);location.reload();
+     memoryRuntime?.sync.clearWidget();clearLogReminderSettings('partner');syncLogReminders('partner',{paused:true});discardQueuedMood('partner');remove(readerKey);location.reload();
     },'danger')));
     const screenshots=makeScreenshotControls?.();
     if(screenshots)appendGroup(privacy,'Screenshots','Startup errors can always be captured.',screenshots);
@@ -801,7 +821,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    return;
   }
   const quiz=linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview});
-  pairMoodPanel=mountRoleMoodCard({role:'partner',settings:devicePrefs,readOwn:readOwnMood,onLog:()=>openMood(),preview});
+  pairMoodPanel=mountRoleMoodCard({role:'partner',settings:devicePrefs,readOwn:readOwnMood,onLog:()=>openMood(),preview,getPair:()=>linkEnded||devicePrefs.discreet?null:moodPair('partner')});
   todayPanel=mountPartnerToday({node:el,add,button:btn,quiz,moodCard:pairMoodPanel.root,actions:{
    energy:openEnergy,mood:openMood,journal:()=>switchPage('Journal'),calendar:date=>{calendarDay=date||stamp();switchPage('Insights');},
    sync:()=>linkEnded?switchPage('Settings'):sharedSync?.wake(),
@@ -838,7 +858,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(JSON.stringify(next)!==JSON.stringify(snapshot)||JSON.stringify(markers)!==JSON.stringify(sharedRows)||plans.signature!==sharedPlans.signature||nextMessage!==msg||phase!==connectionState)sharedDirty=true;
   snapshot=next;sharedRows=markers;sharedPlans=plans;latestPlan=plan;msg=nextMessage;connectionState=phase;
   if(phase==='revoked'){
-   latestMemory=null;clearEmberContext();root.querySelector('.loom-couples-quiz[open]')?.close();
+   discardQueuedMood('partner');latestMemory=null;clearEmberContext();root.querySelector('.loom-couples-quiz[open]')?.close();
   }
   reconcileLogReminders();
   reconcileSharedView();
@@ -878,7 +898,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    if(!linkEnded)throw error;
   }finally{if(current===generation)busy=false}
  }
- const back=()=>{const sharedMood=document.querySelector('.pair-mood-dialog[open]');if(sharedMood){sharedMood.dispatchEvent(new Event('cancel',{cancelable:true}))&&sharedMood.close();return true}if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='DailyBook'){bookRoute?.exit();return true}if(page==='HomePets'){if(!nestBack())nestRoute?.exit();return true}if(page==='Appearance'){switchPage('Settings');return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='DailyBook'){bookRoute?.exit();return true}if(page==='HomePets'){if(!nestBack())nestRoute?.exit();return true}if(page==='Appearance'){switchPage('Settings');return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const openMemories=(destination='camera')=>{
   if(!memoryRuntime)return false;

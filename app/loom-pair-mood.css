@@ -1,19 +1,18 @@
-/* Two inline moods, no surrounding card. Tap your own mood to edit or share. */
+/* Two inline moods with soft atmospheric artwork, no surrounding card. */
 .loom-pair-mood{display:grid;gap:7px;padding:4px 3px;min-width:0;margin-block:0;background:none;border:0}
 .pair-mood-heading{font-size:clamp(1.19rem,5.1vw,1.6rem);line-height:1.13}
 .pair-mood-grid{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.pair-mood-grid::after{content:'♡';font-size:20px;position:absolute;left:50%;top:37px;transform:translateX(-50%);color:var(--accent);pointer-events:none}
+.pair-mood-grid::after{content:'♡';font-size:20px;position:absolute;left:50%;top:42px;transform:translateX(-50%);color:var(--accent);pointer-events:none}
 .pair-mood-person{position:relative;display:grid;align-content:start;justify-items:center;min-width:0;gap:7px;padding:4px;border:0;border-radius:14px;background:none;color:var(--ink);--mood-tint:#a6a1ae}
 button.pair-mood-person{width:100%;font:inherit;white-space:normal;cursor:pointer;background:none;border:0;color:var(--ink)}
 button.pair-mood-person:hover,.pair-mood-mine:focus-visible{background:color-mix(in srgb,var(--mood-tint) 9%,transparent);outline:1px solid var(--rule)}
 .pair-mood-person[data-tone=joy]{--mood-tint:#e4aa63}.pair-mood-person[data-tone=calm]{--mood-tint:#79aa96}.pair-mood-person[data-tone=tender]{--mood-tint:#df9bb6}.pair-mood-person[data-tone=sad]{--mood-tint:#92a8cc}.pair-mood-person[data-tone=worry]{--mood-tint:#ab9bce}.pair-mood-person[data-tone=anger]{--mood-tint:#db8b82}
-.pair-mood-art{display:grid;place-items:center;min-height:76px;position:relative}
-.pair-mood-art::before{content:'';width:76px;height:76px;position:absolute;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--mood-tint) 25%,transparent),transparent 72%);border:1px solid color-mix(in srgb,var(--mood-tint) 42%,transparent)}
-.pair-mood-art img{width:76px;height:76px;object-fit:contain;position:relative;filter:drop-shadow(0 3px 5px #37263526)}
+.pair-mood-art{display:grid;place-items:center;width:100%;min-height:88px;position:relative;isolation:isolate}
+.pair-mood-art::before{content:'';position:absolute;z-index:-1;pointer-events:none;inset:-15px -9px -13px;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--mood-tint) 49%,transparent) 0%,color-mix(in srgb,var(--mood-tint) 30%,transparent) 34%,color-mix(in srgb,var(--mood-tint) 8%,transparent) 60%,transparent 77%);border:0;filter:blur(5px)}
+.pair-mood-art img{width:84px;height:84px;object-fit:contain;position:relative;filter:drop-shadow(0 3px 5px #37263526)}
 .pair-mood-person-copy{display:grid;gap:3px;min-width:0;text-align:center}
 .pair-mood-name{font-size:clamp(.72rem,3.25vw,.83rem);font-weight:700;color:var(--quiet)}
 .pair-mood-value{font:500 clamp(1rem,4.5vw,1.29rem)/1.12 Georgia,serif;overflow-wrap:anywhere;color:var(--ink)}
 .pair-mood-hint{font-size:clamp(.65rem,2.7vw,.74rem);line-height:1.35;color:var(--quiet);overflow-wrap:anywhere}
-.pair-mood-dialog{max-width:min(410px,calc(100% - 24px));padding:20px;display:none;gap:12px;border-radius:23px;border:1px solid var(--rule);background:var(--white);color:var(--ink)}.pair-mood-dialog[open]{display:grid}.pair-mood-dialog select{min-height:44px;border-radius:12px;max-width:100%;font:inherit;padding:8px;border:1px solid var(--rule);background:var(--paper);color:var(--ink)}.pair-mood-dialog p{font-size:.84rem;line-height:1.45}.pair-mood-dialog::backdrop{background:#1a101b90;backdrop-filter:blur(4px)}
 .ember-today>.loom-pair-mood{margin:0}.pair-mood-person[hidden],.loom-pair-mood[hidden]{display:none!important}
-@media(max-width:350px){.loom-pair-mood{padding:3px 0;gap:5px}.pair-mood-grid{gap:9px}.pair-mood-art{min-height:66px}.pair-mood-art img,.pair-mood-art::before{width:66px;height:66px}}
+@media(max-width:350px){.loom-pair-mood{padding:3px 0;gap:5px}.pair-mood-grid{gap:9px}.pair-mood-art{min-height:76px}.pair-mood-art img{width:72px;height:72px}.pair-mood-grid::after{top:36px}.pair-mood-art::before{inset:-13px -6px -10px}}

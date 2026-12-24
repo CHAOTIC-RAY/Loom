@@ -115,7 +115,7 @@ export function mountAskEmber({node,add,button,avatar,onAction,readContext,saveD
   if(turn.action==='journal'){show('You can write it in your private journal.');thread.append(go('Open my private journal','Journal'));return}
   if(turn.action==='enough'){show('We can leave it there. I’m here if you want to come back.');return}
   if(request?.explicit){
-   show('I can log '+request.mood.toLowerCase()+' as your private mood. Review it before saving.');return;
+   show('I can log '+request.mood.toLowerCase()+' as your mood. Review how it will be shared before saving.');return;
   }
   const local=turn.reply||'Would you rather talk about what happened or think about what might help next?';
   if(!topic||reflectionSafety||!aiOn()||followupsCoolingDown()||globalThis.navigator?.onLine===false){

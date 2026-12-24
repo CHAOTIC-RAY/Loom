@@ -1,5 +1,5 @@
 import {pickPhoto} from './loom-photo-input.js';
-import {SCENES,SCENE_BY_ID,FILTERS,ACCENTS,FINISHES,MOTION,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,paintScene} from './loom-background-scenes.js';
+import {SCENES,SCENE_BY_ID,FILTERS,ACCENTS,FINISHES,MOTION,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,photoAccent,visibleSceneStrength,paintScene} from './loom-background-scenes.js';
 
 const filterCss={natural:'none',pixel:'none',soft:'blur(6px)',mono:'grayscale(1)',warm:'sepia(.48) saturate(1.3)',cool:'hue-rotate(35deg) saturate(.8)',vintage:'sepia(.28) contrast(.83) saturate(.72)',contrast:'contrast(1.25) saturate(1.1)'};
 const key=role=>'loom-background-v1:'+role;
@@ -37,7 +37,7 @@ function surface(root,prefs){
  root.replaceChildren();
  if(prefs.mode==='default')return ()=>{};
  const canvas=document.createElement('canvas');root.append(canvas);
- canvas.style.opacity=String(prefs.strength/100);
+ canvas.style.opacity=String(visibleSceneStrength(prefs,document.documentElement.dataset.theme)/100);
  if(prefs.mode!=='photo'){
   let last=-1,lastW=0,lastH=0;
   return t=>{
@@ -66,12 +66,59 @@ function surface(root,prefs){
  if(prefs.photo)image.src=prefs.photo;
  return t=>{canvas.style.transform='translateY('+(3-6*t)+'%) scale(1.09)'};
 }
+// Previewing “App theme” must not inherit an already-applied custom palette.
+const paletteTokens=['accent','plum','paper','white','ink','quiet','rule','rose','sage','gold','lav','night-raised','night-on-accent','loom-blossom','loom-blossom-soft','loom-blossom-line','loom-day-fill','loom-day-ink','loom-day-line','loom-halo','loom-dot'];
+function previewPalette(root,accent){
+ root.dataset.sceneryAccent=accent;
+ if(typeof getComputedStyle!=='function')return;
+ const base=getComputedStyle(document.documentElement);
+ for(const token of paletteTokens){
+  const name='--'+token;
+  if(accent==='theme')root.style.setProperty(name,base.getPropertyValue(name));
+  else root.style.removeProperty(name);
+ }
+}
+// One tiny local sample per photo/filter. It contains no personal log data and never leaves this device.
+const photoPaletteCache=new Map();
+function resolveAccent(prefs,apply){
+ apply(sceneAccent(prefs));
+ if(prefs.accent!=='preset'||prefs.mode!=='photo'||!prefs.photo)return;
+ const key=prefs.filter+'\0'+prefs.photo;
+ if(photoPaletteCache.has(key)){apply(photoPaletteCache.get(key));return}
+ const img=new Image();
+ img.onload=()=>{
+  try{
+   const canvas=Object.assign(document.createElement('canvas'),{width:24,height:24}),ctx=canvas.getContext('2d',{willReadFrequently:true});
+   if(!ctx)return;ctx.filter=filterCss[prefs.filter]||'none';
+   ctx.drawImage(img,0,0,24,24);const accent=photoAccent(ctx.getImageData(0,0,24,24).data);
+   if(photoPaletteCache.size>=4)photoPaletteCache.delete(photoPaletteCache.keys().next().value);
+   photoPaletteCache.set(key,accent);apply(accent);
+  }catch{/* Keep neutral palette if decoding or filtering is unavailable. */}
+ };
+ img.src=prefs.photo;
+}
+// Static, bounded backdrop refraction; never filter the lettering or animate SVG noise.
 function applyGlass(root,prefs){
- const g=sceneGlassProfile(prefs);
+ const g=sceneGlassProfile(prefs),id=root.id==='app'?'loom-app-refraction':'loom-preview-refraction';
  root.dataset.sceneryFinish=prefs.finish;
  root.style.setProperty?.('--glass-light',g.light+'%');
  root.style.setProperty?.('--glass-dark',g.dark+'%');
  root.style.setProperty?.('--glass-blur',g.blur+'px');
+ root.style.setProperty?.('--glass-refraction',g.distortion/100);
+ if(typeof document.createElementNS==='function'){
+  let svg=root.querySelector('svg[data-glass-filter]');
+  if(!svg){
+   const ns='http://www.w3.org/2000/svg',create=name=>document.createElementNS(ns,name);
+   svg=create('svg');svg.dataset.glassFilter='';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;pointer-events:none';
+   const defs=create('defs'),filter=create('filter');filter.id=id;filter.setAttribute('x','-15%');filter.setAttribute('y','-15%');filter.setAttribute('width','130%');filter.setAttribute('height','130%');filter.setAttribute('color-interpolation-filters','sRGB');
+   const noise=create('feTurbulence');noise.setAttribute('type','fractalNoise');noise.setAttribute('baseFrequency','.018 .027');noise.setAttribute('numOctaves','1');noise.setAttribute('seed','7');noise.setAttribute('result','liquid');
+   const displacement=create('feDisplacementMap');displacement.setAttribute('in','SourceGraphic');displacement.setAttribute('in2','liquid');displacement.setAttribute('xChannelSelector','R');displacement.setAttribute('yChannelSelector','G');displacement.setAttribute('scale','0');
+   filter.append(noise,displacement);defs.append(filter);svg.append(defs);root.prepend(svg);
+  }
+  svg.querySelector('feDisplacementMap').setAttribute('scale',String(Math.round(g.distortion*.18)));
+  root.dataset.liquidDistortion=String(g.distortion>0);
+  root.style.setProperty('--glass-svg','url(#'+id+')');
+ }
  return g;
 }
 let refresh=()=>{};
@@ -95,9 +142,12 @@ export function startBackground(role){
   prefs=readBackground(role);
   const active=prefs.mode!=='default'&&(prefs.mode!=='photo'||Boolean(prefs.photo));
   app.classList.toggle('custom-scenery',active);root.hidden=!active;root.replaceChildren();
-  const accent=active?sceneAccent(prefs):'theme';
-  app.dataset.sceneryAccent=accent;applyGlass(app,active?prefs:DEFAULT_BACKGROUND);
-  draw=active?surface(root,prefs):null;update();
+  draw=active?surface(root,prefs):null;
+  const current=prefs;
+  app.classList.toggle('appearance-glass',active||prefs.opacity!==null||prefs.distortion>0||prefs.finish!=='auto');
+  resolveAccent(prefs,accent=>{if(prefs!==current)return;app.dataset.sceneryAccent=accent;document.documentElement.dataset.sceneryAccent=accent;const canvas=root.querySelector('canvas');if(canvas)canvas.style.opacity=String(visibleSceneStrength(prefs,document.documentElement.dataset.theme,accent)/100)});
+  applyGlass(app,prefs);
+  update();
  };
  refresh();
  window.addEventListener('scroll',update,{passive:true});
@@ -105,7 +155,7 @@ export function startBackground(role){
  document.addEventListener('scroll',event=>{if(appScroll(app).el===event.target)update()},{capture:true,passive:true});
  media.addEventListener?.('change',update);
  if(typeof ResizeObserver==='function')new ResizeObserver(update).observe(app);
- if(typeof MutationObserver==='function')new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced']});
+ if(typeof MutationObserver==='function')new MutationObserver(records=>{if(records.some(r=>r.attributeName==='data-theme'))refresh();else update()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced','data-theme']});
 }
 export function clearBackground(role){try{localStorage.removeItem(key(role));localStorage.removeItem(presetKey(role))}finally{refresh()}}
 export function backgroundControls({node,add,button,onOpen},role){
@@ -129,7 +179,8 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  const gallery=node('div',null,'scenery-library');gallery.setAttribute('aria-label','Background library');
  const filter=select(FILTERS,draft.filter),accent=select(ACCENTS,draft.accent),finish=select(FINISHES,draft.finish),motion=select(MOTION,draft.motion);
  const range=(min,max,v)=>Object.assign(node('input'),{type:'range',min,max,value:v});
- const strength=range(10,70,draft.strength),density=range(1,5,draft.density),sensitivity=range(10,100,draft.sensitivity);
+ const strength=range(10,70,draft.strength),density=range(1,5,draft.density),sensitivity=range(10,100,draft.sensitivity),opacity=range(75,100,draft.opacity??85),distortion=range(0,100,draft.distortion);
+ const glassMode=select({auto:'Automatic · match background',manual:'Custom transparency'},draft.opacity===null?'auto':'manual');
  const frame=node('div',null,'scenery-preview-frame'),preview=node('div',null,'scenery-preview'),scroll=node('div',null,'scenery-preview-scroll');
  preview.setAttribute('aria-hidden','true');scroll.tabIndex=0;scroll.setAttribute('aria-label','Scroll this preview to animate scenery');
  const previewTitle=node('h3','Hello, you.');const previewHeader=node('p','YOUR LOOM','eyebrow');
@@ -146,15 +197,18 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  scroll.addEventListener('scroll',queuePreview,{passive:true});
  const choose=button('Choose a picture',()=>pickPhoto(source=>{
   if(!choose.isConnected)return;
-  try{draft.photo=pictureData(source);if(draft.mode!=='photo')draft.finish='auto';draft.mode='photo';changed('Picture ready to preview. Apply to save it.')}catch(e){message.textContent=e.message}
+  try{draft.photo=pictureData(source);if(draft.mode==='default'&&draft.distortion===0)draft.distortion=25;draft.mode='photo';changed('Picture ready to preview. Apply to save it.')}catch(e){message.textContent=e.message}
  },e=>{message.textContent=e.message}));
  const remove=button('Remove picture',()=>{delete draft.photo;draft.mode='default';changed('Picture removal is pending. Apply to save.')});
  const photo=add(node('div',null,'stack'),choose,field('Picture filter',filter),remove);
- const valueLabel=(title,input)=>{const output=node('output',String(input.value),'scenery-range-value');const lab=add(node('label',null,'field scenery-range-field'),add(node('div',null,'scenery-range-label'),node('span',title),output),input);return {lab,output}};
+ const valueLabel=(title,input)=>{input.setAttribute('aria-label',title);const output=node('output',String(input.value),'scenery-range-value');const lab=add(node('label',null,'field scenery-range-field'),add(node('div',null,'scenery-range-label'),node('span',title),output),input);return {lab,output}};
  const intensityValue=valueLabel('Background intensity',strength),densityValue=valueLabel('Scene density',density),sensitivityValue=valueLabel('Scroll sensitivity',sensitivity);
  const intensity=intensityValue.lab,dLevel=densityValue.lab,sLevel=sensitivityValue.lab;
  const motionField=field('Motion',motion),accentField=field('Accent palette',accent),finishField=field('Card finish',finish);
- const glassHelp=node('p','Adaptive glass automatically balances scene detail and card readability.','scenery-help');
+ const opacityModeField=field('Glass transparency',glassMode),opacityValue=valueLabel('Card opacity',opacity),distortionValue=valueLabel('Liquid distortion',distortion);
+ const accentSwatch=node('div',null,'scenery-palette-preview');accentSwatch.setAttribute('aria-label','Current accent preview');
+ const accentName=node('span',null,'scenery-help');accentSwatch.append(node('i'),node('i'),node('i'),accentName);
+ const glassHelp=node('p','Automatic chooses readable opacity for your scene. Distortion bends the scenery behind glass, not the text.','scenery-help');
  const presetName=Object.assign(node('input'),{type:'text',placeholder:'Name your look',maxLength:36});
  const saved=select({'':'Choose a saved look'},'');
  const save=button('Save custom preset',()=>{
@@ -182,8 +236,8 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  const cancel=button('Cancel',()=>{draft=readBackground(role);changed('Restored your saved appearance.');onBack()});cancel.setAttribute('aria-label','Cancel changes');
  const reset=button('Loom original',()=>{draft=normalizeBackground({...DEFAULT_BACKGROUND,photo:draft.photo});changed('Original look ready. Apply to save.')});
  const actions=add(node('div',null,'scenery-actions scenery-apply'),cancel,apply);
- const defaultHint=node('p','Choose a background to customize motion, tint and glass.','scenery-help');
- const advanced=add(node('section',null,'scenery-section scenery-saved scenery-advanced'),node('h3','Fine-tune appearance'),defaultHint,add(node('div',null,'scenery-controls'),intensity,dLevel,sLevel,motionField,accentField,finishField,glassHelp,reset));
+ const defaultHint=node('p','Personalize the interface with or without a custom background.','scenery-help');
+ const advanced=add(node('section',null,'scenery-section scenery-saved scenery-advanced'),node('h3','Fine-tune appearance'),defaultHint,add(node('div',null,'scenery-controls'),accentField,accentSwatch,finishField,opacityModeField,opacityValue.lab,distortionValue.lab,glassHelp,intensity,dLevel,sLevel,motionField,reset));
  const browse=button('Browse all',()=>{browseAll=!browseAll;updateBrowse();if(!browseAll)centerSelection()});browse.classList.add('scenery-browse');browse.setAttribute('aria-pressed','false');
  const library=add(node('section',null,'scenery-section scenery-wallpapers'),add(node('div',null,'scenery-library-heading'),node('h3','Backgrounds'),browse),categoryBar,gallery,photo);
  function updateBrowse(){if(!browseAll&&selectedCategory!=='All'){selectedCategory='All';for(const c of categoryButtons)c.setAttribute('aria-pressed',String(c.textContent==='All'));updateGallery(true)}gallery.dataset.layout=browseAll?'grid':'rail';categoryBar.hidden=!browseAll;browse.textContent=browseAll?'Compact view':'Browse all';browse.setAttribute('aria-pressed',String(browseAll));}
@@ -213,26 +267,35 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
     const ctx=thumbnail.getContext?.('2d');if(ctx){paintScene(ctx,thumbnail.width,thumbnail.height,normalizeBackground({mode:scene.id,density:3}),1);swatch.replaceChildren(thumbnail);}
    }
    item.append(swatch,add(node('span',null,'scenery-option-copy'),node('span',scene.name,'scenery-option-name'),node('span',scene.description,'scenery-option-desc')));
-   item.onclick=()=>{if(draft.mode==='default'&&scene.id!=='default')draft.strength=scene.kind.startsWith('ascii')?42:48;draft.finish='auto';draft.mode=scene.id;if(scene.id==='photo'&&!draft.photo)changed('Choose a picture to preview.');else changed('Preview ready. Apply to save.');centerSelection();};
+   item.onclick=()=>{if(draft.mode==='default'&&scene.id!=='default'){draft.strength=scene.kind.startsWith('ascii')?42:48;if(draft.distortion===0)draft.distortion=25;}draft.mode=scene.id;if(scene.id==='photo'&&!draft.photo)changed('Choose a picture to preview.');else changed('Preview ready. Apply to save.');centerSelection();};
    gallery.append(item);
   }
  }
  function changed(status='Preview ready. Apply to save.'){
-  draft=normalizeBackground(draft);filter.value=draft.filter;accent.value=draft.accent;finish.value=draft.finish;motion.value=draft.motion;strength.value=draft.strength;density.value=draft.density;sensitivity.value=draft.sensitivity;
+  draft=normalizeBackground(draft);filter.value=draft.filter;accent.value=draft.accent;finish.value=draft.finish;motion.value=draft.motion;strength.value=draft.strength;density.value=draft.density;sensitivity.value=draft.sensitivity;glassMode.value=draft.opacity===null?'auto':'manual';distortion.value=draft.distortion;
   photo.hidden=draft.mode!=='photo';remove.hidden=!draft.photo;const active=draft.mode!=='default';
-  intensity.hidden=motionField.hidden=accentField.hidden=finishField.hidden=!active;dLevel.hidden=sLevel.hidden=!active||draft.mode==='photo'||['dawn','lagoon'].includes(draft.mode);
+  intensity.hidden=motionField.hidden=!active;dLevel.hidden=sLevel.hidden=!active||draft.mode==='photo'||['dawn','lagoon'].includes(draft.mode);
   apply.disabled=draft.mode==='photo'&&!draft.photo;
-  frame.dataset.sceneryAccent=sceneAccent(draft);const g=applyGlass(frame,draft);currentScene.textContent=SCENE_BY_ID[draft.mode].name;glassLabel.textContent=g.label;
-  intensityValue.output.textContent=draft.strength+'%';densityValue.output.textContent=String(draft.density);sensitivityValue.output.textContent=draft.sensitivity+'%';
-  defaultHint.hidden=active;glassHelp.hidden=!active;
   const drawPrefs=draft.mode==='photo'&&!draft.photo?{...draft,mode:'default'}:draft;
-  previewDraw=surface(preview,drawPrefs);queuePreview();updateGallery();message.textContent=status;
- }
- function adjust(){Object.assign(draft,{filter:filter.value,accent:accent.value,finish:finish.value,motion:motion.value,strength:Number(strength.value),density:Number(density.value),sensitivity:Number(sensitivity.value)});changed()}
+  previewDraw=surface(preview,drawPrefs);
+  const current=draft;
+  resolveAccent(draft,resolved=>{if(draft!==current)return;previewPalette(frame,resolved);previewPalette(accentSwatch,resolved);const cap=visibleSceneStrength(draft,document.documentElement.dataset.theme,resolved);const canvas=preview.querySelector?.('canvas');if(canvas)canvas.style.opacity=String(cap/100);intensityValue.output.textContent=draft.strength+'%'+(cap<draft.strength?' · clarity '+cap+'%':'');accentName.textContent=draft.accent==='preset'?'Matched: '+(ACCENTS[resolved]||'App theme'):ACCENTS[resolved];});
+  const g=applyGlass(frame,draft);currentScene.textContent=SCENE_BY_ID[draft.mode].name;glassLabel.textContent=g.label;
+  const glass=['auto','soft'].includes(draft.finish);
+  opacityModeField.hidden=opacityValue.lab.hidden=distortionValue.lab.hidden=!glass;
+  opacity.value=draft.opacity??(document.documentElement.dataset.theme==='dark'?g.dark:g.light);
+  opacityValue.output.textContent=opacity.value+'%'+(draft.opacity===null?' · auto':'');
+  distortionValue.output.textContent=draft.distortion+'%';opacity.disabled=draft.opacity===null;
 
- filter.onchange=accent.onchange=finish.onchange=motion.onchange=adjust;
+  densityValue.output.textContent=String(draft.density);sensitivityValue.output.textContent=draft.sensitivity+'%';
+  defaultHint.hidden=active;glassHelp.hidden=!glass;
+  queuePreview();updateGallery();message.textContent=status;
+ }
+ function adjust(){Object.assign(draft,{filter:filter.value,accent:accent.value,finish:finish.value,motion:motion.value,strength:Number(strength.value),density:Number(density.value),sensitivity:Number(sensitivity.value),opacity:glassMode.value==='manual'?Number(opacity.value):null,distortion:Number(distortion.value)});changed()}
+
+ filter.onchange=accent.onchange=finish.onchange=motion.onchange=glassMode.onchange=adjust;
  // Keep the same input elements focused while dragging a range; no page repaint.
- strength.oninput=density.oninput=sensitivity.oninput=adjust;
+ strength.oninput=density.oninput=sensitivity.oninput=opacity.oninput=distortion.oninput=adjust;
  refreshSaved();changed('Choose a preset to start. Your saved appearance stays unchanged.');
  if(typeof ResizeObserver==='function'){
   const observer=new ResizeObserver(()=>{if(!editor.isConnected){observer.disconnect();return}queuePreview()});observer.observe(frame);

@@ -21,20 +21,20 @@ export const SCENES=Object.freeze([
 ].map(Object.freeze));
 export const SCENE_BY_ID=Object.freeze(Object.fromEntries(SCENES.map(s=>[s.id,s])));
 export const FILTERS=Object.freeze({natural:'Original',pixel:'Pixelated',soft:'Soft focus',mono:'Black and white',warm:'Warm film',cool:'Cool tint',vintage:'Vintage fade',contrast:'High contrast'});
-export const ACCENTS=Object.freeze({theme:'App theme',preset:'Match scene',rose:'Rose',lilac:'Lilac',sage:'Sage',amber:'Amber',ocean:'Ocean',ink:'Ink'});
+export const ACCENTS=Object.freeze({theme:'App theme',preset:'Automatic · match background',rose:'Rose',lilac:'Lilac',sage:'Sage',amber:'Amber',ocean:'Ocean',ink:'Ink'});
 export const FINISHES=Object.freeze({auto:'Adaptive liquid glass',soft:'Light glass',solid:'Solid cards',outline:'Outlined cards'});
 export const MOTION=Object.freeze({scroll:'Scroll-reactive',gentle:'Gentle scroll',still:'Still scene'});
 const own=(object,key)=>Object.hasOwn(object,key);
 export const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
 const number=(n,min,max,fallback)=>Number.isFinite(Number(n))&&n!==null&&n!==''?clamp(Number(n),min,max):fallback;
-export const DEFAULT_BACKGROUND=Object.freeze({mode:'default',filter:'natural',strength:32,density:3,sensitivity:60,motion:'scroll',accent:'theme',finish:'auto'});
+export const DEFAULT_BACKGROUND=Object.freeze({mode:'default',filter:'natural',strength:32,density:3,sensitivity:60,motion:'scroll',accent:'preset',finish:'auto',opacity:null,distortion:0});
 // Preserve the original stored photo even when another background is selected.
 export function normalizeBackground(value){
  const v=value&&typeof value==='object'?value:{};
  return {mode:own(SCENE_BY_ID,v.mode)?v.mode:'default',filter:own(FILTERS,v.filter)?v.filter:'natural',
   strength:number(v.strength,10,70,32),density:Math.round(number(v.density,1,5,3)),sensitivity:number(v.sensitivity,10,100,60),
-  motion:own(MOTION,v.motion)?v.motion:'scroll',accent:own(ACCENTS,v.accent)?v.accent:'theme',
-  finish:own(FINISHES,v.finish)?v.finish:'auto',
+  motion:own(MOTION,v.motion)?v.motion:'scroll',accent:own(ACCENTS,v.accent)?v.accent:'preset',
+  finish:own(FINISHES,v.finish)?v.finish:'auto',opacity:v.opacity==null||v.opacity===''?null:Math.round(number(v.opacity,75,100,85)),distortion:Math.round(number(v.distortion,0,100,v.mode&&v.mode!=='default'&&own(SCENE_BY_ID,v.mode)?25:0)),
   ...(typeof v.photo==='string'&&v.photo.startsWith('data:image/jpeg;base64,')?{photo:v.photo}:{})};
 }
 export function sceneProgress(offset,extent,{motion='scroll',sensitivity=60}={},reduced=false){
@@ -43,16 +43,49 @@ export function sceneProgress(offset,extent,{motion='scroll',sensitivity=60}={},
  const power=motion==='gentle'?1.15:1.35-clamp(sensitivity,10,100)*.008;
  return Math.pow(t,power);
 }
-export function sceneAccent(prefs){
+// Palette matching happens only on a small, local photo sample. No image is sent away.
+export function photoAccent(pixels){
+ const hues={rose:[0,345,320],amber:[35,55],sage:[100,145],ocean:[185,215],lilac:[260,285],ink:[235]};
+ const scores=Object.fromEntries(Object.keys(hues).map(key=>[key,0]));let weight=0,total=0;
+ for(let i=0;i+3<pixels.length;i+=4){
+  if(pixels[i+3]<128)continue;
+  const r=pixels[i]/255,g=pixels[i+1]/255,b=pixels[i+2]/255,hi=Math.max(r,g,b),lo=Math.min(r,g,b),d=hi-lo;
+  total++;if(d<.065||hi<.12)continue;
+  const h=((hi===r?(g-b)/d:hi===g?2+(b-r)/d:4+(r-g)/d)*60+360)%360;
+  const best=Object.entries(hues).map(([key,centres])=>[key,Math.min(...centres.map(c=>Math.min(Math.abs(c-h),360-Math.abs(c-h))))]).sort((x,y)=>x[1]-y[1])[0][0];
+  const w=d*Math.sqrt(hi);scores[best]+=w;weight+=w;
+ }
+ if(!total||weight/total<.035)return 'ink';
+ return Object.keys(scores).sort((a,b)=>scores[b]-scores[a])[0];
+}
+export function sceneAccent(prefs,sampledPhotoAccent){
  if(prefs.accent!=='preset')return prefs.accent;
+ if(prefs.mode==='photo')return sampledPhotoAccent&&own(ACCENTS,sampledPhotoAccent)?sampledPhotoAccent:'ink';
  return ({garden:'sage',meadow:'sage',classic:'rose',silk:'rose',water:'ocean',velvet:'rose',aurora:'lilac',gradient:prefs.mode==='dawn'?'amber':'ocean',ribbons:'lilac',rain:'ocean',pixel:'lilac','ascii-bloom':'sage','ascii-tide':'ocean','ascii-orbit':'lilac',constellation:'ocean'})[SCENE_BY_ID[prefs.mode]?.kind]||'theme';
 }
 // Contrast-aware, deterministic glass recipe. Animated textures are deliberately
 // more opaque than soft washes; user photos use a conservative unknown-image bound.
-const luminance=hex=>{
- const rgb=hex.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16)/255);
- return rgb.reduce((sum,v,i)=>sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4),0);
+const rgb=hex=>hex.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16));
+const luminanceRGB=rgb=>rgb.reduce((sum,c,i)=>{const v=c/255;return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)},0);
+const luminance=hex=>luminanceRGB(rgb(hex));
+const contrast=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+const accentText={
+ rose:['#813451','#ffb4d4'],lilac:['#543776','#d9c6ff'],sage:['#27563d','#b7e7c5'],amber:['#764719','#f9dba4'],ocean:['#185765','#b0e8f2'],ink:['#424065','#d6d1f6'],theme:['#913e62','#ffa69a']
 };
+// The background is visible behind bare headings and dates. A safe intensity
+// ceiling preserves their contrast even on a dark photo in the light theme.
+export function visibleSceneStrength(value,theme='light',matchedAccent){
+ const p=normalizeBackground(value),dark=theme==='dark';
+ if(p.mode==='default')return p.strength;
+ const tone=(accentText[matchedAccent||sceneAccent(p)]||accentText.theme)[dark?1:0];
+ const base=rgb(dark?'#2a242b':'#eee9e4');
+ const colors=p.mode==='photo'?[dark?'#ffffff':'#000000']:SCENE_BY_ID[p.mode].colors;
+ const text=[luminance(tone),luminance(dark?'#e1d8df':'#4d454e')];
+ for(let i=Math.floor(p.strength);i>=10;i--){
+  if(colors.every(c=>text.every(l=>contrast(l,luminanceRGB(rgb(c).map((v,j)=>v*i/100+base[j]*(1-i/100))))>=4.5)))return i;
+ }
+ return 10;
+}
 export function sceneGlassProfile(value){
  const p=normalizeBackground(value),scene=SCENE_BY_ID[p.mode];
  const texture=scene.kind.startsWith('ascii')||['pixel','constellation','rain','photo'].includes(scene.kind);
@@ -63,10 +96,11 @@ export function sceneGlassProfile(value){
  const light=Math.round(clamp(.61+.09*strong+.075*detail+.14*(1-lo)*strong,.61,.90)*100);
  const dark=Math.round(clamp(.64+.09*strong+.075*detail+.15*hi*strong,.64,.93)*100);
  const photo=scene.kind==='photo';
- if(p.finish==='solid')return {light:100,dark:100,blur:0,label:'Solid'};
- if(p.finish==='outline')return {light:96,dark:96,blur:0,label:'Outlined'};
- if(p.finish==='soft')return {light:Math.max(64,light-6),dark:Math.max(68,dark-5),blur:18,label:'Light glass'};
- return {light:photo?92:light,dark:photo?94:dark,blur:texture?20:14,label:texture?'Adaptive · clarity':'Adaptive · soft glass'};
+ const glass=(a,b,blur,label)=>({light:p.opacity??Math.max(75,a),dark:p.opacity??Math.max(75,b),blur,label,distortion:p.distortion});
+ if(p.finish==='solid')return {light:100,dark:100,blur:0,label:'Solid',distortion:0};
+ if(p.finish==='outline')return {light:96,dark:96,blur:0,label:'Outlined',distortion:0};
+ if(p.finish==='soft')return glass(light-6,dark-5,18,'Light glass');
+ return glass(photo?92:light,photo?94:dark,texture?20:14,p.opacity!==null?'Custom glass':texture?'Adaptive · clarity':'Adaptive · soft glass');
 }
 const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453123;return x-Math.floor(x);};

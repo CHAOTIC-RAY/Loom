@@ -329,7 +329,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    lead.append(node('p','Enter your partner’s code. After the tour you’ll meet Ember in Partner mode, without setting up cycle tracking.','loom-welcome-body'));
    return add(node('div',null,'loom-welcome-slide loom-welcome-partner-slide'),lead,onPartnerSetup.join(()=>{partnerPane=null;step++;render()}));
   }
-  lead.append(node('p','Share a calendar and date plans, without sharing your moods or journal.','loom-welcome-body'));
+  lead.append(node('p','Share a calendar, date plans and newly logged current moods. Your journal and past moods stay private.','loom-welcome-body'));
   const choices=node('div',null,'loom-welcome-partner-choices');
   for(const [id,brand,action,body,src] of [
    ['share','Pia','Share my code','Track your cycle and invite your partner.', './assets/peony.webp'],
@@ -342,7 +342,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    choose.append(art,text,floralIcon('next'));choices.append(choose);
   }
   const details=add(node('details',null,'loom-welcome-detail'),node('summary','What’s shared?'),
-   node('p','A linked partner can see cycle dates, estimated ovulation, sex logs and date plans. Logged energy is shared only if you turn it on. Moods, journal entries and other private records are not shared.','muted'));
+   node('p','A linked partner can see cycle dates, estimated ovulation, sex logs and date plans. Logged energy is shared only if you turn it on. New listed moods logged today automatically share while linked. Past moods, custom mood text, journal entries and other private records are not shared.','muted'));
   const returning=onReturningUser&&add(node('div',null,'loom-welcome-returning'),
    node('p','Already use Loom?','muted'),
    button('Continue with Google',onReturningUser,'quiet loom-welcome-returning-button'));
