@@ -1,0 +1,56 @@
+name: Verify signed Loom 0.1.90 upgrade
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-upgrade-recovery-0190.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  upgrade-smoke:
+    if: github.repository == 'CHAOTIC-RAY/Loom'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: 7255b1a66c012bceb641be91f6bd55b57f50c06b
+          persist-credentials: false
+      - name: Recover and verify the exact previously approved signing artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7255b1a66c012bceb641be91f6bd55b57f50c06b
+          test "$(gh api repos/CHAOTIC-RAY/Loom/commits/v0.1.90 --jq .sha)" = 7255b1a66c012bceb641be91f6bd55b57f50c06b
+          gh api repos/CHAOTIC-RAY/Loom/actions/artifacts/17743468259 > artifact.json
+          jq -e '.workflow_run.id == 51526550547 and .workflow_run.head_sha == "7255b1a66c012bceb641be91f6bd55b57f50c06b" and .digest == "sha256:4e9ccfaf47a12f27991c3d7e30210797ad0806d09b24da9e2bedf3170de89301" and .expired == false' artifact.json
+          gh api repos/CHAOTIC-RAY/Loom/actions/artifacts/17743468259/zip > release.zip
+          printf '%s  release.zip\n' '4e9ccfaf47a12f27991c3d7e30210797ad0806d09b24da9e2bedf3170de89301' | sha256sum -c -
+          unzip -q release.zip -d release-files
+          (cd release-files && sha256sum -c Loom.apk.sha256)
+          jq -e '.commit == "7255b1a66c012bceb641be91f6bd55b57f50c06b" and .tag == "v0.1.90" and .versionCode == 91 and .appId == "com.chaosstudio.loom" and .signer == "6dfcb89bd0355e63698b38927734c88690885d80150432f922bb5196f2eda002"' release-files/Loom-source.json
+          test "$(sha256sum release-files/Loom.apk | cut -d' ' -f1)" = "$(jq -r .apkSha256 release-files/Loom-source.json)"
+          curl --fail --location --silent --show-error --retry 2 --max-time 120 -o baseline.apk https://github.com/CHAOTIC-RAY/Loom/releases/download/android-test-0.1.88/Loom.apk
+          printf '%s  baseline.apk\n' '830ec8004f91888835346a05536b458ecc50426da674f6fae155cc8ab53fa651' | sha256sum -c -
+      - name: Enable KVM on the isolated runner
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Verify in-place upgrade on Android 14
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          ram-size: 3072M
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 240
+          emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android-upgrade-smoke.sh
