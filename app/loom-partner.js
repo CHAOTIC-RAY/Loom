@@ -683,7 +683,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    const prefs=settings.appearance({theme:darkMode,toggle,onTheme:value=>{
     darkMode=value;if(!preview)try{localStorage.setItem('loom-partner-theme',darkMode)}catch{}theme();
    }});
-   if(!preview)appendGroup(preferences,'Background','Choose a scene that changes as you scroll.',backgroundControls({node:el,add,button:btn},'partner'));
+   if(!preview)appendGroup(preferences,'Appearance studio','Explore scroll-reactive scenery and save your own looks.',backgroundControls({node:el,add,button:btn},'partner'));
    prefs.id='partner-tool-settings';prefs.tabIndex=-1;
    appendGroup(privacy,'Privacy','Discreet Home hides your partner’s shared details on Today and Insights. It doesn’t change what either of you shares.',toggle('Discreet Home','discreet'));
    if(preview){

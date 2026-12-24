@@ -161,3 +161,38 @@
 .scenery-settings input[type=range]{width:100%;accent-color:var(--accent)}
 #app.custom-scenery .panel{background-color:color-mix(in srgb,var(--white) 85%,transparent)}
 #app.custom-scenery:has(#main[data-page=Welcome],#main[data-page=Setup]) .loom-scenery{display:none}
+
+/* Appearance studio: opt-in visual controls, no changes to journal layout. */
+.scenery-settings{padding:10px 0;gap:11px}
+.scenery-library{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:8px;max-height:30rem;overflow:auto;padding:4px;scrollbar-width:thin}
+.scenery-option{display:flex;flex-direction:column;text-align:start;align-items:stretch;gap:5px;border:1px solid var(--rule);border-radius:15px;background:var(--white);color:var(--ink);padding:7px;min-height:100%;font:inherit}
+.scenery-option[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.scenery-swatch{height:58px;border-radius:9px;display:grid;place-items:center;font:700 16px Plex,monospace;color:#fff;text-shadow:0 1px 4px #38263875;overflow:hidden}
+.scenery-option-name{font-weight:700;font-size:.82rem;line-height:1.2}
+.scenery-option-desc{color:var(--quiet);font-size:.68rem;line-height:1.25}
+.scenery-preview-frame{height:276px;isolation:isolate;position:relative;overflow:hidden;border:1px solid var(--rule);border-radius:20px;background:var(--paper)}
+.scenery-preview-frame .scenery-preview{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;background:var(--paper);border-radius:0}
+.scenery-preview-scroll{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:15px;scrollbar-width:thin}
+.scenery-preview-heading{padding:8px 4px}.scenery-preview-heading h3{font-size:1.65rem;font-style:italic}
+.scenery-sample-card{padding:12px;margin:10px 0;border:1px solid var(--rule);border-radius:15px;background:color-mix(in srgb,var(--white) 86%,transparent);color:var(--ink);min-height:70px}
+.scenery-sample-card p+p{margin-top:5px}
+.scenery-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}.scenery-actions button{flex:1;min-width:90px}
+.scenery-apply{position:relative;padding-top:8px;border-top:1px solid var(--rule)}
+.scenery-saved{border:1px solid var(--rule);padding:10px;border-radius:14px;background:var(--white)}.scenery-saved summary{cursor:pointer;font-weight:600;min-height:32px}
+:is(#app,.scenery-preview-frame)[data-scenery-accent=rose]{--accent:#964462}
+:is(#app,.scenery-preview-frame)[data-scenery-accent=lilac]{--accent:#6e4c91}
+:is(#app,.scenery-preview-frame)[data-scenery-accent=sage]{--accent:#356c52}
+:is(#app,.scenery-preview-frame)[data-scenery-accent=amber]{--accent:#8c5927}
+:is(#app,.scenery-preview-frame)[data-scenery-accent=ocean]{--accent:#246d7a}
+:is(#app,.scenery-preview-frame)[data-scenery-accent=ink]{--accent:#4c4a73}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=rose]{--accent:#ffacd0}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=lilac]{--accent:#d1b8ff}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=sage]{--accent:#a8d8b9}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=amber]{--accent:#f6d293}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=ocean]{--accent:#a3e1ea}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame)[data-scenery-accent=ink]{--accent:#d0caef}
+#app.custom-scenery[data-scenery-finish=solid] .panel,.scenery-preview-frame[data-scenery-finish=solid] .scenery-sample-card{background-color:var(--white)}
+#app.custom-scenery[data-scenery-finish=outline] .panel,.scenery-preview-frame[data-scenery-finish=outline] .scenery-sample-card{background-color:color-mix(in srgb,var(--white) 73%,var(--paper));border-color:var(--rule);box-shadow:none}
+@media(max-width:380px){.scenery-library{grid-template-columns:repeat(2,minmax(0,1fr))}.scenery-option-desc{font-size:.65rem}}
+
+.scenery-swatch canvas{display:block;width:100%;height:100%;object-fit:cover;border-radius:9px}

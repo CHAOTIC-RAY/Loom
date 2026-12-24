@@ -1126,7 +1126,7 @@ function showSettings(){
   appendGroup(device,'Water intake','Drink reminders and your daily log.',button('Water intake',()=>openWater({node,add,button,openSheet})));
   appendGroup(privateData,'Food log',null,button('Open food log',()=>openNutrition('Settings')));
  }
- if(!demo)appendGroup(prefs,'Background','Choose a scene that changes as you scroll.',backgroundControls({node,add,button},'owner'));
+ if(!demo)appendGroup(prefs,'Appearance studio','Explore scroll-reactive scenery and save your own looks.',backgroundControls({node,add,button},'owner'));
  const dailyInsightReminder=!demo&&createDailyInsightReminder();
  if(dailyInsightReminder)appendGroup(device,'Daily reminder','A simple nudge to open Loom. No health or journal details appear in notifications.',dailyInsightReminder);
  const logReminders=!demo&&createLogReminderSettings('owner',reconcileOwnerLogReminders);
