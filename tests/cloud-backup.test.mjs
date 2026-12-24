@@ -172,8 +172,23 @@ async function backupScreen(t, {signedIn=true, storageFails=false, wrongAccount=
   const globals={isSecureContext:true,LoomAndroid:{},LoomBackupNative:bridge,document:{
     hidden:true, createElement(tag) { return Object.assign(new BackupTestElement(),{tag}); },
   }};
+  // Simulate a lock-capable Android WebView explicitly. Node 22 and Node 24
+  // expose different navigator implementations, and the fixture must exercise
+  // the same automatic-backup shutdown path on both runtimes.
+  const navigatorDescriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  let lockQueue=Promise.resolve();
+  const locks={request(_name,operation){
+    const next=lockQueue.then(operation);
+    lockQueue=next.catch(()=>{});
+    return next;
+  }};
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{onLine:false,locks}});
   for (const [name,value] of Object.entries(globals)) globalThis[name]=value;
-  t.after(()=>{for (const name of Object.keys(globals)) delete globalThis[name];});
+  t.after(()=>{
+    for (const name of Object.keys(globals)) delete globalThis[name];
+    if (navigatorDescriptor) Object.defineProperty(globalThis,'navigator',navigatorDescriptor);
+    else delete globalThis.navigator;
+  });
   const {automaticCloudBackup,createCloudBackupSettings}=await import('../app/loom-cloud-backup.js?test='+t.name);
   automaticCloudBackup.read=async()=>{
     if (storageFails) throw new Error('synthetic storage error');
