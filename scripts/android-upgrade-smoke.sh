@@ -3,13 +3,15 @@
 set -euo pipefail
 serial="emulator-${EMULATOR_PORT:-5554}"
 pkg=com.chaosstudio.loom
+baseline_version="${LOOM_BASELINE_VERSION:?Specify the pinned baseline version}"
+[[ "$baseline_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 adb_cmd(){ timeout 45 adb -s "$serial" "$@"; }
 emulator_shell(){ adb_cmd shell "$@" | tr -d '\r'; }
 test "$(emulator_shell getprop sys.boot_completed)" = 1
 test "$(emulator_shell getprop ro.build.version.sdk)" = 34
 adb_cmd install baseline.apk | grep -Fx Success
 baseline_dump="$(emulator_shell dumpsys package "$pkg")"
-grep -F 'versionName=0.1.90' <<<"$baseline_dump"
+test "$(grep -m1 -E '^[[:space:]]*versionName=' <<<"$baseline_dump" | sed 's/^[[:space:]]*versionName=//')" = "$baseline_version"
 adb_cmd shell am start -W -n "$pkg/.Main" | grep -F 'Status: ok'
 sleep 8
 emulator_shell pidof "$pkg" | grep -E '^[0-9]+'
@@ -37,4 +39,4 @@ adb_cmd shell am start -W -n "$pkg/.Main" | grep -F 'Status: ok'
 sleep 10
 emulator_shell pidof "$pkg" | grep -E '^[0-9]+'
 emulator_shell dumpsys activity activities | grep -E '(topResumedActivity|mResumedActivity).*com.chaosstudio.loom'
-printf '%s\n' "Android 14 exact signed release upgraded compatible 0.1.90 in place; install timestamp, app UID and a synthetic private-storage marker survived. Candidate launched. Real Google-account authentication and journal UI remain device checks." >> "$GITHUB_STEP_SUMMARY"
+printf '%s\n' "Android 14 exact signed release upgraded compatible $baseline_version in place; install timestamp, app UID and a synthetic private-storage marker survived. Candidate launched. Real Google-account authentication and journal UI remain device checks." >> "$GITHUB_STEP_SUMMARY"
