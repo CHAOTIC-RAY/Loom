@@ -22,3 +22,41 @@ export function normalizeWish(value){
  if(value.category!==undefined&&!wishCategories.includes(value.category))throw Error('Choose a wish category.');
  return {title,note,link,...(value.category?{category:value.category}:{})};
 }
+
+// A private wish has no relay identifier. Its storage and edits are scoped
+// only to this device and role, even as a connection ends or starts.
+export function privateWishlist(role,storage=globalThis.localStorage){
+ if(!['owner','partner'].includes(role))throw Error('Unknown wishlist.');
+ const key='loom-private-wishes-v1:'+role;
+ function read(){
+  try{
+   const rows=JSON.parse(storage.getItem(key)??'[]'),ids=new Set();
+   if(!Array.isArray(rows)||rows.length>wishlistLimits.items)throw Error();
+   return rows.map(row=>{
+    if(row.author!==role||!row.id.startsWith('local:')||!wishId.test(row.id.slice(6))||ids.has(row.id)||
+      typeof row.done!=='boolean'||!Number.isSafeInteger(row.version)||row.version<1)throw Error();
+    ids.add(row.id);
+    return {...normalizeWish(row),author:role,id:row.id,done:row.done,version:row.version};
+   });
+  }catch{throw Error('Could not read your private wishlist on this device.')}
+ }
+ async function change(item,update){
+  const apply=()=>{
+   const rows=read();
+   const index=item?rows.findIndex(row=>row.id===item.id&&row.version===item.version):-1;
+   if(item&&index<0)throw Error('This wish changed. Reopen your private wishlist.');
+   if(!item&&rows.length>=wishlistLimits.items)throw Error('Your private wishlist is full. Remove a wish first.');
+   const next=update(rows[index]);
+   if(item)rows.splice(index,1,...(next?[{...next,version:item.version+1}]:[]));
+   else rows.unshift({...next,author:role,id:'local:'+crypto.randomUUID(),version:1,done:false});
+   try{storage.setItem(key,JSON.stringify(rows))}catch{throw Error('Could not save your wish. Check device storage.')}
+   return rows;
+  };
+  const locks=globalThis.window?.navigator?.locks;
+  return locks?.request?locks.request(key,apply):apply();
+ }
+ return {read,add:value=>change(null,()=>normalizeWish(value)),
+  edit:(item,value)=>change(item,row=>({...row,...normalizeWish(value)})),
+  toggle:item=>change(item,row=>({...row,done:!row.done})),
+  remove:item=>change(item,()=>null)};
+}

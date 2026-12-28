@@ -48,9 +48,9 @@ try{
  assert.equal(await ev("window.__relay.length"),0);
  assert.equal(await ev("document.querySelectorAll('#tabs .tab').length"),4);
  assert.notEqual(await ev("getComputedStyle(document.querySelector('#tabs [aria-current=page]')).backgroundColor"),'rgba(0, 0, 0, 0)');
- await press('Journal','#tabs');await page('PartnerJournal');await see('A fresh page');
+ await press('Journal','#tabs');await page('PartnerJournal');await see('Your private pages will appear here.');
  assert.equal(await ev("document.querySelector('#main').innerText.includes('synthetic cycle tracker note')"),false);
- await press('Write with Ember');await see('one thing you want to remember');
+ await press('New page');await press('Ask Ember');await see('one thing you want to remember');
  await press('Another prompt');await see('What felt easy today?');
  await fill('[name=companion-note]','preview-only note');
  await capture('Loom companion prompt 390');
@@ -67,9 +67,9 @@ try{
  await fill('input[placeholder="Paste the code they shared"]',code);
  await press('Open partner view');await page('PartnerToday');
  assert.equal(await ev("localStorage.getItem('loom-partner-reader-v1')"),code);
- await press('Journal','#tabs');await see('A fresh page');
+ await press('Journal','#tabs');await see('Your private pages will appear here.');
  assert.equal(await ev("document.querySelector('#main').innerText.includes('preview-only note')"),false);
- await press('Write on my own');await fill('[name=companion-note]','my own paired note <not html>');
+ await press('New page');await fill('[name=companion-note]','my own paired note <not html>');
  const before=await ev('window.__relay.length');
  await press('Save entry');await see('my own paired note <not html>');
  assert.equal(await ev('window.__relay.length'),before);
@@ -78,8 +78,8 @@ try{
  await resize(320,640);
  assert.equal(await ev('document.documentElement.scrollWidth'),320);
  await capture('Loom companion notebook 320');
- await press('Edit');await fill('[name=companion-note]','paired note edited');await press('Save entry');await see('paired note edited');
- await press('Delete');await see('Delete this note');await press('Keep entry');await see('paired note edited');
+ await ev('document.querySelector(".journal-day summary").click()');await press('Edit');await fill('[name=companion-note]','paired note edited');await press('Save entry');await see('paired note edited');
+ await ev('document.querySelector(".journal-day summary").click()');await press('Delete');await see('Delete this note');await press('Keep entry');await see('paired note edited');
  await resize(1280,900);
  assert.equal(await ev('getComputedStyle(document.querySelector("#tabs")).gridTemplateColumns.split(" ").length'),1);
  await press('Settings','#tabs');await see('No access to your partner');
@@ -88,11 +88,11 @@ try{
  await ev("window.confirm=()=>true");
  await press('Disconnect and return to my Loom');await page('Today');
  await press('Journal','#tabs');await page('Journal');
- await ev("document.querySelector('.journal-entry details').open=true");
+ await ev("document.querySelector('.journal-day').open=true;document.querySelector('.journal-entry details').open=true");
  await see('synthetic cycle tracker note');
  assert.equal(await ev("document.querySelector('#main').innerText.includes('paired note edited')||document.querySelector('#main').innerText.includes('preview-only note')"),false);
  await press('Tools','#tabs');await press('Settings');await press('Partner sharing');await fill('input[placeholder="Paste the code they shared"]',code);await press('Open partner view');await page('PartnerToday');
- await press('Journal','#tabs');await see('paired note edited');await press('Delete');await press('Delete entry');await see('A fresh page');
+ await press('Journal','#tabs');await see('paired note edited');await ev('document.querySelector(".journal-day summary").click()');await press('Delete');await press('Delete entry');await see('Your private pages will appear here.');
  const privateOutbound=events.filter(e=>e.method==='Network.requestWillBeSent').map(e=>e.params.request.postData||'');
  assert.equal(privateOutbound.some(t=>/preview-only note|paired note|cycle tracker note/.test(t)),false);
  await ev("localStorage.removeItem('loom-partner-reader-v1')");
@@ -141,8 +141,8 @@ try{
  assert.ok(nativeReads.length>=1);
  assert.ok(nativeReads.every(x=>x.owner===''&&x.iv===''&&x.ciphertext===''&&x.resumeOnly===false));
  assert.equal(await ev('window.__relay.length'),0);
- await press('Journal','#tabs');await see('A fresh page'); // No prior tracker or preview note passes into the Android reader.
- await press('Write with Ember');await fill('[name=companion-note]','synthetic Android companion note');
+ await press('Journal','#tabs');await see('Your private pages will appear here.'); // No prior tracker or preview note passes into the Android reader.
+ await press('New page');await fill('[name=companion-note]','synthetic Android companion note');
  await press('Save entry');await see('synthetic Android companion note');
  const callsAfterNote=await ev("sessionStorage.getItem('native-test-calls')");
  assert.equal(callsAfterNote.includes('synthetic Android companion note'),false);

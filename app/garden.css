@@ -18,6 +18,8 @@ dialog.wish-dialog{width:min(100%,520px);max-width:100%;max-height:92dvh;margin:
 .wish-content h2{font:400 1.66rem/1.12 Georgia,serif;letter-spacing:-.03em}
 .wish-bar,.wish-actions,.wish-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .wish-actions,.wish-confirm{justify-content:end}
+.wish-panel>nav.wish-actions:not([hidden]){display:grid;grid-template-columns:1fr 1fr;margin:14px clamp(14px,5vw,25px) 0;border-bottom:1px solid var(--rule);padding-bottom:8px}
+.wish-panel>nav.wish-actions[hidden]{display:none}
 .wish-confirm{background:var(--rose);padding:14px;border-radius:16px}
 .wish-confirm p{width:100%}
 .wish-bar .primary{margin-inline-start:auto}

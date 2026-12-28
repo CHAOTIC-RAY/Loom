@@ -63,7 +63,10 @@ export function mountPartnerToday({node,add,button,quiz,moodCard,actions,portrai
   add(node('div'),node('p','THIS WEEK','eyebrow'),calendarTitle,calendarCaption),calendarAction),weekGrid,weekLegend);
  let calendarSignature='';
  function paintCalendar(data){
-  calendarCard.hidden=data.privateView;
+  calendarCard.hidden=data.privateView&&!data.localCalendar;
+  sameText(calendarTitle,data.localCalendar?'Saved calendar':'Shared calendar');
+  weekGrid.setAttribute('aria-label',calendarTitle.textContent+' this week');
+  weekLegend.setAttribute('aria-label',calendarTitle.textContent+' key');
   const week=data.calendar;
   calendarAction.hidden=!week;
   if(!week)calendarCaption.textContent=data.connection==='Offline'?'Reconnect to see your shared week.':data.connection==='Sync paused'?'Refresh your connection to see your shared week.':'Waiting for shared updates.';
@@ -125,24 +128,25 @@ export function mountPartnerToday({node,add,button,quiz,moodCard,actions,portrai
   sameText(context,data.eyebrow||'A note from Ember');
   sameText(tip,data.copy);
   sameText(sync,data.connection);
-  sync.setAttribute('aria-label',data.connection+(data.connection==='Preview'?'':data.connection==='Link ended'?' · open Settings':' · shared connection'));
+  sync.setAttribute('aria-label',data.connection+(data.connection==='Preview'?'':data.privateView?' · open Settings':' · shared connection'));
   sync.disabled=data.connection==='Preview';
   sync.dataset.status=data.connection;
   paintCalendar(data);
   sameText(mine,data.myEnergy||data.ownEnergyHint||'Not logged');
   sameText(theirs,data.theirEnergy||'Not shared');
   other.hidden=data.privateView;
-  edit.hidden=data.connection==='Link ended';
+  edit.hidden=false;
   sameText(edit,data.myEnergy?'Edit mine':'Log mine');
   edit.setAttribute('aria-label',data.myEnergy?'Edit my energy':'Log my energy');
-  quiz.hidden=data.privateView||data.connection==='Checking';
+  quiz.hidden=data.privateView&&!data.localQuiz||data.connection==='Checking';
   together.querySelector('.ember-private-together').hidden=!quiz.hidden;
   sameText(togetherText,data.privateView?'You can still write privately or use your personal tools.':'Your daily question will be here when the connection is ready.');
-  extra.hidden=plan.hidden=memory.hidden=!data.canShare;
+  extra.hidden=plan.hidden=!data.canShare&&!data.localCalendar;memory.hidden=!data.canShare;
   sameText(dateTitle,data.upcoming?.title||'Coming up');
   sameText(dateCopy,data.upcoming?pretty(data.upcoming.day,{weekday:'short',month:'short',day:'numeric'})+(data.upcoming.time?' · '+data.upcoming.time:''):'Make a little time for each other.');
   sameText(dateAction,data.upcoming?'Open invitation':'Plan a date');
-  dateAction.disabled=!data.canShare;
+  dateAction.disabled=!data.canShare&&!data.localCalendar;
+  if(data.localCalendar){sameText(dateCopy,'View saved plans or add a private date.');sameText(dateAction,'Open dates')}
   sameText(received,data.memory?(data.memory.kind==='clip'?'Latest clip from your partner':'Latest photo from your partner'):'A place for the little things you share.');
   sameText(memoryAction,data.memory?'Open latest':'Open Memories');
   memoryAction.disabled=!data.canShare;

@@ -1,12 +1,13 @@
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
-import {wishCategories} from './loom-wishlist-model.js';
+import {wishCategories,privateWishlist} from './loom-wishlist-model.js';
 import {floralIcon} from './floral-icons.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const btn=(text,onclick,cls='quiet')=>Object.assign(el('button',text,cls),{type:'button',onclick});
 let active;
 export function wishlistBack(){if(!active)return false;active();return true}
-export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
+export function showWishlist({role,client:shared,onConnect,onPlan,previousWishes}){
  if(active)return;
+ let personal=false,client=shared;
  const host=el('dialog','','wish-dialog'),panel=el('section','','wish-panel');
  const trigger=document.activeElement;
  const heading=el('h1','Our wishlist');heading.id='wishlist-heading';
@@ -14,8 +15,13 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
  const close=btn('',back,'wish-close');close.setAttribute('aria-label','Close wishlist');close.append(floralIcon('close'));
  const hero=el('header','','wish-hero'),status=el('p','','wish-status'),content=el('div','','wish-content');
  const privacy=el('p',client.connected()?'Shared with your partner':'Connect to start a list together','wish-privacy');
- hero.append(el('p','FOR THE TWO OF US','eyebrow'),heading,privacy,close);
- status.setAttribute('role','status');panel.append(hero,status,content);host.append(panel);
+ const label=el('p','FOR THE TWO OF US','eyebrow');
+ hero.append(label,heading,privacy,close);
+ const modes=el('nav','','wish-actions');
+ modes.setAttribute('aria-label','Choose a wishlist');
+ const together=btn('Shared',()=>select(false),'wish-tab'),mine=btn('Only me',()=>select(true),'wish-tab');
+ modes.append(together,mine);
+ status.setAttribute('role','status');panel.append(hero,modes,status,content);host.append(panel);
  document.body.append(host);
  let items=[],category='',query='',filter='Open',busy=false,editing=false,dirty=false,loaded=false,reading=false,sync,revision=0;
  const token=crypto.randomUUID();
@@ -37,20 +43,35 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
  }
  function report(message){
   status.textContent=message;
-  if(!editing&&!busy&&client.connected())status.append(btn('Refresh',()=>read().catch(()=>{}),'wish-retry'));
+  if(!personal&&!editing&&!busy&&shared.connected())status.append(btn('Refresh',()=>read().catch(()=>{}),'wish-retry'));
+ }
+ let local=false;
+ async function showSaved(){
+  const current=revision;
+  const rows=await previousWishes?.(true);
+  if(current!==revision||!host.isConnected||editing||!rows?.length)return;
+  local=true;items=rows;
+  if(items.every(row=>row.done))filter='Done';
+  privacy.textContent='Saved on this device · Read only';
+  draw();
  }
  async function read(){
-  if(busy||reading||editing)return;
-  reading=true;const current=revision;
+  if(personal||busy||reading===revision||editing)return;
+  const current=reading=revision;
   try{
    const next=await client.read();
    if(!host.isConnected||current!==revision||editing)return;
    if(!client.connected()){leave();return}
-   const changed=!loaded||JSON.stringify(items)!==JSON.stringify(next);
+   const changed=local||!loaded||JSON.stringify(items)!==JSON.stringify(next);
+   local=false;privacy.textContent='Shared with your partner';
    loaded=true;items=next;status.textContent='';
    if(changed)draw();
-  }catch(e){if(current===revision&&!editing&&host.isConnected){if(e.code==='expired'||!client.connected())content.replaceChildren();report(e.message)}throw e}
-  finally{reading=false}
+  }catch(e){if(current===revision&&!editing&&host.isConnected){
+    if(e.code==='expired'||!client.connected()){content.replaceChildren();loaded=false}
+    if(!loaded)await showSaved().catch(()=>{});
+    if(current===revision)report(e.message)
+   }throw e}
+  finally{if(reading===current)reading=false}
  }
  async function change(run,message,target){
   if(busy)return;
@@ -61,7 +82,7 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
   finally{busy=false;content.inert=false;sync?.wake()}
  }
  function editor(item){
-  editing=true;dirty=false;revision++;status.textContent='';
+  editing=true;dirty=false;revision++;status.textContent='';modes.hidden=true;
   const form=el('form','','wish-form');
   form.append(el('h2',item?'Edit your wish':'What would you love?'));
   function field(title,key,example,max,type='text'){
@@ -84,9 +105,9 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
   }
   const note=field('Note (optional)','note','What would make it special?',500,'textarea');
   const link=field('Link (optional)','link','https://…',1000,'url');
-  const actions=el('div','','wish-actions'),save=el('button',item?'Save changes':'Share wish','primary');
+  const actions=el('div','','wish-actions'),save=el('button',item?'Save changes':personal?'Save privately':'Share wish','primary');
   actions.append(btn('Cancel',back),save);
-  form.append(el('p','Your partner can see this once you save it. Either of you can mark it done.','muted'),actions);
+  form.append(el('p',personal?'Only on this device. Linking won’t share this wish.':'Your partner can see this once you save it. Either of you can mark it done.','muted'),actions);
   form.oninput=()=>{dirty=true;status.textContent=''};
   form.onsubmit=e=>{
    e.preventDefault();const draft={category:group.value,title:title.value.trim(),note:note.value.trim(),link:link.value.trim()};
@@ -95,12 +116,12 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
     try{const url=new URL(draft.link);if(url.protocol!=='https:'||url.username||url.password)throw Error()}
     catch{link.focus();report('Use a public HTTPS link without sign-in details.');return}
    }
-   change(()=>item?client.edit(item,draft):client.add(draft),item?'Wish updated.':'Shared with your partner.',item?filter:'Open');
+   change(()=>item?client.edit(item,draft):client.add(draft),item?'Wish updated.':personal?'Saved privately.':'Shared with your partner.',item?filter:'Open');
   };
   if(item){
    const remove=btn('Delete wish',()=>{
     const warning=el('div','','wish-confirm');
-    warning.append(el('p','Remove this wish for both of you?'),btn('Keep',()=>warning.replaceWith(remove)),btn('Delete',()=>change(()=>client.remove(item),'Wish deleted.'),'danger'));
+    warning.append(el('p',personal?'Delete this private wish?':'Remove this wish for both of you?'),btn('Keep',()=>warning.replaceWith(remove)),btn('Delete',()=>change(()=>client.remove(item),'Wish deleted.'),'danger'));
     remove.replaceWith(warning);warning.querySelector('button').focus();
    },'wish-delete');form.append(remove);
   }
@@ -108,12 +129,13 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
  }
  function draw(){
   dirty=false;editing=false;status.textContent='';content.replaceChildren();sync?.wake();
+  modes.hidden=!shared.connected();
   const bar=el('div','','wish-bar'),add=btn('+ Add wish',()=>editor(null),'primary');
   for(const tab of ['Open','Done']){
    const b=btn(tab+' '+items.filter(item=>item.done===(tab==='Done')).length,()=>{filter=tab;query='';category='';draw();content.querySelector('[aria-pressed=true]').focus({preventScroll:true})},'wish-tab');
    b.setAttribute('aria-pressed',String(tab===filter));bar.append(b);
   }
-  bar.append(add);content.append(bar);
+  if(!local)bar.append(add);content.append(bar);
   const list=el('ul','','wish-list');
   const visible=items.filter(i=>i.done===(filter==='Done'));
   const find=Object.assign(el('input'),{type:'search',placeholder:'Find a wish',value:query,autocomplete:'off',maxLength:100});
@@ -149,39 +171,58 @@ export function showWishlist({role,client,onConnect,onPlan,previousWishes}){
      copy.append(a);
     }
    }
-   if(onPlan&&!item.done&&['Date','Place','Food','Travel'].includes(item.category)){
+   if(!personal&&!local&&onPlan&&!item.done&&['Date','Place','Food','Travel'].includes(item.category)){
     copy.append(btn('Plan a date →',()=>leave(()=>onPlan({title:Array.from(item.title).slice(0,80).join('')})),'wish-plan'));
    }
-   row.append(toggle,copy);
-   if(mine){const edit=btn('Edit',()=>editor(item),'wish-edit');edit.setAttribute('aria-label','Edit '+item.title);row.append(edit)}
+   row.append(local?el('span',item.done?'✓':'•','wish-check'):toggle,copy);
+   if(!local&&mine){const edit=btn('Edit',()=>editor(item),'wish-edit');edit.setAttribute('aria-label','Edit '+item.title);row.append(edit)}
    list.append(row);
   }
   apply();if(list.children.length)content.append(list);
+  else if(local)content.append(el('p','No saved wishes in this tab.','muted'));
+  else if(personal)content.append(el('h2',filter==='Open'?'What would you love?':'No completed wishes yet.','wish-empty'),el('p',filter==='Open'?'Keep a gift idea, a place to visit or a little goal just for you.':'Mark a private wish done to see it here.','muted'));
   else content.append(el('h2',filter==='Open'?'What should we do together?':'A place for wishes you’ve made happen.','wish-empty'),el('p',filter==='Open'?'Add a date idea, a place to visit or a little gift.':'Mark an open wish done to see it here.','muted'));
-  if(previousWishes){
+  if(local){
+   if(!client.connected()&&onConnect)content.append(btn('Partner settings',()=>leave(onConnect),'quiet'));
+   return;
+  }
+  if(previousWishes&&(!personal||!shared.connected())){
    const archive=el('details','','wish-archive');
-   archive.append(el('summary','Before reconnecting'),el('p','Saved on this device. Only you can see this copy.','muted'));
-   previousWishes().then(rows=>{
-    if(!bar.isConnected||!rows.length||!client.connected())return;
+   archive.append(el('summary',personal?'Saved shared wishes':'Before reconnecting'),el('p','Saved on this device · Read only','muted'));
+   previousWishes(personal).then(rows=>{
+    if(!bar.isConnected||!rows.length)return;
     for(const row of rows){
      const card=el('div','','wish-copy');
      card.append(el('span',row.done?'Done':'Open','eyebrow'),el('h2',row.title));
      if(row.note)card.append(el('p',row.note));
+     if(row.link)card.append(el('p',row.link,'muted'));
      archive.append(card);
     }
     content.append(archive);
    }).catch(()=>{});
   }
-  content.append(el('p','After expiry, reconnect with the same partner to see saved wishes on this device. Disconnecting clears the saved copy.','muted wish-retention'));
+  if(!personal)content.append(el('p','If your link ends, you can still read saved wishes on this device.','muted wish-retention'));
+  else if(!shared.connected()&&onConnect)content.append(btn('Review partner connection',()=>leave(onConnect),'quiet'));
  }
  active=back;host.oncancel=e=>{e.preventDefault();back()};
  host.showModal();enter();window.addEventListener('popstate',pop);
- if(!client.connected()){
-  content.append(el('h2','Start a list together'),el('p','Save date ideas, little gifts and places to visit. Both of you can add wishes and check them off.','muted'),
-   el('p','Review what linking shares before connecting. Your private notebook stays separate.','muted'),btn('Review partner connection',()=>leave(onConnect),'primary'));
- }else{
+ function select(onlyMe){
+  if(editing||busy)return;
+  sync?.stop();sync=null;revision++;personal=onlyMe||!shared.connected();
+  loaded=false;local=false;items=[];category=query='';filter='Open';content.replaceChildren();
+  modes.hidden=!shared.connected();
+  together.setAttribute('aria-pressed',String(!personal));mine.setAttribute('aria-pressed',String(personal));
+  label.textContent=personal?'JUST FOR YOU':'FOR THE TWO OF US';
+  heading.textContent=personal?'My wishlist':'Our wishlist';
+  privacy.textContent=personal?'Private · Only on this device':'Shared with your partner';
+  if(personal){
+   try{client=privateWishlist(role);items=client.read();draw()}catch(error){report(error.message)}
+   return;
+  }
+  client=shared;
   status.textContent='Opening your wishes…';
-  sync=startPartnerForegroundSync(read,{canRun:()=>host.isConnected&&!editing&&!busy,minMs:15000});
-  if(navigator.onLine===false)report('Connect to the internet to see shared wishes.');
+  sync=startPartnerForegroundSync(read,{canRun:()=>!personal&&host.isConnected&&!editing&&!busy,minMs:15000});
+  if(navigator.onLine===false)showSaved().catch(()=>{}).finally(()=>{if(!personal)report('Offline. Connect to refresh your wishes.')});
  }
+ select(!shared.connected());
 }

@@ -1,9 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createNightSceneShuffle} from '../app/loom-night-visual-link.js';
+import {bindNightScene,createNightSceneShuffle} from '../app/loom-night-visual-link.js';
 import {nightSceneIds,firstNightScene,frameNightScene,mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
 const state=(levels,playing=true)=>({playing,selected:new Set(Object.keys(levels)),levels:new Map(Object.entries(levels))});
+
+test('sleep dimming stops scene work without changing audio, waking restores automatic rotation',t=>{
+ const frames=new Map(),doc=Object.assign(new EventTarget(),{documentElement:{dataset:{}}});
+ let id=0,view,positionMs=0;
+ for(const [key,value] of Object.entries({
+  document:doc,matchMedia:()=>new EventTarget(),
+  requestAnimationFrame:fn=>{frames.set(++id,fn);return id},cancelAnimationFrame:key=>frames.delete(key)
+ })){
+  const previous=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{configurable:true,value});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,key,previous);else delete globalThis[key]});
+ }
+ const link=bindNightScene({root:{dataset:{}},update:next=>{view=next},destroy(){}},{
+  timelines:{},readTimeline:()=>({positionMs,sampledAt:Date.now(),receivedAt:Date.now()})
+ });
+ const mix=state({window:65});
+ const tick=time=>{const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn(time))};
+ link.update(mix);
+ tick(100);
+ assert.equal(view.sceneOverride,'cabin');
+ assert.equal(link.nextWallpaper,undefined);
+ link.setDimmed(true);
+ assert.equal(frames.size,0);
+ assert.equal(view.playing,false);
+ assert.equal(mix.playing,true);
+ positionMs=70000;link.setDimmed(false);tick(200);
+ assert.equal(view.playing,true);
+ assert.notEqual(view.sceneOverride,'cabin');
+ link.destroy();
+ assert.equal(frames.size,0);
+});
 
 test('pixel art follows strongest track, ignores muted layers, and resists slider jitter',()=>{
  assert.equal(pickNightScene(state({window:65,pad:41})),'cabin');

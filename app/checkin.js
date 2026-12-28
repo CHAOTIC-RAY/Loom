@@ -1,3 +1,4 @@
+import {decorateTypewriter} from './loom-typewriter.js';
 import {periodFlow,dischargeForm} from './loom-cycle-fields.js';
 import {energyWords,listedMood,moodLabel} from './loom-moods.js';
 import {createMoodPicker} from './loom-mood-picker.js';
@@ -215,8 +216,8 @@ export function launchCheckin(date,H,startTopic){
   }
   const form=node('form',null,'talk-form journal-composer');
   const hasHiddenNote=Boolean(current.notes&&!journalEditing&&journalDraft===null);
- const notes=Object.assign(node('textarea'),{name:'notes',id:'journal-note',autocomplete:'off',spellcheck:false,value:journalDraft??(hasHiddenNote?'':current.notes||''),rows:4,maxLength:1800,placeholder:'Write a few words in your own voice…'});
-  const privacy=node('p','Only saved on this device when you choose Save journal entry.','talk-hint');privacy.id='journal-note-help';
+ const notes=Object.assign(node('textarea'),{name:'notes',id:'journal-note',autocomplete:'off',spellcheck:false,value:journalDraft??(hasHiddenNote?'':current.notes||''),rows:4,maxLength:1800,placeholder:'Start anywhere…'});
+  const privacy=node('p','Private · Saved when you tap Save journal entry.','talk-hint');privacy.id='journal-note-help';
   notes.setAttribute('aria-describedby',privacy.id);notes.setAttribute('autocorrect','off');
   const saveNote=Object.assign(node('button','Save journal entry','primary'),{type:'submit'});
   form.onsubmit=e=>{
@@ -226,11 +227,23 @@ export function launchCheckin(date,H,startTopic){
   };
   add(form,label('Your private note',notes),privacy,saveNote);
   if(hasHiddenNote)answers.append(node('p','A private note is already saved for this day.','talk-hint'),button('Edit note',()=>journalComposer(undefined,true)));
-  else add(answers,promptRow,form);
+  else {
+   add(answers,form);
+   decorateTypewriter(notes);
+   scene.classList.add('writing-page');
+   const more=add(node('details'),node('summary','Writing prompts'),promptRow);
+   const cue=node('p','','talk-hint');cue.setAttribute('aria-live','polite');
+   promptRow.addEventListener('click',()=>{cue.textContent=question.textContent===opening?'':question.textContent;more.open=false});
+   form.prepend(cue);footer.append(more);
+  }
   const moodButton=button(current.mood?'Edit mood':'Add a mood',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo(current.mood?'Edit mood':'Add a mood');ask('mood')});
-  footer.append(button('Write with Pia',e=>openGuidedJournal(e.currentTarget,()=>journalComposer(),()=>journalComposer(undefined,true)),'journal-guided-link'),moodButton);
-  if(canLogDesire())footer.append(button(current.desire?'Edit sex drive':'Log sex drive',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo('Sex drive');ask('desire')}));
-  if(Object.keys(current).length)footer.append(button('Remove entry',()=>{
+  footer.append(button('Write with Pia',e=>{
+   if(!hasHiddenNote)journalDraft=notes.value;
+   openGuidedJournal(e.currentTarget,()=>journalComposer(),()=>journalComposer(undefined,true))
+  },'journal-guided-link'));
+  const extras=add(node('details'),node('summary','More options'),moodButton);footer.append(extras);
+  if(canLogDesire())extras.append(button(current.desire?'Edit sex drive':'Log sex drive',()=>{if(!hasHiddenNote)journalDraft=notes.value;echo('Sex drive');ask('desire')}));
+  if(Object.keys(current).length)extras.append(button('Remove entry',()=>{
    if(pending)return;
    confirmSheet('Remove this journal entry?','This removes the note and check-in details for this day. A shared mood for today is removed too. Period dates and pill records stay.',
     async()=>{
@@ -247,7 +260,7 @@ export function launchCheckin(date,H,startTopic){
    if(!scene.isConnected||revision!==screenRevision)return;
    display('Let’s write together.','notes');
    revision=screenRevision;
-   scene.classList.add('is-guided-journal');
+   scene.classList.remove('writing-page');scene.classList.add('is-guided-journal');
    const mount=node('div',null,'checkin-guided-journal');
    answers.append(mount);
    const onSave=async({note})=>{
@@ -591,7 +604,7 @@ export function launchCheckin(date,H,startTopic){
   ask(next.key,0,next.values,next.draft);
  }
  function display(prompt,key='home'){
-  lastLookupTopic='';pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
+  lastLookupTopic='';pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal','writing-page');
   meta.textContent=key.startsWith('date-plan')?'Date planning · Review before saving':M.pretty(date,{weekday:'short',day:'numeric',month:'long'});
   scene.dataset.topic=key;from.textContent=key==='talk'?'Pia · On device':'Pia';
   localPending='';replyChips.classList.remove('is-expanded');replyChips.scrollLeft=0;

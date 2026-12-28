@@ -8,6 +8,7 @@ import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {createConnectedMomentsStore} from './loom-connected-moments.js';
 import {wishlistBack} from './loom-wishlist.js';
 import {journalBrowser} from './journal-browser.js';
+import {journalHome,journalRow} from './loom-companion-journal.js';
 import {applyPetalCosmetics,clearPetalRewards,syncPetalStoreRewards} from './loom-petal-store.js';
 import {mountPetals,mountPetalsShortcut,petalsAllowed} from './loom-petals.js';
 import {dailyQuietGame,clearDailyGames,recordDailyGameResult,getDailyGameInsights} from './loom-daily-games-model.js';
@@ -38,7 +39,7 @@ import {mountPetalMeditation} from './loom-meditation.js';
 import {clearGuidedJournalDrafts} from './guided-journal-drafts.js';
 import {automaticCloudBackup,cloudBackupSupported,createCloudBackupSettings,prepareGoogleAiAccount,stopAutomaticJournalBackups} from './loom-cloud-backup.js';
 import {createPartnerBackupPanel,createPartnerBackupSettings} from './partner-backup-settings.js';
-import {openSharedWishlist,dailyBookCard,mountDailyBookPage,mountRoleMoodCard,moodShareScope,queueRoleMood,isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,ownerEnergyInsights,linkedDailyQuiz,linkedPigmentGame,linkedStreakPets,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
+import {openSharedWishlist,dailyBookCard,mountDailyBookPage,mountRoleMoodCard,moodShareScope,queueRoleMood,isPartnerView,mountPartnerSettings,mountPartnerView,syncPartnerSharing,ownerPartnerDates,ownerPartnerMemoryPair,ownerMemoryHistorySlot,ownerEnergyInsights,linkedDailyQuiz,linkedPigmentGame,linkedStreakPets,createPartnerJoinForm,mountWalkthroughPartnerShare} from './loom-partner.js';
 import {clearLoomConversationHistory,mountConversationHistory,recordLoomConversation} from './loom-desktop-chat.js';
 import {configureApprovedAi,configurePersonalAi,restoreApprovedAi,signOutSharedAi,aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,setGuideDraftsEnabled,casualGreetingDeck,setCasualConsent,topicFollowupsSupported,topicFollowupsEnabled,setFollowupsEnabled,followupDisclosure,webFollowupStatus} from './loom-casual-client.js';
 import {animateLoomChat,mountLoomChat} from './loom-chat.js';
@@ -143,15 +144,8 @@ window.addEventListener('popstate',()=>{
  if(route==='NightSounds'&&window.history.state?.loomNight!==activeNightRoute)returnFromNightSounds();
 });
 function nightSoundPage(goBack,to){
- const back=backArrow(button,goBack,'Back to '+to,'loom-night-page-back');
- const label=node('p','LOOM TOOLS','eyebrow');
- const heading=node('h1','Night Sounds');heading.id='loom-night-page-title';
  const scene=mountNightScene({node});
- const {root,stop,controls,nextWallpaper}=mountNightSounds({...toolPrivacy(),node,add,button,primary,scene,floatingControls:true});
- const header=add(node('header',null,'loom-night-page-head'),back,add(node('div'),label,heading),button('Next scene',nextWallpaper,'next-wallpaper'));
- const playback=add(node('div',null,'loom-night-player-float'),controls);
- const screen=add(node('section',null,'loom-night-page'),header,root,playback);
- screen.setAttribute('aria-labelledby',heading.id);return {root:screen,stop};
+ return mountNightSounds({...toolPrivacy(),node,add,button,primary,scene,goBack,to});
 }
 function showNightSounds(){const view=nightSoundPage(backFromNightSounds,nightReturn);disposeTools=view.stop;main.append(view.root);}
 let toolOpenSequence=0;
@@ -348,7 +342,11 @@ function queuePartnerDateMarkers(){
 }
 let partnerDateBack=()=>false;
 let memoryRuntime=null, memoryBack=()=>false, memoryWidgetOpen=()=>{}, launchMemoryDestination=null;
-function ownerMemoryRuntime(){return memoryRuntime ||= makePartnerMemoryRuntime({role:'owner',getPair:()=>!data||data.settings.demo||stopPartnerPreview?null:ownerPartnerMemoryPair()})}
+function ownerMemoryRuntime(){
+ const allowed=()=>data&&!data.settings.demo&&!stopPartnerPreview;
+ return memoryRuntime ||= makePartnerMemoryRuntime({role:'owner',getPair:()=>allowed()?ownerPartnerMemoryPair():null,
+  getHistorySlot:()=>allowed()?ownerMemoryHistorySlot():null});
+}
 function showPartnerMemories(){
  const view=mountPartnerMemories({runtime:ownerMemoryRuntime(),destination:launchMemoryDestination,onBack:()=>page('Tools'),onConnect:()=>page('Partner')});
  launchMemoryDestination=null;memoryBack=view.handleBack;memoryWidgetOpen=view.openFromWidget;disposeTools=view.stop;main.append(view.root);
@@ -1136,7 +1134,7 @@ function showSettings(){
  toggle=(name,key,msg)=>{const b=button(name,async()=>{const value=!data.settings[key];if(await save(x=>x.settings[key]=value,msg)){main.querySelector('[data-setting='+key+']')?.focus({preventScroll:true});if(key==='autoCheck')checkUpdates()}});b.dataset.setting=key;b.setAttribute('aria-pressed',String(Boolean(data.settings[key])));return b};
  const settings=mountLoomSettings({node,add,button,onBack:()=>page('Tools')});
  const {details,appendGroup,groups:{preferences:prefs,privacy:privateData,device,about}}=settings;
- const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{const petRelay=linkedStreakPets('owner',data?.settings);const petRelayCleanup=petRelay?.enabled()?petRelay.clear().then(()=>true).catch(()=>false):Promise.resolve(true);await stopAutomaticJournalBackups();data=await erase();clearHistory('owner');localStorage.removeItem(expiredKey);clearWater('owner');try{localStorage.removeItem('loom-night-presets-v1')}catch{};clearBackground('owner');localStorage.removeItem('loom-shared-book-v1:owner');const petRelayCleared=await petRelayCleanup,petsCleared=clearLocalPetCollection('owner')&&petRelayCleared;const homeCleared=clearLocalHome('owner');memoryRuntime?.sync.clearWidget();const memoriesCleared=await Promise.all([createPartnerMemoryStore().clear(),createConnectedMomentsStore().clear()]).then(()=>true).catch(()=>false);try{writeQuizDraft(localStorage,{role:'owner',scope:'device-main'},{});}catch{}const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=[clearGameHistory(),clearPigmentGame(),clearDailyGames()].every(Boolean),privateDatesCleared=clearPrivateDates(localStorage);partnerDateDays=partnerDateCalendar([]);clearPetalRewards();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();window.LoomAndroid.setDailyInsightReminder?.('');clearLogReminderSettings('owner');reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared&&memoriesCleared&&privateDatesCleared&&petsCleared&&homeCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
+ const eraseJournal=()=>confirmSheet('Delete all Loom records?','This cannot be undone on this device. Export your data first if you want a copy.',async()=>{try{const petRelay=linkedStreakPets('owner',data?.settings);const petRelayCleanup=petRelay?.enabled()?petRelay.clear().then(()=>true).catch(()=>false):Promise.resolve(true);await stopAutomaticJournalBackups();data=await erase();clearHistory('owner');localStorage.removeItem('loom-private-wishes-v1:owner');localStorage.removeItem(expiredKey);clearWater('owner');try{localStorage.removeItem('loom-night-presets-v1')}catch{};clearBackground('owner');localStorage.removeItem('loom-shared-book-v1:owner');const petRelayCleared=await petRelayCleanup,petsCleared=clearLocalPetCollection('owner')&&petRelayCleared;const homeCleared=clearLocalHome('owner');memoryRuntime?.sync.clearWidget();const memoriesCleared=await Promise.all([createPartnerMemoryStore().clear(),createConnectedMomentsStore().clear()]).then(()=>true).catch(()=>false);try{writeQuizDraft(localStorage,{role:'owner',scope:'device-main'},{});}catch{}const guideHistoryCleared=clearGuideReading(),gameHistoryCleared=[clearGameHistory(),clearPigmentGame(),clearDailyGames()].every(Boolean),privateDatesCleared=clearPrivateDates(localStorage);partnerDateDays=partnerDateCalendar([]);clearPetalRewards();const chatHistoryCleared=clearLoomConversationHistory();const draftsCleared=await clearGuidedJournalDrafts().then(()=>true).catch(()=>false);setCasualConsent(false);setFollowupsEnabled(false);setGuideDraftsEnabled(false);minimizedChat=null;if(onNative()){window.LoomAndroid.cancel();window.LoomAndroid.setDailyInsightReminder?.('');clearLogReminderSettings('owner');reconcileReminder();checkUpdates()}selected=today();page('Today');toast(guideHistoryCleared&&gameHistoryCleared&&chatHistoryCleared&&draftsCleared&&memoriesCleared&&privateDatesCleared&&petsCleared&&homeCleared?'Local data deleted':'Journal cleared. Some local drafts or history could not be cleared.')}catch(e){toast(e.message)}});
  main.append(settings.root);
  const {checkinStyle,completed}=M.normalizeProfile(data.settings.profile);
  const redo=primary(completed?'Redo questionnaire':'Complete questionnaire',()=>personalize(true));redo.id='redo-setup-questionnaire';
@@ -1507,17 +1505,19 @@ function showInsightsDashboard(sec){
   openChat:({anchor,focusSearch})=>enterLoomChat('guide',{anchor,focusSearch,resume:true})});
 }
 function journal(){
- const now=today(),formatDate={weekday:'long',month:'long',day:'numeric'};
- const header=title('YOUR PRIVATE RECORDS','Journal','');header.classList.add('journal-title');
- const todayStamp=Object.assign(node('time',M.pretty(now,formatDate)),{dateTime:now});
- const manual=primary(data.entries[now]?.notes?'Edit today’s note':'Write on my own',event=>{
+ const now=today();
+ const manual=primary(data.entries[now]?.notes?'Edit today’s page':'New page',event=>{
   event.currentTarget.focus({preventScroll:true});checkin(now,'journal-manual');
  });manual.id='journal-manual';
- const frontActions=add(node('div',null,'toolbar'),manual);
- const front=add(node('section',null,'journal-front'),add(node('div',null,'journal-front-copy'),node('p','TODAY','eyebrow'),todayStamp,node('p',data.entries[now]?'You have a check-in for today.':['What helped you feel like yourself today?','What would you like to leave here?','What felt different today?','What made today easier?'][+now.slice(-2)%4],'muted'),frontActions),floralIcon('journal','journal-front-art'));
+ manual.classList.toggle('editing',Boolean(data.entries[now]?.notes));
  const filters=node('div',null,'chips journal-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Filter journal');
  for(const t of ['All','Check-ins','Periods','Pills','Discharge']){
-  const b=button(t,()=>{journalFilter=t;render();main.querySelector('.journal-filters [aria-pressed=true]')?.focus()},'chip');
+  const b=button(t,()=>{
+   journalFilter=t;render();
+   main.querySelector('.journal-home-controls').hidden=false;
+   main.querySelector('.journal-search-button').setAttribute('aria-expanded','true');
+   main.querySelector('.journal-filters [aria-pressed=true]')?.focus();
+  },'chip');
   b.setAttribute('aria-pressed',String(journalFilter===t));filters.append(b);
  }
  const entries=new Map();
@@ -1545,20 +1545,18 @@ function journal(){
  }
  const list=node('div',null,'journal-feed');
  for(const day of Array.from(entries.keys()).sort((a,b)=>b.localeCompare(a))){
-  const date=Object.assign(node('time',M.pretty(day,{...formatDate,year:'numeric'})),{dateTime:day});
-  const dateHeading=add(node('h2',null,'journal-date-heading'),date,day===now&&node('span','Today','journal-current'));
-  list.append(add(node('section',null,'journal-day'),dateHeading,...entries.get(day)));
+  const body=entries.get(day),titles=body.map(item=>item.querySelector('h3').textContent);
+  const titleText=data.settings.discreet?'Private page':titles[0];
+  const summary=data.settings.discreet?[]:[...titles.slice(1),...Array.from(body[0].querySelectorAll('.journal-metrics li'),item=>item.textContent)];
+  const subtitle=summary.join(' · ')||M.pretty(day,{weekday:'long',year:'numeric',month:'short',day:'numeric'});
+  list.append(journalRow({el:node,add,day,title:titleText,subtitle,body}));
  }
  if(!entries.size){
-  const showAll=journalFilter==='All'||journalFilter==='Check-ins';
-  const emptyArt=Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:88,height:88});
-  list.append(add(node('section',null,'journal-empty'),emptyArt,node('h2',showAll?'A fresh page':'Nothing recorded here yet.'),node('p',showAll?'Tap Pia to start a private journal entry. A sentence is enough.':'Records will appear here once you save them.','muted')));
+  list.append(node('p',journalFilter==='All'?'Your private pages will appear here.':'No entries in this category.','muted journal-empty'));
  }
- const dock=button('',event=>{event.currentTarget.focus({preventScroll:true});checkin(now,'journal-guided')},'loom-dock journal-dock');dock.id='journal-dock';dock.setAttribute('aria-label','Write with Pia');dock.setAttribute('aria-haspopup','dialog');
- add(dock,Object.assign(node('img'),{src:resolveMascotAppearance(data,selected).src,alt:'',width:64,height:64}),node('span','Write with Pia','journal-dock-label'));
- const books=node('div',null,'journal-books');
- if(petalsAllowed(data.settings))books.append(dailyBookCard('owner',openDailyBook),dailyBookCard('owner',openDailyBook,true));
- add(main,header,front,books,filters,entries.size&&journalBrowser({node,add,button,list,now,filters}),list,dock);
+ const controls=add(node('section',null,'journal-home-controls'),filters,journalBrowser({node,add,button,list,now,filters}));
+ main.append(journalHome({el:node,add,btn:button,portrait:resolveMascotAppearance(data,now).src,
+  openBook:petalsAllowed(data.settings)?openDailyBook:null,controls,feed:list,start:manual,expanded:journalFilter!=='All'}));
 }
 function render(){if(!data||stopPartnerPreview)return;reconcileHomeWidget('owner',!data.settings.demo&&!data.settings.discreet);if(route==='Today'&&main.querySelector('.loom-couples-quiz[open]'))return;if(route==='PartnerMemories'&&main.querySelector('.loom-memory'))return;syncPartnerSharing(data);applyTheme();applyPetalCosmetics(data.settings);if((route==='DailyBook'&&main.querySelector('.daily-book-page'))||(route==='Appearance'&&main.querySelector('.scenery-editor'))||(route==='HomePets'&&main.querySelector('.loom-home-pets'))||(route==='Welcome'&&main.querySelector('.loom-welcome-tour'))||(route==='Setup'&&main.querySelector('.loom-profile-setup'))||(route==='GuideReader'&&main.querySelector('.loom-guide-reader'))||(route==='Ask'&&main.querySelector('.loom-chat')?.dataset.session===String(chatState?.token))||(route==='Checkin'&&main.querySelector('.checkin-page')))return;disposeSticker();disposeMascot();disposeTools();disposeSticker=disposeMascot=disposeTools=()=>{};document.documentElement.dir=data.settings.rtl?'rtl':'ltr';document.documentElement.dataset.reduced=String(data.settings.reduced);tabs.hidden=['Welcome','Setup','GuideReader','Checkin','NightSounds','HomePets','Appearance','DailyBook'].includes(route)||(route==='Ask'&&!isLoomChatPanel());tabs.inert=isLoomChatPanel();if(!tabs.hidden)renderNav();stopPartnerSettings?.();stopPartnerSettings=null;main.replaceChildren();main.dataset.page=route;if(route==='Ask')main.dataset.loomChatLayout=isLoomChatPanel()?'panel':'page';else delete main.dataset.loomChatLayout;if(route!=='Checkin')delete main.dataset.checkinLayout;if(route==='Partner'){stopPartnerSettings=mountPartnerSettings(main,{goBack:()=>page('Settings'),getData:()=>data,onPreview:openPartnerPreview});if(!data.settings.demo&&(!onNative()||typeof globalThis.LoomBackupNative?.postMessage==='function')) main.querySelector('.loom-partner-view')?.append(createPartnerBackupSettings('publisher'),createPartnerBackupSettings('reader'));return;}if(route==='Welcome'){showWelcomeTour();return;}if(route==='Setup'){showSetup();return;}if(route==='GuideReader'){showGuideReader();return;}if(route==='NightSounds'){showNightSounds();return;}if(route==='HomePets'){showLoomHome();return;}if(route==='DailyBook'){showDailyBook();return;}if(route==='Appearance'){main.append(mountAppearanceStudio({node,add,button,onBack:()=>page('Settings')},'owner'));return;}if(route==='Ask'){const chatContext={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};showLoomChat(chatContext);return;}if(route==='Checkin'){showCheckin();return;}if(data.settings.demo)main.append(add(node('aside',null,'sample-notice'),add(node('div'),node('strong','Sample mode'),node('p','Changes here do not affect your journal.','muted')),button('Exit sample mode',sample)));const sec={data,main,selected,setDate:s=>selected=s,selectedToday:today,render,page,node,add,button,primary,section,title,checkin,periodEditor,article,history,openSheet,save,toast,sourceLink,exportData,goals};
  ({Today:showToday,Pills:pills,Insights:()=>showInsightsDashboard(sec),Guides:insights,Journal:journal,Tools:showTools,PartnerDates:showPartnerDates,PartnerMemories:showPartnerMemories,Nutrition:showNutrition,Settings:()=>showSettings()}[route]||(()=>secondary(route,sec)))()}

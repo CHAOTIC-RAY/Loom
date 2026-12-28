@@ -1,9 +1,10 @@
+import {decorateTypewriter} from './loom-typewriter.js';
 import {dateKey,pretty} from './model.js';
 import {bookStorage} from './storage.js';
 import {libraryView} from './loom-book-library.js';
 import {writingSession} from './loom-book-session.js';
 import {templates,bookName} from './loom-book-templates.js';
-import {pagesOf,bookClient,emptyPage,hasContent,prompts,pageId,notebookScope,notebookArchiveMatches} from './loom-book-model.js';
+import {pagesOf,bookClient,emptyPage,hasContent,prompts,pageId,notebookScope,linkedBookScopes} from './loom-book-model.js';
 import {pickPhoto,notebookPhoto} from './loom-photo-input.js';
 import {startPartnerForegroundSync} from './loom-partner-sync.js';
 import {floralIcon,backArrow} from './floral-icons.js';
@@ -72,9 +73,11 @@ export function bookCard({openBook,compact=false}){
  card.append(open);
  return card;
 }
-export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onConnect,onWishlist}){
+export function mountDailyBook({role,getPair,historySlot,exchange,mode='shared',onBack,onConnect,onWishlist}){
  const pair=getPair(),client=pair&&bookClient(getPair,exchange);
- const scope=notebookScope(mode,pair),isShared=mode==='shared';
+ // A local slot selects the saved pages and drafts, never an exchange client.
+ const scope=notebookScope(mode,pair||{slot:historySlot}),isShared=mode==='shared';
+ const hasPages=isShared&&scope!==notebookScope('shared',null);
  const root=el('section',null,'daily-book daily-book-page'),status=el('p','','book-status'),content=el('div',null,'book-content');
  root.setAttribute('aria-label','Daily notepad');status.setAttribute('role','status');
  root.dataset.bookMode=mode;
@@ -98,7 +101,7 @@ export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onCon
   if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'})}
  },'quiet book-jump');
  partnerPage.hidden=true;
- if(isShared&&pair)tabs.append(partnerPage);
+ if(hasPages)tabs.append(partnerPage);
  const notice=el('p','','book-sync-notice');notice.setAttribute('role','status');
  root.append(toolbar,header,connection,tabs,notice,status,content);
  let active=dateKey(),version=0,busy=false,day=dateKey(),editor=null,saving=Promise.resolve(),sync,stopped=false;
@@ -153,12 +156,14 @@ export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onCon
   active=null;editor=null;const rev=++version;
   tabState(false);content.replaceChildren();status.textContent='';
   await saving;
+  const scopes=await linkedBookScopes(bookStorage,role,scope);
+  if(isShared)scopes.add(notebookScope('shared',null));
   const ids=await bookStorage(role);
   if(!live(rev))return;
   const groups=new Map();
   for(const id of ids){
    const [link,when]=id.split(':');
-   if(when.slice(0,10)>dateKey()||(link===scope&&when.slice(0,10)===dateKey())||!notebookArchiveMatches(mode,link))continue;
+   if(when.slice(0,10)>dateKey()||(link===scope&&when.slice(0,10)===dateKey())||!scopes.has(link))continue;
    const date=when.slice(0,10),group=link+':'+date;
    if(!groups.has(group))groups.set(group,{link,date,authors:new Set()});
    groups.get(group).authors.add(when.slice(11));
@@ -236,7 +241,7 @@ export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onCon
   await saving;
   if(!live(rev))return;
   const mine=key(date,role),other=key(date,opposite(role));
-  const [stored,theirs,unlinkedDraft]=await Promise.all([bookStorage(role,mine),isShared&&pair?bookStorage(role,other):null,isShared&&pair?bookStorage(role,notebookScope('shared',null)+':'+pageId(date,role)):null]);
+  const [stored,theirs,unlinkedDraft]=await Promise.all([bookStorage(role,mine),hasPages?bookStorage(role,other):null,hasPages?bookStorage(role,notebookScope('shared',null)+':'+pageId(date,role)):null]);
   if(!live(rev))return;
   let revision=stored?.revision||0,dirty=stored?.dirty||false;
   let page=stored?.page||emptyPage(),session;
@@ -266,7 +271,7 @@ export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onCon
   const retry=action('Retry saving',()=>changed(true),'quiet book-retry');retry.hidden=true;
   function showPeer(row){
    partnerPage.hidden=!row;
-   if(!isShared||!pair){peer.hidden=true;return}
+   if(!hasPages||!pair&&!row){peer.hidden=true;return}
    peer.hidden=false;
    if(row){
     const write=action('Back to my page',()=>{const field=paper.querySelector('textarea');field.focus({preventScroll:true});field.scrollIntoView({block:'center'})},'quiet book-return');
@@ -328,7 +333,7 @@ export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onCon
    review.querySelectorAll('button').forEach(b=>b.disabled=busy);
    toolbar.querySelectorAll('button').forEach(b=>b.disabled=busy);
    count.textContent=notes.value.length+' / 1800';
-   draftBadge.textContent=!isShared?'Only you':revision&&!dirty?'Shared with partner':revision?'Unshared edits':hasContent(page)?'Draft':'New page';
+   draftBadge.textContent=!isShared?'Only you':revision&&!dirty?(sharing()?'Shared with partner':'Saved copy'):revision?'Unshared edits':hasContent(page)?'Draft':'New page';
    draftBadge.dataset.shared=String(isShared&&revision>0&&!dirty);
   }
   function persist(){
@@ -371,7 +376,7 @@ export function mountDailyBook({role,getPair,exchange,mode='shared',onBack,onCon
   dateHead.append(contributor(role,'My page · '+pretty(date,{weekday:'long'})),el('h2',stamp(date)));pageHead.append(dateHead,draftBadge);
   const promptField=el('label',null,'book-prompt');promptField.append(el('span','Writing prompt'),prompt);
   const writing=el('div',null,'book-writing'),meta=el('div',null,'book-writing-meta');
-  meta.append(saveState,count);writing.append(notes,meta,retry);
+  meta.append(saveState,count);writing.append(notes,meta,retry);if(!isShared)decorateTypewriter(notes);
   if(revision&&dirty)saveState.textContent='Your partner still sees the last shared version.';
   paper.append(pageHead);
   if(unlinkedDraft&&hasContent(unlinkedDraft.page)&&!hasContent(page)){

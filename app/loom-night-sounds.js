@@ -1,6 +1,7 @@
 import {createNightPresets,normalizeNightMix,randomNightMix} from './loom-night-presets.js';
 import {createNativeNightMixer} from './loom-native-night-mixer.js';
 import {bindNightScene} from './loom-night-visual-link.js';
+import {nightSceneTitle} from './loom-night-scene.js';
 import {joinNightTail,nightThunderTimeline,shapeNightAmbience} from './loom-night-layers.js';
 import {fetchNightRecording,nightRecordingUrl,nightSampleRate} from './loom-night-recordings.js';
 
@@ -399,6 +400,8 @@ function showTime(ms){
  const n=Math.max(0,Math.ceil(ms/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
 }
 const icons={
+ down:'M5 9l7 7 7-7',close:'M6 6l12 12M6 18L18 6',mix:'M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6h4V4zM13 14v6h4v-6z',
+ save:'M6 3h12v18l-6-4-6 4z',moon:'M19 15A9 9 0 0 1 9 4a9 9 0 1 0 10 11Z',play:'M7 5l12 7-12 7z',pause:'M9 6v12M15 6v12',
  pink:'M3 12c2 0 2-4 4-4s2 8 4 8 2-8 4-8 2 4 6 4M5 20h14',
  strings:'M8 4l9 13m-8-6v5a3 3 0 1 0 3 3V7m7-3 2 3',
  guitar:'M17 4l3 3-7 7c1 2 0 4-2 6a5 5 0 0 1-7-7c2-2 4-3 6-2l7-7Z M9 16h.01',
@@ -424,13 +427,11 @@ function icon(id){
  for(const [k,v] of Object.entries({d:icons[id],fill:'none',stroke:'currentColor','stroke-width':'1.55','stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
  svg.append(path);return svg;
 }
-export function mountNightSounds({node,add,button,primary,scene=null,floatingControls=false,role='owner',privateMode=false}){
- const root=node('div',null,'loom-night-sounds');
- const artwork=scene&&add(node('div',null,'night-player-artwork'),scene.root);
+export function mountNightSounds({node,add,button,scene,goBack,to,role='owner',privateMode=false}){
+ const root=node('div',null,'loom-night-sounds quiet-listening');
+ const artwork=scene&&add(node('div',null,'quiet-artwork'),scene.root);
  const sceneLink=scene&&bindNightScene(scene,{timelines:nightSoundTimelines,readTimeline:getNightSoundTimeline});
- if(scene)root.classList.add('has-scene');
  const live=node('p',null,'night-sounds-status');live.setAttribute('role','status');
- const countdown=node('span',null,'night-sounds-countdown');countdown.setAttribute('role','timer');countdown.setAttribute('aria-label','Time left on sleep timer');
  const layerGroup=node('div',null,'night-sounds-catalog');
  const grids=new Map(nightSoundGroups.map(group=>{
   const grid=node('div',null,'night-sounds-grid');
@@ -444,7 +445,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   const toggle=button('',()=>{sceneLink?.choose(track.id);mixer.toggle(track.id);},'night-sounds-layer-toggle');
   const badge=node('span',null,'night-sounds-badge');badge.setAttribute('aria-hidden','true');
   toggle.setAttribute('aria-label',track.name);
-  add(toggle,icon(track.id),add(node('span',null,'night-sounds-layer-copy'),node('strong',track.name),node('small',track.detail)),badge);
+  add(toggle,add(node('span',null,'night-sounds-layer-copy'),node('strong',track.name),node('small',track.detail)),badge);
   const amount=Object.assign(node('input'),{type:'range',min:'0',max:'100',step:'1'});
   amount.setAttribute('aria-label',track.name+' volume');
   amount.addEventListener('input',()=>mixer.volume(track.id,Number(amount.value)));
@@ -452,20 +453,14 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   add(row,toggle,add(node('div',null,'night-sounds-level'),amount,percent));grids.get(track.tone).append(row);
   return {track,row,toggle,amount,badge,percent};
  });
- const timerControl=node('select');
- for(const m of timers)timerControl.append(Object.assign(node('option',m?m+' min':'Off'),{value:String(m)}));
- timerControl.addEventListener('change',()=>mixer.setTimer(Number(timerControl.value)));
- timerControl.setAttribute('aria-label','Sleep timer');
- const timerText=node('span','Sleep timer','night-sounds-timer-text');timerText.setAttribute('aria-hidden','true');
- const timerLabel=add(node('label',null,'night-sounds-timer-label'),timerText,timerControl);
- if(floatingControls)timerLabel.prepend(icon('timer'));
- const action=primary('Play',()=>{
+ function togglePlay(){
   const current=mixer.read();
+  if(!current.active){openSheet('mixer');return;}
   if(current.starting)mixer.stop();
   else if(current.playing)mixer.pause?.();
   else void mixer.play();
- });
- action.classList.add('loom-night-primary');
+ }
+ const action=button('',togglePlay,'loom-night-primary quiet-filled');
  const endMix=button('Stop',()=>mixer.stop(),'quiet night-sounds-end');
  endMix.setAttribute('aria-label','Stop mix');
  const presetStore=createNightPresets(tracks,privateMode?{getItem:()=>null,setItem(){}}:undefined,role);
@@ -480,16 +475,14 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   const mix=randomNightMix(tracks,mixer.read().selected,Math.random,mixer.ready);
   if(!mix||!apply(mix))return;
   notice.textContent='Random mix: '+mix.selected.map(id=>tracks.find(t=>t.id===id).name).join(', ')+'.';
- },'quiet night-sounds-shuffle');
+ },'quiet-round night-sounds-shuffle');
  randomize.setAttribute('aria-label','Randomize mix');
  randomize.title='Randomize mix';
- add(randomize,icon('shuffle'),node('span','Randomize','night-sounds-shuffle-label'));
+ add(randomize,icon('shuffle'));
  const panel=node('section',null,'night-sounds-presets-panel');
  panel.id='night-sounds-presets-panel';panel.hidden=true;
  panel.setAttribute('aria-label','Mix presets');
- const heading=node('h3','Saved mixes');
- const dismiss=button('Done',()=>closePanel(true),'quiet night-presets-done');
- const introLine=node('p',privateMode?'Temporary mixes clear when you leave Night Sounds.':'Star a mix to keep it at the top. Loading keeps your timer.','night-presets-caption');
+ const introLine=node('p',privateMode?'Temporary mixes clear when you leave Quiet Sounds.':'Tap a mix to play it. Star a favorite to keep it first.','night-presets-caption');
  const presetMessage=node('p',null,'night-sounds-preset-message');
  presetMessage.setAttribute('role','status');
  const presetList=node('ul',null,'night-sounds-preset-list');
@@ -497,18 +490,10 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
  presetName.setAttribute('aria-label','Preset name');
  const form=add(node('form',null,'night-sounds-preset-form'),presetName,
   Object.assign(node('button','Save','primary'),{type:'submit'}));
- const presets=button('Presets',()=>{
-  if(panel.hidden){
-   refreshPresets();panel.hidden=false;presetMessage.textContent='';
-   presets.setAttribute('aria-expanded','true');dismiss.focus({preventScroll:true});
-  }else closePanel(true);
- },'quiet night-sounds-presets');
+ const presets=button('Saved',()=>openSheet('saved'),'night-sounds-presets');
+ presets.prepend(icon('save'));
  presets.setAttribute('aria-controls',panel.id);
  presets.setAttribute('aria-expanded','false');
- function closePanel(restoreFocus=false){
-  panel.hidden=true;presets.setAttribute('aria-expanded','false');
-  if(restoreFocus)presets.focus({preventScroll:true});
- }
  function confirmChange(entry,updating,source){
   const verb=updating?'Update':'Delete';
   const message=updating?'Replace “'+entry.name+'” with your current layers and levels?':'Delete “'+entry.name+'” from this device?';
@@ -519,7 +504,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
    confirmBox.hidden=true;
    if(error){presetMessage.textContent=error;source.focus();return;}
    refreshPresets();
-   dismiss.focus({preventScroll:true});
+   close.focus({preventScroll:true});
    presetMessage.textContent=(updating?'Updated ':'Deleted ')+entry.name+'.';
   },updating?'primary':'danger');
   confirm.setAttribute('aria-label','Confirm '+verb.toLowerCase()+' '+entry.name);
@@ -538,7 +523,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   if(!entries.length)presetList.append(node('li','No saved mixes yet.','night-sounds-preset-empty'));
   for(const entry of entries){
    const load=button(entry.name,()=>{
-    if(apply(entry)){closePanel(true);notice.textContent='Loaded '+entry.name+'.';}
+    if(apply(entry)){closePanel(true);if(!mixer.read().playing&&!mixer.read().starting)void mixer.play();notice.textContent='Loaded '+entry.name+'.';}
    },'quiet night-sounds-preset-load');
    load.setAttribute('aria-label','Load '+entry.name);
    const layers=entry.selected.map(id=>tracks.find(t=>t.id===id)?.name).filter(Boolean);
@@ -562,36 +547,137 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   event.preventDefault();
   const name=presetName.value.trim();
   const error=presetStore.save(name,mixer.read());
+  if(!error){
+   presetName.value='';
+   if(dialog.dataset.view==='save')openSheet('saved');else refreshPresets();
+  }
   presetMessage.textContent=error||'Saved '+name+(privateMode?' for this session.':'.');
-  if(!error){presetName.value='';refreshPresets();}
  },{signal:lifetime.signal});
- add(panel,add(node('div',null,'night-presets-heading'),heading,dismiss),introLine,form,presetMessage,presetList,confirmBox);
- const actions=add(node('div',null,'night-sounds-actions'),action,randomize,presets);
- const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),
-  add(node('div',null,'night-sounds-controls'),floatingControls?null:timerLabel,floatingControls?null:countdown,endMix,
-   floatingControls?null:actions),live,floatingControls?null:panel);
- const controls=floatingControls?add(node('div',null,'night-sounds-dock'),actions,
-  add(node('div',null,'night-sounds-dock-timer'),timerLabel,countdown),panel,notice):null;
- if(!floatingControls)consoleBar.append(notice);
- document.addEventListener('pointerdown',event=>{
-  if(!panel.hidden&&!panel.contains(event.target)&&!presets.contains(event.target))closePanel();
+ add(panel,introLine,form,presetMessage,presetList,confirmBox);
+ const dialog=node('dialog',null,'quiet-sheet');
+ dialog.setAttribute('aria-labelledby','quiet-sheet-heading');
+ const title=node('h2');title.id='quiet-sheet-heading';
+ const close=button('',()=>dismissOverlay(),'quiet-round');
+ const save=button('Save mix',()=>openSheet('save'),'quiet-tint');save.prepend(icon('save'));
+ const top=add(node('header',null,'quiet-sheet-top'),title,save,close);
+ const mixCount=node('span');
+ const mixPlay=button('',togglePlay,'quiet-filled');
+ const mixDone=button('Done',()=>closePanel(true),'quiet-tint');
+ const dock=add(node('div',null,'quiet-sheet-bottom'),mixCount,mixPlay,mixDone);
+ const timerOptions=node('div',null,'quiet-timer-options');
+ const timerButtons=timers.slice(1).map(minutes=>{
+  const choice=button(minutes+' min',()=>selectTimer(minutes));timerOptions.append(choice);
+  return {minutes,choice};
+ });
+ const startTimer=button('',()=>{
+  mixer.setTimer(chosenTime);closePanel(true);
+  if(!mixer.read().playing&&!mixer.read().starting)void mixer.play();
+ },'quiet-filled');
+ const clearTimer=button('Cancel timer',()=>{mixer.setTimer(0);closePanel(true)});
+ const timerPanel=add(node('section',null,'quiet-timer'),node('p','Choose how long to listen. Your mix fades out at the end.'),timerOptions,startTimer,clearTimer);
+ let chosenTime=30;
+ function selectTimer(time){
+  chosenTime=time;
+  for(const {choice,minutes} of timerButtons)choice.setAttribute('aria-pressed',String(time===minutes));
+  startTimer.textContent='Start '+time+' min timer';
+ }
+ const tray=add(node('div',null,'quiet-tray'),layerGroup,timerPanel,panel);
+ const mixerError=node('p',null,'quiet-mixer-error');mixerError.setAttribute('role','status');
+ add(dialog,top,tray,mixerError,dock);
+ const mixLabel=node('span');
+ const mixButton=button('',()=>openSheet('mixer'),'quiet-mixer-open');
+ add(mixButton,icon('mix'),mixLabel);
+ const timerLabel=node('span','Timer');
+ const timerButton=button('',()=>openSheet('timer'),'quiet-timer-open');
+ add(timerButton,icon('timer'),timerLabel);
+ const tools=add(node('footer',null,'quiet-actions'),mixButton,timerButton,presets);
+ const back=button('',goBack,'quiet-round loom-night-page-back');
+ back.setAttribute('aria-label','Back to '+to);back.append(icon('down'));
+ const heading=node('h1','Quiet Sounds');heading.id='loom-night-page-title';
+ const header=add(node('header',null,'quiet-top'),back,heading);
+ const kicker=node('span',null,'quiet-kicker'),place=node('h2'),description=node('p');
+ const dim=button('',()=>{
+  const state=mixer.read();
+  if(!state.active){openSheet('mixer');return;}
+  if(!state.playing&&!state.starting)void mixer.play();
+  if(mixer.read().playing||mixer.read().starting)setDimmed(true);
+ },'quiet-round');
+ dim.append(icon('moon'));dim.setAttribute('aria-label','Sleep mode');
+ const time=node('strong'),timeLabel=node('span');
+ const sleep=button('',()=>setDimmed(false),'quiet-sleep');
+ add(sleep,icon('moon'),time,timeLabel,node('small','Tap to wake'));sleep.hidden=true;
+ const player=add(node('div',null,'quiet-player'),kicker,place,description,
+  add(node('div',null,'quiet-transport'),randomize,action,dim),endMix,live);
+ root.setAttribute('aria-labelledby',heading.id);
+ add(root,artwork,header,player,tools,sleep,dialog,notice);
+ let returnFocus,interval=0,disposed=false,mixerScroll=0;
+ function openSheet(kind){
+  if(!mixer.read().active&&(kind==='timer'||kind==='save'))kind='mixer';
+  if(!dialog.open)returnFocus=document.activeElement;
+  if(kind==='save')mixerScroll=tray.scrollTop;
+  const revisiting=kind==='mixer'&&dialog.open&&dialog.dataset.view==='save';
+  close.setAttribute('aria-label',kind==='save'?'Back to mixer':'Close');
+  close.replaceChildren(icon(kind==='save'?'down':'close'));
+  title.textContent={mixer:'Mixer',timer:'Sleep timer',save:'Save this mix',saved:'Saved mixes'}[kind];
+  dialog.dataset.view=kind;
+  save.hidden=layerGroup.hidden=dock.hidden=kind!=='mixer';
+  timerPanel.hidden=kind!=='timer';
+  panel.hidden=kind!=='saved'&&kind!=='save';
+  presetList.hidden=introLine.hidden=kind==='save';
+  presetMessage.textContent='';
+  if(!panel.hidden)refreshPresets();
+  if(kind==='timer')selectTimer(mixer.read().minutes||30);
+  presets.setAttribute('aria-expanded',String(!panel.hidden));
+  if(!dialog.open)dialog.showModal();
+  tray.scrollTop=revisiting?mixerScroll:0;
+  (kind==='save'?presetName:revisiting?save:close).focus({preventScroll:true});
+ }
+ function closePanel(restore=false){
+  if(dialog.open)dialog.close();
+  presets.setAttribute('aria-expanded','false');
+  if(restore)returnFocus?.focus?.({preventScroll:true});
+ }
+ dialog.addEventListener('cancel',event=>{event.preventDefault();dismissOverlay()});
+ dialog.addEventListener('click',event=>{
+  if(event.target===dialog&&event.clientY<dialog.getBoundingClientRect().top)closePanel(true);
+ });
+ function setDimmed(value){
+  sleep.hidden=!value;player.inert=header.inert=tools.inert=value;
+  sceneLink?.setDimmed(value);renderTimer(mixer.read());
+  (value?sleep:dim).focus({preventScroll:true});
+ }
+ function dismissOverlay(){
+  if(dialog.open&&dialog.dataset.view==='save'){openSheet('mixer');return true;}
+  if(dialog.open){closePanel(true);return true;}
+  if(!sleep.hidden){setDimmed(false);return true;}
+  return false;
+ }
+ const previousBack=window.loomBack;
+ const handleBack=()=>dismissOverlay()||previousBack?.();
+ window.loomBack=handleBack;
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!sleep.hidden){event.preventDefault();setDimmed(false)}
  },{signal:lifetime.signal});
- panel.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePanel(true);}
- },{signal:lifetime.signal});
+ const showScene=()=>{
+  const id=scene?.root.dataset.scene;
+  root.dataset.scene=id||'cabin';place.textContent=nightSceneTitle(id);
+ };
+ const observer=new MutationObserver(showScene);
+ if(scene)observer.observe(scene.root,{attributes:true,attributeFilter:['data-scene']});
  function renderTimer({minutes,deadline}){
   const remaining=deadline?showTime(deadline-Date.now()):'';
-  countdown.hidden=!remaining;
-  countdown.textContent=remaining;
-  if(floatingControls){
-   timerText.textContent=remaining||(minutes?minutes+' min':'Timer');
-   timerLabel.dataset.active=String(Boolean(minutes));
+  timerLabel.textContent=remaining||(minutes?minutes+' min':'Timer');
+  clearTimer.hidden=!minutes;
+  if(!sleep.hidden){
+   time.textContent=remaining||new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+   timeLabel.textContent=remaining?'Until playback ends':'Sleep mode';
   }
+  if((deadline||!sleep.hidden)&&!interval)interval=setInterval(()=>{
+   if(!root.isConnected){stop();return;}
+   renderTimer(mixer.read());
+  },1000);
+  if(!deadline&&sleep.hidden&&interval){clearInterval(interval);interval=0;}
  }
- const intro=scene?null:add(node('div',null,'night-sounds-intro'),node('p','Make a bedtime mix','night-sounds-kicker'),
-  node('p','Layer any sounds, adjust their volume, and set a timer to fade out.','night-sounds-note'));
- add(root,artwork,intro,consoleBar,layerGroup);
- let unsubscribe=()=>{}, interval=0,disposed=false;
  const render=()=>{
   const state=mixer.read();
   for(const {track,row,toggle,amount,badge,percent} of ui){
@@ -602,25 +688,36 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
    amount.disabled=!on;
    percent.textContent=level+'%';
   }
-  timerControl.value=String(state.minutes);
-  action.disabled=!state.active;
   const verb=state.starting?'Cancel':state.playing?'Pause':state.paused?'Resume':'Play';
-  action.textContent=verb;
+  const symbol=state.starting?'close':state.playing?'pause':'play';
+  action.replaceChildren(icon(symbol));
   action.setAttribute('aria-label',verb+' Night Sounds');
+  mixPlay.replaceChildren(icon(symbol),verb);
+  save.disabled=mixPlay.disabled=!state.active;
+  mixLabel.textContent='Mixer · '+state.active;
+  mixCount.textContent=state.active+' active';
+  kicker.textContent=state.starting?'Opening audio':state.playing?'Now playing':state.paused?'Paused':'Ready to play';
+  const names=tracks.filter(track=>state.selected.has(track.id)).map(track=>track.name);
+  description.textContent=names.slice(0,2).join(' · ')+(names.length>2?' +'+(names.length-2):'')||'Open Mixer to choose sounds';
+  if(!sleep.hidden&&!state.playing&&!state.starting)setDimmed(false);
   endMix.hidden=!(state.playing||state.paused||state.starting);
   sceneLink?.update(state);
   const audible=[...state.selected].filter(id=>state.levels.get(id)>0).length;
   const message=state.error||(state.paused&&!state.starting?"Mix paused.":!state.active?'Choose a sound to start.':state.playing?(audible?'Playing '+audible+(audible===1?' layer':' layers'):'All selected sounds are muted. Turn up a slider to listen.'):state.starting?'Opening audio…':hasNativeNight?'Keep listening while your phone is locked.':'Stays on as you move around Loom.');
   if(live.textContent!==message)live.textContent=message;
+  mixerError.textContent=state.error||(state.active&&!audible?'Turn up a slider to listen.':'');
+  live.classList.toggle('quiet-alert',Boolean(state.error||state.active&&!audible));
   renderTimer(state);
-  if(state.deadline&&!interval)interval=setInterval(()=>{
-   // Also handle the timer if an integration removes the DOM without disposing it.
-   if(!root.isConnected){stop();return;}
-   renderTimer(mixer.read());
-  },1000);
-  if(!state.deadline&&interval){clearInterval(interval);interval=0;}
  };
- function stop(){if(disposed)return;disposed=true;lifetime.abort();unsubscribe();clearInterval(interval);interval=0;sceneLink?.destroy();}
- unsubscribe=mixer.subscribe(render);render();mixer.warm?.();
- return {root,stop,action,controls,nextWallpaper:sceneLink?.nextWallpaper};
+ function stop(){
+  if(disposed)return;
+  disposed=true;
+  try{window.LoomAndroid?.setNightPlayerVisible?.(false)}catch{}
+  if(window.loomBack===handleBack)window.loomBack=previousBack;
+  closePanel();observer.disconnect();lifetime.abort();unsubscribe();clearInterval(interval);sceneLink?.destroy();
+ }
+ const unsubscribe=mixer.subscribe(render);
+ render();showScene();mixer.warm?.();
+ try{window.LoomAndroid?.setNightPlayerVisible?.(true)}catch{}
+ return {root,stop,action};
 }

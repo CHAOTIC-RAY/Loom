@@ -1,0 +1,54 @@
+.loom-paper{display:block;min-width:0;width:100%;color:#412635;background:#fffaf0;border:1px solid #65394228;border-radius:10px;box-shadow:0 5px 18px #4112260a;padding:12px 14px;position:relative}
+.loom-paper::before{content:"";position:absolute;top:-1px;right:19px;width:12px;height:23px;background:#a13c59;clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%)}
+.loom-paper:focus-within{outline:2px solid #b7637b;outline-offset:2px}
+.paper-ruler{display:block;position:relative;margin:14px 0 7px;height:9px;background:repeating-linear-gradient(90deg,#84425735 0 1px,transparent 1px 9px)}
+.paper-position{position:absolute;left:4px;border:4px solid transparent;border-top:7px solid #a13c59;transform:translateX(-50%)}
+.paper-surface{display:block;position:relative;overflow:hidden}
+#app .loom-paper .paper-surface :is(textarea,.paper-mirror,.paper-ink){display:block;font:400 1.03rem/2rem Plex,monospace;letter-spacing:0;text-transform:none;text-align:start;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;border:0;box-shadow:none;border-radius:0;color:#412635;padding:0;margin:0;min-width:0;box-sizing:border-box}
+#app .loom-paper .paper-surface textarea{width:100%;min-height:9rem;outline:0;resize:vertical;background:repeating-linear-gradient(transparent 0 calc(2rem - 1px),#7e414a30 calc(2rem - 1px) 2rem) local;caret-color:#aa2452;scrollbar-width:thin;color-scheme:light}
+#app .loom-paper textarea::placeholder{color:#846575;opacity:1}
+#app .loom-paper .paper-surface .paper-mirror{visibility:hidden;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#app .loom-paper .paper-surface .paper-ink{position:absolute;opacity:0;pointer-events:none;color:#771031}
+#app :is(.journal-composer,.companion-journal-editor) .loom-paper .paper-surface textarea{min-height:clamp(12rem,43dvh,28rem)}
+#main .writing-page :is(.talk-mascot,.checkin-transcript,.checkin-active>.checkin-message,.checkin-header-inner>.toolbar){display:none}
+#main .writing-page :is(.talk-answers,.journal-composer,.checkin-composer,.field){width:100%;max-width:none;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#main .writing-page .journal-composer .field>span:first-child{font:1.4rem Georgia,serif;letter-spacing:-.03em;text-transform:none}
+#main .writing-page .talk-footer{display:flex;flex-wrap:wrap;justify-content:center}
+#main .writing-page .talk-hint{margin:0;text-align:start}
+#main .writing-page .journal-composer .primary{width:100%}
+#main .writing-page .checkin-header-copy{flex:1}
+#main .writing-page .checkin-header-copy h1{font:1.45rem Georgia,serif}
+#main .writing-page .talk-footer details{width:100%;text-align:center}
+#main .writing-page summary{cursor:pointer;padding:12px}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-reduced=true]) .paper-position{transition:left 90ms ease-out}
+ html:not([data-reduced=true]) :is(.journal-composer,.companion-journal-editor) .loom-paper{animation:loom-sheet-in 300ms ease-out}
+}
+@keyframes loom-sheet-in{from{opacity:.5;transform:translateY(18px)}}
+#main .journal-home{width:100%;max-width:none}
+#main .companion-journal-editor{width:100%;min-height:calc(100dvh - 60px);display:flex;flex-direction:column}
+#main .companion-journal-editor .loom-paper{flex:1;display:flex;flex-direction:column}
+#main .companion-journal-editor .paper-surface{flex:1;display:flex}
+#main .companion-journal-editor textarea{flex:1;resize:none}
+#main .writing-page .talk-footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px}
+#main .writing-page .talk-footer details[open]{grid-column:1/-1;grid-row:2}
+#main .writing-page .talk-footer summary,#main .writing-page .talk-footer .journal-guided-link{padding:8px 4px;font-size:.85rem}
+#main .writing-page .talk-footer summary{list-style:none;display:grid;place-content:center;min-height:44px}
+#main .writing-page .talk-footer details[open] summary{text-decoration:underline}
+#main .writing-page .talk-footer:has(details[open]){display:flex}
+#main .writing-page .talk-footer:has(details[open]) details:not([open]){width:auto}
+#main .writing-page .talk-footer:has(details[open]) details[open]{order:2}
+#app .writing-page .journal-composer .loom-paper textarea{min-height:max(12rem,calc(100dvh - 368px))}
+#main .writing-page .talk-hint:empty{display:none}
+@media(max-width:899px){
+ #app #main[data-page=PartnerJournal]{padding-bottom:14px}
+ #app:has(.companion-journal-editor){padding-bottom:0}
+ #app:has(.companion-journal-editor) #tabs{display:none}
+ #app #main[data-page=PartnerJournal]:has(.companion-journal-editor){padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+ #main .companion-journal-editor{min-height:calc(100dvh - 28px - env(safe-area-inset-bottom))}
+}
+@media(max-height:550px){
+ #main .writing-page .talk-body{padding-top:6px!important}
+ #main .writing-page .journal-composer .field>span:first-child{font-size:1rem}
+ #app .writing-page .journal-composer .loom-paper textarea,#app .companion-journal-editor .loom-paper textarea{min-height:7rem}
+}

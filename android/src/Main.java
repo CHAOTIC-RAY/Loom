@@ -50,6 +50,21 @@ public final class Main extends Activity {
  private static final int INVITE_SAVE_REQUEST=12;
  private final AtomicReference<byte[]> pendingInvite=new AtomicReference<>();
  private volatile boolean nightUiResumed;
+ private boolean nightImmersive;
+ private void showNightPlayer(boolean active){
+  nightImmersive=active;
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController controller=getWindow().getInsetsController();
+   if(controller==null)return;
+   controller.setSystemBarsBehavior(active?WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE:WindowInsetsController.BEHAVIOR_DEFAULT);
+   if(active)controller.hide(WindowInsets.Type.systemBars());else controller.show(WindowInsets.Type.systemBars());
+  }else{
+   View decor=getWindow().getDecorView();
+   int mask=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+   int flags=decor.getSystemUiVisibility();
+   decor.setSystemUiVisibility(active?flags|mask:flags&~mask);
+  }
+ }
  private final AtomicBoolean nightRouteRequest=new AtomicBoolean();
  private boolean dailyInsightRouteRequest;
  private int logReminderRouteMask;
@@ -363,6 +378,7 @@ public final class Main extends Activity {
   if(closeFirebaseBackup!=null){closeFirebaseBackup.run();closeFirebaseBackup=null;}
   inlineOwner=null;inlinePayload=null;
   if(web==null)return;
+  if(nightImmersive)showNightPlayer(false);
   WebView old=web;web=null;
   root.removeView(old);old.destroy();
  }
@@ -603,6 +619,9 @@ public final class Main extends Activity {
    });
   }
   @JavascriptInterface public boolean systemDark(){return systemDarkMode();}
+  @JavascriptInterface public void setNightPlayerVisible(boolean visible){
+   runOnUiThread(()->{if(web==previewView&&!isFinishing()&&!isDestroyed())showNightPlayer(visible);});
+  }
   @JavascriptInterface public void setDarkTheme(boolean dark){runOnUiThread(()->applyDarkChrome(dark,true));}
   @JavascriptInterface public boolean updatesSupported(){return updates.supported();}
   @JavascriptInterface public String installedVersion(){return installedVersion;}
@@ -954,7 +973,7 @@ public final class Main extends Activity {
   rememberHomeWidgetIntent(intent);offerHomeWidgetRoute();
  }
  @Override protected void onResume(){
-  super.onResume();nightUiResumed=true;offerNightSoundsRoute();offerDailyInsightRoute();offerLogReminderRoute();offerPartnerMemoryRoute();offerHomeWidgetRoute();reminderPermissionEvent(web,false);
+  super.onResume();nightUiResumed=true;if(nightImmersive)showNightPlayer(true);offerNightSoundsRoute();offerDailyInsightRoute();offerLogReminderRoute();offerPartnerMemoryRoute();offerHomeWidgetRoute();reminderPermissionEvent(web,false);
  }
  @Override protected void onPause(){nightUiResumed=false;partnerMemoryCameraUntil=0;super.onPause();}
  @Override protected void onDestroy(){

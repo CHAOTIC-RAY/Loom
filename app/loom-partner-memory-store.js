@@ -3,6 +3,27 @@ const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const scopePattern=/^(owner|partner):[0-9a-z_-]{16,64}$/i;
 export const maxMemoryBytes=196608;
 export const memoryScope=(role,pair)=>pair&&scopePattern.test(role+':'+pair.slot)?role+':'+pair.slot:null;
+// A disconnected album has no relay client, widget, camera or credentials.
+// Keep the original scope fixed for the lifetime of the open gallery.
+export function localMemoryGallery({role,getPair,getHistorySlot,store=createPartnerMemoryStore()}){
+ const scope=()=>getPair()?null:memoryScope(role,{slot:getHistorySlot?.()});
+ const initial=scope();
+ if(!initial)return null;
+ const current=()=>{
+  if(scope()!==initial)throw Error('Your memory history changed. Open Memories again.');
+  return initial;
+ };
+ const list=async()=>{
+  const rows=await store.list(current());
+  current();
+  return rows.filter(row=>row.scope===initial);
+ };
+ return {
+  scope:()=>scope()===initial?initial:null,
+  list,
+  async remove(id){await store.remove(current(),id);return list();}
+ };
+}
 export function memoryDay(timestamp){
  const d=new Date(timestamp);
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');

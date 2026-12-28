@@ -22,6 +22,7 @@ const trackScene={
  keys:'quiet',pad:'quiet',bells:'quiet',strings:'quiet',guitar:'quiet',music:'quiet',piano:'quiet',chords:'quiet',
 };
 export const nightSceneIds=Object.freeze(['cabin','shore','camp','quiet','aurora','beacon','balloon','dome']);
+export const nightSceneTitle=id=>backgrounds[id]?.[0]||'Quiet Sounds';
 export function nextNightWallpaper(current,random=Math.random){
  const pool=nightSceneIds.filter(id=>id!==current);
  return pool[Math.floor(random()*pool.length)];

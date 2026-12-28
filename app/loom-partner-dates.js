@@ -8,7 +8,7 @@ import {createGoogleDateCoordinator} from './loom-partner-google-coordinator.js'
 import {backArrow,floralIcon} from './floral-icons.js';
 import {formatPartnerDate,groupPartnerDates,partnerDateKinds,partnerDateRepeat,partnerDateRepeatLabels} from './loom-partner-dates-model.js';
 
-export function mountPartnerDates({node,add,button,primary,back,today,read,readShared=read,readPrivate,save,remove,pairScope,draft=null,initialInviteId=null}){
+export function mountPartnerDates({node,add,button,primary,back,today,read,readShared=read,readPrivate,savedDates,save,remove,pairScope,draft=null,initialInviteId=null}){
  const root=node('section',null,'loom-partner-dates'), area=node('div',null,'partner-date-content');
  const live=node('p','','partner-date-status');live.setAttribute('role','status');
  const art=add(node('span',null,'partner-date-art'),floralIcon('dates'));art.setAttribute('aria-hidden','true');
@@ -130,6 +130,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
    add(node('div',null,'partner-date-time'),time,item.time&&node('span',item.time,'muted'),...(repeat!=='none'?[node('span',partnerDateRepeatLabels[repeat],'muted')]:[])));
   if(item.place)card.append(node('p',item.place,'partner-date-note'));
   if(item.note)card.append(node('p',item.note,'partner-date-note'));
+  if(item.savedCopy)return card;
   const inviteButton=button('Make invitation',()=>openInvite(item));inviteButton.dataset.inviteDate=item.id;
   card.append(add(node('div',null,'partner-date-actions'),inviteButton,editButton,removeButton));return card;
  }
@@ -140,7 +141,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   tagLine.textContent=linked?'Make time for each other.':'Make time for something good.';
   privacy.textContent=linked?'Shared dates and notes are visible to your linked partner. Dates marked “Only on this device” stay private.':'No partner setup needed. Dates you add here stay on this device.';
  }
- function render(){
+ function render(includeCurrent=false){
   confirming=false;describeMode();
   editor?.stop();editor=editorBack=null;
   headline.hidden=privacy.hidden=false;if(google)google.root.hidden=false;
@@ -149,10 +150,23 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   dock.hidden=false;area.replaceChildren();google?.update(sharedEntries());
   const {upcoming,past}=groupPartnerDates(entries,today());
   const group=(caption,items)=>add(node('section',null,'partner-date-group'),node('h2',caption),add(node('ul'),...items.map(card)));
+  if(savedDates){
+   const copies=node('div');
+   area.append(copies);
+   savedDates(includeCurrent).then(rows=>{
+    if(!active||!copies.isConnected||!rows.length)return;
+    const saved=groupPartnerDates(rows.map(row=>({...row,savedCopy:true})),today());
+    const section=group('Saved dates · Read only',[...saved.upcoming,...saved.past]);
+    if(pairScope?.()&&!includeCurrent)copies.append(add(node('details'),node('summary','Before reconnecting'),section));
+    else copies.append(section);
+    blank?.remove();
+   }).catch(()=>{copies.textContent='Could not open saved dates on this device.'});
+  }
+  let blank;
   if(!entries.length){
    const empty=add(node('div',null,'partner-date-empty'),node('h2','Something to look forward to'),
     node('p','Save your next date, an anniversary, or a little milestone.','muted'));
-   area.append(empty);return;
+   blank=empty;area.append(empty);return;
   }
   if(upcoming.length)area.append(group('Coming up',upcoming));
   else area.append(node('p','No upcoming dates.','muted'));
@@ -165,7 +179,10 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
   entries=value;loaded=true;live.textContent='';addDate.disabled=false;render();
   if(initialInviteId){const item=groupPartnerDates(entries,today()).upcoming.find(date=>date.id===initialInviteId);initialInviteId=null;if(item)openInvite(item);}
   else if(draft){const idea=draft;draft=null;edit(null,idea);}sync.wake();
- }).catch(error=>{if(active){live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));}});
+ }).catch(error=>{if(active){
+  if(savedDates){entries=readPrivate?.()||[];render(true)}
+  live.textContent=error.message||'Could not load your dates.';area.append(button('Try again',load));
+ }});
  }
  function handleBack(){if(editorBack){editorBack();return true}return closeInvite()}
  async function refreshLinked(){
@@ -176,7 +193,7 @@ export function mountPartnerDates({node,add,button,primary,back,today,read,readS
     syncNotice=true;
     if(error?.code==='expired'){
      expiredScope=scope;try{entries=readPrivate?.()||[]}catch{entries=[]}
-     addDate.disabled=!readPrivate;render();
+     addDate.disabled=!readPrivate;render(true);
     }
     live.textContent=error.message||'Shared dates could not be updated.';
    }

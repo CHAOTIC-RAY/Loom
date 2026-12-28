@@ -1,6 +1,21 @@
 import {makePartnerDate,partnerDatesLimit} from './loom-partner-dates-model.js';
 import {normalizeWish,wishId,wishlistLimits} from './loom-wishlist-model.js';
-import {rememberShared} from './loom-partner-relink.js';
+import {rememberShared,readHistory,disconnectedHistory,savedHistorySlot} from './loom-partner-relink.js';
+
+// Return local copies separately from editable live data. Never feed them to
+// a relay write, invitation, or Google Calendar synchronization.
+export function planHistory(role,getPair,getExpired=()=>null,storage=globalThis.localStorage){
+ const active=getPair(),previous=active||getExpired();
+ const slot=previous?.slot||savedHistorySlot(role,storage);
+ return async(kind,includeCurrent=false)=>{
+  if(!slot||previous&&Boolean(previous.owner)!==(role==='owner'))return [];
+  const rows=previous?await readHistory(previous,storage,!active||includeCurrent):await disconnectedHistory(role,storage);
+  const current=getPair(),source=current||getExpired();
+  if(current?.slot!==active?.slot||source?.key!==previous?.key||
+    (source?.slot||savedHistorySlot(role,storage))!==slot)return [];
+  return rows.flatMap(entry=>entry[kind]||[]);
+ };
+}
 const encoder=new TextEncoder();
 const enc=bytes=>{
  let binary='';

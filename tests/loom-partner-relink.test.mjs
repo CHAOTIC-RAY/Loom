@@ -4,7 +4,8 @@ import {newShare,parseCode,getCode,encryptUpdate} from '../app/partner-crypto.js
 import {createPartnerPublisher,publisherKey,expiredKey} from '../app/partner-auto-sharing.js';
 import {carryPartnerCheckIn,clearHistory,createReconnection,verifyReconnection,prepareHistory,rememberShared,readHistory} from '../app/loom-partner-relink.js';
 import {restorePartnerConnection} from '../app/partner-connection-backup.js';
-import {createPartnerDatesClient,createWishlistClient} from '../app/loom-partner-dates-client.js';
+import {createPartnerDatesClient,createWishlistClient,planHistory} from '../app/loom-partner-dates-client.js';
+import {saveDisconnectedHistory,savedHistorySlot,disconnectedHistory,eraseSavedPlans,hasSavedPlans} from '../app/loom-partner-relink.js';
 
 const reader=pair=>parseCode(getCode(pair));
 function local(){
@@ -13,6 +14,60 @@ function local(){
 }
 const snapshot={v:2,day:'2026-12-20',stage:null,cycleDay:null,energy:null};
 const dates=[{title:'Our anniversary',day:'2026-12-21'}],wishes=[{title:'Picnic',done:true}];
+
+test('unlinked history works without relay credentials, stays role-bound and cannot follow a new partner',async()=>{
+ for(const side of ['owner','partner']){
+  const storage=local(),other=side==='owner'?'partner':'owner';
+  const pair=side==='owner'?newShare():reader(newShare());
+  let active=pair,expired=null;
+  const open=()=>planHistory(side,()=>active,()=>expired,storage);
+  await rememberShared(pair,'dates',dates,()=>true,storage);
+  await rememberShared(pair,'wishes',wishes,()=>true,storage);
+  assert.deepEqual(await open()('dates'),[]);
+  assert.deepEqual(await open()('dates',true),dates);
+  active=null;expired=pair;
+  assert.deepEqual(await open()('wishes'),wishes);
+  await saveDisconnectedHistory(pair,()=>true,storage);
+  expired=null;
+  const stored=JSON.stringify([...storage.rows]);
+  for(const value of [pair.key,pair.owner,pair.reader,'Picnic','Our anniversary'].filter(Boolean))assert.ok(!stored.includes(value));
+  assert.equal(savedHistorySlot(side,storage),pair.slot);
+  assert.equal(savedHistorySlot(other,storage),null);
+  assert.deepEqual(await disconnectedHistory(other,storage),[]);
+  const saved=open();
+  assert.deepEqual(await saved('dates'),dates);
+  assert.deepEqual(await saved('wishes'),wishes);
+  const reading=saved('dates');
+  active=side==='owner'?newShare():reader(newShare());
+  assert.deepEqual(await reading,[]);
+  assert.deepEqual(await open()('wishes',true),[]);
+  assert.equal(hasSavedPlans(side,storage),true);
+  eraseSavedPlans(side,pair.slot,storage);
+  assert.equal(hasSavedPlans(side,storage),false);
+  assert.equal(savedHistorySlot(side,storage),pair.slot);
+  assert.deepEqual(await disconnectedHistory(side,storage),[]);
+  clearHistory(side,storage);
+  assert.equal(savedHistorySlot(side,storage),null);
+  assert.deepEqual(await disconnectedHistory(side,storage),[]);
+ }
+});
+
+test('keeping a copy does not weaken revocation or store access to the previous link',async()=>{
+ const storage=local(),actions=[],data={settings:{}};
+ const publisher=createPartnerPublisher({storage,exchange:async action=>{actions.push(action);return {}}});
+ await publisher.enable(data);
+ const pair=JSON.parse(storage.getItem(publisherKey));
+ await rememberShared(pair,'dates',dates,()=>true,storage);
+ await assert.rejects(saveDisconnectedHistory(pair,()=>false,storage),/changed/);
+ assert.equal(savedHistorySlot('owner',storage),null);
+ await saveDisconnectedHistory(pair,()=>true,storage);
+ await publisher.disable(data,{keepLocal:true});
+ assert.deepEqual(actions,['publish','revoke']);
+ assert.equal(publisher.status().hasOwner,false);
+ assert.equal(publisher.expired(),null);
+ assert.deepEqual(await disconnectedHistory('owner',storage),[{dates,wishes:[]}]);
+ assert.deepEqual(await readHistory(pair,storage,true),[]);
+});
 test('renewal needs the previous reader key and a live verified snapshot, and never discloses owner credentials',async()=>{
  const before=newShare(),after=newShare();
  const code=await createReconnection(before,after);

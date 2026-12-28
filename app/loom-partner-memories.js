@@ -1,5 +1,5 @@
 import {createConnectedMoments,renderConnectedMoments} from './loom-connected-moments.js';
-import {groupMemories} from './loom-partner-memory-store.js';
+import {groupMemories,localMemoryGallery} from './loom-partner-memory-store.js';
 import {createPartnerMemorySync} from './loom-partner-memory-sync.js';
 import {createPartnerMemoriesClient} from './loom-partner-memories-client.js';
 import {mountPartnerMemoryEditor} from './loom-partner-memory-editor.js';
@@ -7,7 +7,7 @@ import {partnerMemoryStickerGroups} from './loom-partner-memory-stickers.js';
 
 const styles=[['polaroid','Polaroid'],['film','Film frame'],['pixel','Pixel frame']];
 const dateHeadline=new Intl.DateTimeFormat(undefined,{dateStyle:'medium'});
-export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAndroid}){
+export function makePartnerMemoryRuntime({role,getPair,getHistorySlot,native=globalThis.LoomAndroid}){
  const client=createPartnerMemoriesClient({getPair});
  const sync=createPartnerMemorySync({role,getPair,native,client});
  const moments=createConnectedMoments({client,scopeNow:sync.scope});
@@ -32,12 +32,14 @@ export function makePartnerMemoryRuntime({role,getPair,native=globalThis.LoomAnd
  document.addEventListener('visibilitychange',onVisible);window.addEventListener('online',onVisible);
  const timer=window.setInterval(()=>poll(),10_000);
  poll(true);
- return {sync,native,poll,moments,role,subscribe(fn,{includeMoments=true,active=true}={}){observers.set(fn,{includeMoments,active});return()=>observers.delete(fn)},dispose(){
+ const openLocal=()=>localMemoryGallery({role,getPair,getHistorySlot});
+ return {sync,native,poll,moments,role,openLocal,subscribe(fn,{includeMoments=true,active=true}={}){observers.set(fn,{includeMoments,active});return()=>observers.delete(fn)},dispose(){
   clearInterval(timer);observers.clear();window.removeEventListener('online',onVisible);document.removeEventListener('visibilitychange',onVisible)
  }};
 }
 export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}){
- const {sync,native,moments,role}=runtime;
+ const local=runtime.openLocal?.(),sync=local||runtime.sync;
+ const {native,moments,role}=runtime;
  const root=document.createElement('section');
  root.className='loom-memory';
  let stopped=false,editorStop=null,preview=null,state={rows:[]},busy=false;
@@ -55,7 +57,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   const back=button('←',()=>{if(!backInside())onBack?.()},'loom-memory-back');
   back.setAttribute('aria-label','Back');
   return add(el('header',null,'loom-memory-header'),back,
-   add(el('div'),el('p','PARTNER TOOL','eyebrow'),el('h1','Memories')));
+   add(el('div'),el('p',local?'ON THIS DEVICE':'PARTNER TOOL','eyebrow'),el('h1','Memories')));
  }
  root.append(header(),status,body);
  function backInside(){
@@ -66,12 +68,20 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   return false;
  }
  function destroy(){
+  window.removeEventListener('storage',checkScope);
   stopped=true;stopSync?.();momentsView?.stop();momentsView=null;
   editorStop?.();editorStop=null;
   if(preview?.open)preview.close();
   releaseImages();
  }
  const samePair=()=>Boolean(initialScope)&&initialScope===sync.scope();
+ function checkScope(){
+  if(stopped||!initialScope||samePair())return;
+  if(preview?.open)preview.close();
+  editorStop?.();editorStop=null;momentsView?.stop();momentsView=null;
+  state={rows:[]};paint();update('Your connection changed. Reopen Memories.');
+ }
+ window.addEventListener('storage',checkScope);
  function openPhoto(row){
   if(stopped||!samePair())return;
   preview=el('dialog',null,'loom-memory-photo');
@@ -85,6 +95,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   const close=button('Close',()=>preview.close());
   const reply=row.direction==='received'&&state.ready?button(clip?'Reply with a moment':'Reply with photo',()=>{preview.close();void openEditor({replyTo:row.id})},'primary'):null;
   const discard=button('Remove from this device',async()=>{
+   if(stopped||!samePair())return;
    if(!confirm((clip?'Remove this clip':'Remove this photo')+' from this device? Your partner’s copy is not affected.'))return;
    discard.disabled=true;
    try{state={...state,rows:await sync.remove(row.id)};preview.close();paint();update(clip?'Clip removed from this device.':'Photo removed from this device.')}
@@ -142,7 +153,10 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    return;
   }
   const hero=el('section',null,'loom-memory-hero');
-  if(state.enabled===undefined){
+  if(local){
+   add(hero,el('h2','Saved on this device'),el('p','Photos and clips from your previous link stay here. Sharing is off.'),
+    onConnect&&button('Connection settings',onConnect));
+  }else if(state.enabled===undefined){
    add(hero,el('h2','A little memory exchange'),el('p','Checking your connection.'),button('Retry',()=>reload(true)));
   }else if(!state.enabled){
    add(hero,el('h2','A little memory exchange'),el('p','Both of you turn this on first. Nothing is sent until you choose to send it. Delivered memories stay on each device.'),
@@ -160,7 +174,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   add(hero,actions);body.append(hero);
   const groups=groupMemories(state.rows||[]);
   const shelf=add(el('section',null,'loom-memory-shelf'),el('h2','Your photo days'));
-  if(!groups.length)shelf.append(el('p','Photos and clips you send or receive will show up here on this device.','muted'));
+  if(!groups.length)shelf.append(el('p',local?'No photos or clips saved from this link.':'Photos and clips you send or receive will show up here on this device.','muted'));
   for(const group of groups){
    const [year,month,day]=group.day.split('-').map(Number);
    const dayName=dateHeadline.format(new Date(year,month-1,day,12));
@@ -184,6 +198,13 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   try{momentRows=await (network?moments.pull():moments.list());if(!stopped&&!preview?.open)paint()}catch{}
  }
  async function reload(interactive=false){
+  if(local){
+   try{
+    state={rows:await local.list()};
+    if(!stopped)paint();
+   }catch{update('Couldn’t open the saved photos and clips. Reopen Memories to retry.')}
+   return;
+  }
   if(interactive)return action(()=>sync.pull(),'Your photo history is up to date for this device.');
   if(!samePair()){paint();return;}
   try{
@@ -205,6 +226,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    busy=true;
    try{
     await sync.send(blob,photoId);
+    if(stopped||!samePair())return;
     let paired=true;if(moments&&original){try{momentRows=await moments.send('photo-reply',{originalId:original.id,replyId:photoId},replyId).then(()=>moments.list())}catch(error){paired=error?.momentSent===true}}
     if(!stopped){state={...state,rows:await sync.list()};editorStop?.();editorStop=null;paint();update(paired?'Photo sent.':'Photo sent, but Loom could not pair it with the original.')}
    }catch(error){
@@ -218,6 +240,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
    busy=true;
    try{
     await sync.sendClip(item,clipId);
+    if(stopped||!samePair())return;
     if(!stopped){state={...state,rows:await sync.list()};editorStop?.();editorStop=null;paint();update('Clip sent.')}
    }catch(error){
     if(error?.photoSent&&!stopped){editorStop?.();editorStop=null;paint();update(error.message);return}
@@ -233,6 +256,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   return false;
  }
  function openFromWidget(target){
+  if(local)return;
   if(target==='nudge'){openNudge();return;}
   if(stopped||busy||editorStop||preview?.open||!samePair()||!state.ready)return;
   if(target==='camera'){void openEditor();return;}
@@ -245,7 +269,7 @@ export function mountPartnerMemories({runtime,onBack,onConnect,destination=null}
   const latest=state.rows?.find(row=>row.direction==='received');
   if(latest)openPhoto(latest);
  }
- const stopSync=runtime.subscribe?.((next,events)=>{
+ const stopSync=local?null:runtime.subscribe?.((next,events)=>{
   if(stopped||busy||!samePair())return;
   const was=state,oldEvents=momentRows;state=next;if(events)momentRows=events;
   const keys=rows=>(rows||[]).map(r=>r.id).join('<');

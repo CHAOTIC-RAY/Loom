@@ -241,7 +241,8 @@ try{
   await tap('[data-tab=Insights]');await loaded('PartnerInsights');
   const shared='.partner-shared-calendar [data-date="'+day+'"]';
   await until(()=>evalJs('!!document.querySelector(".partner-shared-calendar")'),'Partner calendar did not reopen');
-  assert.equal(await evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-partnerDate-shape')+')'),false,'Disconnected code retained date plans');
+  await until(()=>evalJs('document.querySelector(".partner-shared-calendar h2")?.textContent==="Saved calendar"'),'Disconnected view did not identify the local calendar');
+  await until(()=>evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-partnerDate-shape')+')'),'Previously synced date missing from the saved calendar');
   assert.equal(await evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-sex-shape')+')'),false,'Partner retained a sex marker after revocation');
   assert.equal(await evalJs('!!document.querySelector('+JSON.stringify(shared+' .calendar-date-glow')+')'),false,'Partner retained a revealing glow after revocation');
   await evalJs('localStorage.removeItem("loom-partner-reader-v1")');

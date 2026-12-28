@@ -1,11 +1,42 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {groupMemories,validateMemoryJPEG,memoryScope,memoryDay} from '../app/loom-partner-memory-store.js';
+import {groupMemories,validateMemoryJPEG,memoryScope,memoryDay,localMemoryGallery} from '../app/loom-partner-memory-store.js';
 import {createPartnerMemorySync} from '../app/loom-partner-memory-sync.js';
 const blob=new Blob([await readFile(new URL('./fixtures/partner-memory-canvas.jpg',import.meta.url))],{type:'image/jpeg'});
 const incoming={id:'baddcafe-3445-4a44-8a45-2aaa12345678',direction:'received',createdAt:Date.now(),blob};
 const sent={id:'baddcafe-3445-4a44-8a45-2bbb12345678',direction:'sent',createdAt:Date.now()+1234,blob};
+test('disconnected albums can view and remove local copies only in the saved role and connection',async()=>{
+ const slot='0123456789abcdefghijuz';
+ for(const role of ['owner','partner']){
+  const scope=role+':'+slot,other=role==='owner'?'partner':'owner';
+  let rows=[{...incoming,scope},{...sent,scope,kind:'clip'},{...sent,scope:other+':'+slot},{...incoming,scope:role+':abcdefghijklmnopqrstuv'}];
+  const store={
+   async list(value){assert.equal(value,scope);return rows},
+   async remove(value,id){assert.equal(value,scope);rows=rows.filter(row=>row.scope!==value||row.id!==id)}
+  };
+  const album=localMemoryGallery({role,getPair:()=>null,getHistorySlot:()=>slot,store});
+  assert.deepEqual(Object.keys(album).sort(),['list','remove','scope']);
+  assert.deepEqual(await album.list(),rows.slice(0,2));
+  const remaining=await album.remove(incoming.id);
+  assert.deepEqual(remaining,[rows[0]]);
+  assert.equal(rows.length,3);
+ }
+});
+test('local history is unavailable with an active link and rejects a changed scope during a read',async()=>{
+ const slot='0123456789abcdefghijuz';
+ let pair=null;
+ const config={role:'partner',getPair:()=>pair,getHistorySlot:()=>slot,store:{
+  async list(){pair={slot:'abcdefghijklmnopqrstuv'};return [{...sent,scope:'partner:'+slot}]},
+  async remove(){assert.fail('stale gallery tried to remove a photo')}
+ }};
+ assert.equal(localMemoryGallery({...config,getHistorySlot:()=>null}),null);
+ const album=localMemoryGallery(config);
+ await assert.rejects(album.list(),/changed/);
+ assert.equal(album.scope(),null);
+ assert.equal(localMemoryGallery(config),null);
+ await assert.rejects(album.remove(sent.id),/changed/);
+});
 const ready={enabled:true,partnerEnabled:true,ready:true};
 function setup(){
  const log=[],prefs=new Map(),photos=new Map();

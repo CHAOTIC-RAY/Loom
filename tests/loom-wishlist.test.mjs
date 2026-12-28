@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newShare,getCode,parseCode,encryptUpdate} from '../app/partner-crypto.js';
 import {createWishlistClient,datesAccess,createPartnerDatesClient} from '../app/loom-partner-dates-client.js';
-import {normalizeWish} from '../app/loom-wishlist-model.js';
+import {normalizeWish,privateWishlist} from '../app/loom-wishlist-model.js';
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 
 async function fixture(){
@@ -27,6 +27,37 @@ async function fixture(){
  const client=role=>createWishlistClient({role,getPair:()=>role==='owner'?owner:partner,exchange});
  return {a:client('owner'),b:client('partner'),exchange,call,owner,partner,records,messages};
 }
+test('private wishes stay on this device through linking and are never accepted as shared edits',async()=>{
+ const rows=new Map(),storage={getItem:key=>rows.get(key),setItem:(key,value)=>rows.set(key,value)};
+ for(const role of ['owner','partner']){
+  const mine=privateWishlist(role,storage),other=privateWishlist(role==='owner'?'partner':'owner',storage);
+  const [wish]=await mine.add({title:'A surprise',category:'Gift',note:'Private note'});
+  assert.deepEqual(other.read(),[]);
+  const {a,b,messages}=await fixture(),linked=role==='owner'?a:b;
+  await a.read();
+  assert.deepEqual(await linked.read(),[]);
+  const count=messages.length;
+  await assert.rejects(linked.toggle(wish),/Refresh/);
+  await assert.rejects(linked.edit(wish,{title:'Changed'}),/Refresh/);
+  const [updated]=await mine.edit(wish,{title:'A private surprise',category:'Gift'});
+  assert.equal(updated.title,'A private surprise');
+  await assert.rejects(mine.remove(wish),/changed/);
+  const [done]=await mine.toggle(updated);
+  assert.equal(done.done,true);
+  const reopened=privateWishlist(role,storage);
+  assert.deepEqual(reopened.read(),[done]);
+  const [open]=await reopened.toggle(done);
+  assert.equal(open.done,false);
+  assert.deepEqual(await mine.remove(open),[]);
+  assert.equal(messages.length,count);
+ }
+});
+test('damaged or full storage cannot be reported as a successful private save',async()=>{
+ const damaged=privateWishlist('owner',{getItem:()=>'{',setItem:()=>assert.fail()});
+ await assert.rejects(damaged.add({title:'Idea'}),/Could not read/);
+ const full=privateWishlist('partner',{getItem:()=>null,setItem:()=>{throw Error()}});
+ await assert.rejects(full.add({title:'Idea'}),/Could not save/);
+});
 test('wish payload is opt-in, trimmed and accepts only full HTTPS links',()=>{
  assert.deepEqual(normalizeWish({title:'  New  book ',journal:'private'}),{title:'New book',note:'',link:''});
  for(const link of ['data:text/plain,hello','javascript:alert(1)','http://example.com','https://me:pass@example.com','https://','https://ABC\\oops','https://example.com/ a']){

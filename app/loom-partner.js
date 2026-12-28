@@ -1,3 +1,4 @@
+import {recentCheckIns,rememberCheckIn,clearCheckIns,transferCheckIns} from './loom-ember-history.js';
 import {continueBooks} from './loom-book-model.js';
 import {bookStorage} from './storage.js';
 import {setFollowupsEnabled,topicFollowupsEnabled,topicFollowupsSupported} from './loom-casual-client.js';
@@ -29,11 +30,11 @@ import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {makePartnerMemoryRuntime,mountPartnerMemories} from './loom-partner-memories.js';
 import {showWishlist,wishlistBack} from './loom-wishlist.js';
-import {createPartnerDatesClient,createWishlistClient} from './loom-partner-dates-client.js';
+import {createPartnerDatesClient,createWishlistClient,planHistory} from './loom-partner-dates-client.js';
 import {createOwnerDateActions} from './loom-private-dates.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
-import {carryPartnerCheckIn,clearHistory,prepareHistory,readHistory,verifyReconnection} from './loom-partner-relink.js';
+import {carryPartnerCheckIn,eraseSavedPlans,hasSavedPlans,prepareHistory,readHistory,verifyReconnection,savedHistorySlot,saveDisconnectedHistory} from './loom-partner-relink.js';
 import {createPartnerMemoryStore,memoryScope} from './loom-partner-memory-store.js';
 import {mountVelvetBud,velvetBudSource} from './mascot.js';
 import {createPartnerPublisher,partnerSnapshot,publisherKey} from './partner-auto-sharing.js';
@@ -52,6 +53,8 @@ import {mountCompanionJournal} from './loom-companion-journal.js';
 import {nativePartnerSupported,exchangeNativePartner} from './loom-partner-native.js';
 import {createPartnerQrShare,createPartnerQrScanner} from './loom-partner-qr.js';
 const readerKey='loom-partner-reader-v1';
+const emberLocalKey='loom-local-ember-v1';
+const localEmberSlot=()=>get(emberLocalKey)&&get(emberLocalKey)===savedHistorySlot('partner')?get(emberLocalKey):null;
 const relay='/api/partner-share', production='https://loom.chaoticstudio.workers.dev/';
 const stamp=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
@@ -109,12 +112,12 @@ function startPartnerLink(data){
  const published=publisher.enable(data);
  return markerPublisher.set(true,data,{defer:true}).then(()=>published).then(()=>markerPublisher.queue(data,{force:true}));
 }
-const archiveNotice='Loom keeps an encrypted copy of the last dates and wishes synced on this device. Disconnecting clears that copy.';
+const archiveNotice='Loom keeps an encrypted copy of the last dates and wishes synced on this device. When disconnecting, you can keep or erase that copy.';
 async function reconnectMemories(side,previous,next){
  try{await continueBooks(bookStorage,side,previous.slot,next.slot)}
  catch{alert('Your books are still saved here. Find earlier entries in Past pages.')}
 
- if(side==='partner')try{carryPartnerCheckIn(previous,next)}catch{alert('Loom could not carry over your private check-in on this device.')}
+ if(side==='partner')try{carryPartnerCheckIn(previous,next);transferCheckIns(previous.slot,next.slot)}catch{alert('Loom could not carry over your private check-in on this device.')}
  const from=memoryScope(side,previous),to=memoryScope(side,next);
  discardQueuedMood(side);
  try{window.LoomAndroid?.setPartnerMemoryWidgetPhoto?.('')}catch{}
@@ -187,7 +190,7 @@ export function createPartnerJoinForm({onVerified}={}){
    const response=await exchange('read',p);if(!form.isConnected)return;
    if(response.snapshot)await decryptUpdate(p,response.snapshot);
    if(!form.isConnected)return;
-   const connect=()=>localStorage.setItem(readerKey,getCode(p));
+   const connect=()=>{localStorage.setItem(readerKey,getCode(p));remove(emberLocalKey)};
    if(onVerified)onVerified(connect);else{connect();location.reload();}
   }catch(error){if(form.isConnected)feedback.textContent=error.message}
   finally{submit.disabled=false}
@@ -247,19 +250,15 @@ function activePublisherPair(allowPending=false){
 export function dailyBookCard(role,openBook,compact=false){
  return bookCard({openBook,compact});
 }
-export function openSharedWishlist(role,onConnect,onPlan){
- const getPair=role==='owner'?activePublisherPair:()=>parseCode(get(readerKey));
+export function openSharedWishlist(role,onConnect,onPlan,reader){
+ const getPair=role==='owner'?activePublisherPair:reader.live;
  const client=createWishlistClient({role,getPair,exchange});
- const previousWishes=async()=>{
-  const pair=getPair();
-  if(!pair)return [];
-  const rows=await readHistory(pair);
-  return getPair()?.slot===pair.slot?rows.flatMap(entry=>entry.wishes):[];
- };
- showWishlist({client,role,onConnect,onPlan,previousWishes});
+ const history=planHistory(role,getPair,role==='owner'?publisher.expired:reader.expired);
+ showWishlist({client,role,onConnect,onPlan,previousWishes:include=>history('wishes',include)});
 }
 export function mountDailyBookPage(role,options){
- return mountDailyBook({role,exchange,getPair:role==='owner'?activePublisherPair:()=>parseCode(get(readerKey)),...options});
+ const historySlot=(role==='owner'?publisher.expired():options.reader?.expired())?.slot||savedHistorySlot(role);
+ return mountDailyBook({role,exchange,historySlot,getPair:role==='owner'?activePublisherPair:options.reader.live,...options});
 }
 // A pending record is created only by a disclosed current-day mood save/clear,
 // never by reading the local journal. Pair scope prevents reuse across links.
@@ -345,6 +344,7 @@ export function mountRoleMoodCard({role,settings={},readOwn,onLog,preview=false,
  return {root:card.root,refresh(){refresh();sync?.wake()},stop(){disposed=true;clearTimeout(roll);sync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onStorage)}};
 }
 export const ownerPartnerMemoryPair=()=>activePublisherPair();
+export const ownerMemoryHistorySlot=()=>publisher.status().hasOwner?null:publisher.expired()?.slot||savedHistorySlot('owner');
 export function linkedStreakPets(role,settings){
  if(settings?.demo||settings?.discreet||window.LoomAndroid&&!nativePartnerSupported())return null;
  return createPetSync({role,getPair:role==='owner'?activePublisherPair:()=>parseCode(get(readerKey)),exchange});
@@ -412,8 +412,10 @@ export function ownerEnergyInsights(settings,mine,registerStop=()=>{}){
 export function ownerPartnerDates(getSettings){
  const allowed=()=>partnerDatesVisible(getSettings());
  const pair=()=>allowed()?activePublisherPair():null;
- return createOwnerDateActions({allowed,getLink:()=>pair()?.slot||null,shared:calendarActions(pair),
-  storage:{getItem:get,setItem:(...args)=>localStorage.setItem(...args)}});
+ const history=planHistory('owner',pair,publisher.expired);
+ return {...createOwnerDateActions({allowed,getLink:()=>pair()?.slot||null,shared:calendarActions(pair),
+  storage:{getItem:get,setItem:(...args)=>localStorage.setItem(...args)}}),
+  savedDates:include=>allowed()?history('dates',include):Promise.resolve([])};
 }
 export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
  const root=add(el('div',null,'loom-partner-view'),backArrow(btn,goBack,'Back to Settings'),
@@ -462,10 +464,17 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
    consentBox.replaceChildren(el('p','Exit sample mode to manage real sharing. Nothing from this sample is shared.','muted'));shareBox.replaceChildren();return;
   }
   const title=state.canReconnect?'Your partner link ended':state.active?'Cycle sharing is on':'Cycle sharing is off';
-  const turningOff=btn(state.revoking?'Retry disconnecting':'Disconnect partner link',()=>{
-   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access through this code. This clears your saved copies of shared dates and wishes.'))return;
+  const turningOff=btn(state.revoking?'Retry disconnecting':'Disconnect partner link',async()=>{
+   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access through this code. Synced dates and wishes stay on this device until you erase them in Settings.'))return;
+   const pair=activePublisherPair(true);
+   if(pair)try{
+    await saveDisconnectedHistory(pair,()=>activePublisherPair(true)?.slot===pair.slot);
+   }catch{
+    if(activePublisherPair(true)?.slot!==pair.slot||!confirm('Could not keep a local copy. Disconnect and erase saved dates and wishes anyway?'))return;
+    eraseSavedPlans('owner',pair.slot);
+   }
    try{window.LoomAndroid?.setPartnerMemoryWidgetPhoto?.('')}catch{}
-   discardQueuedMood('owner');act(()=>publisher.disable(getData?.()));
+   discardQueuedMood('owner');act(()=>publisher.disable(getData?.(),{keepLocal:true}));
   });
   const previouslyAllowed=state.hasOwner&&!state.active&&!state.revoking;
   const primary=btn(previouslyAllowed?'Restore partner link':'Link and share calendar',()=>{
@@ -491,11 +500,29 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
     finally{renew.disabled=false}
    },'primary');
    display.append(el('p','Keep your saved memories and previous plans on this device. Your partner needs the device with your old link.','muted'),renew,
+    btn('Keep history and end link',async()=>{
+     const pair=publisher.expired();
+     if(!pair||!confirm('Keep saved dates and wishes on this device and remove the old link?'))return;
+     try{
+      await saveDisconnectedHistory(pair,()=>publisher.expired()?.slot===pair.slot);
+      publisher.disable(getData(),{keepLocal:true});
+     }catch{info.textContent='Could not save your local history. Check device storage.'}
+    }),
     btn('Forget previous link',()=>{
-     if(confirm('Forget this link and clear saved copies of your shared dates and wishes? You’ll need a new link to share again.'))act(()=>publisher.disable(getData()));
+     if(confirm('Forget this link and clear saved copies of your shared dates and wishes? You’ll need a new link to share again.'))act(()=>{
+      eraseSavedPlans('owner',publisher.expired().slot);publisher.disable(getData(),{keepLocal:true});
+     });
     }),previousPlans(publisher.expired,true));
   }else display.append(intro,next);
   if(state.active)display.append(previousPlans(()=>activePublisherPair(true),false));
+  if(!state.hasOwner&&!state.canReconnect&&hasSavedPlans('owner')){
+   display.append(el('p','Your saved dates and wishes are available in Dates and Wishlist. Shared pages are in your notebook.','muted'),
+    btn('Erase saved dates and wishes',()=>{
+     if(confirm('Erase saved shared dates and wishes on this device? Your journal stays on this device.')){
+      eraseSavedPlans('owner',savedHistorySlot('owner'));update(publisher.status());
+     }
+    },'danger'));
+  }
   display.append(el('p',archiveNotice,'muted'));
   if(previouslyAllowed){display.append(el('p','Existing and restored codes do not turn on automatic sharing.','muted'),turningOff)}
   if(state.active){
@@ -519,18 +546,23 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   }
  };
  const join=createPartnerJoinForm();
+ if(!getData?.()?.settings?.demo&&savedHistorySlot('partner'))root.append(panel('Ember on this device',el('p','Open your local Ember history without linking.','muted'),btn('Open Ember',()=>{
+  localStorage.setItem(emberLocalKey,savedHistorySlot('partner'));location.reload();
+ })));
  root.append(panel('Automatic cycle updates',consentBox,info),shareBox,panel('Shared calendar',calendarBox),
   panel('Have a code from your partner?',el('p','Opening partner view keeps your own companion journal separate.','muted'),join));
  unsubscribe=publisher.subscribe(update);
  return unsubscribe;
 }
-export function isPartnerView(){return Boolean((!window.LoomAndroid||nativePartnerSupported())&&parseCode(get(readerKey)))}
+export function isPartnerView(){return Boolean((!window.LoomAndroid||nativePartnerSupported())&&(parseCode(get(readerKey))||localEmberSlot()))}
 function previewToggle(active,run){
  const b=btn('Preview partner mode',run,'quiet partner-preview-toggle');
  b.setAttribute('role','switch');b.setAttribute('aria-checked',String(active));return b;
 }
 export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionBackup,personalTools,makeUpdateControls,makeScreenshotControls,connectAi}){
- const p=preview?null:parseCode(get(readerKey));if(!preview&&!p)return false;
+ const linked=preview?null:parseCode(get(readerKey));
+ const localOnly=!preview&&!linked&&Boolean(localEmberSlot());
+ const p=localOnly?{slot:localEmberSlot()}:linked;if(!preview&&!p)return false;
  delete tabs.dataset.storeNav;document.documentElement.dataset.loomPartner=preview?'preview':'true';tabs.hidden=false;tabs.inert=false;
  const previousLogReminder=window.loomOpenLogReminder;
  const previousBack=window.loomBack,previousDailyInsight=window.loomOpenDailyInsight,previousMemories=window.loomOpenPartnerMemories,previousNight=window.loomOpenNightSounds;
@@ -549,15 +581,19 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   calendarDay=day;render();
   root.querySelector(arrow?'[data-month-arrow="'+arrow+'"]':'.partner-shared-calendar [data-date="'+day+'"]')?.focus({preventScroll:true});
  }
- const tracker=calendarActions(()=>preview?null:parseCode(get(readerKey)));
- let sharedSync=null,sharedDirty=false,linkEnded=false,connectionState=preview?'preview':'loading',pendingReminder=null;
+ let sharedSync=null,sharedDirty=false,linkEnded=localOnly,connectionState=preview?'preview':localOnly?'revoked':'loading',pendingReminder=null;
  let latestPlan=null,latestMemory=null,todayPanel=null,pairMoodPanel=null,dateInviteId=null;
  const stillLinked=()=>{const current=parseCode(get(readerKey));return current?.slot===p?.slot&&current?.key===p?.key};
- const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
+ const reader={live:()=>!preview&&!linkEnded&&stillLinked()?p:null,expired:()=>linkEnded&&stillLinked()?p:null};
+ const tracker=createOwnerDateActions({getLink:()=>reader.live()?.slot,shared:calendarActions(reader.live),
+  allowed:()=>!preview&&!devicePrefs.discreet,
+  storage:{getItem:key=>get('partner:'+key),setItem:(key,value)=>localStorage.setItem('partner:'+key,value)}});
+ const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:reader.live,
+  getHistorySlot:()=>localOnly?(!get(readerKey)&&localEmberSlot()===p.slot?p.slot:null):reader.expired()?.slot});
  let memoryView=null,launchMemoryDestination=null,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
  const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Settings','HomePets','DailyBook','Appearance'];
  let nestRoute=null,nestInitial='habitat',nestBack=()=>false,bookRoute=null,bookMode='shared';
- const openWishlist=()=>openSharedWishlist('partner',()=>switchPage('Settings'),draft=>{dateDraft=draft;switchPage('PartnerDates')});
+ const openWishlist=()=>openSharedWishlist('partner',()=>switchPage('Settings'),draft=>{dateDraft=draft;switchPage('PartnerDates')},reader);
  const openBook=mode=>{
   if(!personalTools||preview||devicePrefs.discreet||page==='DailyBook'||page==='Journal'&&!canLeaveJournal())return false;
   const from=page;bookMode=mode;bookRoute=homePetsHistory(()=>{if(page==='DailyBook')switchPage(from,true)});
@@ -623,7 +659,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  let dateDraft=null;
  const energyKey='loom-partner-energy-v1:'+p?.slot;
  let previewEnergy=null,disposed=false,energyRevision=0,energyWriting=false,ownEnergyRead=null;
+ function remember(day,key,value){
+  if(!preview&&p?.slot)try{rememberCheckIn(p.slot,day,key,value)}catch{}
+ }
  function cacheOwnEnergy(day,value){
+  remember(day,'energy',value);
   try{if(value)localStorage.setItem(energyKey,JSON.stringify({day,energy:value}));else remove(energyKey)}catch{}
  }
  function readOwnEnergy(){
@@ -641,6 +681,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  }
  function openEnergy(){
   if(energyDialog.open)return;
+  const localSave=linkEnded||devicePrefs.discreet||navigator.onLine===false;
   const initial=readOwnEnergy(),form=el('form'),caption=Object.assign(el('h2','Your energy'),{id:'partner-energy-editor-title'});
   const row=el('fieldset');row.append(el('legend','How is your energy today?'));
   for(const value of partnerEnergyLevels){
@@ -649,16 +690,23 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   const feedback=status();
   const cancel=btn('Cancel',()=>energyDialog.close());
-  const save=Object.assign(btn(preview?'Save sample':'Save and share',()=>{},'primary'),{type:'submit'});
+  const save=Object.assign(btn(preview?'Save sample':localSave?'Save privately':'Save and share',()=>{},'primary'),{type:'submit'});
   const clear=initial?btn('Remove today’s energy',()=>void commit(null)):null;
   let pending=false;
   async function commit(value){
    if(pending||value!==null&&!partnerEnergyLevels.includes(value))return;
    pending=true;for(const control of form.elements)control.disabled=true;
-   feedback.textContent=preview?'Saving…':'Updating your shared energy…';
+   feedback.textContent=preview||localSave?'Saving…':'Updating your shared energy…';
    const day=stamp();
    try{
     if(preview)previewEnergy=value;
+    else if(localSave){
+     if(disposed) return;
+     if(value)localStorage.setItem(energyKey,JSON.stringify({day,energy:value,private:true}));
+     else localStorage.removeItem(energyKey);
+     remember(day,'energy',value);energyRevision++;
+    }
+    else if(linkEnded||devicePrefs.discreet)throw Error('Sharing changed. Reopen energy to save privately.');
     else {
      const blob=value?await encryptPartnerEnergy(p,day,value):{};
      if(disposed||!stillLinked())throw Error('Your partner link changed.');
@@ -677,7 +725,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   form.addEventListener('submit',event=>{event.preventDefault();void commit(new FormData(form).get('partner-energy'))});
   energyDialog.oncancel=event=>{if(pending)event.preventDefault()};
   energyDialog.replaceChildren(add(form,caption,row,
-   el('p',preview?'Sample only. Nothing is shared.':'Shares only this energy level for today. Past moods, custom mood text and journal stay private.','muted'),
+   el('p',preview?'Sample only. Nothing is shared.':localSave?'Saved only on this device. This does not change any energy level already shared.':'Shares only this energy level for today. Past moods, custom mood text and journal stay private.','muted'),
    feedback,add(el('div',null,'toolbar'),cancel,save,clear)));
   energyDialog.showModal();
  }
@@ -718,7 +766,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
      if(entry)localStorage.setItem(moodKey,JSON.stringify(entry));
      else localStorage.removeItem(moodKey);
     }
-    moodEntry=entry;
+    moodEntry=entry;remember(stamp(),'mood',value);
     if(!preview&&!linkEnded&&scope)queueRoleMood({role:'partner',settings:()=>devicePrefs,scope,value,disclosed:true});
    }catch{feedback.textContent='Couldn’t save your mood on this device.';return}
    moodDialog.close();
@@ -816,8 +864,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   root.classList.toggle('partner-today-view',page==='Today');
   root.classList.toggle('partner-settings-view',page==='Settings'||page==='Tools'&&!personalTools);
   stopFloatBud();stopFloatBud=()=>{};
-  if(!(page==='Tools'&&personalTools)&&!['GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
-  if(personalTools&&page==='DailyBook'){const view=mountDailyBookPage('partner',{mode:bookMode,onWishlist:openWishlist,onBack:()=>bookRoute?.exit(),onConnect:()=>switchPage('Settings')});stopTools=view.stop;root.append(view.root);return;}
+  if(!(page==='Tools'&&personalTools)&&!['Journal','GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
+  if(personalTools&&page==='DailyBook'){const view=mountDailyBookPage('partner',{reader,mode:bookMode,onWishlist:openWishlist,onBack:()=>bookRoute?.exit(),onConnect:()=>switchPage('Settings')});stopTools=view.stop;root.append(view.root);return;}
   if(page==='Appearance'&&!preview){root.append(mountAppearanceStudio({node:el,add,button:btn,onBack:()=>switchPage('Settings')},'partner'));return;}
   if(personalTools&&page==='HomePets'){const view=personalTools.mountNest(()=>nestRoute?.exit(),nestInitial,devicePrefs.discreet);nestBack=view.back;stopTools=()=>{view.stop();nestBack=()=>false};root.append(view.root);return;}
   if(personalTools&&page==='NightSounds'){const view=personalTools.mountNight(goTools);stopTools=view.stop;root.append(view.root);return;}
@@ -828,11 +876,8 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    btn('Exit preview',exitPreview)));
   if(page==='Journal'){
    const journal=el('div',null,'companion-journal');root.append(journal);
-   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status,onNewEntry:personalTools?.stamp});
-   if(!preview&&!devicePrefs.discreet&&personalTools){
-    const books=add(el('div',null,'journal-books'),dailyBookCard('partner',openBook),dailyBookCard('partner',openBook,true));
-    journal.firstElementChild.after(books);
-   }
+   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,status,onNewEntry:personalTools?.stamp,
+    discreet:devicePrefs.discreet,openBook:!preview&&!devicePrefs.discreet&&personalTools?openBook:null});
    return;
   }
   if(page==='Guides'){
@@ -871,27 +916,40 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(page==='Insights'){
    const current=!devicePrefs.discreet&&(connectionState==='ready'||preview)&&snapshot?.day===stamp()?snapshot:null;
    const visible=!devicePrefs.discreet&&(preview||connectionState==='ready');
-   const update=devicePrefs.discreet?'Shared details are hidden in discreet mode.':linkEnded?'Your link has ended. You can reconnect in Settings.':
+   const update=devicePrefs.discreet?'Shared details are hidden in discreet mode.':linkEnded?'Showing your saved dates and private check-ins on this device.':
     current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':
     connectionState==='offline'?'You’re offline. Reconnect to see shared updates.':'Waiting for today’s shared update.';
    const title=heading(visible?'SHARED WITH YOU':'WITH EMBER','Partner insights',update);
    if(!preview&&!devicePrefs.discreet)title.append(linkEnded?btn('Open Settings',()=>switchPage('Settings')):btn('Refresh shared updates',()=>sharedSync?.wake()));
    root.append(title);
-   if(visible)root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,selection:calendarDay,onSelect:selectSharedDay}));
+   if(visible||linkEnded&&!devicePrefs.discreet)root.append(sharedCalendarView({node:el,add,button:btn,local:linkEnded,rows:linkEnded?null:sharedRows,dates:linkEnded?localCalendar():sharedPlans,selection:calendarDay,onSelect:selectSharedDay}));
    const daily=current&&renderDailyInsight(partnerDailyInsight(current,sharedRows,stamp()),el,add);
    if(daily&&current.cycleDay)daily.querySelector('.eyebrow').textContent='Today · Cycle day '+current.cycleDay;
-   const energyAction=!linkEnded&&btn(readOwnEnergy()?'Edit my energy':'Log my energy',openEnergy,'primary');
+   const energyAction=btn(readOwnEnergy()?'Edit my energy':'Log my energy',openEnergy,'primary');
    add(root,daily,visible?energyCard(readOwnEnergy(),current?.energy,energyAction):panel('Your energy',el('p',readOwnEnergy()||ownEnergyHint()),energyAction));
+   if(!preview&&!devicePrefs.discreet){
+    const rows=recentCheckIns(p.slot);
+    const history=el('details',null,'settings-details');
+    history.append(el('summary','My check-in history'));
+    history.append(el('p','Your last 30 check-in days on this device. History stays private.','muted'));
+    for(const row of rows)history.append(el('p',[row.day,row.mood,row.energy].filter(Boolean).join(' · ')));
+    if(rows.length){
+     history.append(btn('Clear history',()=>{if(confirm('Remove your local check-in history? Today’s check-in and shared updates stay unchanged.')){clearCheckIns(p.slot);history.remove()}},'quiet'));
+     root.append(history);
+    }
+   }
    if(personalTools&&!devicePrefs.discreet)add(root,personalTools.waterCard(true));
    if(visible)root.append(add(el('details',null,'ember-insight-privacy'),el('summary','What stays private'),el('p','Past moods, custom mood text, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')));
    return;
   }
   if(page==='Memories'&&memoryRuntime){
-   memoryView=mountPartnerMemories({runtime:memoryRuntime,destination:launchMemoryDestination,onBack:()=>switchPage('Tools')});
+   memoryView=mountPartnerMemories({runtime:memoryRuntime,destination:launchMemoryDestination,onBack:()=>switchPage('Tools'),onConnect:()=>switchPage('Settings')});
    launchMemoryDestination=null;root.append(memoryView.root);return;
   }
   if(page==='PartnerDates'){
+   const history=planHistory('partner',reader.live,reader.expired);
    const calendar=mountPartnerDates({node:el,add,button:btn,primary:(name,fn)=>btn(name,fn,'primary'),
+    savedDates:include=>preview||devicePrefs.discreet?Promise.resolve([]):history('dates',include),
     back:()=>switchPage('Tools'),today:stamp,draft:dateDraft,initialInviteId:dateInviteId,...tracker});dateDraft=null;dateInviteId=null;
    stopCalendar=calendar.stop;backCalendar=calendar.handleBack;root.append(calendar.root);return;
   }
@@ -931,17 +989,39 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    }else{
     if(!personalTools)appendGroup(preferences,'Partner tools',null,
      btn('Open partner dates',()=>switchPage('PartnerDates')),btn('Open Memories',()=>switchPage('Memories')));
-    const backup=makeConnectionBackup?.();
+    const backup=!localOnly&&makeConnectionBackup?.();
     // Keep the existing lazy backup form and give its disclosure the shared Settings treatment.
     if(backup)backup.classList.add('settings-details','settings-backup');
-    const reconnect=reconnectForm(p,linkEnded);
-    appendGroup(privacy,'Partner connection',archiveNotice,linkEnded?reconnect:details('Reconnect after expiry',reconnect),
-     previousPlans(()=>stillLinked()?p:null,linkEnded),backup,details('Connection options',btn('Disconnect and return to my Loom',()=>{
-     if(!stillLinked()){location.reload();return}
-     if(!confirm("Disconnect this device and clear saved copies of shared dates and wishes? Your companion journal will stay on this device."))return;
-     clearHistory('partner');
-     memoryRuntime?.sync.clearWidget();clearLogReminderSettings('partner');syncLogReminders('partner',{paused:true});discardQueuedMood('partner');remove(readerKey);location.reload();
-    },'danger')));
+    const returnToLoom=()=>{
+     clearLogReminderSettings('partner');syncLogReminders('partner',{paused:true});remove(emberLocalKey);location.reload();
+    };
+    if(localOnly){
+     appendGroup(privacy,'Ember on this device','You’re unlinked. New entries stay on this device.',
+      btn('Return to my Loom',returnToLoom),details('Link with a partner',createPartnerJoinForm()),
+      hasSavedPlans('partner')&&btn('Erase saved dates and wishes',()=>{
+       if(!confirm('Erase your saved shared dates and wishes? Your companion journal stays on this device.'))return;
+       eraseSavedPlans('partner',p.slot);savedDates=[];datesLoad++;render();
+      },'danger'));
+    }else{
+     const reconnect=reconnectForm(p,linkEnded);
+     const disconnect=async keep=>{
+      if(!stillLinked()){location.reload();return}
+      if(!confirm(keep?'Disconnect and keep using Ember? Your synced dates and wishes will stay on this device.':'Disconnect and erase saved shared dates and wishes? Your companion journal stays on this device.'))return;
+      try{
+       if(keep){
+        await saveDisconnectedHistory(p,stillLinked);
+        localStorage.setItem(emberLocalKey,p.slot);
+       }else eraseSavedPlans('partner',p.slot);
+       localStorage.removeItem(readerKey);
+      }catch{alert('Could not change your connection. Check device storage and try again.');return}
+      memoryRuntime?.sync.clearWidget();discardQueuedMood('partner');
+      if(keep)location.reload();else returnToLoom();
+     };
+     appendGroup(privacy,'Partner connection',archiveNotice,linkEnded?reconnect:details('Reconnect after expiry',reconnect),
+      previousPlans(()=>stillLinked()?p:null,linkEnded),backup,details('Connection options',
+       btn('Disconnect and keep using Ember',()=>disconnect(true)),
+       btn('Disconnect and return to my Loom',()=>disconnect(false),'danger')));
+    }
     const screenshots=makeScreenshotControls?.();
     if(screenshots)appendGroup(privacy,'Screenshots','Startup errors can always be captured.',screenshots);
     const battery=batterySettingsControl({node:el,add,button:btn});
@@ -966,7 +1046,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    appendGroup(about,'About the app','A private space to check in and stay connected. Guides are educational, not medical advice.',btn('Browse guides',()=>switchPage('Guides')));
    return;
   }
-  const quiz=linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview});
+  const quiz=linkedDailyQuiz('partner',devicePrefs,reader.live())||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview});
   pairMoodPanel=mountRoleMoodCard({role:'partner',settings:devicePrefs,readOwn:readOwnMood,onLog:()=>openMood(),preview,getPair:()=>linkEnded||devicePrefs.discreet?null:moodPair('partner')});
   const portrait=add(el('span',null,'partner-bud-stage ember-today-avatar'),avatar(),budCanvas());
   portrait.setAttribute('aria-hidden','true');
@@ -976,9 +1056,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    sync:()=>linkEnded?switchPage('Settings'):sharedSync?.wake(),
    home:personalTools?()=>openNest():null,
    date:upcoming=>{
-    if(!todayModel().canShare)return;
+    if(!todayModel().canShare&&(!linkEnded||devicePrefs.discreet))return;
     if(upcoming?.id)dateInviteId=upcoming.id;
-    else dateDraft={planning:true,day:stamp()};
+    else if(!linkEnded)dateDraft={planning:true,day:stamp()};
     switchPage('PartnerDates');
    },
    memory:item=>{if(todayModel().canShare)openMemories(item?{memoryId:item.id}:null);}
@@ -992,9 +1072,29 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    stopTools=player.dispose;
   }
  }
+ let savedDates=[],datesLoad=0;
+ function localCalendar(){
+  let personal=[];
+  try{personal=tracker.readPrivate()}catch{}
+  return partnerDateCalendar([...savedDates,...personal]);
+ }
+ async function restoreCalendar(){
+  const revision=++datesLoad;
+  if(!linkEnded||devicePrefs.discreet||(!stillLinked()&&!localOnly))return;
+  try{
+   const entries=await planHistory('partner',reader.live,reader.expired)('dates',true);
+   if(disposed||revision!==datesLoad||devicePrefs.discreet||!linkEnded)return;
+   savedDates=entries;sharedDirty=true;reconcileSharedView();
+  }catch{/* The private calendar is still usable without the archive. */}
+ }
  const todayModel=()=>{
   const day=stamp(),data=buildPartnerToday({day,status:connectionState,snapshot,rows:sharedRows,dates:sharedPlans,
    ownEnergy:readOwnEnergy(),ownEnergyHint:ownEnergyHint(),discreet:devicePrefs.discreet,nextDate:latestPlan,memory:latestMemory});
+  if(linkEnded&&!devicePrefs.discreet){
+   data.localCalendar=true;data.localQuiz=localOnly;
+   data.calendar=sharedCalendarWeek({day,rows:null,dates:localCalendar(),visible:true});
+   if(localOnly){data.connection='On device';data.copy='Your pages and check-ins stay here. Open your calendar to revisit saved plans.'}
+  }
   if(preview&&!devicePrefs.discreet)data.calendar=sharedCalendarWeek({day,rows:sharedRows,visible:true});
   if(privateEnergy()&&data.myEnergy)return {...data,myEnergy:data.myEnergy+' · Private'};
   return data;
@@ -1012,6 +1112,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(JSON.stringify(next)!==JSON.stringify(snapshot)||JSON.stringify(markers)!==JSON.stringify(sharedRows)||plans.signature!==sharedPlans.signature||nextMessage!==msg||phase!==connectionState)sharedDirty=true;
   snapshot=next;sharedRows=markers;sharedPlans=plans;latestPlan=plan;msg=nextMessage;connectionState=phase;
   if(phase==='revoked'){
+   void restoreCalendar();
    discardQueuedMood('partner');latestMemory=null;clearEmberContext();root.querySelector('.loom-couples-quiz[open]')?.close();
   }
   reconcileLogReminders();
@@ -1037,7 +1138,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     const ok=own.status==='fulfilled';
     if(ownEnergyRead?.day!==readDay||ownEnergyRead?.ok!==ok)sharedDirty=true;
     ownEnergyRead={day:readDay,ok};
-    if(ok&&!(privateEnergy()&&!own.value)&&(own.value!==readOwnEnergy()||privateEnergy())){cacheOwnEnergy(readDay,own.value);sharedDirty=true;}
+    if(ok&&!privateEnergy()&&own.value!==readOwnEnergy()){cacheOwnEnergy(readDay,own.value);sharedDirty=true;}
    }
    const failed=[markers,plans].find(item=>item.status==='rejected'&&item.reason?.code!=='not-ready');
    applyShared(next,markers.status==='fulfilled'?markers.value:sharedRows,
@@ -1084,10 +1185,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   latestMemory=projectPartnerRecentMemory(state);
   if(previous!==(latestMemory?.id??null)&&page==='Today')reconcileSharedView();
  },{includeMoments:false,active:false});
- const onOffline=()=>applyShared(snapshot,sharedRows,undefined,'Offline. Shared updates will resume when you reconnect.','offline');
+ const onOffline=()=>!linkEnded&&applyShared(snapshot,sharedRows,undefined,'Offline. Shared updates will resume when you reconnect.','offline');
  const onConnectionStorage=event=>{if(event.key===readerKey&&!stillLinked()){generation++;linkEnded=true;applyShared(null,null,[],'This sharing code is no longer active.','revoked');}};
  if(!preview){
-  sharedSync=startPartnerForegroundSync(load,{canRun:()=>!linkEnded&&['Today','Insights'].includes(page)});
+  if(localOnly)void restoreCalendar();else sharedSync=startPartnerForegroundSync(load,{canRun:()=>!linkEnded&&['Today','Insights'].includes(page)});
   reconcileLogReminders();
   window.addEventListener('loom:partner-daily-game-played',reconcileLogReminders);
   window.addEventListener('loom:reminder-permission',reconcileLogReminders);

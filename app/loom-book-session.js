@@ -1,3 +1,4 @@
+import {decorateTypewriter} from './loom-typewriter.js';
 import {books,templates,bookName,splitWriting} from './loom-book-templates.js';
 import {emptyPage,hasContent,pagesOf,bundlePages,prompts} from './loom-book-model.js';
 import {pickPhoto,notebookPhoto} from './loom-photo-input.js';
@@ -136,7 +137,7 @@ export function writingSession({initial,requested,el,action,change,report,live,q
     figure.append(Object.assign(el('img'),{src,alt:'Photo '+(j+1)}),action('Remove photo',()=>{page.photos.splice(j,1);paint();changed()}));
     photos.append(figure);
    });
-   section.append(notes,destinations,photos,controls);root.append(section);
+   section.append(notes,destinations,photos,controls);decorateTypewriter(notes);root.append(section);
    if(i===focus)requestAnimationFrame(()=>{if(section.isConnected)(custom.hidden?notes:custom).focus()});
   });
   update();

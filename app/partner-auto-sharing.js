@@ -140,10 +140,11 @@ export function createPartnerPublisher({storage,exchange,canWork=()=>true,withLo
   message=enabled?'Updating partner view…':'Energy sharing stopped here. Loom will refresh your partner’s view when online.';
   notify();return queue(value,true);
  }
- function disable(value){
+ function disable(value,{keepLocal=false}={}){
   const p=owner();
   storage.removeItem(consentKey);lastSent=null;
-  storage.removeItem(expiredKey);clearHistory('owner',storage);
+  storage.removeItem(expiredKey);
+  if(!keepLocal)clearHistory('owner',storage);
   if(!p){message='Sharing is off.';notify();return}
   put(revokeKey,p.slot);message='Sharing is off here. Turning off the code…';notify();
   return queue(value,true);

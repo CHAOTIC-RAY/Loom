@@ -44,6 +44,7 @@ export async function verifyReconnection(previous,raw,exchange){
 
 // One local record per role. The archive is never included in outgoing relay writes.
 const prefix='loom-reconnect-history-v1:';
+const localPrefix='loom-offline-plans-v1:';
 const role=pair=>pair.owner?'owner':'partner';
 const key=pair=>prefix+role(pair);
 function cached(pair,storage){
@@ -52,6 +53,40 @@ function cached(pair,storage){
 }
 export function clearHistory(side,storage=globalThis.localStorage){
  storage.removeItem(prefix+side);
+ storage.removeItem(localPrefix+side);
+}
+// A disconnected copy gets independent local key material. Never retain the
+// old relay credentials, or pass this record to a client or connection backup.
+function localRecord(side,storage){
+ try{
+  const record=JSON.parse(storage.getItem(localPrefix+side));
+  if(/^[\w-]{22}$/u.test(record?.slot)&&(record.journalOnly===true||/^[\w-]{43}$/u.test(record.secret)))return record;
+ }catch{}
+}
+export function savedHistorySlot(side,storage=globalThis.localStorage){
+ return localRecord(side,storage)?.slot||null;
+}
+export function hasSavedPlans(side,storage=globalThis.localStorage){
+ return Boolean(localRecord(side,storage)?.packet);
+}
+export function eraseSavedPlans(side,slot,storage=globalThis.localStorage){
+ if(!/^[\w-]{22}$/u.test(slot))throw Error('Invalid journal.');
+ storage.setItem(localPrefix+side,JSON.stringify({slot,journalOnly:true}));
+ storage.removeItem(prefix+side);
+}
+export async function saveDisconnectedHistory(pair,current,storage=globalThis.localStorage){
+ const side=role(pair),slot=pair.slot,secret=encode(crypto.getRandomValues(new Uint8Array(32)));
+ const rows=await readHistory(pair,storage,true);
+ const packet=await seal({slot,key:secret},side+':local',JSON.stringify(rows));
+ if(!current())throw Error('Your partner connection changed. Reopen Settings.');
+ storage.setItem(localPrefix+side,JSON.stringify({slot,secret,packet}));
+ storage.removeItem(prefix+side);
+}
+export async function disconnectedHistory(side,storage=globalThis.localStorage){
+ const record=localRecord(side,storage);
+ if(!record||record.journalOnly)return [];
+ const rows=JSON.parse(await open({slot:record.slot,key:record.secret},side+':local',record.packet));
+ return localRecord(side,storage)?.secret===record.secret?rows:[];
 }
 export async function rememberShared(pair,kind,rows,connected,storage){
  try{
@@ -80,7 +115,7 @@ export async function prepareHistory(previous,next,storage=globalThis.localStora
  const archive=history.length?await seal(next,role(next)+':archive',JSON.stringify(history)):null;
  return ()=>{
   if(archive)storage.setItem(key(next),JSON.stringify({slot:next.slot,archive}));
-  else clearHistory(role(next),storage);
+  else storage.removeItem(key(next));
  };
 }
 
