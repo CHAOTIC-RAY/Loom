@@ -94,8 +94,8 @@ jobs:
   upgrade-smoke:
     needs: signed-apk
     env:
-      LOOM_BASELINE_VERSION: '0.1.91'
-      LOOM_BASELINE_SHA256: b938deebb108e37ffe79f234f4be6a529e29b13409415fdfe107171ebb49160c
+      LOOM_BASELINE_VERSION: '0.1.92'
+      LOOM_BASELINE_SHA256: 292a288457f9c1106653cb097da814cf65ca0987a66690bb766f9cd837fabf31
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:
