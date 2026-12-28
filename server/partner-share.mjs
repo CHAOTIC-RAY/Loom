@@ -19,6 +19,19 @@ async function smallJson(request){
 }
 const matches=(v,pattern)=>typeof v==='string'&&pattern.test(v);
 const bookActions=['book-index','book-read','book-write'];
+const wishActions=['wishlist-read','wishlist-write','wishlist-toggle','wishlist-remove'];
+function wishFields(b){
+ if(b.action==='wishlist-read')return {};
+ if(typeof b.ciphertext!=='string')return null;
+ const [id,stamp,ciphertext,...extra]=b.ciphertext.split('.');
+ if(extra.length||!matches(id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)||
+    !matches(stamp,/^(0|[1-9][0-9]{0,8})$/u))return null;
+ const version=Number(stamp);
+ if(b.action==='wishlist-remove')return version&&ciphertext===undefined?{id,version}:null;
+ if(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(ciphertext,/^[A-Za-z0-9_-]{24,14000}$/u)||
+    ciphertext.length%4===1||b.action==='wishlist-toggle'&&(!version||ciphertext.length>32))return null;
+ return {id,version,iv:b.iv,ciphertext};
+}
 const petActions=['pets-read','pets-write','pets-clear'];
 const moodActions=['mood-read','mood-write','mood-clear'];
 const validPetBlob=x=>matches(x?.iv,/^[A-Za-z0-9_-]{16}$/u)&&matches(x?.ciphertext,/^[A-Za-z0-9_-]{24,6100}$/u);
@@ -38,13 +51,18 @@ export async function handlePartnerShare(request,env){
  if(!env.LOOM_PARTNER_SHARE||!env.LOOM_PARTNER_RATE)return err('unavailable',503);
  let b;
  try{b=await smallJson(request)}catch{return err('invalid_request',400)}
- if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit','pigment-read','pigment-submit',...petActions,...moodActions,...bookActions].includes(b.action))return err('invalid_request',400);
+ if(!b||!matches(b.slot,slotPattern)||!['publish','read','revoke','dates-init','dates-read','dates-write','dates-markers-set','dates-markers-read','dates-markers-clear','energy-read','energy-write','energy-clear','quiz-read','quiz-submit','pigment-read','pigment-submit',...petActions,...moodActions,...bookActions,...wishActions].includes(b.action))return err('invalid_request',400);
  if(b.action!=='read'&&!matches(b.owner,secretPattern))return err('invalid_request',400);
  const allowed=b.action==='publish'?['action','slot','owner','iv','ciphertext','protocol','resumeOnly']:
+  b.action==='wishlist-read'?['action','slot','owner']:
+  b.action==='wishlist-remove'?['action','slot','owner','ciphertext']:
+  wishActions.includes(b.action)?['action','slot','owner','iv','ciphertext']:
     ['book-index','revoke','dates-read','dates-markers-read','dates-markers-clear','energy-read','energy-clear','mood-read','mood-clear','quiz-read','pigment-read','pets-read','pets-clear'].includes(b.action)?['action','slot','owner']:
   ['dates-init','book-read'].includes(b.action)?['action','slot','owner','ciphertext']:
   ['book-write','dates-write','dates-markers-set','energy-write','mood-write','quiz-submit','pigment-submit','pets-write'].includes(b.action)?['action','slot','owner','iv','ciphertext']:['action','slot'];
  if(Object.keys(b).some(key=>!allowed.includes(key)))return err('invalid_request',400);
+ const wish=wishActions.includes(b.action)?wishFields(b):undefined;
+ if(wish===null)return err('invalid_request',400);
  if(b.action==='dates-init'&&!matches(b.ciphertext,secretPattern))return err('invalid_request',400);
  if(b.action==='dates-markers-set'&&(!matches(b.iv,/^[A-Za-z0-9_-]{16}$/u)||!matches(b.ciphertext,/^[A-Za-z0-9_-]{24,10000}$/u)))return err('invalid_request',400);
  if(b.action==='pets-write'&&!validPetBlob(b))return err('invalid_request',400);
@@ -79,6 +97,7 @@ export async function handlePartnerShare(request,env){
   if(!limit.success)return err('rate_limited',429);
   const data=b.action==='read'?{}:{ownerHash:await digest(b.owner)};
   if(book)Object.assign(data,book);
+  if(wish)Object.assign(data,wish);
   if(b.action==='dates-init')data.datesHash=await digest(b.ciphertext);
   if(b.action==='dates-write')Object.assign(data,{revision,ciphertext,iv:b.iv});
   if(b.action==='dates-markers-set'||b.action==='energy-write'||b.action==='mood-write'||b.action==='pets-write')Object.assign(data,{ciphertext:b.ciphertext,iv:b.iv});
@@ -102,6 +121,30 @@ export class PartnerShare {
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
     if(!r.snapshot||r.snapshot.protocol!==2||r.snapshot.until<=now)return reply({snapshot:null});
     return reply({snapshot:{iv:r.snapshot.iv,ciphertext:r.snapshot.ciphertext}});
+   }
+   if(wishActions.includes(action.slice(1))){
+    if(!r||r.expires<=now||r.revoked)return err('not_found',404);
+    const role=same(r.ownerHash,b.ownerHash)?'owner':same(r.datesHash,b.ownerHash)?'partner':null;
+    if(!role)return err('not_found',404);
+    if(!r.datesHash)return err('dates_not_ready',412);
+    const items=[...(await store.get('wishlist')||[])];
+    if(action==='/wishlist-read')return reply({items});
+    const index=items.findIndex(x=>x.id===b.id),prior=items[index];
+    const toggle=action==='/wishlist-toggle';
+    if(prior&&!toggle&&prior.author!==role)return err('not_author',403);
+    if((prior?.version??0)!==b.version||b.version>=999999999)return err('conflict',409);
+    if(action==='/wishlist-remove')items.splice(index,1);
+    else{
+     const version=b.version+1;
+     const packet={version,iv:b.iv,ciphertext:b.ciphertext};
+     const next={...prior,id:b.id,author:prior?.author||role,version,[toggle?'state':'content']:packet};
+     if(prior)items[index]=next;else items.push(next);
+    }
+    // Reserve space for completion updates so an otherwise full list can
+    // still be checked off, including through the size-limited native relay.
+    if(items.length>100||JSON.stringify(items).length+items.filter(i=>!i.state).length*120>60000)return err('wishlist_full',409);
+    await store.put('wishlist',items);
+    return reply({items});
    }
    if(bookActions.includes(action.slice(1))){
     if(!r||r.expires<=now||r.revoked)return err('not_found',404);
@@ -236,6 +279,7 @@ export class PartnerShare {
    if(action==='/revoke'){
     const expires=r?.expires??now+shareLifetime;
     await store.setAlarm(expires);await store.put('share',{revoked:true,expires});
+    if(await store.get('wishlist'))await store.delete('wishlist');
     for(const id of Object.keys(r?.book||{}))await store.delete('book:'+id);
     await expirePartnerMoments(store,now,{remove:true});
     await cleanupPartnerPhotos(store,await store.get('photos'),now,{all:true,remove:true});

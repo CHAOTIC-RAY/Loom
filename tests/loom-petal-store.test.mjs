@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {dateKey,shift} from '../app/model.js';
 import {petalRewardPages,petalRewardPreview} from '../app/loom-petal-reward-pages.js';
 import {earnPetalRewards,equipPetalReward,petalRewardsKey,readPetalRewards,savePetalCosmetic,clearPetalRewards} from '../app/loom-petal-rewards.js';
-import {applyPetalCosmetics,mountPetalStore,syncPetalStoreRewards} from '../app/loom-petal-store.js';
+import {applyPetalCosmetics,syncPetalStoreRewards} from '../app/loom-petal-store.js';
 import {mountQuietGames} from '../app/loom-quiet-games.js';
 const memory=()=>{
  const entries=new Map();
@@ -58,27 +58,21 @@ const node=(...args)=>new Elem(...args);
 const add=(e,...children)=>{e.append(...children.filter(Boolean));return e};
 const button=(text,cb,cls)=>{const e=node('button',text,cls);e.addEventListener('click',cb);return e};
 const find=(root,pred)=>[...(pred(root)?[root]:[]),...root.children.flatMap(c=>find(c,pred))];
-test('Store equips a real outfit, switches off in discreet mode and opens the earned page',async()=>{
+test('Existing cosmetics persist after Store removal and turn off in discreet mode',async()=>{
  const old=globalThis.localStorage,oldDoc=globalThis.document,storage=memory();
  globalThis.localStorage=storage;
  globalThis.document={createElementNS:(_,tag)=>node(tag),documentElement:node('html')};
  const days=Array.from({length:7},(_,i)=>shift(dateKey(),i-7));
- const seen=[];
  try{
-  const view=mountPetalStore({node,add,button,primary:button,settings:{},read:async()=>days,openColoring:id=>seen.push(id)});
-  await Promise.resolve();
-  const label=(text)=>find(view,e=>e.getAttribute('aria-label')===text)[0];
-  assert.ok(label('Equip Silk bow'));
-  assert.equal(label('Equip Stardust'),undefined);
-  label('Equip Silk bow').send('click');
+  syncPetalStoreRewards(days);
+  savePetalCosmetic('silk-bow');
+  applyPetalCosmetics({});
   assert.equal(document.documentElement.dataset.petalCosmetic,'silk-bow');
-  label('Open Moonlit Bloom in coloring').send('click');
-  assert.deepEqual(seen,['reward-moonlit-bloom']);
   applyPetalCosmetics({discreet:true});
   assert.equal(document.documentElement.dataset.petalCosmetic,undefined);
   applyPetalCosmetics({});
   assert.equal(document.documentElement.dataset.petalCosmetic,'silk-bow');
-  label('Remove Silk bow').send('click');
+  savePetalCosmetic(null);applyPetalCosmetics({});
   assert.equal(document.documentElement.dataset.petalCosmetic,undefined);
   assert.deepEqual(syncPetalStoreRewards([]).unlocked,['silk-bow','moonlit-bloom']);
  }finally{globalThis.localStorage=old;globalThis.document=oldDoc}

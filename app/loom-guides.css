@@ -243,3 +243,56 @@
 .loom-guide-draft-section{display:grid;gap:5px}
 .loom-guide-draft-sources{display:grid;gap:5px;margin:0;padding-inline-start:1.4rem}
 .loom-guide-draft-sources a{display:inline-flex;align-items:center;min-height:44px;text-align:start}
+
+/* Library controls and article search are part of the page, above the shelves. */
+.guides-library{grid-template-columns:minmax(0,1fr);gap:8px}
+.guide-library-head h1{font-style:italic}
+.guides-library>.loom-reading-dock{
+ direction:inherit;position:sticky;inset:auto;inset-block-start:0;z-index:3;
+ width:100%;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ padding-block:calc(6px + env(safe-area-inset-top)) 6px;
+ background:var(--paper);border-radius:0
+}
+.guides-library .loom-reading-search-pill{min-block-size:48px;box-shadow:none;background:var(--white)}
+#main .guides-library .loom-reading-dock-mascot{
+ display:flex;align-items:center;inline-size:auto;block-size:auto;min-block-size:48px;
+ aspect-ratio:auto;gap:5px;padding-inline:2px 5px;color:var(--accent);font-size:.84rem;font-weight:650
+}
+#main .guides-library .loom-reading-dock-mascot img{inline-size:36px;block-size:36px;filter:none}
+.guide-collections{display:flex;gap:clamp(8px,3vw,26px);border-block-end:1px solid var(--rule);margin-block-end:6px;flex-wrap:wrap}
+.guides-library .guide-collections button{
+ border:0;background:none;border-radius:0;padding:5px 2px;
+ min-block-size:44px;font-size:clamp(.82rem,3.4vw,.93rem);color:var(--quiet)
+}
+.guides-library .guide-collections button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -2px currentColor}
+.guide-collections .guide-path-jump{margin-inline-start:auto}
+.guide-collections .guide-path-jump::after{content:' ↓'}
+.guide-collections button:hover,.guide-collections button:focus-visible{color:var(--accent)}
+.guide-library-list,.guide-shelf,#guide-reading-paths-title,.guide-library-list button{scroll-margin-block-start:calc(78px + env(safe-area-inset-top))}
+.guide-library-feature{
+ grid-template-columns:clamp(78px,25%,148px) minmax(0,1fr) 16px;
+ border:0;overflow:hidden;padding:0;padding-inline-end:12px;min-height:90px;
+ background:color-mix(in srgb,var(--rose) 58%,var(--white))
+}
+.guide-library-feature .guide-shelf-cover{width:100%;height:100%;aspect-ratio:auto;align-self:stretch}
+.guide-library-feature .guide-topic-art{position:absolute;inset:0}
+.guide-library-feature .guide-shelf-cover-sticker{display:none}
+.guide-feature-copy{padding-block:12px;gap:5px}
+.guide-feature-copy strong{font-size:clamp(1.1rem,4vw,1.44rem)}
+.guide-library-feature:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.guide-shelf-jumps .quiet{display:flex;gap:7px;align-items:center;min-block-size:44px}
+.guide-shelf-jumps svg{width:16px;height:16px;color:var(--accent)}
+.guide-shelf-card-copy{gap:6px}
+.guide-result-kind,.guide-shelf-intro p,.guide-shelf-summary{font:500 .76rem/1.35 Space,sans-serif}
+.guides-library .guide-library-row{padding-block:14px;font-size:1rem}
+@media(min-width:900px){
+ .guides-library{gap:12px}
+ .guides-library>.loom-reading-dock{grid-template-columns:minmax(0,650px) auto;justify-content:start;gap:18px}
+ .guide-shelf-jumps{flex-wrap:wrap}
+ .guide-shelf-title-zone{padding:13px}
+}
+@media(max-width:365px){
+ #main .guides-library .loom-reading-dock-mascot{display:grid;font-size:.7rem;gap:0;padding:0}
+ #main .guides-library .loom-reading-dock-mascot img{width:32px;height:32px}
+ .guide-collections{gap:8px}
+}

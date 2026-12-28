@@ -1,3 +1,4 @@
+import {moodLabel} from './loom-moods.js';
 import {renderGameHistory} from './loom-play-history.js';
 import {dailyCardCopy,aiReflectionQuestion,isAiReflectionDay} from './daily-for-you.js';
 import {aiConnectionType,casualReflection,casualUnlocked,followupsEnabled,topicFollowup,topicFollowupsEnabled,webFollowup} from './loom-casual-client.js';
@@ -50,7 +51,7 @@ export function renderDailyForYou({data,node,add,button,article},day=M.dateKey()
  const [headline,tip]=dailyCardCopy(g,data.settings.demo?'':data.entries[day]?.mood,day);
  const heading=Object.assign(node('h2',headline),{id:'loom-daily-for-you-title'});
  const copy=node('p',tip);
- const eyebrow=node('p','Today’s For You','eyebrow');
+ const eyebrow=node('p','Today’s reading','eyebrow');
  const read=button('Read guide',()=>article(g.id,item.reason),'quiet loom-daily-for-you-link');
  if(home&&!data.settings.demo&&dailyAiAllowed()&&isAiReflectionDay(day)){
   // Render the curated tip immediately; only request an optional reflection when the card is reached.
@@ -69,7 +70,7 @@ export function renderDailyForYou({data,node,add,button,article},day=M.dateKey()
   queueMicrotask(()=>{if(card.parentElement)cleanup.observe(card.parentElement,{childList:true});else visible.disconnect()});
  }
  if(home){
-  heading.textContent='Today’s For You';
+  heading.textContent='Today’s reading';
   card.setAttribute('aria-labelledby',heading.id);
   return add(card,add(node('header',null,'loom-daily-for-you-head'),heading),
    add(node('div',null,'loom-daily-for-you-copy'),copy),read);
@@ -122,8 +123,180 @@ export function renderFeaturedForYou({data,node,add,button,article},day=M.dateKe
  return add(panel,heading,grid);
 }
 
+// A recap shows the flower for the reported mood, independent of the current cycle.
+const moodArt=(data,mood)=>resolveMascotAppearance({settings:data.settings},M.dateKey(),{mood}).src;
+const pluralDays=n=>n+(n===1?' day':' days');
+const shortDate={day:'numeric',month:'short',year:'numeric'};
+
+export function summarizeRange(data,anchor,range,now=M.dateKey()){
+ // A month follows the displayed calendar. Shorter ranges end at the selected day.
+ const end=anchor>now?now:anchor;
+ let first,last;
+ if(range==='month'){
+  first=end.slice(0,7)+'-01';
+  const monthEnd=M.shift(M.shift(first,31).slice(0,7)+'-01',-1);
+  last=monthEnd>now?now:monthEnd;
+ }else{
+  first=M.shift(end,range==='week'?-6:-13);
+  last=end;
+ }
+ const days=Array.from({length:M.delta(last,first)+1},(_,i)=>M.shift(first,i));
+ const entries=days.map(d=>data.entries[d]).filter(Boolean);
+ const count=(values,test)=>values.map(v=>[v,entries.filter(row=>test(row,v)).length]).filter(([,n])=>n);
+ return {days,checkins:entries.length,
+  mood:count([...new Set(entries.map(row=>row.mood).filter(Boolean))],(row,v)=>row.mood===v).sort((a,b)=>b[1]-a[1]),
+  energy:count(['Low','Medium','High'],(row,v)=>row.energy===v),
+  symptoms:count(M.symptoms,(row,v)=>row.symptoms?.includes(v)).sort((a,b)=>b[1]-a[1]),
+  desire:M.profilePreferences(data).focus.includes('desire')?count(M.desireLevels,(row,v)=>row.desire===v):[],
+  taken:days.filter(d=>data.pills[d]==='taken').length,
+  skipped:days.filter(d=>data.pills[d]==='skipped').length,
+  bleeding:days.filter(d=>M.periodOn(data,d)?.kind==='period').length
+ };
+}
+
+// Compare equal spans of calendar days. Only count an observation if the
+// user actually supplied that field, including on days with other logs.
+export function compareRecordedDays(data,days,field,value){
+ if(data.settings.discreet||!days.length||!['mood','energy','symptoms'].includes(field))return null;
+ const previous=days.map(day=>M.shift(day,-days.length));
+ function summarize(span){
+  const recorded=[],matches=[];
+  for(const day of span){
+   const answer=data.entries[day]?.[field];
+   if(field==='symptoms'?(!Array.isArray(answer)||!answer.length):!answer)continue;
+   recorded.push(day);
+   if(field==='symptoms'?answer.includes(value):answer===value)matches.push(day);
+  }
+  return {start:span[0],end:span.at(-1),recorded:recorded.length,matches};
+ }
+ return {selected:summarize(days),previous:summarize(previous)};
+}
+
+function comparisonRow(H,label,line,value,{days,field,showDay},name){
+ const {node,add,button,data}=H;
+ const row=node('details',null,'recap-compare');
+ const summary=add(node('summary'),label,line,node('span',pluralDays(value)),floralIcon('next'));
+ const body=node('div',null,'recap-comparison');
+ row.addEventListener('toggle',()=>{
+  if(!row.open||body.childElementCount)return;
+  const comparison=compareRecordedDays(data,days,field,name);
+  if(!comparison)return;
+  for(const [title,period] of [['Selected',comparison.selected],['Previous',comparison.previous]]){
+   const {start,end,matches,recorded}=period;
+   const dates=start===end?M.pretty(end,shortDate):M.pretty(start,start.slice(0,4)===end.slice(0,4)?undefined:shortDate)+' – '+M.pretty(end,shortDate);
+   const group=add(node('section'),node('h4',title+' · '+dates));
+   const kind=field==='symptoms'?'symptom':field;
+   const result=recorded?'Matched '+matches.length+' of '+pluralDays(recorded)+' with '+kind+' logs':'No '+kind+' logs';
+   group.append(node('p',result,'muted'));
+   if(matches.length){
+    const list=node('div',null,'recap-matches');
+    for(const day of matches){
+     const open=button(M.pretty(day),()=>showDay(day),'quiet');
+     open.setAttribute('aria-label','View '+M.pretty(day,shortDate)+' in the calendar');
+     list.append(open);
+    }
+    group.append(list);
+   }
+   body.append(group);
+  }
+  body.append(node('p','Only logged days count. A blank day tells us nothing about how you felt.','muted recap-hint'));
+ });
+ return add(row,summary,body);
+}
+
+function chart(H,title,rows,max,compare=null){
+ const {node,add}=H;
+ const block=add(node('section',null,'recap-chart'),node('h3',title));
+ const list=node(compare?'div':'dl');
+ for(const [name,value] of rows){
+  const line=node('span',null,'recap-track');
+  line.setAttribute('aria-hidden','true');
+  line.style.setProperty('--amount',(100*value/max)+'%');
+  const flower=title==='Mood'&&Object.assign(node('img'),{src:moodArt(H.data,name),alt:'',width:28,height:28});
+  const label=add(node(compare?'span':'dt'),flower,node('span',title==='Mood'?moodLabel(name):name));
+  list.append(compare?comparisonRow(H,label,line,value,compare,name):add(node('div'),label,add(node('dd'),line,node('span',pluralDays(value)))));
+ }
+ return add(block,list);
+}
+
+function recap(H,now){
+ const {node,add,button,data,page,checkin}=H;
+ const panel=node('section',null,'panel loom-pattern-panel');
+ const heading=node('h2','Your recap');
+ const tabs=node('div',null,'recap-range');
+ tabs.setAttribute('role','group');
+ tabs.setAttribute('aria-label','Recap range');
+ const windowLabel=node('p',null,'muted recap-dates');
+ windowLabel.setAttribute('role','status');
+ const content=node('div',null,'recap-body');
+ let range='fortnight',anchor=now;
+ for(const [id,name] of [['week','7 days'],['fortnight','14 days'],['month','Month']]){
+  const tab=button(name,()=>{range=id;draw()},'recap-choice');
+  tab.dataset.range=id;
+  tabs.append(tab);
+ }
+ const calendar=mountInsightCalendar(H,date=>{
+  anchor=date>now?now:date;
+  draw();
+ });
+ function draw(){
+  const {days,checkins,mood,energy,symptoms,desire,taken,skipped,bleeding}=summarizeRange(data,anchor,range,now);
+  const first=days[0],last=days.at(-1);
+  for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.range===range));
+  const span=first===last?M.pretty(first,shortDate):M.pretty(first,first.slice(0,4)===last.slice(0,4)?undefined:shortDate)+' – '+M.pretty(last,shortDate);
+  windowLabel.textContent=span+' · '+checkins+(checkins===1?' check-in':' check-ins');
+  content.replaceChildren();
+  if(bleeding||taken||skipped){
+   const summary=node('div',null,'recap-totals');
+   if(bleeding)summary.append(node('p',pluralDays(bleeding)+' of menstruation logged'));
+   if(taken||skipped)summary.append(node('p','Pills logged · '+[taken&&taken+' taken',skipped&&skipped+' skipped'].filter(Boolean).join(', ')));
+   content.append(summary);
+  }
+  const other=data.periods.filter(p=>p.kind==='bleeding'&&p.start<=last&&p.end>=first).length;
+  if(other)content.append(node('p',other+(other===1?' other bleeding entry':' other bleeding entries')+' in this range. These are observations, not predicted periods.','muted recap-hint'));
+  if(checkins){
+   const strip=node('div',null,'loom-pattern-strip');
+   strip.setAttribute('role','group');
+   strip.setAttribute('aria-label','Check-ins by date. Choose a day to see its record.');
+   for(const day of days){
+    const entry=data.entries[day],form=entry?.mood;
+    const dot=button('',()=>calendar.showDay(day),'loom-pattern-dot'+(entry?' with-log':''));
+    dot.setAttribute('aria-label',[M.pretty(day,shortDate),entry?'Check-in saved':'No check-in',moodLabel(entry?.mood),entry?.energy&&entry.energy+' energy'].filter(Boolean).join(', '));
+    if(day===now)dot.setAttribute('aria-current','date');
+    const icon=form?Object.assign(node('img'),{src:moodArt(data,form),alt:'',width:28,height:28}):node('span',entry?'◆':'·');
+    const level=['Low','Medium','High'].indexOf(entry?.energy)+1;
+    const meter=node('span',null,'recap-energy');
+    meter.setAttribute('aria-hidden','true');
+    for(let i=0;i<level;i++)meter.append(node('i'));
+    add(dot,icon,node('span',String(Number(day.slice(-2)))),energy.length&&meter);
+    strip.append(dot);
+   }
+   const legend='Shaded days have a check-in.'+(energy.length?' Energy runs from one dot (low) to three (high).':'');
+   add(content,strip,node('p',legend+' Select a day to review it.','muted recap-hint'));
+   const compare=!data.settings.discreet&&(mood.length||energy.length||symptoms.length);
+   if(compare)content.append(node('p','Select a mood, energy level or symptom to compare with the previous '+pluralDays(days.length)+' and review dates.','recap-compare-hint'));
+   for(const [label,values,field] of [['Mood',mood,'mood'],['Energy',energy,'energy'],['Symptoms',symptoms,'symptoms'],['Sex drive',desire]]){
+    if(values.length)content.append(chart(H,label,values,checkins,compare&&field?{days,field,showDay:day=>calendar.showDay(day)}:null));
+   }
+   if(!mood.length&&!energy.length)content.append(node('p','Log mood or energy to see how often each appears.','muted'));
+   if(symptoms.length)content.append(button('Symptoms in the last 14 days',()=>page('Patterns')));
+  }else{
+   const art=Object.assign(node('img'),{src:'./assets/tulip.webp',alt:'',width:72,height:72});
+   content.append(add(node('div',null,'recap-empty'),art,node('h3','No check-ins here yet'),
+    node('p','Choose another date or tell Pia how you feel. Each check-in adds a day to your recap.','muted'),
+    button('Check in for '+M.pretty(anchor),()=>checkin(anchor))));
+  }
+ }
+ const jump=button('Open calendar',()=>{
+  calendar.panel.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});
+  calendar.panel.querySelector('h2').focus({preventScroll:true});
+ },'quiet calendar-jump');
+ add(panel,heading,tabs,windowLabel,content,jump);
+ return add(node('div',null,'insight-workspace'),calendar.panel,panel);
+}
+
 export function renderDashboard(H){
- const {main,data,node,add,button,primary,title,section,page,history,article,checkin}=H,now=M.dateKey();
+ const {main,data,node,add,button,primary,title,section,page,history,checkin}=H,now=M.dateKey();
  const stats=M.cycleStats(data),cycle=M.cycle(data,now),pill=M.packDay(data,now);
  const records=Object.keys(data.pills).sort().reverse(), days=Array.from({length:14},(_,i)=>M.shift(now,i-13));
  const counts=M.symptoms.map(s=>[s,days.filter(d=>data.entries[d]?.symptoms?.includes(s)).length]).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]);
@@ -137,9 +310,9 @@ export function renderDashboard(H){
   return b;
  }
  const hormone=cycleMedicationForDates(data,now);
- const cycleTile=widget('Cycle',cycle&&mode!=='pill'&&!hormone?'Day '+cycle.day:stats.length?stats.length+' days logged':'No dates yet',hormone?'Recorded natural periods only.':mode==='pill'?'Natural cycle history only.':cycle?'From the start date you recorded.':'Open your calendar and past dates.',history,'cycle');
- const pillTile=widget('Pills',pill?'Pack day '+pill.day:pillText,pill?pillText:records.length?'View prior doses.':'Set up a pack or see your history.',()=>page('Pills'),'pills');
- const patterns=widget('Patterns',counts.length?counts[0][0]:'Your patterns',counts.length?counts[0][1]+' recorded '+(counts[0][1]===1?'day':'days')+' in the last two weeks.':'See what you’ve logged over 14 days.',()=>page('Patterns'),'patterns');
+ const cycleTile=widget('Cycle',cycle&&mode!=='pill'&&!hormone?'Day '+cycle.day:stats.length?pluralDays(stats.length)+' logged':'No dates yet',hormone||mode==='pill'?'Natural periods only':'Dates & history',history,'cycle');
+ const pillTile=widget('Pills',pill?'Pack day '+pill.day:pillText,pill?pillText:records.length?'View history':'Set up a pack',()=>page('Pills'),'pills');
+ const patterns=widget('Patterns',counts.length?counts[0][0]:'Symptoms',counts.length?pluralDays(counts[0][1])+' in 14':'Last 14 days',()=>page('Patterns'),'patterns');
  const byGoal={cycle:cycleTile,pills:pillTile,mood:patterns,desire:patterns};
  widgets.append(...new Set([...(pref.focus||[]).map(k=>byGoal[k]).filter(Boolean),...(mode==='pill'?[pillTile,cycleTile]:[cycleTile,pillTile]),patterns]));
  const thisPeriod=M.periodOn(data,now),natural=cycle&&mode!=='pill'&&!hormone;
@@ -152,25 +325,12 @@ export function renderDashboard(H){
  ])measures.append(add(node('div'),node('dt',name),node('dd',value)));
  const record=section('CYCLE SUMMARY',periodLabel,node('p',natural?'Started '+M.pretty(cycle.start)+'. Based on your recorded dates.':'This summary uses dates you recorded as natural periods.','muted'),measures,button('View cycle history',history));
  record.classList.add('loom-cycle-summary');
- const rhythm=node('div',null,'loom-pattern-strip');rhythm.setAttribute('role','group');rhythm.setAttribute('aria-label','Check-ins over the last 14 days');
- for(const day of days){
-  const entry=data.entries[day],symptomCount=entry?.symptoms?.length||0;
-  const dot=button(String(Number(day.slice(-2))),()=>checkin(day),'loom-pattern-dot'+(symptomCount?' with-symptoms':entry?' with-log':''));
-  dot.setAttribute('aria-label',[M.pretty(day,{weekday:'long',day:'numeric',month:'long'}),symptomCount?symptomCount+' logged '+(symptomCount===1?'symptom':'symptoms'):entry?'check-in saved':'no check-in saved'].join(', '));
-  if(day===now)dot.setAttribute('aria-current','date');rhythm.append(dot);
+ if(stats.samples>1){
+  const starts=data.periods.filter(p=>p.kind==='period').map(p=>p.start).sort().reverse().slice(0,7);
+  const rows=starts.slice(1).map((s,i)=>[M.pretty(s,shortDate),M.delta(starts[i],s)]);
+  record.append(chart(H,'Days between period starts',rows,Math.max(...rows.map(([,n])=>n))));
  }
- const patternsPanel=section('LAST 14 DAYS','Your check-in rhythm',node('p','Filled dates have a check-in. A ring marks a check-in with symptoms. Tap a day to open it.','muted'),rhythm,button('See symptom patterns',()=>page('Patterns')));
- patternsPanel.classList.add('loom-pattern-panel');
- if(pref.focus.includes('desire')){
-  const totals=M.desireLevels.map(k=>[k,days.filter(d=>data.entries[d]?.desire===k).length]).filter(([,n])=>n);
-  patternsPanel.append(node('h3','Sex drive you logged'),node('p',totals.length?totals.map(([k,n])=>k+': '+n).join(' · '):'No entries in the last 14 days.','muted'));
- }
- const foot=section('WHEN YOU FEEL LIKE IT','A moment with Pia',node('p','Log one thing or a few. Pia will ask one question at a time.','muted'),primary('Check in with Pia',()=>checkin(now)));
- foot.classList.add('bento-foot');
  const forecast=ovulationForecast(data,now);
- const recentBleeding=data.periods.filter(p=>p.kind==='bleeding'&&p.start<=now&&p.end>=days[0]).length;
- if(recentBleeding)patternsPanel.append(node('p',recentBleeding+(recentBleeding===1?' other bleeding entry':' other bleeding entries')+
-  ' in the last 14 days. These are observations, not predicted periods.','muted'));
  const note=forecast.info?.message??({
   pcos:'Loom pauses calendar estimates when PCOS is selected because timing may vary.',
   'profile-restart':'Your medication settings changed. Loom needs four natural period starts recorded after that change before estimating again.',
@@ -191,12 +351,10 @@ export function renderDashboard(H){
   forecast.info?.source&&H.sourceLink?.('Read the source',forecast.info.source),
   node('p',forecastCopy+' Estimates do not confirm ovulation and are not for birth control.','muted'));
  if(forecastPanel)forecastPanel.classList.add('loom-cycle-estimate');
- const calendar=mountInsightCalendar(H);
- const jump=button('Open calendar',()=>{calendar.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});calendar.querySelector('h2').focus({preventScroll:true})},'quiet calendar-jump');
  const daily=renderDailyForYou(H,now),featured=renderFeaturedForYou(H,now);
- const isEmpty=!stats.length&&!records.length&&!Object.keys(data.entries).length;
+ const isEmpty=!data.periods.length&&!data.discharges?.length&&!records.length&&!Object.keys(data.entries).length&&!Object.keys(data.calendarMarks||{}).length;
  const emptyHero=isEmpty?add(node('section',null,'panel loom-insights-empty'),
   Object.assign(node('img',null,'loom-empty-mascot'),{src:resolveMascotAppearance(data,now).src,alt:'',width:76,height:76}),
   add(node('div'),node('p','GETTING STARTED','eyebrow'),node('h2','Your patterns will bloom here'),node('p','Log a first period date, pill dose, or quick check-in with Pia to start building your timeline.','muted'),primary('Check in with Pia',()=>checkin(now)))):null;
- add(main,title('BASED ON YOUR LOGS','Insights','Explore the dates, pills, and patterns you’ve recorded.'),emptyHero,jump,widgets,record,forecastPanel,patternsPanel,calendar,renderGameHistory(H,now),daily,featured,foot);
+ add(main,title('YOUR RECORDS','Insights'),emptyHero,widgets,recap(H,now),record,forecastPanel,renderGameHistory(H,now),daily,featured);
 }

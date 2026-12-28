@@ -6,6 +6,10 @@ export function frameNightScene(width,height){
 }
 const horizon=height=>Math.round(height*.59);
 const backgrounds={
+ beacon:['Last Light','A striped lighthouse casts a warm beam over the bay.'],
+ aurora:['Northern Lights','Green ribbons of light above snow peaks and tall pines.'],
+ balloon:['Twilight Flight','Three striped balloons drifting over rose-colored mist.'],
+ dome:['Star Garden','A hilltop observatory beneath a violet sky.'],
  cabin:['Rain Cabin','A warmly lit cabin beneath a pastel moon, with trees and a dark lake.'],
  camp:['Ember Camp','A rose-colored tent beside glowing embers and a quiet lake.'],
  shore:['Moonlit Shore','A lantern at the end of a wooden dock under a lavender moon.'],
@@ -17,7 +21,11 @@ const trackScene={
  waves:'shore',wave:'shore',ocean:'shore',shore:'shore',meadow:'shore',
  keys:'quiet',pad:'quiet',bells:'quiet',strings:'quiet',guitar:'quiet',music:'quiet',piano:'quiet',chords:'quiet',
 };
-export const nightSceneIds=Object.freeze(['cabin','shore','camp','quiet']);
+export const nightSceneIds=Object.freeze(['cabin','shore','camp','quiet','aurora','beacon','balloon','dome']);
+export function nextNightWallpaper(current,random=Math.random){
+ const pool=nightSceneIds.filter(id=>id!==current);
+ return pool[Math.floor(random()*pool.length)];
+}
 const order=nightSceneIds;
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const levelAt=(levels,id)=>levels?.get?.(id)??levels?.[id]??50;
@@ -26,7 +34,7 @@ const list=(selected)=>Array.isArray(selected)||selected instanceof Set?[...sele
  selected&&typeof selected==='object'?Object.keys(selected).filter(id=>selected[id]):[];
 const ambientFrom=({selected,levels})=>list(selected).reduce((max,id)=>rainTracks.has(id)?Math.max(max,clamp(Number(levelAt(levels,id))||0,0,100)/100):max,0);
 export function pickNightScene({selected,levels}={},current=null,buffer=confidence){
- const scores={cabin:0,shore:0,camp:0,quiet:0};
+ const scores=Object.fromEntries(order.map(id=>[id,0]));
  for(const id of list(selected)){
   if(!Object.hasOwn(trackScene,id))continue;
   const level=Number(levelAt(levels,id));
@@ -44,7 +52,7 @@ export function firstNightScene(state,chosen){
  return pickNightScene(state);
 }
 const cueFor={
- thunder:['cabin','shore','camp','quiet'],beat:['quiet','cabin','shore','camp'],note:['quiet','cabin','shore','camp'],chord:['quiet','cabin','shore','camp'],music:['quiet','cabin','shore','camp'],
+ thunder:nightSceneIds,beat:['quiet','cabin','shore','camp'],note:['quiet','cabin','shore','camp'],chord:['quiet','cabin','shore','camp'],music:['quiet','cabin','shore','camp'],
  wave:['shore'],swells:['shore'],ember:['camp'],fire:['camp'],
 };
 const cueLength={thunder:880,wave:960,swells:960,ember:760,fire:760,beat:570,note:570,chord:730,music:570};
@@ -134,6 +142,16 @@ export function paintNightScene(ctx,scene,elapsed,cues=[],now=elapsed,rainAmount
   case 'cabin':ripples(ctx,t,scene,W,H);smoke(ctx,t,cx+4,y0-34,scene);if(rainAmount>0)rain(ctx,t,rainAmount,W,H);break;
   case 'camp':ripples(ctx,t,scene,W,H);smoke(ctx,t,cx+22,y0-4,scene);fire(ctx,t,cx+22,y0+8);break;
   case 'shore':ripples(ctx,t,scene,W,H);break;
+  case 'beacon':{
+   ripples(ctx,t,scene,W,H);
+   const y=y0-33,dy=pair(t*tau)*9;
+   polygon(ctx,[[cx-12,y],[W,y+dy-5],[W,y+dy+6]],'#ffdb99',.08+.04*pair(t*tau));
+   break;
+  }
+  case 'aurora':ripples(ctx,t,scene,W,H);break;
+  case 'dome':case 'balloon':
+   for(const [x,y,q] of motes)box(ctx,x*W,y*y0*.64,1,1,'#fff5d6',.38+.35*pair((t*2+q)*tau));
+   break;
   case 'quiet':inside(ctx,t,cx,y0);break;
  }
  const pulses=new Map();

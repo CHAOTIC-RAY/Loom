@@ -47,3 +47,40 @@ test('shuffle prioritizes ready options and does not wait on an optional cold no
  const result=randomNightMix(tracks,new Set(['window','pad']),()=>0,id=>ready.has(id));
  assert.deepEqual(result.selected,['waves','keys']);
 });
+
+test('updating keeps the saved name and position, and leaves the previous mix intact on failure',()=>{
+ let raw,locked=false;
+ const storage={getItem:()=>raw,setItem:(_,v)=>{if(locked)throw Error('Unavailable');raw=v}};
+ const store=createNightPresets(tracks,storage);
+ const first={selected:['waves'],levels:{waves:50}},second={selected:['keys'],levels:{keys:33}};
+ assert.equal(store.save('Dusk',first),'');
+ assert.equal(store.save('Night',second),'');
+ assert.equal(store.save('dusk',second,{replace:true}),'');
+ const reopened=createNightPresets(tracks,storage);
+ assert.deepEqual(reopened.list().map(p=>p.name),['Dusk','Night']);
+ assert.deepEqual(reopened.list()[0].selected,['keys']);
+ assert.equal(reopened.list()[0].levels.keys,33);
+ assert.match(store.save('Gone',first,{replace:true}),/no longer available/);
+ assert.match(store.save('Dusk',{selected:[],levels:{}},{replace:true}),/audible/);
+ locked=true;
+ assert.match(store.save('Dusk',first,{replace:true}),/Couldn’t update/);
+ assert.deepEqual(store.list(),reopened.list());
+});
+
+test('favorites stay pinned after an update and keep partner and owner mixes separate',()=>{
+ const data=new Map(),storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+ const state={selected:['waves'],levels:{waves:48}};
+ const owner=createNightPresets(tracks,storage);
+ owner.save('First',state);
+ owner.save('Next',state);
+ assert.ok(owner.favorite('Next',true));
+ assert.equal(owner.save('Next',{selected:['keys'],levels:{keys:51}},{replace:true}),'');
+ const partner=createNightPresets(tracks,storage,'partner');
+ assert.deepEqual(partner.list(),[]);
+ partner.save('Pair',state);
+ const fresh=createNightPresets(tracks,storage);
+ assert.deepEqual(fresh.list().map(p=>[p.name,p.favorite]),[['Next',true],['First',false]]);
+ assert.ok(fresh.favorite('Next',false));
+ assert.equal(fresh.list()[0].name,'First');
+ assert.equal(createNightPresets(tracks,storage,'partner').list()[0].name,'Pair');
+});

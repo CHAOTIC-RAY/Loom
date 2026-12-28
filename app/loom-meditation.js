@@ -85,7 +85,17 @@ function paintFlower({outline,stops},mark,elapsed){
  if(mark.style.getPropertyValue('--loom-shift-glow')!==glow)mark.style.setProperty('--loom-shift-glow',glow);
 }
 
-export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}){
+// Resume is scoped to the current app process, never exported or sent.
+const pausedSessions=new Map();
+export function pendingMeditation(role){
+ const previous=pausedSessions.get(role);
+ if(!previous||Date.now()-previous.at>=30*60000){pausedSessions.delete(role);return null}
+ return previous;
+}
+export function mountPetalMeditation({node,add,button,primary,reduced=()=>false,role='owner',privateMode=false}){
+ const resume=privateMode?null:pendingMeditation(role);
+ pausedSessions.delete(role);
+ let pace=resume?.pace??4;
  const root=node('div',null,'loom-meditation');
  const mark=node('div',null,'loom-meditation-bloom');mark.setAttribute('aria-hidden','true');
  const art=breathFlower();
@@ -103,11 +113,35 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
   const opt=node('option',n===1?'1 minute':n+' minutes');
   opt.value=String(n);choice.append(opt);
  }
- choice.value='3';
- const label=Object.assign(node('label','Duration'),{htmlFor:choice.id});
+ choice.value=resume?.minutes??'3';
+ choice.hidden=true;
+ const settings=node('div',null,'loom-meditation-settings');
+ function options(label,values,unit,pick){
+  const row=node('div',null,'loom-breath-options');
+  row.setAttribute('role','group');row.setAttribute('aria-label',label);
+  for(const value of values){
+   const item=button(value+unit,()=>pick(value),'loom-breath-choice');
+   item.dataset.value=String(value);
+   row.append(item);
+  }
+  settings.append(add(node('div',null,'loom-breath-row'),node('span',label),row));
+  return row;
+ }
+ const durations=options('Duration',[1,3,5],' min',n=>{choice.value=String(n);reset()});
+ const speeds=options('In / out',[3,4,5],' sec',n=>{pace=n;reset()});
+ settings.append(choice);
+ const progress=node('span',null,'loom-breath-progress');
+ progress.setAttribute('aria-hidden','true');
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const still=()=>motion.matches||reduced();
- let started=0,elapsed=0,run=false,timer=0,done=false,frame=0,painted=-1;
+ let started=0,elapsed=resume?.elapsed??0,run=false,timer=0,done=false,frame=0,painted=-1;
+ if(elapsed)root.dataset.started='true';
+ function rhythm(){
+  root.style.setProperty('--breath-cycle',2*pace+'s');
+  root.style.setProperty('--breath-offset',-elapsed+'ms');
+ }
+ rhythm();
+ const phase=ms=>ms*segment/(pace*1000);
  function paintAt(ms){
   // All seven layers reference one path. Quantize its shape/color updates to 30 fps;
   // CSS still drives the independently eased breathing scale and drift.
@@ -118,7 +152,7 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
  function updateArt(now){
   frame=0;
   if(!run||still())return;
-  paintAt(Math.max(0,Math.min(length(),now-started)));
+  paintAt(phase(Math.max(0,Math.min(length(),now-started))));
   frame=requestAnimationFrame(updateArt);
  }
  function cancelArt(){if(frame)cancelAnimationFrame(frame);frame=0;}
@@ -126,28 +160,38 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
   const staticArt=still();
   root.dataset.still=String(staticArt);
   if(run&&!staticArt){if(!frame)frame=requestAnimationFrame(updateArt);}
-  else {cancelArt();paintAt(staticArt||!root.dataset.started?0:elapsed);}
+  else {cancelArt();paintAt(staticArt||!root.dataset.started?0:phase(elapsed));}
  }
  const length=()=>Number(choice.value)*60000;
  const toggle=primary('Start',()=>{
   if(run){pause();return}
-  if(done){elapsed=0;done=false;delete root.dataset.started}
+  if(done)reset();
   started=performance.now()-elapsed;run=true;
   root.dataset.started='true';
   timer=setInterval(tick,125);sync();tick();
  });
- const end=button('End session',()=>{
-  pause();elapsed=0;done=false;delete root.dataset.started;sync();
- });
+ function reset(){
+  run=false;clearInterval(timer);timer=0;elapsed=0;done=false;
+  delete root.dataset.started;rhythm();sync();
+ }
+ const end=button('End session',()=>{reset();toggle.focus({preventScroll:true})});
  function put(element,text){if(element.textContent!==text)element.textContent=text;}
  function sync(){
   const seconds=Math.ceil(Math.max(0,length()-elapsed)/1000);
   root.dataset.running=String(run);
   syncArt();
   put(clock,Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'));
-  put(cue,done?'Take a moment before you move on.':run?breathingCue(elapsed):elapsed>0?'Paused. Breathe naturally.':'Ready when you are.');
+  put(cue,done?'Take a moment before you move on.':run?breathingCue(phase(elapsed)):elapsed>0?'Paused. Breathe naturally.':'Ready when you are.');
   put(toggle,run?'Pause':done?'Start again':elapsed?'Resume':'Start');
   choice.disabled=run||Boolean(elapsed&&!done);
+  settings.hidden=choice.disabled;
+  progress.hidden=!choice.disabled;
+  progress.style.setProperty('--elapsed',Math.floor(1000*elapsed/length())/10+'%');
+  if(!settings.hidden){
+   for(const option of durations.children)option.setAttribute('aria-pressed',String(option.dataset.value===choice.value));
+   for(const option of speeds.children)option.setAttribute('aria-pressed',String(Number(option.dataset.value)===pace));
+  }
+  put(end,done?'Reset':'End session');
   end.hidden=!run&&!elapsed;
  }
  function tick(){
@@ -164,14 +208,16 @@ export function mountPetalMeditation({node,add,button,primary,reduced=()=>false}
  const visibility=()=>{if(document.hidden&&run)pause()};
  document.addEventListener('visibilitychange',visibility);
  motion.addEventListener('change',syncArt);
- choice.addEventListener('change',()=>{elapsed=0;done=false;sync()});
- const settings=add(node('div',null,'loom-meditation-settings'),label,choice);
+ choice.addEventListener('change',reset);
  const controls=add(node('div',null,'loom-meditation-controls'),toggle,end);
- const copy=add(node('div',null,'loom-meditation-copy'),cue,clock,settings,controls,
-  node('p','Let the flower guide you, or go at your own pace. Pause if it feels uncomfortable.','loom-meditation-help'));
+ const copy=add(node('div',null,'loom-meditation-copy'),cue,clock,settings,progress,controls,
+  node('p','Follow the flower or breathe at your own pace. Pause if it feels uncomfortable.','loom-meditation-help'));
  add(root,mark,copy);
  sync();
  return {root,stop(){
+  if(run)elapsed=Math.min(length(),performance.now()-started);
+  if(!privateMode&&elapsed>0&&elapsed<length())pausedSessions.set(role,{elapsed,pace,minutes:choice.value,at:Date.now()});
+  if(!privateMode)globalThis.dispatchEvent?.(new Event('loom:meditation-stop'));
   clearInterval(timer);timer=0;run=false;cancelArt();
   root.dataset.running='false';
   document.removeEventListener('visibilitychange',visibility);

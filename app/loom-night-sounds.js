@@ -424,7 +424,7 @@ function icon(id){
  for(const [k,v] of Object.entries({d:icons[id],fill:'none',stroke:'currentColor','stroke-width':'1.55','stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
  svg.append(path);return svg;
 }
-export function mountNightSounds({node,add,button,primary,scene=null,floatingControls=false}){
+export function mountNightSounds({node,add,button,primary,scene=null,floatingControls=false,role='owner',privateMode=false}){
  const root=node('div',null,'loom-night-sounds');
  const artwork=scene&&add(node('div',null,'night-player-artwork'),scene.root);
  const sceneLink=scene&&bindNightScene(scene,{timelines:nightSoundTimelines,readTimeline:getNightSoundTimeline});
@@ -468,7 +468,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
  action.classList.add('loom-night-primary');
  const endMix=button('Stop',()=>mixer.stop(),'quiet night-sounds-end');
  endMix.setAttribute('aria-label','Stop mix');
- const presetStore=createNightPresets(tracks);
+ const presetStore=createNightPresets(tracks,privateMode?{getItem:()=>null,setItem(){}}:undefined,role);
  const lifetime=new AbortController();
  const notice=node('span',null,'night-sounds-announcement');
  notice.setAttribute('role','status');
@@ -487,7 +487,9 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
  const panel=node('section',null,'night-sounds-presets-panel');
  panel.id='night-sounds-presets-panel';panel.hidden=true;
  panel.setAttribute('aria-label','Mix presets');
- const heading=node('h3','Mix presets');
+ const heading=node('h3','Saved mixes');
+ const dismiss=button('Done',()=>closePanel(true),'quiet night-presets-done');
+ const introLine=node('p',privateMode?'Temporary mixes clear when you leave Night Sounds.':'Star a mix to keep it at the top. Loading keeps your timer.','night-presets-caption');
  const presetMessage=node('p',null,'night-sounds-preset-message');
  presetMessage.setAttribute('role','status');
  const presetList=node('ul',null,'night-sounds-preset-list');
@@ -498,7 +500,7 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
  const presets=button('Presets',()=>{
   if(panel.hidden){
    refreshPresets();panel.hidden=false;presetMessage.textContent='';
-   presets.setAttribute('aria-expanded','true');presetName.focus({preventScroll:true});
+   presets.setAttribute('aria-expanded','true');dismiss.focus({preventScroll:true});
   }else closePanel(true);
  },'quiet night-sounds-presets');
  presets.setAttribute('aria-controls',panel.id);
@@ -507,7 +509,30 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
   panel.hidden=true;presets.setAttribute('aria-expanded','false');
   if(restoreFocus)presets.focus({preventScroll:true});
  }
- function refreshPresets(){
+ function confirmChange(entry,updating,source){
+  const verb=updating?'Update':'Delete';
+  const message=updating?'Replace “'+entry.name+'” with your current layers and levels?':'Delete “'+entry.name+'” from this device?';
+  const cancel=button('Cancel',()=>{confirmBox.hidden=true;source.focus()},'quiet');
+  const confirm=button(verb,()=>{
+   const error=updating?presetStore.save(entry.name,mixer.read(),{replace:true}):
+    presetStore.remove(entry.name)?'':'Couldn’t delete this mix.';
+   confirmBox.hidden=true;
+   if(error){presetMessage.textContent=error;source.focus();return;}
+   refreshPresets();
+   dismiss.focus({preventScroll:true});
+   presetMessage.textContent=(updating?'Updated ':'Deleted ')+entry.name+'.';
+  },updating?'primary':'danger');
+  confirm.setAttribute('aria-label','Confirm '+verb.toLowerCase()+' '+entry.name);
+  presetMessage.textContent='';
+  confirmBox.replaceChildren(node('p',message),add(node('div'),cancel,confirm));
+  confirmBox.hidden=false;
+  cancel.focus();
+ }
+ const confirmBox=node('div',null,'night-presets-confirm');
+ confirmBox.setAttribute('role','alert');
+ confirmBox.hidden=true;
+ function refreshPresets(focusName){
+  confirmBox.hidden=true;
   presetList.replaceChildren();
   const entries=presetStore.list();
   if(!entries.length)presetList.append(node('li','No saved mixes yet.','night-sounds-preset-empty'));
@@ -516,22 +541,31 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
     if(apply(entry)){closePanel(true);notice.textContent='Loaded '+entry.name+'.';}
    },'quiet night-sounds-preset-load');
    load.setAttribute('aria-label','Load '+entry.name);
-   const remove=button('×',()=>{
-    if(!presetStore.remove(entry.name)){presetMessage.textContent='Couldn’t delete this mix.';return;}
-    refreshPresets();presetName.focus({preventScroll:true});presetMessage.textContent='Deleted '+entry.name+'.';
-   },'quiet night-sounds-preset-delete');
+   const layers=entry.selected.map(id=>tracks.find(t=>t.id===id)?.name).filter(Boolean);
+   load.append(node('small',layers.join(' · ')));
+   const pin=button(entry.favorite?'★':'☆',()=>{
+    if(!presetStore.favorite(entry.name,!entry.favorite)){presetMessage.textContent='Couldn’t change favorites.';return;}
+    refreshPresets(entry.name);
+    presetMessage.textContent=entry.favorite?'Removed from favorites.':'Added to favorites.';
+   },'quiet night-preset-favorite');
+   pin.setAttribute('aria-label','Favorite '+entry.name);
+   pin.setAttribute('aria-pressed',String(entry.favorite));
+   const update=button('Update',()=>confirmChange(entry,true,update),'quiet night-sounds-preset-update');
+   update.setAttribute('aria-label','Update '+entry.name);
+   const remove=button('Delete',()=>confirmChange(entry,false,remove),'quiet night-sounds-preset-delete');
    remove.setAttribute('aria-label','Delete '+entry.name);
-   presetList.append(add(node('li'),load,remove));
+   presetList.append(add(node('li'),load,pin,update,remove));
+   if(focusName===entry.name)pin.focus();
   }
  }
  form.addEventListener('submit',event=>{
   event.preventDefault();
   const name=presetName.value.trim();
   const error=presetStore.save(name,mixer.read());
-  presetMessage.textContent=error||'Saved '+name+'.';
+  presetMessage.textContent=error||'Saved '+name+(privateMode?' for this session.':'.');
   if(!error){presetName.value='';refreshPresets();}
  },{signal:lifetime.signal});
- add(panel,heading,presetList,form,presetMessage);
+ add(panel,add(node('div',null,'night-presets-heading'),heading,dismiss),introLine,form,presetMessage,presetList,confirmBox);
  const actions=add(node('div',null,'night-sounds-actions'),action,randomize,presets);
  const consoleBar=add(node('div',null,'night-sounds-mixer-bar'),
   add(node('div',null,'night-sounds-controls'),floatingControls?null:timerLabel,floatingControls?null:countdown,endMix,
@@ -588,5 +622,5 @@ export function mountNightSounds({node,add,button,primary,scene=null,floatingCon
  };
  function stop(){if(disposed)return;disposed=true;lifetime.abort();unsubscribe();clearInterval(interval);interval=0;sceneLink?.destroy();}
  unsubscribe=mixer.subscribe(render);render();mixer.warm?.();
- return {root,stop,action,controls};
+ return {root,stop,action,controls,nextWallpaper:sceneLink?.nextWallpaper};
 }

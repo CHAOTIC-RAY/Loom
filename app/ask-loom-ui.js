@@ -1,7 +1,7 @@
 import {parsePartnerDateRequest} from './loom-partner-dates-model.js';
 import {acceptsNutritionDraft,nutritionDraftOffer,nutritionTrackerUnavailable,parseNutritionDraft} from './loom-nutrition-intent.js';
 import {createLoomLoader} from './loom-loader.js';
-import {guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,openRouterGuide,openRouterGuideTopic,openRouterUnlocked,
+import {aiConnectionType,guideDraftDisclosure,guideDraftsEnabled,guideDraftsSupported,openRouterGuide,openRouterGuideTopic,openRouterUnlocked,
  requestGuideDraft,setGuideDraftsEnabled} from './loom-casual-client.js';
 import {guideDraftTopic,nearbyDraftTopics} from './loom-ai-guide.js';
 import {bundledSourceGuide} from './loom-guide-evidence.js';
@@ -29,7 +29,7 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
  let refreshOpenSearch;
  function canDraft(){
   const settings=getData?.()?.settings;
-  return !settings?.demo&&!settings?.discreet&&guideDraftsSupported()&&navigator.onLine!==false;
+  return !settings?.demo&&!settings?.discreet&&guideDraftsSupported()&&aiConnectionType()==='shared'&&navigator.onLine!==false;
  }
  function eligibleTopic(query){
   const topic=guideDraftTopic(query);
@@ -282,7 +282,10 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
        result.replaceChildren(node('p','AI selection from Loom’s source-linked library. Not a diagnosis or treatment recommendation.','muted'),itemCard(selected,{id:turn.id+'-ai'}));
       }catch{result.textContent='AI guide selection is unavailable. You can still use the local results above.';}
       finally{ask.disabled=false;}
-     },'quiet');wrapper.append(ask,result);
+     },'quiet');
+     const consent=node('p','Selecting a guide with AI sends the topic “'+topic+'” to OpenRouter. Your records stay on this device.','muted');
+     consent.id='loom-guide-select-notice-'+turn.id;ask.setAttribute('aria-describedby',consent.id);
+     wrapper.append(add(node('div',null,'loom-guide-ai'),consent,ask,result));
     }
    }
    return {wrapper,message};
@@ -301,7 +304,9 @@ export function mountAskLoom({container,openSheet,node,add,button,sourceLink,get
    chatState.askGuideMode=guide;
    query.placeholder=guide?'Message Loom':'Ask about your records';
    label.textContent=guide?'Guide keyword, tag, or ID':'Question about your saved records';
-   advisory.textContent=guide?(guideDraftsEnabled()?'Guide search stays on this device. AI fallback shares only an approved public topic.':'Guide search stays on this device.'):'Record lookups stay on this device.';
+   advisory.textContent=!guide?'Record lookups stay on this device.':
+    canDraft()&&guideDraftsEnabled()?'Local search · AI fallback shares an approved topic and public sources.':
+    openRouterUnlocked()&&!getData?.()?.settings?.demo&&!getData?.()?.settings?.discreet?'Local search · Optional AI selection shares a broad topic.':'Guide search stays on this device.';
   }
   function switchMode(guide){
    setMode(guide);

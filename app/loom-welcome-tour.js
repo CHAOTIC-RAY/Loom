@@ -75,8 +75,8 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   if(finishing)return;
   nameDraft=input.value;
   const name=normalizeMemory({name:nameDraft}).name;
-  if(!name){
-   warning.textContent='Please enter your first name.';
+  if(nameDraft.trim()&&!name){
+   warning.textContent='Try another name or leave this blank.';
    input.setAttribute('aria-invalid','true');input.focus();return;
   }
   warning.textContent='';setBusy(true);
@@ -101,10 +101,10 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
   step--;render();
  }
  function nameScene(title){
-  const hint=Object.assign(node('p','This is the name Loom will use to say hello. You can change it in Settings.','loom-welcome-body'),{id:'loom-welcome-name-hint'});
+  const hint=Object.assign(node('p','Leave this blank or add a name for your greeting. You can change it in Settings.','loom-welcome-body'),{id:'loom-welcome-name-hint'});
   const warning=Object.assign(node('p','','error'),{id:'loom-welcome-name-error'});warning.setAttribute('role','alert');
   const input=Object.assign(node('input'),{id:'loom-welcome-first-name',name:'first-name',type:'text',autocomplete:'given-name',
-   placeholder:'First name',maxLength:28,required:true,dir:'auto',value:nameDraft});
+   placeholder:'First name (optional)',maxLength:28,dir:'auto',value:nameDraft});
   input.setAttribute('autocapitalize','words');
   input.setAttribute('enterkeyhint','done');
   input.setAttribute('aria-labelledby',title.id);
@@ -410,7 +410,7 @@ export function launchWelcomeTour({main,node,add,button,primary,onFinish,onExit,
    step++;render();
   });
   if(stop.id&&!optionalDone.has(stop.id)){nextControl.dataset.optionalSkip='true';nextControl.classList.remove('primary');nextControl.classList.add('quiet');}
-  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0&&button('Back',back,'quiet loom-setup-back'),nextControl);
+  const actions=add(node('div',null,'loom-welcome-actions loom-setup-nav'),step>0?button('Back',back,'quiet loom-setup-back'):button('Skip tour',toName,'quiet loom-setup-back'),nextControl);
   shell.replaceChildren(head,slide,add(node('footer',null,'loom-setup-dock loom-welcome-dock'),actions));
   window.scrollTo(0,0);
   title.focus({preventScroll:true});

@@ -152,12 +152,16 @@ export function launchOnboarding({main,node,add,button,primary,sourceLink,profil
   }
   function skip(){
    if(pending)return;
-   if(key==='cloud')reflectionOptIn=false;
+   if(editing){
+    if(key==='cloud')reflectionOptIn=casualReflectionConsent===true;
+    else if(key==='memoryTopics'){draft.memoryTopics=[];noteDraft.text=''}
+    else {draft[key]=normalizeProfile(profile)[key];if(key==='pillProduct')pillDraft.id=draft[key]}
+   }else if(key==='cloud')reflectionOptIn=false;
    else if(key==='pillProduct'){if(!draft.pillProduct)pillDraft.id=null;}
    else draft[key]=multi?[]:null;
    advance();
   }
-  const skipButton=button('Skip for now',skip,'quiet loom-profile-text loom-setup-skip');
+  const skipButton=button(editing?'Keep current':'Skip for now',skip,'quiet loom-profile-text loom-setup-skip');
   const actions=add(node('div',null,'loom-profile-actions loom-setup-nav'),
     button('Back',()=>{if(!pending){index--;step();}},'quiet loom-profile-back'),skipButton,
     primary(last?(editing&&draft.completed?'Save changes':'Finish setup'):'Continue',advance));

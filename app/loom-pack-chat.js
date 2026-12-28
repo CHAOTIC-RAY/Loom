@@ -50,12 +50,24 @@ export function mountPackChat({pack,sheet,node,add,button,primary,openSheet,sour
  let index=0,editingFromReview=false,saving=false;
  const beforeClose=e=>{if(saving)e.preventDefault()};
  const release=()=>{sheet.classList.remove('loom-pack-sheet');sheet.removeEventListener('cancel',beforeClose);sheet.removeEventListener('close',release);sheet.removeEventListener('loom:switch-sheet',release)};
- const bubble=(who,msg)=>add(node('div',null,'loom-pack-turn '+(who==='You'?'is-you':'is-loom')),
-  add(node('div',null,'loom-pack-bubble'),node('p',who,'eyebrow'),node('p',msg)));
  const showValue=(step,value)=>step.key==='leaflet'?(value?'Leaflet link added':'No link added'):String(value);
  function historyUntil(end){
   history.replaceChildren();
-  for(const step of steps.slice(0,end))if(Object.hasOwn(draft,step.key))history.append(bubble('You',step.label+': '+showValue(step,draft[step.key])));
+  const progress=node('div',null,'pack-progress');
+  progress.setAttribute('aria-hidden','true');
+  for(let i=0;i<steps.length;i++)progress.append(node('i',null,i<=index?'filled':''));
+  history.append(progress);
+  if(!end&&index<steps.length)return;
+  const preview=node('div',null,'pack-preview');
+  preview.append(node('p','YOUR PACK PREVIEW','eyebrow'),node('h3',draft.name||'Your pack'));
+  if(draft.start)preview.append(node('p','Starts '+draft.start,'muted'));
+  if(draft.count){
+   const days=draft.count,rest=draft.breakDays??0;
+   const strip=node('div',null,'pack-days');strip.setAttribute('aria-hidden','true');
+   for(let i=0;i<days+rest;i++)strip.append(node('i',null,i<days?'tablet':'break'));
+   preview.append(strip,node('p',days+' scheduled'+(draft.breakDays==null?'':' · '+rest+' without a tablet'),'muted'));
+  }
+  history.append(preview);
  }
  function focusQuestion(heading){
   heading.tabIndex=-1;

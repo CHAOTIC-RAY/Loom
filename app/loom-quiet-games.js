@@ -1,8 +1,12 @@
+import {mountDailyGameCard,refreshDailyGameCards} from './loom-daily-games-ui.js';
+import {dailyQuietGame} from './loom-daily-games-model.js';
+import {pigmentDay} from './loom-petal-pigments-model.js';
 import {endlessColoringPage,loadEndlessColorIndex,markEndlessColorLevel,nextEndlessColorLevel,readEndlessColorLevel} from './loom-endless-coloring.js';
 import {mountColorGestures} from './loom-color-gestures.js';
 import {mountDailyPuzzle} from './loom-daily-puzzle.js';
 import {mountPetalPigments} from './loom-petal-pigments.js';
 import {mountBallSort} from './loom-ball-sort.js';
+import {getGameHistory} from './loom-play-history.js';
 import {backArrow} from './floral-icons.js';
 import {coloringCategories,vectorColoringPages} from './loom-coloring-library-art.js';
 import {petalColoringCategory,petalRewardPages} from './loom-petal-reward-pages.js';
@@ -792,11 +796,58 @@ function pairsView({node,add,button,onPlay,puzzle}){
  return controls.root;
 }
 
+// Illustrated previews use the same petals, board geometry and swatches as play.
+function gamePreview(id){
+ const frame=svgNode('svg',{viewBox:'0 0 120 68','aria-hidden':'true',focusable:'false'});
+ const swatches=COLORING.map(([,hex])=>hex);
+ const petal=(kind,x,y,size,fill,stroke=INK)=>'<g transform="translate('+x+' '+y+') scale('+size/32+')" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+ART[kind]+'</g>';
+ const circle=(x,y,r,color)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>';
+ const tile=(x,y,w,h,fill,r=3)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'"/>';
+ let picture='';
+ if(id==='color'){
+  const fills=[4,4,0,0,1,1,2,7,7,7,3].map(i=>swatches[i]);
+  const img=svgNode('image',{x:29,y:4,width:62,height:62,href:coloringThumbnail(simplePage,fills),transform:'rotate(-8 60 34)'});
+  frame.append(img);
+  return frame;
+ }
+ if(id==='loops'){
+  const board=makePetalLoops(0).solution;
+  picture=board.map((mask,i)=>{
+   const x=30+i%4*15,y=4+Math.floor(i/4)*15;
+   return tile(x,y,14.6,14.6,'#fff8ef')+'<path transform="translate('+x+' '+y+') scale(.3125)" d="'+ribbonCoordinates(mask)+'" fill="none" stroke="#9d4771" stroke-width="7"/>';
+  }).join('');
+ }else if(id==='path'){
+  const route='M24 47h28V21h23v26h20';
+  picture='<g fill="none" stroke-linejoin="round"><path d="'+route+'" stroke="#fff8ef" stroke-width="14"/><path d="'+route+'" stroke="#698a53" stroke-width="3" stroke-dasharray="4 3"/></g>'+
+   petal('fern',7,18,31,'#c1dca2','#405439')+petal('tulip',81,14,29,'#f097ab')+circle(24,47,4,'#62854d')+circle(95,47,4,'#62854d');
+ }else if(id==='pairs'){
+  for(const [x,angle] of [[25,-11],[61,10]])picture+='<g transform="rotate('+angle+' '+(x+17)+' 34)">'+tile(x,11,34,46,'#fff6e8',6)+petal('poppy',x+2,18,30,'#f39baf')+'</g>';
+ }else if(id==='shade'){
+  const colors=['#a598d2','#bc9dcb','#daa0c6','#e6adbe','#b3b5d5','#caaece','#e4b4be','#f1c3a6','#c7ccda','#e6c5cb','#f2c6b5','#fed891'];
+  picture=colors.map((c,i)=>tile(21+i%4*20,5+Math.floor(i/4)*20,18,18,c)).join('');
+ }else if(id==='pigment'){
+  picture='<ellipse cx="60" cy="34" rx="40" ry="25" fill="#fff8ef" transform="rotate(-12 60 34)"/>'+
+   [[35,31],[49,21],[66,18],[83,25],[84,40],[67,42]].map(([x,y],i)=>circle(x,y,6,swatches[i])).join('')+
+   '<path d="M31 57L65 37" stroke="#674454" stroke-width="6" stroke-linecap="round"/>'+circle(67,36,6,swatches[0]);
+ }else if(id==='balls'){
+  [[0,2,0],[1,0],[2,1,1]].forEach((stack,i)=>{
+   const x=36+i*24;
+   picture+='<path d="M'+(x-9)+' 9v42a9 9 0 0 0 18 0V9M'+(x-11)+' 9h22" fill="#fff6f0" stroke="#795470" stroke-width="1.6" stroke-linecap="round"/>';
+   stack.forEach((color,j)=>{picture+=circle(x,51-j*15,7,swatches[color])+circle(x-2,48-j*15,2,'#ffffffb0')});
+  });
+ }else if(id==='dream'){
+  picture='<path d="M19 46Q36 17 60 32T103 20" fill="none" stroke="#e6cfac" stroke-width="2" stroke-dasharray="3 4"/>'+
+   petal('star',3,29,32,'#f3a5c4','#ffe6be')+petal('dream',39,6,46,'#eac9ee','#fff2c3')+petal('star',88,6,29,'#f3a5c4','#ffe6be');
+ }
+ frame.innerHTML=picture;
+ return frame;
+}
+
 export function mountQuietGames(deps){
  deps={...deps,storage:deps.storage??globalThis.localStorage};
  const {node,add,button,mountShadeGame,mountDreamGrove,dailyGame}=deps;
  const root=node('section',null,'loom-quiet-games'),menu=node('div',null,'quiet-games-menu');
- const intro=node('p',dailyGame?'One shared challenge per day. Play solo or compare with your linked partner.':'Play at your own pace. These scores are not shared.','quiet-games-note');
+ const intro=node('p',dailyGame?'One shared challenge per day. Play solo or compare with your linked partner.':'Free play · Practice scores stay private.','quiet-games-note');
  const registry={color:coloringLibrary,path:pathsView,pairs:pairsView,loops:loopsView,shade:mountShadeGame,dream:mountDreamGrove,balls:mountBallSort,pigment:mountPetalPigments};
  const games=[...GAMES,
   {id:'pigment',title:'Petal Pigments',copy:'Mix paint to match three colors.',tag:'COLOR MIXING',art:'pigment',tone:'rose'},
@@ -805,13 +856,35 @@ export function mountQuietGames(deps){
   {id:'balls',title:'Ball Sort',copy:'Stack matching colors in glass tubes.',tag:'COLOR PUZZLE',art:'tube',tone:'rose'}
  ].filter(game=>typeof registry[game.id]==='function'&&(!dailyGame||game.id===dailyGame.id));
  const plays=new Map(),openers=new Map();
+ const lastPlayed=()=>!dailyGame&&deps.savePigments===true&&getGameHistory({},{storage:deps.storage})[0]?.title;
+ const recent=lastPlayed();
+ if(recent)games.sort((a,b)=>Number(b.title===recent)-Number(a.title===recent));
+ const labels=new Map();
  let active=null,menuScroll=0;
  const sheetParent=()=>root.closest?.('dialog');
+ const challengeCard=!dailyGame&&deps.dailyOptions?mountDailyGameCard({node,add,button,storage:deps.storage,settings:{discreet:deps.savePigments===false},open:()=>{
+  const challenge=dailyQuietGame(pigmentDay());
+  open(games.find(game=>game.id===challenge.id),deps.dailyOptions(challenge));
+ }}):null;
+ if(challengeCard){
+  const caption=node('p',deps.savePigments===false?'Practice only. Your result won’t be saved.':'Linked partners automatically share daily results.','quiet-games-note');
+  challengeCard.append(caption);
+  if(deps.reminders)challengeCard.append(add(node('details'),node('summary','Challenge notifications'),deps.reminders));
+ }
  function showMenu(from){
   plays.get(from)?.stop?.();active=null;root.dataset.screen='menu';
-  root.replaceChildren(intro,menu);
+  const previous=lastPlayed();
+  for(const game of games){
+   const info=labels.get(game.id);
+   const label=game.title===previous?'Last played':game.tag;
+   info.textContent=label;
+   openers.get(game.id).setAttribute('aria-label',game.title+' · '+label+' · '+game.copy);
+  }
+  root.replaceChildren(...(challengeCard?[challengeCard]:[]),intro,menu);
+  if(challengeCard&&from)refreshDailyGameCards(root);
   const dlg=sheetParent();if(dlg)dlg.scrollTop=menuScroll;
-  openers.get(from)?.focus({preventScroll:true});
+  if(from?.startsWith('daily:'))challengeCard?.querySelector('button')?.focus({preventScroll:true});
+  else openers.get(from)?.focus({preventScroll:true});
  }
  function back(){
   if(!active)return false;
@@ -819,14 +892,16 @@ export function mountQuietGames(deps){
   showMenu(active);return true;
  }
 
- function open(game){
-  if(!plays.has(game.id)){
+ function open(game,options=deps){
+  const key=options===deps?game.id:'daily:'+options.dailyGame.day;
+  const challenge=options.dailyGame;
+  if(!plays.has(key)){
    const backButton=backArrow(button,back,dailyGame?'Back to Daily Games':'Back to all games','quiet-games-back');
    const head=node('h3',game.id==='color'?'Coloring library':game.title);
    const tip={color:null,balls:'Tap two tubes, or drag a stack to an empty or matching tube.',path:'Tap a tile to turn it. Join the start sprout to the end sprout.',pairs:'Turn two cards at a time to find the matching flowers.',loops:'Tap a ribbon to rotate it. Match every edge to a neighbor so there are no loose ends.'}[game.id];
    const view=node('div',null,'quiet-games-view');view.dataset.game=game.id;
    const headerActions=game.id==='color'?node('div',null,'quiet-games-color-header-actions'):null;
-   const gameDeps={...deps,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){
+   const gameDeps={...deps,...options,onPlay:()=>deps.onGamePlayed?.(game.id),onColorStage(page,focus=null,from='library',actions=[]){
     if(headerActions){headerActions.replaceChildren(...actions);headerActions.hidden=!actions.length;}
     view.dataset.colorStage=page?'page':from;
     head.textContent=page?page.title:from==='gallery'?'Finished gallery':'Coloring library';
@@ -836,22 +911,25 @@ export function mountQuietGames(deps){
     if(focus)focus.focus({preventScroll:true});else if(page||from==='gallery')focusHead(head);
    }};
    const mount=registry[game.id];
-   const activity=dailyGame&&game.id!=='pigment'?mountDailyPuzzle({node,add,storage:deps.storage,challenge:dailyGame,pair:deps.pigmentPair,persistent:deps.savePigments,onDailyComplete:deps.onDailyComplete},puzzle=>mount({...gameDeps,puzzle})):mount(gameDeps);
+   const activity=challenge&&game.id!=='pigment'?mountDailyPuzzle({node,add,storage:deps.storage,challenge,pair:options.pigmentPair,persistent:deps.savePigments,onDailyComplete:options.onDailyComplete},puzzle=>mount({...gameDeps,puzzle})):mount(gameDeps);
    add(view,add(node('header',null,'quiet-game-bar'),backButton,add(node('div',null,'quiet-games-heading'),head,tip&&node('p',tip,'quiet-games-note')),headerActions),activity.root||activity.view||activity);
-   plays.set(game.id,{view,head,start:activity.start,stop:activity.stop,back:activity.back});
+   plays.set(key,{view,head,start:activity.start,stop:activity.stop,back:activity.back});
   }
-  const {view,head,start}=plays.get(game.id);
+  const {view,head,start}=plays.get(key);
   const dlg=sheetParent();if(!active&&dlg)menuScroll=dlg.scrollTop;
-  active=game.id;root.dataset.screen='play';root.replaceChildren(view);if(dlg)dlg.scrollTop=0;start?.();focusHead(head);
+  active=key;root.dataset.screen='play';root.replaceChildren(view);if(dlg)dlg.scrollTop=0;start?.();focusHead(head);
  }
+ if(!dailyGame)menu.className+=' game-library';
  for(const game of games){
   const el=button('',()=>open(game),'quiet-games-choice');
-  el.dataset.tone=game.tone;el.setAttribute('aria-label',game.title+' · '+game.copy);openers.set(game.id,el);
-  const meta=add(node('span',null,'quiet-games-choice-info'),node('span',game.tag,'quiet-games-eyebrow'),node('strong',game.title),node('span',game.copy,'quiet-games-note'));
+  el.dataset.tone=game.tone;el.dataset.preview=game.id;openers.set(game.id,el);
+  const label=node('span',game.tag,'quiet-games-eyebrow');
+  labels.set(game.id,label);
+  const meta=add(node('span',null,'quiet-games-choice-info'),label,node('strong',game.title),node('span',game.copy,'quiet-games-note'));
   const arrow=node('span','›','quiet-games-arrow');arrow.setAttribute('aria-hidden','true');
-  add(el,add(node('span',null,'quiet-games-medallion'),art(game.art)),meta,arrow);menu.append(el);
+  add(el,add(node('span',null,'quiet-games-medallion'),dailyGame?art(game.art):gamePreview(game.id)),meta,arrow);menu.append(el);
  }
  showMenu();
  if(deps.openColoring)open(games.find(g=>g.id==='color'));
- return {root,back,stop(){for(const play of plays.values())play.stop?.()}};
+ return {root,back,stop(){deps.reminders?.dispose?.();for(const play of plays.values())play.stop?.()}};
 }

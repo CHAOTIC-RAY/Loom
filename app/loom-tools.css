@@ -1,52 +1,96 @@
-.loom-tools{width:min(100%,940px);margin-inline:auto;padding:8px 0 40px}
-.loom-tools-intro{margin-block:8px 23px}
-.loom-tools-intro .eyebrow{letter-spacing:.16em;color:var(--accent)}
-.loom-tools-intro h1{font:400 clamp(2.35rem,7vw,4.15rem)/1 Georgia,serif;margin:.16em 0 .2em}
-.loom-tools-intro .muted{margin:0;font-size:.92rem}
-.loom-tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.loom-tools{width:min(100%,960px);margin-inline:auto;padding:8px 0 60px;color:var(--ink)}
+.loom-tools-intro{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-block:0 20px}
+.loom-tools-intro .eyebrow{letter-spacing:.12em;color:var(--accent)}
+.loom-tools-intro h1{font:italic 400 clamp(2.35rem,7vw,3.6rem)/1 Georgia,serif;letter-spacing:-.05em;margin:.12em 0 0}
+.loom-tools-grid{display:grid;gap:24px;align-items:start}
+.loom-tool-group{display:grid;min-inline-size:0;gap:10px}
+.loom-tool-group h2{font:400 clamp(1.35rem,4.25vw,1.65rem)/1.12 Georgia,serif;letter-spacing:-.025em}
+.loom-tool-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .loom-tool-card{
- display:grid;grid-template-rows:auto 1fr;gap:12px;position:relative;text-align:start;min-width:0;
- min-height:183px;padding:15px 13px 15px;border:1px solid var(--rule);border-radius:20px;color:var(--ink);
- align-content:start;background:var(--white);isolation:isolate;overflow:hidden;
+ grid-column:1/-1;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+ align-items:center;gap:12px;isolation:isolate;overflow:hidden;min-width:0;min-height:64px;
+ padding:11px 12px;text-align:start;border:1px solid var(--rule);border-radius:17px;
+ color:var(--ink);background:var(--white);
 }
-.loom-tool-card:focus-visible,.loom-tools-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.loom-tool-card:focus-visible,.loom-tools-back:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .loom-tool-card:hover{border-color:var(--accent)}
 .loom-tool-card:active .loom-tool-art{scale:.93}
-.loom-tool-meditate{background:linear-gradient(148deg,var(--rose),var(--white))}
-.loom-tool-night{background:linear-gradient(153deg,#4b3558,#2f2039);color:#fff3fa;border-color:#765e80}
-.loom-tool-play{background:linear-gradient(150deg,var(--sage),var(--white))}
-.loom-tool-settings{background:linear-gradient(150deg,var(--lav),var(--white))}
-.loom-tool-art{
- display:grid;place-items:center;inline-size:49px;block-size:49px;border:1px solid currentColor;
- border-radius:38% 48% 45% 55%;color:var(--accent);background:color-mix(in srgb,var(--white) 68%,transparent);
- transform:rotate(-5deg);transition:scale .24s ease,color .24s ease;
-}
-.loom-tool-art svg{width:26px;height:26px;transform:rotate(5deg)}
-.loom-tool-night .loom-tool-art{color:#f8d5eb;background:#ffffff14}
-.loom-tool-night::after,.loom-tool-meditate::after{
- content:"";position:absolute;z-index:-1;inset-inline-end:-37px;inset-block-start:-30px;
- border:1px solid currentColor;border-radius:37% 56% 42% 65%;width:125px;height:125px;opacity:.12;
- rotate:-12deg;box-shadow:0 0 0 12px color-mix(in srgb,currentColor 42%,transparent),0 0 0 24px color-mix(in srgb,currentColor 20%,transparent);
-}
-.loom-tool-copy{display:grid;justify-items:start;align-content:start;gap:5px;min-width:0}
-.loom-tool-copy strong{font:400 clamp(1.16rem,4.2vw,1.65rem)/1.1 Georgia,serif;text-wrap:balance}
-.loom-tool-detail{font-size:.62rem;text-transform:uppercase;letter-spacing:.07em;color:var(--quiet);font-weight:700}
-.loom-tool-night .loom-tool-detail{color:#efc5e1}
-.loom-tool-description{font-size:.77rem;line-height:1.35;color:var(--quiet);max-width:31ch}
-.loom-tool-night .loom-tool-description{color:#f5e5f2}
-.loom-tool-arrow{position:absolute;inset-block-start:14px;inset-inline-end:12px;color:currentColor;opacity:.75}
-.loom-tool-arrow svg{width:19px;height:19px}
+.loom-tool-art,.loom-tool-arrow{display:grid;place-items:center}
+.loom-tool-art{width:36px;height:36px;border-radius:50%;color:var(--accent);background:var(--rose)}
+.loom-tool-art svg{width:22px;height:22px}
+.loom-tool-arrow svg{width:15px;height:15px}
 [dir=rtl] .loom-tool-arrow svg{scale:-1 1}
-.loom-tools[data-sound-playing=true] .loom-tool-night .loom-tool-detail::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-inline-end:6px;background:#f9bce1;vertical-align:2px}
-.loom-tools-back{margin-block:-3px 13px}
-@media (min-width:700px){
- .loom-tools{padding-block-start:22px}
- .loom-tools-grid{gap:16px}
- .loom-tool-card{padding:21px;min-height:206px}
- .loom-tool-arrow{inset-block-start:21px;inset-inline-end:21px}
- .loom-tool-description{font-size:.91rem}
+.loom-tool-copy{display:grid;justify-items:start;gap:4px;min-width:0;overflow-wrap:anywhere}
+.loom-tool-copy strong{font-size:.98rem;line-height:1.22;font-weight:650}
+.loom-tool-description{font-size:.81rem;line-height:1.35;color:var(--quiet);max-width:32ch}
+.loom-tool-settings{display:flex;border-radius:28px;gap:6px;padding:8px 13px;min-height:44px}
+.loom-tool-settings .loom-tool-art{width:20px;height:20px;background:none}
+.loom-tool-settings strong{font-size:.84rem}
+.loom-tool-settings .loom-tool-arrow{display:none}
+.loom-tool-group-together .loom-tool-options{
+ grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-radius:22px;
+ background:var(--white);border:1px solid var(--rule);
 }
-
+.loom-tool-group-together .loom-tool-card:not(.loom-tool-book){
+ grid-column:auto;display:flex;flex-direction:column;gap:5px;padding:10px 1px 13px;
+ border:0;background:none;justify-content:center;text-align:center;
+}
+.loom-tool-group-together .loom-tool-options:not(:has(.loom-tool-dates)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.loom-tool-group-together .loom-tool-card:not(.loom-tool-book):hover{background:var(--lav)}
+.loom-tool-group-together .loom-tool-card:not(.loom-tool-book) strong{font-size:clamp(.76rem,3.3vw,.9rem)}
+.loom-tool-group-together .loom-tool-arrow,.loom-tool-book .loom-tool-art{display:none}
+.loom-tool-dates .loom-tool-art{background:var(--sage)}
+.loom-tool-memories .loom-tool-art{background:var(--lav)}
+.loom-tool-book{
+ position:relative;display:block;padding:16px;padding-inline-end:39%;min-height:126px;
+ border-radius:21px 21px 0 0;border:0;border-bottom:1px solid var(--rule);
+ background:linear-gradient(116deg,var(--rose),var(--lav));
+}
+.loom-tool-book::after{
+ content:"";position:absolute;inset-block:0;inset-inline-end:2%;inline-size:37%;
+ background:url('./assets/partner-memory-stickers/together-love-note.webp') center / contain no-repeat;
+}
+.loom-tool-book:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.loom-tool-book strong,.loom-tool-night strong,.loom-tool-play strong{
+ font:400 clamp(1.18rem,4.8vw,1.56rem)/1.12 Georgia,serif;letter-spacing:-.025em;
+}
+.loom-tool-book .loom-tool-description{font-size:.85rem;color:var(--ink)}
+.loom-tool-night,.loom-tool-play{
+ grid-column:auto;display:flex;flex-direction:column;align-items:start;
+ justify-content:space-between;gap:28px;min-height:142px;padding:12px;border-radius:20px;
+}
+.loom-tool-night .loom-tool-arrow,.loom-tool-play .loom-tool-arrow{position:absolute;inset-inline-end:14px;top:17px}
+.loom-tool-night{
+ background:linear-gradient(0deg,#21122bef 0%,#21122bd9 35%,#21122b15 80%),
+ var(--night-cover) center 60% / cover no-repeat,#31223e;
+ color:#fff8fa;border-color:#584566;
+}
+.loom-tool-night .loom-tool-art{background:#291c37c7;color:#ffe4b9}
+.loom-tool-night .loom-tool-description{color:#fff2fb}
+.loom-tools[data-sound-playing=true] .loom-tool-night .loom-tool-description::before{
+ content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:6px;background:#bceede;
+}
+.loom-tool-play{background:var(--sage)}
+.loom-tool-play .loom-tool-art{background:var(--white)}
+.loom-tool-play::after{
+ content:"";position:absolute;z-index:-1;inset-block-start:1%;inset-inline-end:8%;
+ inline-size:60%;block-size:51%;background:url('./assets/partner-memory-stickers/together-high-five.webp') center / contain no-repeat;
+}
+.loom-tool-meditate .loom-tool-art{background:var(--lav)}
+.loom-tool-water .loom-tool-art{background:var(--sage)}
+.loom-tool-home .loom-tool-art{background:var(--gold)}
+.loom-tools-back{margin-block:-3px 13px}
+@media(max-width:359px){
+ .loom-tool-night,.loom-tool-play{padding:10px;min-height:152px}
+ .loom-tool-play::after{inline-size:53%;inset-inline-end:6%}
+ .loom-tool-book{padding-inline-start:12px}
+}
+@media(min-width:780px){
+ .loom-tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:25px 22px}
+ .loom-tool-book{min-height:154px}
+ .loom-tool-night,.loom-tool-play{min-height:168px;padding:15px}
+ .loom-tool-description{font-size:.87rem}
+}
 /* Petals Streak: a compact ring of days, no scores or comparisons. */
 .loom-petals {display:grid;gap:12px;padding-block:4px;min-width:0}
 .loom-petals .loom-petals-detail,.loom-petals .loom-petals-status {font-size:.87rem;line-height:1.35}
@@ -91,7 +135,7 @@
 .loom-night-page{isolation:isolate;position:relative;row-gap:0;padding-block-start:0;
  padding-block-end:calc(90px + env(safe-area-inset-bottom));scroll-padding-bottom:90px}
 .loom-night-page-head{position:sticky;top:0;z-index:4;
- grid-template-columns:auto minmax(0,1fr);gap:12px;min-block-size:60px;
+ grid-template-columns:auto minmax(0,1fr) auto;gap:12px;min-block-size:60px;
  padding-block:max(8px,env(safe-area-inset-top)) 8px;
  color:#fff6f8}
 .loom-night-page-head::before{content:"";position:absolute;z-index:-1;pointer-events:none;
@@ -154,7 +198,7 @@
  .loom-night-page .loom-night-sounds.has-scene{--night-mix-start:57svh}
 }
 
-.loom-tool-dates{background:linear-gradient(147deg,var(--rose),var(--white) 82%)}
+
 .loom-partner-dates{width:min(100%,640px);margin-inline:auto;padding:10px 0 42px;display:grid;gap:14px;color:var(--ink)}
 .partner-date-top,.partner-date-meta,.partner-date-actions,.partner-date-time{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .partner-date-top,.partner-date-meta{justify-content:space-between}
@@ -203,7 +247,7 @@
  }
 }
 .water-card,.water-open{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.water-card,.loom-tool-water{background:linear-gradient(115deg,var(--sage),var(--white));color:var(--ink)}
+.water-card{background:linear-gradient(115deg,var(--sage),var(--white));color:var(--ink)}
 .water-card .water-open{flex:1;min-width:135px;justify-content:flex-start;text-align:start;background:none;padding:0;border:none;color:var(--ink)}
 .water-copy{display:grid;gap:3px}.water-open .water-title{font-family:Georgia,serif;font-size:1.18rem;margin:0}
 .water-open svg{width:23px;height:23px}
@@ -212,3 +256,8 @@
 .water-week button{display:grid;padding:9px 0;min-width:0;gap:5px;font-size:.72rem}
 .water-week button[aria-pressed=true]{border-color:var(--accent);background:var(--sage)}
 .water-log [hidden],.talk-form [hidden],.field[hidden]{display:none!important}
+
+
+.loom-tools-intro{margin-block-end:14px}
+.loom-night-page-head .next-wallpaper{font-size:.83rem;min-height:44px;background:#251b39c9;color:#fff6f8;border:1px solid #fff6f85e;border-radius:24px;padding:6px 13px}
+@media(max-width:355px){.loom-night-page-head{gap:6px}.loom-night-page-head .next-wallpaper{padding-inline:8px}}

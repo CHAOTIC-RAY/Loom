@@ -30,13 +30,9 @@ try{
  await until(()=>evalJs('document.querySelector("#main")?.dataset.page==="Today"'),'Today did not load');
  const tap=s=>evalJs(`(()=>{const n=document.querySelector(${JSON.stringify(s)});if(!n)throw Error("Missing "+${JSON.stringify(s)});n.click();return true})()`);
  const shot=async(name)=>{const r=await send('Page.captureScreenshot',{format:'jpeg',quality:89});await writeFile(path.join('deliverables',name+'.jpg'),Buffer.from(r.data,'base64'))};
- const openStore=async()=>{await tap('[data-tab=Tools]');await tap('[data-tool=store]')};
- await openStore();
- await until(()=>evalJs('document.querySelectorAll(".petal-store-card").length===4'),'Missing cards');
- assert.deepEqual(await evalJs('[...document.querySelectorAll(".petal-store-card")].map(x=>x.dataset.unlocked)'),['false','false','false','false']);
- await evalJs(`(async()=>{const m=await import('/model.js');const days=Array.from({length:21},(_,i)=>m.shift(m.dateKey(),i-21));await new Promise((ok,no)=>{const req=indexedDB.open("loom-journal",1);req.onerror=no;req.onsuccess=()=>{const db=req.result,tx=db.transaction("state","readwrite");tx.objectStore("state").put(days,"petals-v1");tx.oncomplete=()=>{db.close();ok()};tx.onerror=no}})})()`);
- await tap('[aria-label="Back to Tools"]');await until(()=>evalJs('Boolean(document.querySelector("[data-tool=store]"))'),'Back arrow did not return to Tools');await openStore();
- await until(()=>evalJs('document.querySelectorAll(`[data-unlocked="true"]`).length===4'),'Missing earned cards');
+ await tap('[data-tab=Tools]');
+ await until(()=>evalJs('!!document.querySelector("[data-tool=wishlist]")'),'Missing wishlist');
+ assert.equal(await evalJs('document.querySelectorAll("[data-tool=store],.loom-petal-store").length'),0);
  for(const [width,height,mobile] of [[320,568,true],[390,844,true],[412,920,true],[1280,810,false]]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
   await pause(140);
@@ -44,25 +40,12 @@ try{
   assert.equal(await evalJs('document.querySelector("#tabs [aria-current=page]").dataset.tab'),'Tools');
   assert.equal(await evalJs('Boolean(document.querySelector("#tabs [data-tab=Store]"))'),false);
   assert.equal(await evalJs('document.documentElement.scrollWidth>innerWidth'),false);
-  assert.equal(await evalJs('document.querySelectorAll(".petal-store-card h2").length'),4);
+  assert.equal(await evalJs('document.querySelectorAll("[data-tool=book]").length'),1);
   if(mobile)assert.ok(await evalJs('[...document.querySelectorAll("#tabs .tab")].every(x=>x.getBoundingClientRect().width>=44)'));
-  if(width===390)await shot('loom-store-mobile-preview');
  }
- await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await pause(140);
- await tap('[aria-label="Equip Silk bow"]');await tap('[data-tab=Today]');
- const portrait=()=>evalJs(`(()=>{const b=document.querySelector('.loom-center-art').getBoundingClientRect();return [b.x+b.width/2,innerWidth/2,getComputedStyle(document.querySelector('.loom-center-hit'),'::after').backgroundImage]})()`);
- const [center,wanted,asset]=await portrait();assert.ok(Math.abs(center-wanted)<2);assert.match(asset,/petal-silk-bow/);
- await openStore();await until(()=>evalJs('Boolean(document.querySelector("[data-reward=silk-bow] button"))'),'Cannot reopen Store');
- await tap('[aria-label="Open Moonlit Bloom in coloring"]');
- await until(()=>evalJs('Boolean(document.querySelector(`svg[aria-label="Moonlit Bloom coloring page"]`))'),'Direct reward link did not load the editor');
- const count=await evalJs('document.querySelectorAll(".quiet-games-coloring-art [data-region]").length');
- assert.ok(count>=20);
- await evalJs('document.querySelector(\x60.quiet-games-coloring-art [data-region="0"]\x60).dispatchEvent(new MouseEvent("click",{bubbles:true}))');
+ await tap('[data-tool=wishlist]');
+ await until(()=>evalJs('!!document.querySelector(".wish-dialog[open]")'),'Wishlist did not open');
  await evalJs('window.loomBack()');
- await until(()=>evalJs('Boolean(document.querySelector("[data-color-page=reward-moonlit-bloom]"))'),'Back did not return to rewards');
- await evalJs('document.querySelector("dialog[open]").close()');
- await evalJs('window.loomBack()');
- await until(()=>evalJs('Boolean(document.querySelector("[data-tool=store]"))'),'Android back did not return to Tools');
+ await until(()=>evalJs('!document.querySelector(".wish-dialog")'),'Wishlist did not close');
  assert.deepEqual(errors,[]);
- console.log('Store verified in mobile and desktop Chrome: locks, unlocks, cosmetic artwork, no overflow and direct coloring link.');
 }finally{cdp?.close();chrome.kill();server.kill()}

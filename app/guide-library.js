@@ -5,6 +5,8 @@ import {guides,topics,guide} from './guides.js';
 import {messageCards,memoryGuidePrefs} from './model.js';
 import {catalogGuides,knowledgeGuide,suggestedGuideIds} from './knowledge-library.js';
 import {motionAllowed} from './motion.js';
+import {getReadingHistory,readingEstimate} from './loom-guide-progress.js';
+import {guideDepth} from './loom-guide-depth.js';
 
 const allGuides=()=>[...guides,...catalogGuides().filter(item=>!guide(item.id))];
 const readableKind=g=>g.kind==='research'?'Research explainer':g.kind==='book'?'Book summary':'';
@@ -24,10 +26,19 @@ const guideMotifs=Object.freeze({
  questions:'guides','mood-and-cycle':'mood','pcos-pmos-basics':'insights','changes-in-sex-drive':'personal',
  intimacy:'mood',fertility:'cycle',
 });
-const ownerViewState={query:'',savedOnly:false,activeReadingPath:'',shelfOffsets:new Map()};
+const ownerViewState={query:'',collection:'all',activeReadingPath:'',shelfOffsets:new Map()};
 
-export function mountGuideLibrary({main,getData,today,node,add,button,field,article,viewState=ownerViewState,pathsFor=messageCards}){
- let {query='',savedOnly=false,activeReadingPath='',shelfOffsets=new Map()}=viewState;
+export function mountGuideLibrary({main,getData,today,node,add,button,field,article,viewState=ownerViewState,pathsFor=messageCards,readingStorage}){
+ const {demo,discreet}=getData().settings;
+ // Never let a partner shell fall back to the owner's local reading history.
+ const historyAllowed=!demo&&!discreet&&(viewState===ownerViewState||!!readingStorage);
+ const history=historyAllowed?getReadingHistory(readingStorage):[];
+ const recent=new Map(history.map(entry=>[entry.id,entry]));
+ const scope=[!!demo,!!discreet,historyAllowed].join('/');
+ if(viewState.scope!==scope){
+  viewState.scope=scope;viewState.query='';viewState.collection='all';viewState.shelfOffsets?.clear();
+ }
+ let {query='',collection='all',activeReadingPath='',shelfOffsets=new Map()}=viewState;
  viewState.shelfOffsets=shelfOffsets;
  const shell=node('div',null,'guides-library'),head=node('header',null,'guide-library-head');
  const list=node('div',null,'guide-library-list');list.id='guide-library-results';
@@ -39,9 +50,21 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  const search=add(node('div',null,'loom-reading-search-pill'),searchIcon,input,clear);
  search.setAttribute('role','search');search.setAttribute('aria-label','Find in Guides');
  search.addEventListener('click',event=>{if(event.target===search)input.focus({preventScroll:true})});
- const saved=add(button('',()=>{viewState.savedOnly=savedOnly=!savedOnly;draw();scrollResults()},'guide-library-saved'),floralIcon('bookmark','guide-library-bookmark-icon'));
- saved.setAttribute('aria-label','Saved guides');saved.setAttribute('aria-controls',list.id);
- search.append(saved);
+ const filters=node('div',null,'guide-collections');
+ filters.setAttribute('role','group');filters.setAttribute('aria-label','Your library');
+ for(const [id,title] of [['all','Browse'],['saved','Saved'],['recent','Recent']]){
+  if(id==='recent'&&!historyAllowed)continue;
+  const choice=button(title,()=>{
+   viewState.collection=collection=collection===id?'all':id;draw();scrollResults();
+  },id==='saved'?'guide-library-saved':'quiet');
+  if(id==='saved')choice.setAttribute('aria-label','Saved guides');
+  choice.dataset.collection=id;choice.setAttribute('aria-controls',list.id);filters.append(choice);
+ }
+ const pathsJump=button('Paths',()=>{
+  const target=list.querySelector('#guide-reading-paths-title');
+  target?.focus({preventScroll:true});target?.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});
+ },'quiet guide-path-jump');
+ pathsJump.setAttribute('aria-label','Jump to reading paths');filters.append(pathsJump);
  const status=node('span','','guide-library-sr');status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
  const arrow=(name='next')=>{
   const icon=floralIcon(name,'guide-library-chevron');
@@ -59,23 +82,27 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   });
  }
 
+ function metadata(g){
+  return node('small',[readableKind(g),readingEstimate(g,recent.get(g.id))].filter(Boolean).join(' · '),'guide-result-kind');
+ }
  function row(g){
   const b=add(button('',event=>{
-   event.currentTarget.focus({preventScroll:true});article(g.id);
-  },'guide-card guide-library-row'),add(node('span',null,'guide-result-copy'),node('span',g.title,'guide-row-title'),readableKind(g)&&node('small',readableKind(g),'guide-result-kind')),arrow());
+   event.currentTarget.focus({preventScroll:true});article(g.id,null,{resume:recent.get(g.id)});
+  },'guide-card guide-library-row'),add(node('span',null,'guide-result-copy'),node('span',g.title,'guide-row-title'),metadata(g)),arrow());
   b.dataset.guideId=g.id;
   return b;
  }
 
  function featured(){
   const data=getData();
-  const selected=suggestedGuideIds(memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean)||
-   data.goals.map(topic=>guides.find(g=>g.topic===topic)).find(Boolean)||
+  const resume=history.find(entry=>!entry.finished);
+  const selected=resume?guide(resume.id):(!discreet&&suggestedGuideIds(memoryGuidePrefs(data)).map(id=>guide(id)||knowledgeGuide(id)).find(Boolean))||
+   (!discreet&&data.goals.map(topic=>guides.find(g=>g.topic===topic)).find(Boolean))||
    guide(data.settings.mode==='pill'?'pill-record':'cycle-days')||guides[0];
   const b=add(button('',event=>{
-   event.currentTarget.focus({preventScroll:true});article(selected.id);
-  },'guide-library-feature'),add(node('span',null,'guide-feature-glyph'),floralIcon('guides')),
-   add(node('span',null,'guide-feature-copy'),node('span','START HERE','eyebrow'),node('strong',selected.title)),arrow());
+   event.currentTarget.focus({preventScroll:true});article(selected.id,null,{resume});
+  },'guide-library-feature'),cover(selected.topic,0,guideMotifs[selected.id]||'guides',selected.id),
+   add(node('span',null,'guide-feature-copy'),node('span',resume?'Continue reading':'Start here','eyebrow'),node('strong',selected.title),metadata(selected)),arrow());
   b.dataset.featuredGuide=selected.id;
   return b;
  }
@@ -83,7 +110,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  function readingPaths(){
   const paths=pathsFor(getData(),today());
   const area=node('section',null,'guide-reading-paths');
-  const heading=node('h2','Reading paths','guide-library-section-title');heading.id='guide-reading-paths-title';
+  const heading=node('h2','Reading paths','guide-library-section-title');heading.id='guide-reading-paths-title';heading.tabIndex=-1;
   area.setAttribute('aria-labelledby',heading.id);
   const picker=node('div',null,'guide-reading-path-picker');
   picker.setAttribute('role','group');picker.setAttribute('aria-label','Choose a reading path');
@@ -118,11 +145,11 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   const b=button('',event=>{
    shelfOffsets.set(track.dataset.guideShelf,track.scrollLeft);
    event.currentTarget.focus({preventScroll:true});
-   article(g.id);
+   article(g.id,null,{resume:recent.get(g.id)});
   },'guide-shelf-card guide-card');
   b.dataset.guideId=g.id;
   const motif=guideMotifs[g.id]||['guides','personal','notes','insights'][index%4];
-  return add(b,cover(g.topic,index,motif,g.id),add(node('span',null,'guide-shelf-title-zone'),add(node('span',null,'guide-shelf-card-copy'),node('strong',g.title),readableKind(g)&&node('small',readableKind(g),'guide-result-kind')),arrow()));
+  return add(b,cover(g.topic,index,motif,g.id),add(node('span',null,'guide-shelf-title-zone'),add(node('span',null,'guide-shelf-card-copy'),node('strong',g.title),metadata(g)),arrow()));
  }
  function shelf(topic,entries){
   const slug=topicSlug(topic),section=node('section',null,'guide-shelf');section.id='guide-shelf-'+slug;
@@ -172,17 +199,25 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   const active=document.activeElement;
   const focusId=active?.dataset?.guideId,focusTopic=active?.dataset?.guideTopic;
   clear.hidden=!query;
-  saved.setAttribute('aria-pressed',String(savedOnly));saved.title=savedOnly?'Show all guides':'Saved guides';
+  for(const choice of filters.querySelectorAll('[data-collection]'))choice.setAttribute('aria-pressed',String(choice.dataset.collection===collection));
+  pathsJump.hidden=Boolean(q.length||collection!=='all');
   for(const {track} of shelfViews){if(track.isConnected)shelfOffsets.set(track.dataset.guideShelf,track.scrollLeft)}
   shelfViews=[];list.replaceChildren();
-  if(q.length||savedOnly){
-   const matches=allGuides().filter(g=>(!savedOnly||data.bookmarks.includes(g.id))
-    &&q.every(term=>[g.title,g.topic,g.short,g.bookAuthor,g.publisher,...(g.keywords||[]),...g.body].join(' ').toLowerCase().includes(term)));
-   const heading=savedOnly?(q.length?'Search saved guides':'Saved guides'):'Search results';
+  if(q.length||collection!=='all'){
+   const available=collection==='recent'?history.map(entry=>guide(entry.id)):allGuides();
+   const matches=available.filter(g=>{
+    if(!g||collection==='saved'&&!data.bookmarks.includes(g.id))return false;
+    if(!q.length)return true;
+    const sections=guideDepth(g.id)?.sections||[];
+    const copy=[g.title,g.topic,g.short,g.bookAuthor,g.publisher,...(g.keywords||[]),...g.body,
+     ...sections.flatMap(s=>[s.title,...(s.paragraphs||[]),...(s.bullets||[])])].join(' ').toLowerCase();
+    return q.every(term=>copy.includes(term));
+   });
+   const heading=collection==='saved'?(q.length?'Search saved guides':'Saved guides'):collection==='recent'?'Recently read':'Search results';
    list.append(Object.assign(node('h2',heading,'guide-library-section-title'),{tabIndex:-1}));
    if(matches.length)list.append(add(node('div',null,'guide-library-book'),...matches.map(row)));
-   else list.append(node('p',q.length?'No matching guides. Try a shorter search.':'No saved guides yet. Open any guide to bookmark it.','guide-library-empty'));
-   status.textContent=q.length?matches.length+(matches.length===1?' guide found.':' guides found.'):'';
+   else list.append(node('p',q.length?'No matching guides. Try a shorter search or choose Browse.':collection==='recent'?'Open a Loom guide to pick up where you left off.':'No saved guides yet. Open any guide to bookmark it.','guide-library-empty'));
+   status.textContent=matches.length+(matches.length===1?' guide found.':' guides found.');
   }else{
    status.textContent='';
    const browse=node('h2','Browse topics','guide-library-section-title');browse.id='guide-browse-title';
@@ -199,6 +234,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
      heading.focus({preventScroll:true});section.scrollIntoView({block:'start',behavior:motionAllowed()?'smooth':'instant'});
     },'quiet');
     jump.dataset.guideTopic=topic;jump.setAttribute('aria-controls',section.id);
+    jump.prepend(floralIcon(guideMotifs[entries[0]?.id]||'guides'));
     jumps.append(jump);shelves.append(section);
    }
    list.append(featured(),browse,jumps,shelves,readingPaths());
@@ -207,7 +243,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   }
   if(focusId){
    const match=[...list.querySelectorAll('[data-guide-id]')].find(el=>el.dataset.guideId===focusId);
-   (match||saved).focus({preventScroll:true});
+   (match||filters.firstChild).focus({preventScroll:true});
   }else if(focusTopic){
    [...list.querySelectorAll('[data-guide-topic]')].find(el=>el.dataset.guideTopic===focusTopic)?.focus({preventScroll:true});
   }
@@ -216,7 +252,7 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
  function scrollResults(focus=false){
   if(focus)list.querySelector('h2')?.focus({preventScroll:true});
   const top=list.getBoundingClientRect().top;
-  if(top<10||top>(window.visualViewport?.height??window.innerHeight)*.55)
+  if(top<80)
    list.scrollIntoView({block:'start',behavior:'instant'});
  }
  function searchChanged(){
@@ -228,12 +264,12 @@ export function mountGuideLibrary({main,getData,today,node,add,button,field,arti
   if(event.key==='Enter'&&query.trim()){event.preventDefault();scrollResults(true)}
   if(event.key==='Escape'&&query){event.preventDefault();event.stopPropagation();input.value='';searchChanged()}
  });
- shell.addEventListener('loom:bookmarks',()=>{if(savedOnly)draw()});
+ shell.addEventListener('loom:bookmarks',()=>{if(collection==='saved')draw()});
  shell.addEventListener('loom:readings',()=>{if(catalogGuides()!==lastCatalog)draw()});
  const size=new ResizeObserver(queueShelfSync);
  size.observe(shell);
  const lifetime=new MutationObserver(()=>{if(!shell.isConnected){size.disconnect();lifetime.disconnect();if(frame)cancelAnimationFrame(frame)}});
  lifetime.observe(main,{childList:true});
- add(head,node('h1','Guides'));add(shell,head,status,list);main.append(shell);draw();
+ add(head,node('h1','Guides'));add(shell,head,filters,status,list);main.append(shell);draw();
  return {shell,search,input};
 }

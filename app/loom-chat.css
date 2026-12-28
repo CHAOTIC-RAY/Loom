@@ -218,3 +218,34 @@
 }
 .loom-reflection-dock .loom-suggestion-rail>button:hover{background:var(--lav)}
 @media(max-width:700px){.loom-suggestion-rail:is(.loom-chat-choices,.checkin-quick-replies){scrollbar-width:none}}
+
+/* The same reply hierarchy is used for Pia's check-ins and guide conversations. */
+.loom-chat-top-inner .loom-chat-title-group,.checkin-header-inner .checkin-header-copy{flex:1}
+.loom-chat .loom-pause-ai,.checkin-page .loom-pause-ai{
+ flex:none;min-block-size:44px;padding-inline:11px;border-radius:24px;font-size:.8rem;
+ background:var(--lav);color:var(--ink);border:1px solid transparent;
+}
+.loom-chat .loom-pause-ai:hover,.checkin-page .loom-pause-ai:hover{border-color:var(--plum)}
+.loom-chat .loom-chat-turn .loom-chat-bubble,.checkin-page .checkin-bubble{
+ border:0;padding:13px 15px;border-radius:21px;font-size:.96rem;line-height:1.5;
+}
+.loom-chat .loom-chat-turn.is-loom .loom-chat-bubble,.checkin-page .is-loom .checkin-bubble{border-end-start-radius:5px}
+.loom-chat .loom-chat-turn.is-you .loom-chat-bubble,.checkin-page .is-you .checkin-bubble{border-end-end-radius:5px}
+.loom-chat .loom-chat-turn[data-reply-source=ai] .loom-chat-bubble,
+.checkin-page .checkin-bubble:has([data-reply-source=ai]){background:color-mix(in srgb,var(--white) 48%,var(--rose))}
+.loom-chat .loom-chat-turn[data-reply-source=ai] .eyebrow,.checkin-page .checkin-bubble:has([data-reply-source=ai]) .eyebrow{color:var(--accent)}
+.loom-chat .loom-casual-preview{border:0;background:none;padding:0;font-size:.85rem}
+.loom-chat .loom-casual-preview summary{display:list-item;cursor:pointer;padding:12px 4px;min-height:44px;color:var(--plum)}
+.loom-chat .loom-casual-preview p{line-height:1.55}
+.loom-chat .loom-chat-caution{line-height:1.45}
+.loom-chat .loom-reflection-dock .loom-reflection-privacy,.loom-chat .loom-guide-chat-privacy{font-size:.78rem;line-height:1.4}
+.loom-chat .loom-chat-choice{font-size:.85rem}
+.loom-chat .loom-reflection-compose :is(button,input){border-radius:23px;min-height:46px}
+.loom-chat .loom-guide-chat .loom-guide-chat-card{padding:13px;border-radius:14px}
+.loom-chat .loom-guide-chat-card .loom-guide-chat-tags .quiet,.loom-chat .loom-guide-chat-card .loom-local-source{font-size:.78rem}
+.loom-guide-ai{display:grid;gap:8px;margin-inline-start:var(--loom-guide-avatar-gutter,0)}
+.loom-guide-ai>p{font-size:.82rem;line-height:1.5}
+@media(max-width:359px){
+ .loom-chat .loom-chat-top-inner{gap:6px;padding-inline:9px}
+ .loom-chat .loom-chat-title-group h1{font-size:1.24rem}
+}

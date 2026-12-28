@@ -51,6 +51,18 @@ export function createPartnerMemoryStore(factory=globalThis.indexedDB){
   });}finally{db.close()}
  }
  return {
+  relink(from,to){
+   if(!scopePattern.test(from)||!scopePattern.test(to)||from===to||from.split(':')[0]!==to.split(':')[0])throw Error('Invalid memory connection.');
+   return transaction('readwrite',rows=>{
+    const req=rows.index('scope').getAll(from);
+    req.onsuccess=()=>{
+     for(const row of req.result){
+      rows.add({...row,scope:to});
+      rows.delete([from,row.id]);
+     }
+    };
+   });
+  },
   list(scope){
    if(!scopePattern.test(scope))return Promise.resolve([]);
    return transaction('readonly',(rows,done)=>{

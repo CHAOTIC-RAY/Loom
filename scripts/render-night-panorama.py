@@ -11,6 +11,10 @@ PALETTES = {
     'camp': ('#211733', '#534063', '#ab6378', '#3c3c56', '#231f3d'),
     'shore': ('#0f203a', '#34486c', '#747da4', '#304867', '#182941'),
     'quiet': ('#1d182d', '#45334e', '#966680', '#5f485b', '#292334'),
+    'beacon': ('#10172f','#345079','#ee9e91','#27536a','#182339'),
+    'aurora': ('#0d1636','#205170','#69a9a6','#29536a','#152438'),
+    'balloon': ('#2c204e','#8a527c','#ffae81','#624464','#302541'),
+    'dome': ('#161632','#484581','#bb85be','#3b3e66','#201e3c'),
 }
 def mix(a,b,t):
     if isinstance(a,str): a=ImageColor.getrgb(a)
@@ -75,6 +79,16 @@ def draw_scene(kind, w, h):
             x=rng.randrange(w);y=rng.randrange(y0,h)
             d.point((x,y),mix(im.getpixel((x,y)),rng.choice((warm,near)),rng.uniform(.04,.19)))
     sky()
+    if kind=='aurora':
+        for x in range(w):
+            y=int(Y*.41+8*sin(x*.061)+5*sin(x*.117))
+            depth=14+int(7*sin(.21*x)+rng.random()*6)
+            for j in range(-depth,14):
+                yy=y+j
+                a=(1-abs(j)/(depth if j<0 else 14))**2
+                if abs(x-C-24)<9 and abs(yy-round(h*.33))<9: continue
+                col=mix('#55efd1','#a6a0f3',.45+.5*sin(x*.07))
+                d.point((x,yy),mix(im.getpixel((x,yy)),col,a*.58))
     if kind!='quiet':
         ridge(Y-16,11,mix(mid,land,.28),2)
         ridge(Y-8,9,mix(mid,land,.66),7)
@@ -84,6 +98,70 @@ def draw_scene(kind, w, h):
             for x in range(-3,w+8,5):
                 pine(x,bank+rng.randint(-2,4),rng.randint(5,15),mix(near,land,rng.uniform(.02,.32)))
         water(Y+2 if kind=='shore' else Y+15)
+    if kind=='beacon':
+        x=C-12
+        poly([(0,Y+3),(x-16,Y-1),(x+8,Y-4),(x+26,Y+10),(x+32,Y+21),(0,Y+27)],'#20253e')
+        for i in range(35):
+            xx=rng.randrange(x+15)
+            line((xx,Y+i%16,xx+5,Y+i%16),mix(land,near,rng.random()))
+        poly([(x-5,Y-29),(x+4,Y-29),(x+8,Y),(x-9,Y)],'#e8c2b1')
+        poly([(x-5,Y-29),(x-1,Y-29),(x-2,Y),(x-9,Y)],'#a38294')
+        for k in [0,1]:
+            rect(x-6-k,Y-23+k*12,12+2*k,5,'#a44558')
+            rect(x+1,Y-17+k*12,2,3,'#47344b')
+        rect(x-8,Y-30,16,2,near)
+        rect(x-5,Y-36,10,6,'#fdc078')
+        rect(x-3,Y-35,6,4,'#fff3ba')
+        poly([(x-7,Y-37),(x,Y-43),(x+7,Y-37)],'#502e4b')
+        glow(x,Y-33,23,'#ffba7d',.8)
+        for yy in range(Y+20,h,3):
+            xx=x+rng.randrange(-5,6)
+            line((xx,yy,xx+rng.randrange(1,10),yy),mix(land,'#f6af84',rng.random()*.65))
+    if kind=='aurora':
+        for x,y,r in [(C-30,Y-6,32),(C+6,Y-8,24),(C+46,Y-7,26)]:
+            poly([(x-r,y),(x,y-r),(x+r,y)],'#395779')
+            poly([(x-r,y),(x,y-r),(x-4,y-9)],'#24385c')
+            poly([(x-r//2,y-r//2),(x,y-r),(x+r//3,y-r+r//3),(x+3,y-r+8),(x,y-r+12),(x-3,y-r+9)],'#92bacb')
+        for x in range(-3,w+14,7):
+            pine(x,Y+11,rng.randrange(9,23),near)
+        for y in range(Y+15,h):
+            x=C+int(9*sin(y*.35))
+            line((x-17,y,x+10,y),mix(im.getpixel((x,y)),'#68d6cb',rng.uniform(.05,.32)))
+        for x in [C-43,C+42]:
+            pine(x,Y+28,46,near)
+            lantern(x+6,Y+21)
+    if kind=='balloon':
+        for x,y,r in [(C+34,Y-15,6),(C-38,Y-28,5),(C-6,Y-33,15)]:
+            for i in range(-r,r+1):
+                hh=int((r*r-i*i)**.5)
+                c=('#a54b62','#ef8868','#ffd394','#ce5560','#ffab74')[min(4,int(5*(i+r)/(2*r+1)))]
+                line((x+i,y-hh,x+i,y+hh),c)
+                line((x+i,y,x+i*.24,y+r+3),mix(c,near,.19))
+            for k in (-1,1):line((x+k*int(r*.27),y+r+3,x+k*2,y+r+8),near)
+            rect(x-2,y+r+8,5,4,'#532f4a')
+            glow(x,y+r+5,8,'#ffb76b',.55)
+        for y in range(Y+12,h):
+            for x in range(w):
+                a=.46+.13*sin(x*.07+y*.24)+.14*sin(x*.19-y*.11)
+                d.point((x,y),mix(near,warm,a*max(0,1-(y-Y-12)/48)))
+    if kind=='dome':
+        x=C-10
+        poly([(0,Y+13),(x-29,Y-4),(x+12,Y-6),(w,Y+14),(w,h),(0,h)],near)
+        d.ellipse((x-18,Y-36,x+18,Y-3),fill='#b39cc7',outline='#614f7a')
+        d.pieslice((x-18,Y-36,x+18,Y-3),90,270,fill='#766897')
+        line((x+1,Y-31,x+5,Y-22),'#473a60',6)
+        line((x+4,Y-26,x+22,Y-41),'#362d55',6)
+        line((x+3,Y-29,x+20,Y-43),'#a68abe',2)
+        rect(x-19,Y-19,39,19,'#6c577c')
+        rect(x-21,Y-20,43,3,'#40385e')
+        for a in range(-14,16,7):
+            rect(x+a,Y-13,3,6,'#ffc48a')
+            glow(x+a,Y-10,8,'#ffb581',.42)
+        for k in range(8):
+            line((x-6-k,Y+k*2,x+6+k,Y+k*2),'#665678')
+        for k in [-1,1]:
+            pine(C+42*k,Y+16,37,'#17182f')
+            lantern(x+k*18,Y+9)
     if kind=='cabin':
         x=C-10
         poly([(0,Y+3),(C-38,Y+4),(x-18,Y-1),(x+24,Y+4),(C+47,Y+15),(w,Y+21),(w,Y+32),(0,Y+23)],'#252c43')

@@ -52,11 +52,12 @@ async function pageFor(role,viewport,colorScheme,reducedMotion){
  assert.equal(await page.locator('[data-tool=daily]').count(),0);
  await page.getByRole('button',{name:'Quiet Games',exact:true}).waitFor();
  await page.locator('#tabs [data-tab=Today]').click();
- await page.getByRole('button',{name:'Daily Games',exact:true}).click();
+ assert.equal(await page.locator('[data-daily-game-card]').count(),0);
+ await page.locator('#tabs [data-tab=Tools]').click();
+ await page.getByRole('button',{name:'Quiet Games',exact:true}).click();
  const game=dailyQuietGame(pigmentDay(fixed));
- await page.getByRole('button',{name:new RegExp(game.title)}).waitFor();
- assert.equal(await page.locator('.quiet-games-choice').count(),1);
- await page.getByRole('button',{name:new RegExp(game.title)}).click();
+ await page.locator('[data-daily-game-card=quiet]').getByText(game.title,{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Play daily challenge'}).click();
  return {page,context};
 }
 async function fill(page,recipe){
@@ -146,7 +147,7 @@ try{
  }
  await a.page.getByRole('button',{name:'Clear',exact:true}).tap();
  // Practice is nested under Quiet Games, never a tab or a shared score.
- await b.page.getByRole('button',{name:'Back to Daily Games'}).click();
+ await b.page.getByRole('button',{name:'Back to all games'}).click();
  await b.page.keyboard.press('Escape');
  await b.page.locator('#tabs [data-tab=Tools]').click();
  await b.page.getByRole('button',{name:'Quiet Games',exact:true}).click();
@@ -157,11 +158,9 @@ try{
  assert.equal(seen.filter(x=>x[1]==='pigment-submit').length,0);
  await b.page.getByRole('button',{name:'Back to all games'}).click();
  await b.page.keyboard.press('Escape');
- await b.page.locator('#tabs [data-tab=Insights]').click();
- await b.page.getByText('No daily challenges finished in the last 7 days.').waitFor();
- await b.page.locator('#tabs [data-tab=Today]').click();
- await b.page.getByRole('button',{name:'Daily Games',exact:true}).click();
- await b.page.getByRole('button',{name:/Petal Pigments/}).click();
+ await b.page.getByRole('button',{name:'Quiet Games',exact:true}).click();
+ assert.equal(await b.page.getByText(/daily challenges finished/).count(),0);
+ await b.page.getByRole('button',{name:'Play daily challenge'}).click();
  for(const recipe of goals)await fill(a.page,recipe);
  await a.page.getByText('Score synced. Waiting for your partner to finish.',{exact:true}).waitFor();
  assert.equal(await a.page.getByRole('heading',{name:'Partner score'}).count(),0);
@@ -172,20 +171,17 @@ try{
  assert.equal(await a.page.locator('.pigment-comparison .pigment-total strong').innerText(),String(pigmentResult(day,yours).total));
  assert.equal(await b.page.locator('.pigment-comparison .pigment-total strong').innerText(),'300');
  if(process.env.LOOM_PIGMENT_SHOTS)await b.page.screenshot({path:process.env.LOOM_PIGMENT_SHOTS+'/Loom - Petal Pigments - partner score.png'});
- await a.page.getByRole('button',{name:'Back to Daily Games'}).click();
- await a.page.getByRole('button',{name:/Petal Pigments/}).click();
+ await a.page.getByRole('button',{name:'Back to all games'}).click();
+ await a.page.getByRole('button',{name:'View daily challenge result'}).click();
  await a.page.getByRole('heading',{name:'Partner score'}).waitFor();
  assert.equal(seen.filter(x=>x[1]==='pigment-submit').length,2);
  for(const {page} of [a,b]){
-  await page.getByRole('button',{name:'Back to Daily Games'}).click();
-  await page.keyboard.press('Escape');
-  const card=page.locator('[data-daily-game-card=today]');
+  await page.getByRole('button',{name:'Back to all games'}).click();
+  const card=page.locator('[data-daily-game-card=quiet]');
   await card.getByText('Petal Pigments · Completed',{exact:true}).waitFor();
-  await page.locator('#tabs [data-tab=Insights]').click();
-  const insights=page.locator('[data-daily-game-card=insights]');
-  await insights.getByText('1 of 7 daily challenges finished.',{exact:true}).waitFor();
-  await insights.getByText('Petal Pigments',{exact:true}).waitFor();
-  assert.equal(await insights.getByText('Partner score').count(),0);
+  await card.getByText('1 of 7 daily challenges finished in the last 7 days.').waitFor();
+  assert.equal(await card.getByText('Partner score').count(),0);
+  await page.keyboard.press('Escape');
  }
  await a.context.close();await b.context.close();
  const base=Date.parse(day);
@@ -213,8 +209,9 @@ try{
   }
   await grid(ps.page).nth(moves[0]).tap();
   await ps.page.reload();
-  await ps.page.getByRole('button',{name:'Daily Games',exact:true}).click();
-  await ps.page.getByRole('button',{name:new RegExp(challenge.title)}).click();
+  await ps.page.locator('#tabs [data-tab=Tools]').click();
+  await ps.page.getByRole('button',{name:'Quiet Games',exact:true}).click();
+  await ps.page.getByRole('button',{name:'Play daily challenge'}).click();
   await ps.page.getByText(new RegExp('1 '+challenge.unit.slice(0,-1)+' ·')).waitFor();
   const play=async(p,actions)=>{
    for(const i of actions){if(await p.locator('.daily-puzzle-score').count())break;await grid(p).nth(i).tap();}

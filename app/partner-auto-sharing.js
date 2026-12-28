@@ -1,7 +1,9 @@
 import {dateKey,validDate} from './model.js';
 import {encryptUpdate,getCode,newShare,parseCode} from './partner-crypto.js';
+import {clearHistory,createReconnection,prepareHistory} from './loom-partner-relink.js';
 
 export const publisherKey='loom-partner-publisher-v1';
+export const expiredKey='loom-reconnect-previous-v1';
 const consentKey='loom-partner-auto-consent-v2',revokeKey='loom-partner-auto-revoke-v2';
 const ttl=14*864e5, retryAfter=30_000;
 const energyOptions=['Low','Medium','High'];
@@ -39,9 +41,14 @@ export function createPartnerPublisher({storage,exchange,canWork=()=>true,withLo
   return p&&token(p.consentId,36)&&c?.slot===p.slot&&c.id===p.consentId&&typeof c.energy==='boolean'?c:null;
  }
  function revoking(p=owner()){return p&&json(revokeKey)===p.slot}
+ function expired(){
+  const old=parseCode(raw(expiredKey));
+  return !owner()&&old?{...old,owner:true}:null;
+ }
  function status(){
   const p=owner(),c=consent(p);
-  return {active:Boolean(c),energy:c?.energy===true,revoking:Boolean(revoking(p)),
+  return {active:Boolean(c),energy:c?.energy===true,revoking:Boolean(revoking(p)),canReconnect:Boolean(expired()),
+   invitation:p?.published?p.invitation:null,
    code:p&&(p.published||p.resumeOnly||!p.consentId)?getCode(p):null,hasOwner:Boolean(p),message};
  }
  function notify(){for(const listener of listeners)listener(status())}
@@ -67,20 +74,26 @@ export function createPartnerPublisher({storage,exchange,canWork=()=>true,withLo
    clear(p);message='The unused code expired. Turn on sharing to create a new code.';notify();return;
   }
   const snapshot=partnerSnapshot(data,c.energy,today());if(!snapshot)return;
-  const fingerprint=JSON.stringify([p.slot,p.consentId,snapshot]);if(fingerprint===lastSent)return;
+  const fingerprint=JSON.stringify([p.slot,p.consentId,snapshot]);
+  if(fingerprint===lastSent&&now()<(p.expires??p.startedAt+ttl))return;
   try{
    const encrypted=await encryptUpdate(p,snapshot);
    const latest=owner(), permission=consent(latest);
    if(!canWork()||revoking(latest)||latest?.slot!==p.slot||permission?.id!==c.id||permission.energy!==c.energy||
       JSON.stringify(snapshot)!==JSON.stringify(partnerSnapshot(data,c.energy,today())))return;
-   await exchange('publish',p,{...encrypted,protocol:2,...(p.resumeOnly||p.published?{resumeOnly:true}:{})});
+   const reply=await exchange('publish',p,{...encrypted,protocol:2,...(p.resumeOnly||p.published?{resumeOnly:true}:{})});
    const after=owner();
    if(after?.slot===p.slot&&after.consentId===p.consentId){
-    if(!after.published)put(publisherKey,{...after,published:true});
+    const expires=Number.isSafeInteger(reply?.expires)?reply.expires:after.expires??after.startedAt+ttl;
+    if(!after.published||after.expires!==expires)put(publisherKey,{...after,published:true,expires});
     lastSent=fingerprint;retryAt=0;message=revoking(after)?'Turning off this code…':'Partner view is up to date.';notify();
    }
   }catch(error){
-   if(error?.code==='expired'){clear(p);retryAt=0;message='Your code expired or was turned off. Turn on sharing to create a new code.';notify()}
+   if(error?.code==='expired'){
+    if(owner()?.consentId!==p.consentId||revoking())return;
+    if(p.published||p.resumeOnly)storage.setItem(expiredKey,getCode(p));
+    clear(p);retryAt=0;message='Your link expired or was turned off. Sharing has stopped.';notify()
+   }
    else defer(error,'Couldn’t update partner view. Loom will try again while open and online.');
   }
  }
@@ -92,12 +105,34 @@ export function createPartnerPublisher({storage,exchange,canWork=()=>true,withLo
   return running;
  }
  function enable(value){
-  if(value?.settings?.demo||!value||revoking())return;
-  const saved=owner(), p={...(saved||newShare()),consentId:crypto.randomUUID(),startedAt:now()};
+  if(value?.settings?.demo||!value||revoking()||expired())return;
+  return activate(value,owner());
+ }
+ function activate(value,saved,replacement,commit){
+  const p={...(saved||replacement||newShare()),consentId:crypto.randomUUID(),startedAt:now()};
   // Existing credentials can only resume, never recreate a code that expired or was revoked.
   if(saved&&!saved.consentId)p.resumeOnly=true;
-  put(publisherKey,p);put(consentKey,{slot:p.slot,id:p.consentId,energy:false});
+  put(publisherKey,p);
+  try{
+   put(consentKey,{slot:p.slot,id:p.consentId,energy:false});
+   commit?.();
+  }catch(error){
+   if(replacement)clear(p);
+   throw error;
+  }
+  storage.removeItem(expiredKey);
   lastSent=null;message='Updating partner view…';notify();return queue(value,true);
+ }
+ async function reconnect(value,onReconnect){
+  const previous=expired();
+  if(!previous||!value||value.settings?.demo)throw Error('Check your partner connection and try again.');
+  const next=newShare();
+  next.invitation=await createReconnection(previous,next);
+  const commit=await prepareHistory(previous,next,storage);
+  if(expired()?.slot!==previous.slot||value.settings?.demo)throw Error('The previous connection has changed.');
+  const publish=activate(value,null,next,commit);
+  await onReconnect?.(previous,next);
+  return publish;
  }
  function changeEnergy(value,enabled){
   const c=consent();if(!c||revoking()||typeof enabled!=='boolean'||value?.settings?.demo)return;
@@ -108,9 +143,10 @@ export function createPartnerPublisher({storage,exchange,canWork=()=>true,withLo
  function disable(value){
   const p=owner();
   storage.removeItem(consentKey);lastSent=null;
+  storage.removeItem(expiredKey);clearHistory('owner',storage);
   if(!p){message='Sharing is off.';notify();return}
   put(revokeKey,p.slot);message='Sharing is off here. Turning off the code…';notify();
   return queue(value,true);
  }
- return {queue,enable,changeEnergy,disable,status,subscribe(listener){listeners.add(listener);listener(status());return ()=>listeners.delete(listener)}};
+ return {queue,enable,reconnect,expired,changeEnergy,disable,status,subscribe(listener){listeners.add(listener);listener(status());return ()=>listeners.delete(listener)}};
 }

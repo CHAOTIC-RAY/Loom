@@ -28,10 +28,11 @@ export function sharedCalendarView({node,add,button,rows,dates,selection,onSelec
   const b=button('',()=>goMonth(n));b.append(floralIcon(key));b.setAttribute('aria-label',text);b.dataset.monthArrow=key;return b;
  };
  const month=add(node('div',null,'calendar-month'),arrow('Previous month','previous',-1),node('strong',monthText),arrow('Next month','next',1));
- const grid=node('div',null,'calendar-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label',monthText+' shared date picker');
+ const marked=[],grid=node('div',null,'calendar-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label',monthText+' shared date picker');
  for(let i=0;i<7;i++)grid.append(node('span',pretty(shift(start,i),{weekday:'short'}),'cal-weekday'));
  for(let i=0;i<count;i++){
   const day=shift(start,i),kinds=all(day),classes='insight-day'+(day===today?' current':'')+(day.slice(0,7)!==first.slice(0,7)?' other-month':'');
+  if(kinds.length&&day.slice(0,7)===first.slice(0,7))marked.push(day);
   const cell=button('',()=>onSelect(day),classes);cell.dataset.date=day;cell.tabIndex=day===date?0:-1;
   cell.setAttribute('aria-label',[pretty(day),...kinds.map(k=>labels[k])].join(', '));
   cell.setAttribute('aria-pressed',String(day===date));
@@ -44,7 +45,16 @@ export function sharedCalendarView({node,add,button,rows,dates,selection,onSelec
   grid.append(add(cell,calendarDateBadge(node,String(Number(day.slice(-2))),kinds)));
  }
  const detail=add(node('section',null,'calendar-detail'),node('h3',pretty(date)),node('p',all(date).map(k=>labels[k]).join(' · ')||'Nothing shared for this date.','muted'));
+ detail.setAttribute('aria-live','polite');
+ const jump=button('Today',()=>onSelect(today));jump.disabled=date===today;
+ const header=add(node('header',null,'ember-month-head'),heading,jump);
  const legend=node('ul',null,'cal-legend');legend.setAttribute('aria-label','Shared calendar key');
  for(const key of (rows?Object.keys(labels):['partnerDate']))legend.append(add(node('li'),calendarDateBadge(node,null,[key]),node('span',labels[key])));
- return add(panel,heading,node('p',rows?'Shows the last 90 days of shared cycle and sex logs, plus estimated ovulation and your date plans.':'Only date plans are shown until your partner confirms calendar sharing on their existing link.','muted'),month,grid,legend,detail);
+ const recap=node('div',null,'ember-month-recap');
+ recap.append(node('p',marked.length?marked.length+(marked.length===1?' marked day':' marked days')+' in '+monthText:'No marked days in '+monthText,'muted'));
+ if(marked.length){
+  const next=marked.find(day=>day>date)||marked[0];
+  if(next!==date)recap.append(button(next<date?'First marked day':'Next marked day',()=>onSelect(next)));
+ }
+ return add(panel,header,node('p',rows?'Shared logs cover the last 90 days. Date plans and estimates can appear ahead.':'Only date plans are shown until your partner confirms calendar sharing on their existing link.','muted'),month,grid,legend,detail,recap);
 }

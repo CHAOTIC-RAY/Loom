@@ -20,6 +20,10 @@ public final class LoomPartnerTransportTest {
  public static void main(String[] ignored){
   check(LoomPartnerTransport.shareCode("loom1."+SLOT+"."+OWNER));
   check(!LoomPartnerTransport.shareCode("loom1."+SLOT+"."+OWNER+"\n"));
+  String invitation="loom2."+IV+"."+repeat('A',118);
+  check(LoomPartnerTransport.shareCode(invitation));
+  check(!LoomPartnerTransport.shareCode(invitation+"\n"));
+  check(!LoomPartnerTransport.shareCode(invitation.replace("loom2","loom1")));
   Fixture read=new Fixture(200,"{\"snapshot\":null}");
   result(read,"read","","","",false,200,"{\"snapshot\":null}");
   check(read.body().equals("{\"action\":\"read\",\"slot\":\""+SLOT+"\"}"));
@@ -44,6 +48,20 @@ public final class LoomPartnerTransportTest {
   result(markers,"dates-markers-read",OWNER,"","",false,200,"{\"markers\":null}");
   check(markers.body().contains("\"action\":\"dates-markers-read\""));
   check(LoomPartnerTransport.allowed("book-index",SLOT,OWNER,"","",false));
+  String wish="0915a62a-e405-47c3-8e02-c90c60905eab";
+  String large="{\"items\":[\""+new String(new char[4096]).replace('\0','a')+"\"]}";
+  result(new Fixture(200,large),"wishlist-read",OWNER,"","",false,200,large);
+  for(String action:new String[]{"wishlist-write","wishlist-toggle","wishlist-remove"}){
+   Fixture response=new Fixture(200,large);
+   boolean remove=action.equals("wishlist-remove");
+   String packet=wish+(remove?".2":action.equals("wishlist-write")?".0."+BLOB:".1."+BLOB);
+   result(response,action,OWNER,remove?"":IV,packet,false,200,large);
+   check(response.body().contains("\"ciphertext\":\""+packet+"\""));
+   check(response.body().contains("\"iv\":\""+IV+"\"")!=remove);
+  }
+  check(!LoomPartnerTransport.allowed("wishlist-remove",SLOT,OWNER,"",wish+".0",false));
+  check(!LoomPartnerTransport.allowed("wishlist-toggle",SLOT,OWNER,IV,wish+".0."+BLOB,false));
+  check(!LoomPartnerTransport.allowed("wishlist-write",SLOT,OWNER,IV,"plaintext",false));
   check(LoomPartnerTransport.allowed("book-read",SLOT,OWNER,"","2026-12-12.partner",false));
   check(LoomPartnerTransport.allowed("book-write",SLOT,OWNER,IV,"2026-12-12.0."+BLOB,false));
   check(!LoomPartnerTransport.allowed("book-write",SLOT,OWNER,IV,"2026-12-12.owner."+BLOB,false));

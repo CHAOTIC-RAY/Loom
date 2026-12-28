@@ -160,7 +160,7 @@ try{
  console.log('Automatic owner-to-partner cycle refresh: '+(Date.now()-syncStart)+' ms');
  await click('[data-tab=Tools]');await ready('PartnerTools');
  assert.deepEqual(await evalJs('[...document.querySelectorAll(".loom-tool-card")].map(x=>x.dataset.tool)'),
-  ['meditate','night','play','nutrition','dates','memories','store','petals','settings']);
+  ['settings','book','wishlist','dates','memories','night','play','meditate','water','nutrition','home','petals']);
  await click('[data-tool=meditate]');
  assert.ok(await evalJs('document.querySelector("#sheet[open] .loom-meditation")'));
  await evalJs('window.loomBack()');
@@ -169,7 +169,7 @@ try{
  assert.ok(await evalJs('document.querySelector(".night-player-artwork")&&document.querySelector("#tabs").hidden'));
  await evalJs('window.loomBack()');await ready('PartnerTools');
  await click('[data-tool=play]');
- await until(()=>evalJs('document.querySelectorAll("#sheet[open] .quiet-games-choice").length===7'),'All partner games did not mount');
+ await until(()=>evalJs('document.querySelectorAll("#sheet[open] .quiet-games-choice").length===8'),'All partner games did not mount');
  await evalJs('[...document.querySelectorAll(".quiet-games-choice")].find(x=>x.getAttribute("aria-label").startsWith("Ball Sort")).click()');
  assert.ok(await evalJs('document.querySelector("[data-game=balls]")'));
  await evalJs('window.loomBack()');
@@ -185,10 +185,7 @@ try{
  await until(()=>evalJs('document.querySelector(".loom-food-entry")?.textContent.includes("PARTNER FOOD FIXTURE")'),'Partner food did not save');
  assert.deepEqual(await evalJs('import("/storage.js").then(async s=>[(await s.readNutrition()).entries.map(x=>x.name),(await s.partnerNutrition.read()).entries.map(x=>x.name),(await s.readPartnerPetals()).length,(await s.readPetals()).length])'),[['OWNER FOOD FIXTURE'],['PARTNER FOOD FIXTURE'],1,0]);
  await evalJs('window.loomBack()');await ready('PartnerTools');
- await click('[data-tool=store]');await ready('PartnerStore');
- await until(()=>evalJs('document.querySelectorAll(".petal-store-card").length===4'),'Partner rewards did not load');
- assert.match(await evalJs('document.querySelector(".petal-store-streak").textContent'),/1 day/);
- await evalJs('window.loomBack()');await ready('PartnerTools');
+ assert.equal(await evalJs('document.querySelector("[data-tool=store]")'),null);
  await click('[data-tool=petals]');
  assert.ok(await evalJs('document.querySelector("#sheet[open]").textContent.includes("Petals Streak")'));
  await evalJs('window.loomBack()');

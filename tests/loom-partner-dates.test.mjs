@@ -9,6 +9,16 @@ import {calendarDateMarkers,calendarLogs} from '../app/calendar-log-icons.js';
 import {blank} from '../app/model.js';
 import {PartnerShare,handlePartnerShare} from '../server/partner-share.mjs';
 const date={title:'Picnic',day:'2026-12-20',kind:'date',note:'Meet by the sea',yearly:false};
+test('a calendar write in flight cannot return the old partner’s entries into a new view',async()=>{
+ let pair=newShare();
+ const calendar=createPartnerDatesClient({getPair:()=>pair,exchange:async action=>{
+  if(action==='dates-read')return {revision:0,calendar:null};
+  assert.equal(action,'dates-write');
+  pair=newShare();
+  return {ok:true};
+ }});
+ await assert.rejects(calendar.change(rows=>updatePartnerDates(rows,date,undefined,()=>crypto.randomUUID())),/connection changed/);
+});
 test('calendar shows upcoming and past dates, with leap day anniversary policy',()=>{
  const rows=[date,{...date,title:'Old',day:'2026-12-01'},{...date,title:'Leap day',day:'2024-02-29',kind:'anniversary',yearly:true}];
  const {upcoming,past}=groupPartnerDates(rows,'2026-12-19');

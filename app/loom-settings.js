@@ -24,6 +24,25 @@ export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
  jumps.setAttribute('aria-label','Settings sections');
  const stack=node('div',null,'settings-groups');
  const groups={};
+ const search=Object.assign(node('input',null,'preferences-find'),{type:'search',placeholder:'Find a setting',autocomplete:'off',maxLength:60});
+ search.setAttribute('aria-label','Search settings');
+ const empty=node('p','No settings found. Try a shorter search.','muted');empty.hidden=true;empty.setAttribute('role','status');
+ function filter(){
+  const value=search.value.trim().toLowerCase();let total=0;
+  for(const [id,group] of Object.entries(groups)){
+   let count=0;
+   for(const article of group.children){
+    const words=Array.from(article.querySelectorAll('h3,summary,button,label,select,.settings-note'),el=>el.textContent).join(' ').toLowerCase();
+    article.hidden=!!value&&!words.includes(value);
+    if(!article.hidden)count++;
+   }
+   group.parentElement.hidden=!count;
+   jumps.querySelector('[href="#settings-'+id+'"]').hidden=!count;
+   total+=count;
+  }
+  empty.hidden=total!==0;
+ }
+ search.oninput=filter;
  for(const [id,name,glyph] of sections){
   const heading=Object.assign(node('h2',name),{id:'settings-'+id,tabIndex:-1});
   const list=node('div',null,'settings-grid');
@@ -51,6 +70,6 @@ export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
    details('Layout options',toggle('Right-to-left layout preview','rtl','Layout saved')));
  }
  return {root:add(root,backArrow(button,onBack,'Back to Tools','loom-tools-back'),
-  add(node('header',null,'title'),node('p',eyebrow,'eyebrow'),node('h1','Settings')),jumps,stack),
+  add(node('header',null,'title'),node('p',eyebrow,'eyebrow'),node('h1','Settings')),search,jumps,empty,stack),
   groups,details,appendGroup,appearance};
 }

@@ -86,7 +86,7 @@ try{
   assert.match(await week.locator('[aria-current=date]').getAttribute('aria-label'),/Menstruation/);
   assert.equal(await today.getByText('A little closer today',{exact:true}).count(),0);
   await page.waitForSelector('.daily-book-card');
-  assert.equal(await today.locator('.ember-home-calendar + .daily-book-card').count(),1);
+  assert.equal(await today.locator('.ember-today-header + .ember-home-calendar + .ember-today-hero + .daily-book-card').count(),1);
   assert.match(await today.locator('.ember-energy-row').innerText(),/You\s+High\s+Partner\s+Low/i);
   assert.equal(await today.getByText('private-to-invite-note').count(),0);
   const quizAction=today.getByRole('button',{name:'Open daily quiz'});

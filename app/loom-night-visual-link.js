@@ -1,5 +1,5 @@
 import {createNightCueTracker} from './loom-night-cues.js';
-import {firstNightScene,nightSceneIds,pickNightScene} from './loom-night-scene.js';
+import {firstNightScene,nextNightWallpaper,nightSceneIds,pickNightScene} from './loom-night-scene.js';
 
 // Playback-clock scheduling: pauses and stale native positions cannot advance the shuffle.
 // Music waits briefly for the next note/chord after the dwell period; pure ambience can move
@@ -33,14 +33,14 @@ export function bindNightScene(scene,{timelines,readTimeline}){
  const track=createNightCueTracker(timelines),shuffle=createNightSceneShuffle();
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  let state=null,visible=typeof IntersectionObserver!=='function',frame=0,previousTick=0;
- let running=false,dominant=null,sceneOverride=null;
+ let running=false,dominant=null,sceneOverride=null,manual=null;
  const chosen=[];
  const lifetime=new AbortController(),{signal}=lifetime;
  const audible=id=>state?.selected?.has(id)&&state.levels.get(id)>0;
  const draw=(onCue=false)=>{
   if(!state)return;
-  const requested=sceneOverride||(chosen.some(audible)?firstNightScene(state,chosen):null);
-  scene.update({...state,playing:enabled(),sceneOverride:state.paused?(scene.root.dataset.scene||requested):requested,onCue});
+  const requested=manual||sceneOverride||(chosen.some(audible)?firstNightScene(state,chosen):null);
+  scene.update({...state,playing:enabled(),sceneOverride:state.paused&&!manual?(scene.root.dataset.scene||requested):requested,onCue});
  };
  function tick(now){
   frame=0;
@@ -58,7 +58,7 @@ export function bindNightScene(scene,{timelines,readTimeline}){
     const cues=track({playing:true,positions,levels:state.levels},now);
     const music=['pad','keys','bells','strings','guitar'].some(id=>audible(id)&&Number.isFinite(positions[id]));
     const next=shuffle.step(timing.positionMs+age,{music,cue:cues.some(cue=>cue.kind==='beat'||cue.kind==='chord')});
-    if(next){sceneOverride=next;draw(true);}
+    if(next){manual=null;sceneOverride=next;draw(true);}
     for(const cue of cues){
      if(scene.cue(cue))scene.root.dispatchEvent(new CustomEvent('loom:night-cue',{detail:cue}));
     }
@@ -79,6 +79,10 @@ export function bindNightScene(scene,{timelines,readTimeline}){
  document.addEventListener('visibilitychange',sync,{signal});
  motion.addEventListener('change',sync,{signal});
  return {
+  nextWallpaper(){
+   manual=nextNightWallpaper(manual||scene.root.dataset.scene);
+   shuffle.reset(manual);draw(true);
+  },
   chooseMix(ids){
    if(state?.playing||state?.starting||state?.paused)return;
    chosen.splice(0,chosen.length,...ids);
@@ -95,9 +99,9 @@ export function bindNightScene(scene,{timelines,readTimeline}){
     const best=pickNightScene(next,dominant);
     if(!running){
      running=true;dominant=best;
-     sceneOverride=shuffle.reset(firstNightScene(next,chosen));
+     sceneOverride=shuffle.reset(manual||firstNightScene(next,chosen));
     }else if(best!==dominant&&next.playing){
-     dominant=best;sceneOverride=shuffle.reset(best);
+     dominant=best;manual=null;sceneOverride=shuffle.reset(best);
     }
    }else if(!next.starting){
     if(running)chosen.length=0;

@@ -232,6 +232,7 @@ try{
  assert.deepEqual(await selectedLevels(),saved,'saved mix survives a full page reload');
  assert.doesNotMatch(await status(),/^Playing /,'loading a stopped preset does not start audio');
  await button('Presets');await button('Delete Rain Reading');
+ await button('Cancel');await button('Delete Rain Reading');await button('Confirm delete Rain Reading');
  assert.equal(await js(`document.querySelector('.night-sounds-preset-empty').textContent`),'No saved mixes yet.');
  console.log('Full-page Night Sounds, offline playback, dock shuffle, saved presets across reload, and Now Playing verified.');
 }finally{

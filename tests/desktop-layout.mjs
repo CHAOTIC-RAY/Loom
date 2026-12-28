@@ -83,7 +83,7 @@ try{
  assert.ok(await noHorizontal());
  const todayMessage=await js('document.querySelector(".loom-daily-for-you-copy").textContent');
  assert.ok(todayMessage.length>=18&&todayMessage.length<135);
- assert.equal(await js('document.querySelector(".loom-daily-for-you h2").textContent'),'Today’s For You');
+ assert.equal(await js('document.querySelector(".loom-daily-for-you h2").textContent'),'Today’s reading');
  assert.equal(await js('!!document.querySelector(".loom-daily-for-you-foot,.loom-featured-for-you-card small,.home-notebook,.bloom-week-head,.bloom-summary-detail")'),false);
  const featuredIds=await js('Array.from(document.querySelectorAll("[data-featured-guide]"),e=>e.dataset.featuredGuide)');
  assert.equal(new Set(featuredIds).size,2);

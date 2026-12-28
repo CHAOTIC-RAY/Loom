@@ -26,7 +26,10 @@ export function mountReadingDock({mount,observeRoot=mount,left,node,button,openA
   node('span',askLabel,'guide-library-sr'));
  if(left)dock.append(left);else dock.dataset.single='';
  dock.append(mascot);
- mount.append(dock);
+ if(searchInput&&mount.classList.contains('guides-library')){
+  mount.querySelector('.guide-library-head').after(dock);
+  mascot.querySelector('span').className='guide-ask-caption';
+ }else mount.append(dock);
  if(!searchInput||!window.visualViewport)return dock;
 
  const viewport=window.visualViewport;
@@ -38,12 +41,11 @@ export function mountReadingDock({mount,observeRoot=mount,left,node,button,openA
   const visibleBottom=viewport.height+viewport.offsetTop;
   const hidden=Math.max(0,Math.round(window.innerHeight-visibleBottom));
   // Android resize modes which already shrink the layout viewport yield zero
-  // here. On iOS/overlay keyboards, move the dock to the visual viewport edge.
+  // here. Overlay keyboards need extra room below the final search result.
   // Keep the inset briefly while the closed keyboard is still animating.
   if(viewport.scale<1.08 && hidden>=70 &&
       (document.activeElement===searchInput||keyboardInset>0)) keyboardInset=hidden;
   else keyboardInset=0;
-  dock.style.setProperty('--loom-reading-keyboard',keyboardInset+'px');
   mount.style.setProperty('--loom-reading-keyboard',keyboardInset+'px');
   dock.toggleAttribute('data-keyboard',keyboardInset>0);
  }

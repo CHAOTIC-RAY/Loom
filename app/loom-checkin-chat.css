@@ -149,3 +149,78 @@
 .loom-mood-catalog-group h3{font-size:.95rem;margin:0}
 .loom-mood-catalog-group p{margin:0}
 .loom-mood-selection:empty{display:none}
+
+/* Topic rail, illustrated quick moods and structured replies. */
+.checkin-page .checkin-close{border:0;background:none;padding-inline:5px}
+.checkin-page .checkin-composer{background:none;border:0;padding:0;gap:12px}
+.checkin-page .checkin-active{gap:13px}
+.checkin-page .checkin-transcript{margin-block-end:6px}
+.checkin-page .checkin-reply-dock{background:var(--paper)}
+.checkin-page .checkin-reply-form :is(button,input){border-radius:24px;min-height:46px}
+.checkin-page .checkin-reply-form input{background:var(--white)}
+.checkin-page .checkin-choice-intro{font-size:.92rem;line-height:1.45}
+.checkin-page .checkin-quick-replies.is-expanded{
+ flex-wrap:wrap;max-height:min(40dvh,295px);overflow:auto;scroll-snap-type:none;padding:6px 4px;
+}
+.checkin-page .checkin-quick-replies button.talk-tile:not(.primary){border-color:var(--rule);font-size:.86rem}
+.checkin-page .checkin-quick-replies button.talk-tile.primary{color:var(--white);background:var(--plum)}
+.checkin-page .checkin-quick-replies button .talk-glyph{width:17px;height:17px;padding:4px;flex-basis:17px}
+.checkin-page .checkin-more-topics{background:var(--lav);border:none;border-radius:24px;color:var(--ink)}
+.checkin-page[data-topic=home] .checkin-active .checkin-bubble{background:none;padding:0;max-inline-size:100%}
+.checkin-page[data-topic=home] .checkin-active .checkin-bubble .eyebrow{display:none}
+#main[data-page=Checkin] .checkin-page[data-topic=home] .checkin-active .talk-bubble {
+ font:400 clamp(1.45rem,6.1vw,1.95rem)/1.12 Georgia,serif;letter-spacing:-.035em;
+}
+.checkin-page .talk-form{gap:11px}
+.checkin-page .talk-form>.primary{min-height:46px;border-radius:24px}
+.checkin-page .talk-form>.talk-hint{line-height:1.46}
+.checkin-page[data-topic=mood] .talk-form>.talk-hint:first-child{
+ background:var(--lav);border-radius:13px;padding:9px 12px;color:var(--ink);
+}
+.loom-mood-picker>.loom-mood-quick{gap:8px}
+.loom-mood-picker>.loom-mood-quick>button{
+ display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+ border:1px solid transparent;background:var(--white);color:var(--ink);
+ min-height:62px;line-height:1.2;font-size:.85rem;border-radius:17px;padding:8px 4px;
+}
+.loom-mood-picker>.loom-mood-quick>button[aria-pressed=true]{
+ border-color:var(--plum);background:var(--rose);box-shadow:inset 0 0 0 1px var(--plum);color:var(--ink);
+}
+.loom-mood-picker>.loom-mood-quick>button:hover{border-color:var(--plum)}
+.loom-mood-picker .mood-flower{width:clamp(43px,13vw,64px);height:auto;aspect-ratio:1;object-fit:contain}
+.loom-mood-more{border-block-start:1px solid var(--rule);min-width:0}
+.loom-mood-more summary{padding:10px 2px;color:var(--plum);font-size:.92rem}
+.loom-mood-selection{font-size:.9rem;text-align:center;color:var(--plum);font-weight:600}
+.loom-mood-guide{padding-inline-end:5px}
+.loom-mood-catalog-group h3{font-size:1.15rem}
+.loom-mood-catalog-group button{font-size:.84rem}
+.checkin-page:is([data-topic=energy],[data-topic=flow]) .talk-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+.checkin-page:is([data-topic=energy],[data-topic=flow]) .choice:not(.clear-choice){
+ display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 4px;border-radius:15px;
+}
+.checkin-page .choice.clear-choice{grid-column:1/-1;justify-content:center;background:none;border:none}
+.checkin-page .choice-level{display:flex;gap:2px;padding:3px 0;color:var(--plum)}
+.checkin-page .choice-level svg{width:clamp(16px,5vw,25px);height:auto;aspect-ratio:1}
+.checkin-page .choice-level .empty{opacity:.24}
+.checkin-page .talk-form .choice:has(input:checked){background:var(--rose);border-color:var(--plum);color:var(--ink)}
+.checkin-page .talk-form .choice:focus-within{outline:2px solid var(--plum);outline-offset:2px}
+@media(max-width:360px){
+ .checkin-page .checkin-header-inner{gap:6px;padding-inline:9px}
+ .loom-mood-picker>.loom-mood-quick{gap:5px}
+ .loom-mood-picker>.loom-mood-quick>button{font-size:.79rem}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-reduced=true]) .mood-flower{transition:transform 160ms ease-out}
+ :root:not([data-reduced=true]) button[aria-pressed=true] .mood-flower{transform:scale(1.075) translateY(-1px)}
+}
+.mood-save-actions,.ember-mood-form .toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.mood-save-actions button,.ember-mood-form .toolbar button{min-height:44px;border-radius:24px;padding:7px 11px;font-size:.9rem}
+.mood-save-actions .primary,.ember-mood-form .toolbar .primary{flex:1}
+.checkin-page[data-topic=mood] .talk-form{gap:7px}
+.checkin-page[data-topic=mood] .talk-form .loom-mood-picker>.talk-hint{display:none}
+.checkin-page[data-topic=mood] :is(button,input,summary){scroll-margin-block:80px 126px}
+@media(min-width:365px){
+ .loom-mood-picker:not(:has(details[open])){grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .loom-mood-picker:not(:has(details[open]))>:not(details){grid-column:1/-1}
+ .loom-mood-picker:not(:has(details[open])) summary{font-size:.85rem}
+}

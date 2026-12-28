@@ -15,12 +15,10 @@ jobs:
     env:
       LOOM_CI_PREVIEW: '1'
     steps:
-      # main is a legacy web app. Its pushes trigger a build of the maintained
-      # Android source on local-first; local-first pushes build that exact commit.
       - name: Check out Android source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: ${{ github.ref_name == 'main' && 'refs/heads/local-first' || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Use Node.js 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

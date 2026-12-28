@@ -17,7 +17,7 @@ test('unmatched, blank and oversized queries do not invent materials',()=>{
  assert.deepEqual(lookup(''),[]);
  assert.deepEqual(lookup('My doctor sent me a picture of a rocket engine'),[]);
  assert.deepEqual(lookup('PCOS '.repeat(40)),[]);
- assert.ok(lookup('NCAH').every(g=>g.type==='reference'));
+ assert.deepEqual(lookup('NCAH').map(g=>[g.id,g.type]),[['ncah-book','guide']]);
  const output=lookup('My email is firstname@example.test and I am curious about irregular periods');
  assert.ok(output.length);
  assert.doesNotMatch(JSON.stringify(output),/firstname|example\.test/);

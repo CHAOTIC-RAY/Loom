@@ -1,4 +1,5 @@
 import { getCode, parseCode } from './partner-crypto.js';
+import {expiredKey} from './partner-auto-sharing.js';
 
 const keys = Object.freeze({
   publisher: 'loom-partner-publisher-v1',
@@ -32,7 +33,8 @@ export function readPartnerConnection(storage, role) {
 // device must be explicitly disconnected before another can take its place.
 export async function restorePartnerConnection(storage, value, role, verifyActive, stillActive) {
   const checked = validateConnection(value, role);
-  const matches = local => !local || (local.code === checked.code && local.owner === checked.owner);
+  const matches = local => !(role==='publisher'&&storage.getItem(expiredKey))&&
+    (!local || (local.code === checked.code && local.owner === checked.owner));
   if (!matches(readPartnerConnection(storage, role))) {
     throw new Error('Disconnect the current partner connection before restoring a different one.');
   }
@@ -41,6 +43,7 @@ export async function restorePartnerConnection(storage, value, role, verifyActiv
   if (!matches(readPartnerConnection(storage, role))) {
     throw new Error('The connection on this device changed. Nothing was restored.');
   }
+  if(role==='publisher'&&readPartnerConnection(storage,role))return;
   storage.setItem(keys[role], role === 'reader' ? checked.code :
     JSON.stringify({...parseCode(checked.code), owner: checked.owner, resumeOnly: true}));
 }

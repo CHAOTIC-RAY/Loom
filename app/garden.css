@@ -1,0 +1,133 @@
+/* Private journal and cross-device wishlist */
+.tools-ask{display:flex;align-items:center;gap:4px;min-height:44px;margin-inline-start:auto;border:0;background:none;color:var(--ink);font-size:.84rem;font-weight:600;padding:3px}
+.tools-ask img{object-fit:contain}
+@media(max-width:354px){.tools-ask span{display:none}.tools-ask{min-width:44px}}
+html:has(.wish-dialog[open]){overflow:hidden}
+dialog.wish-dialog{width:min(100%,520px);max-width:100%;max-height:92dvh;margin:auto;padding:0;border:0;border-radius:28px;overflow:auto;overscroll-behavior:contain;background:var(--paper);color:var(--ink);box-shadow:0 30px 80px #14061955}
+.wish-dialog::backdrop{background:#190e22a8;backdrop-filter:blur(6px)}
+.wish-hero{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:end;min-height:210px;padding:24px;color:#fff9ef;background:#473046 url('./assets/wish-sky.svg') center/cover}
+.wish-hero:before{content:'';position:absolute;inset:0;background:linear-gradient(30deg,#2c183bee 0%,#301d43bc 28%,transparent 62%);z-index:-1}
+.wish-hero h1{font:italic 400 clamp(2rem,8.6vw,3rem)/1.1 Georgia,serif;margin:5px 0 7px;letter-spacing:-.04em}
+.wish-dialog .wish-hero .eyebrow{color:#ffdaa9}
+.wish-privacy{font-size:.85rem}
+.wish-close{position:absolute;top:14px;inset-inline-end:14px;border:0;background:#25152dc9;color:white;border-radius:50%;width:44px;height:44px;display:grid;place-items:center}
+.wish-close svg{width:21px}
+.wish-content,.wish-form{display:grid;gap:16px;min-width:0}
+.wish-content{padding:20px clamp(14px,5vw,25px) 28px}
+.wish-status:not(:empty){padding:12px 20px 0;font-size:.9rem}
+.wish-content h2{font:400 1.66rem/1.12 Georgia,serif;letter-spacing:-.03em}
+.wish-bar,.wish-actions,.wish-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wish-actions,.wish-confirm{justify-content:end}
+.wish-confirm{background:var(--rose);padding:14px;border-radius:16px}
+.wish-confirm p{width:100%}
+.wish-bar .primary{margin-inline-start:auto}
+.wish-panel :is(.wish-tab,.wish-edit,.wish-delete,.wish-retry){font-weight:600;border:0;min-height:44px;padding:5px 9px;background:none;font-size:.88rem;color:var(--plum);border-radius:12px}
+.wish-panel .wish-tab[aria-pressed=true]{background:var(--lav)}
+.wish-list{margin:0;padding:0;list-style:none}
+.wish-item{display:flex;align-items:flex-start;gap:8px;padding:17px 0;border-top:1px solid var(--rule)}
+.wish-copy{flex:1;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere}
+.wish-copy h2{font-size:1.34rem}
+.wish-copy p{white-space:pre-wrap;font-size:.94rem;line-height:1.5}
+.wish-copy a{display:flex;align-items:center;min-height:44px;color:var(--plum)}
+.wish-check{border:0;display:grid;place-items:center;position:relative;isolation:isolate;background:none;border-radius:50%;color:var(--paper);width:44px;height:44px;flex:none}
+.wish-check:before{content:'';position:absolute;inset:8px;z-index:-1;border:1.5px solid var(--plum);border-radius:50%}
+.wish-check[aria-pressed=true]:before{background:var(--plum)}
+.wish-form textarea{min-height:90px}
+.wish-panel .field{display:grid;gap:6px;min-width:0;margin:0}
+.wish-panel .field>*{width:100%;min-width:0}
+.wish-panel .muted{line-height:1.5}
+.wish-empty{margin-block-start:20px}
+.journal-books{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.journal-books:empty,.journal-browser p:empty{display:none}
+#main .journal-books .daily-book-card{margin:0;min-width:0;padding:0;border:0;background:none}
+#main .journal-books .book-launch{display:grid;grid-template-columns:1fr;justify-items:start;gap:7px;height:100%;padding:14px;border:0;border-radius:20px;background:var(--lav)}
+#main .journal-books .daily-book-card:last-child .book-launch{background:var(--rose)}
+#main .journal-books .book-launch :is(.eyebrow,.muted),#main .journal-books .book-launch>svg{display:none}
+#main .journal-books .book-launch strong{font-size:1.1rem}
+#main .journal-books .book-launch-icon{width:30px;height:30px;border:0;background:none;justify-content:start}
+#main .journal-filters{flex-wrap:nowrap;overflow:auto;padding:4px 0;gap:5px;scrollbar-width:thin}
+#main .journal-filters .chip{flex:none;padding-inline:11px}
+.journal-browser{display:grid;gap:9px;margin:12px 0}
+.journal-dates,.journal-month-head{display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.journal-dates input{flex:1;min-width:130px;width:auto}
+.journal-month{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;align-items:center;padding-block:10px}
+.journal-month>span{font-size:.78rem;color:var(--quiet)}
+.journal-cell{border-radius:14px;min-height:42px;padding:0;background:var(--rose);border:0}
+.journal-cell:disabled{background:none;opacity:.55}
+.journal-cell[aria-pressed=true]{background:var(--plum);color:var(--paper)}
+.journal-calendar{background:var(--white);padding:10px;border-radius:20px}
+.journal-day[hidden],.journal-empty[hidden],.journal-calendar[hidden]{display:none!important}
+#main .dose-status{background:linear-gradient(120deg,var(--sage),var(--white));border:0}
+#main .blister .pill-slot{min-width:0;padding-inline:0;border-radius:40px}
+@media(min-width:900px){#main[data-page=Journal] .journal-books,#main[data-page=Journal] .journal-browser{grid-column:1/-1}.journal-browser{grid-template-columns:minmax(0,1fr) auto;align-items:center}.journal-calendar{grid-column:1/-1;max-width:540px}}
+@media(max-width:540px){dialog.wish-dialog{margin:auto auto 0;border-radius:26px 26px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+@media(max-width:360px){.wish-bar .primary{padding-inline:9px}.wish-panel .wish-tab{padding-inline:6px}#main .journal-books .book-launch{padding:10px}}
+
+
+.wish-retention{font-size:.8rem;border-top:1px solid var(--rule);padding-top:12px}
+.journal-dates button{scroll-margin-block-start:24px}
+.journal-calendar:not([hidden]){margin-bottom:30px}
+.pack-progress{display:flex;gap:5px;padding-block:5px}
+.pack-progress i{flex:1;height:4px;background:var(--rule);border-radius:9px}
+.pack-progress .filled{background:var(--plum)}
+.pack-preview{background:var(--sage);border-radius:20px;padding:16px;display:grid;gap:5px;overflow-wrap:anywhere}
+.pack-preview h3{font:1.4rem Georgia,serif}
+.pack-preview .muted{font-size:.86rem}
+.pack-days{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;gap:7px;max-width:290px;padding-block:8px}
+.pack-days i{width:18px;height:18px;border-radius:50%;border:1px dashed var(--quiet)}
+.pack-days .tablet{background:var(--white);border:1px solid var(--rule);box-shadow:0 2px 3px #29162e25}
+.wish-item[hidden],.wish-content [hidden]{display:none!important}
+.wish-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.wish-search>*{min-width:0;width:100%;font-size:.87rem}
+.wish-panel .wish-idea,.wish-panel .wish-plan{display:block;justify-self:start;min-height:44px;padding:0;background:none;border:0;color:var(--plum);font-weight:650;font-size:.86rem}
+.wish-panel .field>.wish-idea{width:auto}
+.wish-dialog:has(.wish-form) .wish-hero{min-height:104px;padding:14px 20px}
+.wish-dialog:has(.wish-form) .wish-hero h1{font-size:1.7rem}
+.wish-dialog .wish-form{gap:10px}
+.wish-dialog .wish-form .muted{font-size:.84rem}
+#main .insights-log,#main .home-library{padding:0 15px;margin:12px 0;background:var(--white);border-radius:18px;border:1px solid var(--rule)}
+#main :is(.home-library,.insights-log)>summary{padding:14px 0;min-height:48px;font-weight:600;font-size:.95rem;cursor:pointer}
+#main :is(.home-library,.insights-log)[open]{padding-bottom:14px}
+#main .home-together{display:grid;gap:12px;margin-block:16px 12px}
+#main .home-together .daily-book-card{margin:0;padding:12px 14px;border-radius:19px;background:color-mix(in srgb,var(--rose) 38%,var(--white))}
+#main .home-together .pair-mood-art img{width:68px;height:68px}
+#main .home-together .pair-mood-art{min-height:68px}
+#main .home-together .pair-mood-grid:after{top:28px}
+#main .home-together .pair-mood-person{gap:3px}
+#main .home-together .loom-pair-mood{gap:4px}
+#main .home-together .pair-mood-value{font-size:1.04rem}
+#main .home-together .pair-mood-hint{font-size:.74rem}
+#main .home-together .book-launch-copy .eyebrow{display:none}
+#main .home-together .book-launch-copy strong{font-size:1.25rem}
+#main .home-together .book-launch-icon{width:56px}
+#main .home-together .book-launch-copy .muted{font-size:.82rem}
+#main .journal-front .journal-front-copy{gap:8px}
+@media(min-width:900px){
+ #main[data-page=Today]:has(.bloom-summary)>.home-together{grid-column:1;margin:0}
+ #main[data-page=Today]>.home-library{grid-column:1/-1}
+}
+@media(max-width:360px){
+ #main .journal-books .book-launch strong{font-size:1rem}
+ .wish-search{grid-template-columns:1fr}
+ .wish-hero{min-height:157px;padding-inline:16px}
+}
+
+
+#main .loom-settings :is(.settings-jumps a,.settings-section,.settings-group)[hidden]{display:none!important}
+#main .loom-settings .settings-jumps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+#main .loom-settings .settings-jumps a{justify-content:center;font-size:.86rem;min-height:45px}
+#main .loom-settings .preferences-find{min-height:48px;width:100%;border-radius:18px}
+#main .loom-settings>.title{margin-block:8px 14px}
+.wish-dialog:has(.wish-form) .wish-hero{background-position:center 25%}
+@media(min-width:850px){
+ .daily-book :is(.book-jump,.book-return){display:none}
+ #main .loom-settings .settings-jumps{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+
+.wish-hero::after{content:"";position:absolute;z-index:-1;inset:auto 4% 2% auto;width:33%;aspect-ratio:1;background:url('./assets/partner-memory-stickers/together-blanket-buddies.webp') center/contain no-repeat}
+.wish-hero .wish-privacy{max-width:61%;line-height:1.35}
+@media(max-width:360px){.wish-hero{padding:17px}.wish-hero::after{right:2%}}
+.wish-archive{border-top:1px solid var(--rule);padding-top:8px}
+.wish-archive summary{padding:12px 0;color:var(--plum);cursor:pointer;font-weight:600;min-height:44px}
+.wish-archive .wish-copy{padding-block:12px}

@@ -12,14 +12,14 @@ export function timelineDay(data,date,display){
  const check=data.entries[date],bleed=M.periodOn(data,date),dose=data.pills[date],pack=M.packDay(data,date);
  return {check,bleed,dose,pack,logs:calendarLogs(data,date,display),markers:calendarDateMarkers(data,date,display)};
 }
-export function mountInsightCalendar(H){
+export function mountInsightCalendar(H,onSelection=()=>{}){
  const {data,node,add,button,primary,checkin}=H;
  const now=M.dateKey(),display={prediction:calendarForecast(data,now)};
  let selected=insightDay||now;
  const panel=node('section',null,'panel insight-calendar');panel.id='insights-calendar';
  const header=node('h2','Calendar');header.id='insights-calendar-title';header.tabIndex=-1;
  panel.setAttribute('aria-labelledby',header.id);
- const titleBar=add(node('div',null,'calendar-heading'),add(node('div'),node('p','YOUR TIMELINE','eyebrow'),header),button('Today',()=>select(now,true,true),'quiet'));
+ const titleBar=add(node('div',null,'calendar-heading'),header,button('Today',()=>select(now,true,true),'quiet'));
  const summary=node('p','Tap a date to see your record.','muted calendar-lead');
  const bar=node('div',null,'calendar-month');
  const prev=button('',()=>moveMonth(-1,prev),'quiet');prev.append(floralIcon('previous'));prev.setAttribute('aria-label','Previous month');
@@ -50,7 +50,8 @@ export function mountInsightCalendar(H){
  function showDetail(){
   const rect=detail.getBoundingClientRect(), view=window.visualViewport;
   const ceiling=(view?.offsetTop||0)+10;
-  const floor=Math.min((view?.offsetTop||0)+(view?.height||innerHeight),document.querySelector('#tabs')?.getBoundingClientRect().top||innerHeight)-10;
+  const tabs=document.querySelector('#tabs')?.getBoundingClientRect();
+  const floor=Math.min((view?.offsetTop||0)+(view?.height||innerHeight),tabs&&tabs.top>0&&tabs.height<innerHeight/2?tabs.top:innerHeight)-10;
   if(rect.bottom<=floor&&rect.top>=ceiling)return;
   const offset=rect.height>floor-ceiling||rect.top<ceiling?rect.top-ceiling:rect.bottom-floor;
   window.scrollBy({top:offset,behavior:motionAllowed()?'smooth':'instant'});
@@ -76,11 +77,12 @@ export function mountInsightCalendar(H){
    grid.append(b);
   }
   drawDetail();
+  onSelection(selected);
  }
  function drawDetail(){
   detail.replaceChildren(dayDetails(H,selected,now,display,true));
  }
- draw();return panel;
+ draw();return {panel,showDay:date=>select(date,true,true)};
 }
 
 export function dayDetails(H,d,now=M.dateKey(),display={prediction:calendarForecast(H.data,now)},headingVisible=false){

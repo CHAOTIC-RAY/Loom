@@ -66,7 +66,7 @@ try{
   await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
   await metrics(320,640,true);
  }
- const getBounds=(desktop=false)=>js('(()=>{const d=document.querySelector(".loom-reading-dock");const n=document.querySelector("#tabs").getBoundingClientRect();const a=d.firstElementChild.getBoundingClientRect(),b=d.lastElementChild.getBoundingClientRect();return {layout:'+ (desktop?'a.left>n.right':'a.bottom<n.top') +',readingDock:a.left>=0&&a.right<b.left&&b.right<=innerWidth&&b.bottom<innerHeight,input:a.width,round:Math.round(b.width)===Math.round(b.height)}})()');
+ const getBounds=(desktop=false)=>js('(()=>{const d=document.querySelector(".loom-reading-dock");const n=document.querySelector("#tabs").getBoundingClientRect();const a=d.firstElementChild.getBoundingClientRect(),b=d.lastElementChild.getBoundingClientRect();return {layout:'+ (desktop?'a.left>n.right':'a.bottom<n.top') +',readingDock:a.left>=0&&a.right<b.left&&b.right<=innerWidth&&b.bottom<innerHeight,input:a.width,tappable:b.width>=44&&b.height>=44,sticky:getComputedStyle(d).position==="sticky"&&a.top>=0&&a.top<innerHeight/2}})()');
  assert.ok(await js('document.querySelector("section.guide-reading-paths h2")?.textContent==="Reading paths" && !document.querySelector(".guide-reading-paths summary,#guide-take-moment")'));
  assert.ok(await js('document.querySelector("#guide-reading-path-detail").getClientRects().length>0'));
  assert.equal(await js('document.querySelector("#guide-reading-path-detail h3").textContent'),'Period support');
@@ -74,10 +74,9 @@ try{
  assert.equal(await js('document.querySelector(".guide-reading-path-picker [aria-pressed=true]").textContent'),'Know your cycle');
  assert.equal(await js('document.querySelector("#guide-reading-path-detail h3").textContent'),'Know your cycle');
  const mobile=await getBounds();
- assert.ok(mobile.layout&&mobile.readingDock&&mobile.round&&mobile.input>185,JSON.stringify(mobile));
- assert.equal(await js('document.querySelector(".guide-library-toolbar input")'),null);
- assert.ok(await js('Boolean(document.querySelector(".loom-reading-search-pill .guide-library-saved"))'));
- assert.equal(await js('document.querySelector(".guide-library-filters")'),null);
+ assert.ok(mobile.layout&&mobile.readingDock&&mobile.tappable&&mobile.sticky&&mobile.input>185,JSON.stringify(mobile));
+ assert.deepEqual(await js('Array.from(document.querySelectorAll(".guide-collections button"),b=>b.textContent)'),['Browse','Saved','Recent','Paths']);
+ assert.equal(await js('document.querySelector(".guide-ask-caption").innerText'),'Ask Pia');
  await js('document.querySelector(".loom-reading-search-pill label").click();true');
  assert.equal(await js('document.activeElement.id'),'guide-search');
  const search=async text=>js('(()=>{const input=document.querySelector("#guide-search");input.value='+JSON.stringify(text)+';input.dispatchEvent(new InputEvent("input",{bubbles:true}));return true})()');
@@ -111,12 +110,18 @@ try{
  const before=await js('({horizontal:document.querySelector("#guide-shelf-cycle-basics-track").scrollLeft,vertical:window.scrollY})');
  await click('[data-guide-id="products"]');
  await wait(()=>js('document.querySelector("#main").dataset.page==="GuideReader"'));
+ await js('(()=>{const size=document.querySelector(".guide-size-select select");size.value="1.18";size.dispatchEvent(new Event("change"));return true})()');
+ assert.equal(await js('document.querySelector(".loom-guide-reader").style.getPropertyValue("--guide-scale")'),'1.18');
  await button('Back from guide');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
  assert.equal(await js('document.querySelectorAll(".guide-shelf").length'),8);
  assert.equal(await js('document.activeElement.dataset.guideId'),'products');
  assert.ok(Math.abs((await pos())-before.horizontal)<5);
  assert.ok(Math.abs((await js('window.scrollY'))-before.vertical)<5);
+ assert.equal(await js('document.querySelector(".guide-library-feature .eyebrow").textContent'),'Continue reading');
+ await button('Recent');
+ assert.equal(await js('document.querySelector(".guide-library-row").dataset.guideId'),'products');
+ await button('Browse');
  await openReflection();
  await wait(()=>js('document.querySelector("#main[data-page=Ask] .loom-chat[data-mode=reflection]")!==null'));
  assert.equal(await js('document.querySelector("#tabs").hidden&&!document.querySelector("#sheet").open'),true);
@@ -170,7 +175,7 @@ try{
  await button('Back to Guides');
  await wait(()=>js('document.querySelector("#main").dataset.page==="Guides"'));
  await metrics(1390,820,false);
- await wait(async()=>{const d=await getBounds(true);return d.layout&&d.readingDock&&d.round&&d.input>250});
+ await wait(async()=>{const d=await getBounds(true);return d.layout&&d.readingDock&&d.tappable&&d.sticky&&d.input>250});
  await button('Insights');
  await wait(()=>js('Boolean(document.querySelector("#insights-ask-loom"))'));
  assert.equal(await js('Boolean(document.querySelector("#insights-search-guides,#main[data-page=Insights] .loom-reading-search-pill"))'),false);

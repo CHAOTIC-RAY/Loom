@@ -97,3 +97,39 @@
  .night-sounds-dock .night-sounds-timer-label{padding-inline:6px;font-size:.76rem}
  .night-sounds-dock .night-sounds-timer-label svg{width:13px;height:13px}
 }
+
+/* Keep saved mixes and their confirmation within the drawer at phone widths. */
+.night-sounds-dock .night-sounds-presets-panel {
+ inset-inline-start:50%;inset-inline-end:auto;transform:translateX(-50%);
+ width:min(420px,calc(100vw - 28px));max-block-size:min(70dvh,460px);
+ grid-template-columns:minmax(0,1fr);overscroll-behavior:contain;
+}
+[dir=rtl] .night-sounds-dock .night-sounds-presets-panel {transform:translateX(50%)}
+.night-presets-heading,.night-presets-confirm>div {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.night-presets-heading h3 {font:400 1.32rem/1.2 Georgia,serif}
+.night-presets-done {background:none;border:0;color:var(--plum);min-height:44px}
+.night-presets-caption,.night-presets-confirm p {font-size:.85rem;line-height:1.35;margin:0;overflow-wrap:anywhere}
+.night-presets-caption {color:var(--quiet)}
+.night-presets-confirm:not([hidden]) {display:grid;gap:12px;padding-block:8px}
+.night-sounds-presets-panel:has(.night-presets-confirm:not([hidden])) :is(.night-sounds-preset-list,.night-sounds-preset-form,.night-presets-caption){display:none}
+.night-sounds-preset-list {max-block-size:min(32dvh,248px);gap:8px;overscroll-behavior:contain;padding:4px}
+.night-sounds-preset-list li:not(.night-sounds-preset-empty) {
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
+ border:1px solid var(--rule);border-radius:14px;background:var(--white);
+}
+.night-sounds-preset-list .night-sounds-preset-load {grid-column:1/-1;display:block;padding:12px;min-height:48px;border:none}
+.night-sounds-preset-load small {display:block;color:var(--quiet);font-weight:400;font-size:.8rem;line-height:1.35;margin-top:4px}
+.night-sounds-preset-list .quiet:is(.night-sounds-preset-update,.night-sounds-preset-delete) {
+ border:0;border-top:1px solid var(--rule);border-radius:0;background:transparent;min-height:44px;font-size:.82rem;
+}
+.night-sounds-preset-list .night-sounds-preset-delete {color:var(--accent)}
+@media(max-height:400px){
+ .night-sounds-dock .night-sounds-presets-panel {max-block-size:calc(100dvh - 98px)}
+}
+.night-sounds-preset-list li:not(.night-sounds-preset-empty){position:relative}
+.night-sounds-preset-list .night-sounds-preset-load {padding-inline-end:54px}
+.night-sounds-preset-list .night-preset-favorite{
+ position:absolute;top:2px;inset-inline-end:2px;min-width:44px;min-height:44px;
+ padding:0;font-size:1.42rem;border:0;color:var(--quiet);background:transparent;
+}
+.night-sounds-preset-list .night-preset-favorite[aria-pressed=true]{color:var(--accent)}

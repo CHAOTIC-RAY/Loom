@@ -17,6 +17,22 @@ test('Shared calendar includes only allowable dates and masks Discreet and Sampl
  data.settings.discreet=false;data.settings.demo=true;assert.deepEqual(projectSharedMarkers(data,dated),[]);
 });
 
+test('privacy changes during calendar initialization prevent obsolete markers from being published',async()=>{
+ const pair=newShare(),local=new Map(),data=blank(),sent=[];
+ data.calendarMarks={[dateKey()]:{sex:true}};
+ const storage={getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)};
+ const publisher=createSharedMarkerPublisher({getPair:()=>pair,storage,exchange:async(action,p,packet)=>{
+  if(action==='dates-init')data.settings.discreet=true;
+  if(action==='dates-markers-set')sent.push(packet);
+  return {ok:true};
+ }});
+ await publisher.set(true,data);
+ assert.equal(sent.length,0);
+ await publisher.queue(data);
+ assert.equal(sent.length,1);
+ assert.deepEqual(await readSharedMarkers(pair,async()=>({markers:sent[0]})),[]);
+});
+
 test('An existing pairing does not share sex logs until opted in; only owner may publish or clear',async()=>{
  const pair=newShare(),partner=parseCode(getCode(pair)), data=blank(),day=dateKey();
  data.calendarMarks={[day]:{sex:true}};data.entries[day]={notes:'Private words'};

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createNightSceneShuffle} from '../app/loom-night-visual-link.js';
-import {firstNightScene,frameNightScene,mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
+import {nightSceneIds,firstNightScene,frameNightScene,mountNightScene,nightSceneCueEnvelope,paintNightScene,pickNightScene} from '../app/loom-night-scene.js';
 const state=(levels,playing=true)=>({playing,selected:new Set(Object.keys(levels)),levels:new Map(Object.entries(levels))});
 
 test('pixel art follows strongest track, ignores muted layers, and resists slider jitter',()=>{
@@ -15,12 +15,12 @@ test('pixel art follows strongest track, ignores muted layers, and resists slide
  assert.equal(pickNightScene(state({window:41,waves:45}),'cabin'),'cabin');
  assert.equal(pickNightScene(state({window:41,waves:49}),'cabin'),'shore');
 });
-test('all four scenes have distinct local compositions sized for each aspect',async()=>{
+test('all eight scenes have distinct local compositions sized for each aspect',async()=>{
  const formats={tall:[144,280],portrait:[144,208],square:[192,176],wide:[280,144]};
  const clips=[];
  for(const [format,[w,h]] of Object.entries(formats)){
   assert.equal(frameNightScene(w,h),format);
-  for(const id of ['cabin','camp','shore','quiet']){
+  for(const id of nightSceneIds){
    const clip=await readFile(new URL('../app/assets/night-scene/'+id+'-'+format+'.webp',import.meta.url));
    clips.push(clip);
    assert.equal(clip.subarray(8,16).toString(),'WEBPVP8L');
@@ -29,8 +29,8 @@ test('all four scenes have distinct local compositions sized for each aspect',as
    assert.equal(((dims>>14)&0x3fff)+1,h);
   }
  }
- assert.ok(clips.reduce((sum,clip)=>sum+clip.length,0)<235000);
- assert.equal(new Set(clips.map(clip=>clip.toString('base64'))).size,16);
+ assert.ok(clips.reduce((sum,clip)=>sum+clip.length,0)<470000);
+ assert.equal(new Set(clips.map(clip=>clip.toString('base64'))).size,32);
  // The illustrated focal subjects stay inside the visible portion on phones and desktop.
  for(const [w,h] of [[320,700],[393,609],[540,595],[760,650],[1366,590],[740,273]]) {
   const [aw,ah]=formats[frameNightScene(w,h)];

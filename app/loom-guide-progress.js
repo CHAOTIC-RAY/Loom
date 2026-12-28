@@ -7,6 +7,14 @@ const fromBrowser=()=>{try{return globalThis.localStorage}catch{return undefined
 const goodTime=n=>Number.isSafeInteger(n)&&n>0&&n<=8.64e15;
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 
+export function readingEstimate(g,entry){
+ const sections=guideDepth(g.id)?.sections||[];
+ if(entry?.finished)return 'Finished';
+ if(entry)return 'Section '+(entry.section+1)+' of '+(g.body.length+sections.length);
+ const copy=[g.short,...g.body,...sections.flatMap(s=>[s.title,...(s.paragraphs||[]),...(s.bullets||[])])];
+ return Math.max(1,Math.ceil(copy.join(' ').trim().split(/\s+/u).length/200))+' min read';
+}
+
 function privateRow(value) {
  const guide=typeof value?.id==='string'&&bundledGuide(value.id);
  if(!guide||!goodTime(value.updatedAt))return null;

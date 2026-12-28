@@ -56,10 +56,14 @@ export function createSharedMarkerPublisher({getPair,exchange,storage,withLock=f
    if(value.mode!=='on'||!data||data.settings?.demo)return;
    const rows=projectSharedMarkers(data),signature=JSON.stringify([value.nonce,rows]);
    if(last===signature)return;
-   const blob=await encryptSharedMarkers(pair,rows);
-   if(get().value?.nonce!==value.nonce||!canWork()||JSON.stringify(projectSharedMarkers(data))!==JSON.stringify(rows))return;
-   await exchange('dates-init',pair,{ciphertext:await datesAccess(pair)});
-   if(get().value?.nonce!==value.nonce||!canWork())return;
+   const stillCurrent=()=>get().value?.nonce===value.nonce&&canWork()&&data&&!data.settings?.demo&&
+    JSON.stringify([value.nonce,projectSharedMarkers(data)])===signature;
+   const blob=await encryptSharedMarkers(pair,rows),access=await datesAccess(pair);
+   if(!stillCurrent())return;
+   await exchange('dates-init',pair,{ciphertext:access});
+   // The user may have switched on Discreet Home or edited a log while
+   // the relay was initializing. Only publish the still-current projection.
+   if(!stillCurrent())return;
    await exchange('dates-markers-set',pair,blob);
    last=signature;lastError='';
   })).catch(()=>{

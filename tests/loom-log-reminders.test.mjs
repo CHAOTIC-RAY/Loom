@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {blank, dateKey} from '../app/model.js';
 import {ownerCycleReminders,sharedCycleReminders,reminderBits as b} from '../app/loom-log-reminders-model.js';
-import {logReminderSettings,syncLogReminders,reminderContents} from '../app/loom-log-reminders.js';
+import {createLogReminderSettings,logReminderSettings,syncLogReminders,reminderContents} from '../app/loom-log-reminders.js';
 const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const cycle=()=>({...blank(),periods:['2026-08-01','2026-08-29','2026-09-26','2026-10-24'].map(start=>{
  const end={ '2026-08-01':'2026-08-05','2026-08-29':'2026-09-02','2026-09-26':'2026-09-30','2026-10-24':'2026-10-28'}[start];
@@ -68,4 +68,28 @@ test('notification text and launch are generic; explanatory text is shown only i
  assert.match(host,/window\.loomOpenLogReminder/);
  assert.match(source('android/AndroidManifest.xml'),/android:name="\.LoomLogReminder" android:exported="false"/);
  assert.deepEqual(reminderContents(b.expected|b.games).map(x=>x[0]),['Period check-in','Today’s Daily Game']);
+});
+
+test('challenge notifications are opt-in and preserve each role’s other reminder choices',t=>{
+ const values=new Map(),listeners=new Map(),requests=[];
+ const storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+ const element=tag=>({tag,setAttribute(){},children:[],append(...items){for(const item of items){item.parentElement=this;this.children.push(item)}},remove(){this.parentElement.children=this.parentElement.children.filter(x=>x!==this)}});
+ const globals={document:{createElement:element,createTextNode:text=>({text})},window:{addEventListener:(key,listener)=>listeners.set(key,listener),removeEventListener:key=>listeners.delete(key)},localStorage:storage};
+ for(const [key,value] of Object.entries(globals)){
+  const old=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{configurable:true,value});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key]});
+ }
+ const native={syncLogReminders(...params){requests.push(params);return 'ok'},dailyInsightReminderPermission:()=>'allowed'};
+ for(const role of ['owner','partner']){
+  storage.setItem('loom-log-reminders-v1:'+role,JSON.stringify({time:'17:30',mood:true,cycle:true,games:false}));
+  const form=createLogReminderSettings(role,()=>syncLogReminders(role,{},native),native,true);
+  const toggle=form.children[0].children[0];
+  assert.equal(toggle.checked,false);toggle.checked=true;
+  form.onsubmit({preventDefault(){}});
+  assert.deepEqual(logReminderSettings(role,storage),{time:'17:30',mood:true,cycle:true,games:true});
+  assert.equal(requests.at(-1)[3],b.games|b.mood);
+  toggle.checked=false;form.onsubmit({preventDefault(){}});
+  assert.equal(requests.at(-1)[3],b.mood);form.dispose();assert.equal(listeners.size,0);
+ }
 });

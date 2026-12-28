@@ -289,7 +289,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   session.ackCounts??={};
   let automaticPending=null,nutritionPending=null;
   const available=casualSupported&&topicFollowupsSupported();
-  const autoOn=()=>available&&topicFollowupsEnabled()&&globalThis.navigator?.onLine!==false;
+  const autoOn=()=>available&&!session.paused&&topicFollowupsEnabled()&&globalThis.navigator?.onLine!==false;
   const opening=node('div',null,'loom-chat-turn is-loom');
   add(opening,avatar(),add(node('div',null,'loom-chat-bubble'),
    node('p','Loom','eyebrow'),node('p',presence.greet+" What's on your mind?")));
@@ -339,7 +339,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
      if(turn.user)add(thread,add(node('div',null,'loom-chat-turn is-you'),add(node('div',null,'loom-chat-bubble'),node('p','You','eyebrow'),node('p',turn.user))));
      if(turn.reply){
       const answer=node('h2',turn.reply,'loom-chat-reflection-answer');answer.tabIndex=-1;
-      const message=add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),answer));
+      const message=add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p',turn.source==='ai'?'Pia · AI follow-up':'Pia · On device','eyebrow'),answer));
       message.dataset.replySource=turn.source||'local';thread.append(message);
      }
      continue;
@@ -348,7 +348,7 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
     const label=turn.inferred?['A moment with my feelings','One small next step','Thinking about support'][turn.focus]:toneActions.find(item=>item.key===turn.action)?.label??prompt.label;
     const answer=node('h2',prompt.lines[turn.id][1],'loom-chat-reflection-answer');answer.tabIndex=-1;
     add(thread,add(node('div',null,'loom-chat-turn is-you'),node('p',turn.user??label,'loom-chat-bubble')),
-     add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Loom','eyebrow'),turn.ack&&node('p',turn.ack,'loom-chat-reflection-ack'),answer)));
+     add(node('div',null,'loom-chat-turn is-loom'),avatar(),add(node('div',null,'loom-chat-bubble'),node('p','Pia · On device','eyebrow'),turn.ack&&node('p',turn.ack,'loom-chat-reflection-ack'),answer)));
    }
    if(nutritionPending&&openNutritionDraft){
     choices.append(button('Review food log',()=>openNutritionDraft(nutritionPending),'quiet loom-chat-choice'),
@@ -392,6 +392,10 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   };
   const activeLifetime=new AbortController();
   window.addEventListener('storage',consentChanged,{signal:activeLifetime.signal});
+  for(const type of ['online','offline'])window.addEventListener(type,()=>{
+   if(!autoOn())cancelAutomatic(true);
+   drawPreview();
+  },{signal:activeLifetime.signal});
   const watchRemoval=new MutationObserver(()=>{if(!shell.isConnected){cancelAutomatic();activeLifetime.abort();watchRemoval.disconnect();}});
   watchRemoval.observe(document.getElementById('main')||main,{childList:true,subtree:true});
   async function answerWithAI(topic,turn,localReply){
@@ -407,14 +411,14 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
    const fromAI=connected&&usableAiQuestion(result,session.turns.slice(0,-1).map(item=>item.reply));
    turn.reply=fromAI?result.reply:localReply;
    turn.source=fromAI?'ai':'local';
-   draw();
+   draw();drawPreview();
    thread.querySelector('.is-loom:last-child')?.scrollIntoView({block:'nearest'});
    if(connected&&!fromAI)typedStatus.textContent='AI is unavailable right now. This reply was made on this device.';
   }
   composer.addEventListener('submit',event=>{
    event.preventDefault();
    const message=field.value;if(!message.trim())return;
-   cancelAutomatic();
+   cancelAutomatic(true);drawPreview();
    const picked=reflectionIntent(message);
    if(picked==='urgent'||picked==='clinical')nutritionPending=null;
    field.value='';session.clinical=false;typedStatus.textContent='';
@@ -452,14 +456,29 @@ export function mountLoomChat({main,node,add,button,state,back,getAvatar,getPres
   const privacy=node('p',"Your words stay on this device. They aren't saved or sent.",'loom-reflection-privacy muted');
   const composerDock=add(node('div',null,'loom-reflection-dock'),privacy,choices,composer,caution);
   const preview=node('details',null,'loom-casual-preview');
+  const pause=button('',()=>{
+   session.paused=!session.paused;
+   if(session.paused)cancelAutomatic(true);
+   drawPreview();
+  },'quiet loom-pause-ai');
+  heading.querySelector('.loom-chat-title-group').after(pause);
   function drawPreview(){
    const on=available&&topicFollowupsEnabled();
-   originLabel.textContent=on?'Loom · Private chat with AI replies':'Loom · On this device';
-   privacy.textContent=on?'Your words stay on this device. AI may reply to the broad topic only.':
+   pause.hidden=!on;
+   pause.textContent=session.paused?'Resume AI':'Pause AI';
+   pause.setAttribute('aria-label',session.paused?'Resume AI for this chat':'Pause AI for this chat');
+   const ready=autoOn()&&!followupsCoolingDown();
+   originLabel.textContent=!on?'Loom · On this device':session.paused?'On device · AI paused':
+    !autoOn()?'On device · Offline':!ready?'On device · AI unavailable':'Loom · Private chat with AI replies';
+   privacy.textContent=ready?'Your words stay on this device. AI may reply to the broad topic only.':
      'Your words stay on this device. This chat isn’t saved.';
-   preview.hidden=!available||on;
+   preview.hidden=!available;
    preview.replaceChildren();
    if(preview.hidden){preview.open=false;return;}
+   if(on){
+    preview.append(node('summary',session.paused?'AI paused for this chat':'How AI follow-ups work'),node('p',followupDisclosure,'muted'));
+    return;
+   }
    preview.append(node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'),
     button('Turn on AI follow-ups',()=>{
      connectAi?.(()=>{drawPreview();field.focus({preventScroll:true});});

@@ -81,7 +81,15 @@ final class LoomPartnerTransport {
     ciphertext.matches(PHOTO_ID+"\\.(photo-reply|open-when|nudge)\\.[A-Za-z0-9_-]{24,4096}")&&!resumeOnly;
    case "photos-send":return exact(owner,43)&&exact(iv,16)&&mediaWrite(ciphertext,PHOTO_CIPHER_MAX)&&!resumeOnly;
 
-   case "book-index":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "wishlist-read":case "book-index":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "wishlist-remove":return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.length()<=46&&
+    ciphertext.matches(PHOTO_ID+"\\.[1-9][0-9]{0,8}")&&!resumeOnly;
+   case "wishlist-toggle":case "wishlist-write":{
+    boolean toggle=action.equals("wishlist-toggle");
+    return exact(owner,43)&&exact(iv,16)&&!resumeOnly&&ciphertext!=null&&ciphertext.length()<=14047&&
+     ciphertext.matches(PHOTO_ID+(toggle?"\\.[1-9][0-9]{0,8}\\.[A-Za-z0-9_-]{24,32}":"\\.(0|[1-9][0-9]{0,8})\\.[A-Za-z0-9_-]{24,14000}"))&&
+     (ciphertext.length()-ciphertext.lastIndexOf('.')-1)%4!=1;
+   }
    case "book-read":return exact(owner,43)&&empty(iv)&&ciphertext!=null&&ciphertext.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.(owner|partner)")&&!resumeOnly;
    case "book-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=60021&&
     ciphertext.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]{1,9}\\.[A-Za-z0-9_-]{24,60000}")&&!resumeOnly;
@@ -109,7 +117,9 @@ final class LoomPartnerTransport {
   }
  }
  static boolean shareCode(String code){
-  return code!=null&&code.length()==72&&code.matches("loom1\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}");
+  return code!=null&&(
+   code.length()==72&&code.matches("loom1\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}")||
+   code.length()==141&&code.matches("loom2\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{118}"));
  }
  static Result exchange(String action,String slot,String owner,String iv,String ciphertext,boolean resumeOnly){
   return exchange(action,slot,owner,iv,ciphertext,resumeOnly,url->(HttpsURLConnection)url.openConnection());
@@ -138,15 +148,15 @@ final class LoomPartnerTransport {
     body+=",\"protocol\":2,\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
     if(resumeOnly)body+=",\"resumeOnly\":true";
    }
-   if("book-read".equals(action)||"dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
+   if("wishlist-remove".equals(action)||"book-read".equals(action)||"dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
    // These actions use the same prevalidated encrypted envelope as the web relay.
-   if("book-write".equals(action)||"energy-write".equals(action)||"mood-write".equals(action)||"quiz-submit".equals(action)||"pigment-submit".equals(action)||"pets-write".equals(action))
+   if("wishlist-write".equals(action)||"wishlist-toggle".equals(action)||"book-write".equals(action)||"energy-write".equals(action)||"mood-write".equals(action)||"quiz-submit".equals(action)||"pigment-submit".equals(action)||"pets-write".equals(action))
     body+=",\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
    if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
    if((ENCLOSURE+"send").equals(action)||(ENCLOSURE+"read").equals(action)||(ENCLOSURE+"ack").equals(action)||"photos-moment-send".equals(action)||"photos-moment-read".equals(action)||"photos-moment-ack".equals(action)||"photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
     body+=",\"ciphertext\":\""+ciphertext+"\"";
    if("photos-send".equals(action)||"photos-moment-send".equals(action)||(ENCLOSURE+"send").equals(action))body+=",\"iv\":\""+iv+"\"";
-   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:(ENCLOSURE+"read").equals(action)?ENCLOSURE_READ_CAP:(action.startsWith("dates-")||action.startsWith("book-"))?61024:action.startsWith("quiz-")?4096:action.startsWith("pets-")?12400:MAX_RESPONSE_BYTES;
+   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:(ENCLOSURE+"read").equals(action)?ENCLOSURE_READ_CAP:(action.startsWith("dates-")||action.startsWith("book-")||action.startsWith("wishlist-"))?61024:action.startsWith("quiz-")?4096:action.startsWith("pets-")?12400:MAX_RESPONSE_BYTES;
    if(clip){
     conn.setRequestProperty("X-Loom-Clip-Slot",slot);
     conn.setRequestProperty("X-Loom-Clip-Token",owner);

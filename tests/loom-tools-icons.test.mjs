@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mountTools} from '../app/loom-tools.js';
 
 class Element {
- constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.attrs={};this.textContent='';}
+ constructor(tag){this.tag=tag;this.children=[];this.style={setProperty:(k,v)=>this.style[k]=v};this.dataset={};this.attrs={};this.textContent='';}
  setAttribute(key,val){this.attrs[key]=String(val)}
  append(...children){this.children.push(...children)}
  focus(){}
@@ -15,15 +15,25 @@ test('each visible Tools card has a distinct matching icon and keeps its action'
   const node=(tag,text,cls)=>Object.assign(new Element(tag),{className:cls,textContent:text});
   const add=(el,...children)=>{el.append(...children);return el};
   const button=(text,fn,cls)=>Object.assign(node('button',text,cls),{activate:()=>fn({currentTarget:{focus(){}}})});
-  const keys=['Meditation','Night','Games','Water','Dates','Memories','Home','Store','Petals','Settings'];
-  const record=[];
+  const actions={settings:'Settings',book:'Book',wishlist:'Wishlist',dates:'Dates',memories:'Memories',night:'Night',play:'Games',meditate:'Meditation',water:'Water',nutrition:'Nutrition',home:'Home',petals:'Petals'};
+  Object.assign(signatures,{book:'M6 3.6',wishlist:'M6.5 5.5',nutrition:'M9 14.9'});
+  const keys=Object.values(actions);
+  let previous;const record=[];
   const actionProps=Object.fromEntries(keys.map(key=>['open'+key,()=>record.push(key)]));
   for(const partner of [false,true]){
-   const {root,stop}=mountTools({node,add,button,partner,...actionProps,openDailyGames:()=>assert.fail("Daily Games is not a Tools action")});
+   const {root,stop}=mountTools({node,add,button,partner,...actionProps,
+    openStore:()=>assert.fail('Store has been removed'),
+    openBook:mode=>{assert.equal(mode,'shared');record.push('Book')},
+    openDailyGames:()=>assert.fail("Daily Games is not a Tools action")});
    try{
-    const cards=root.children[1].children;
-    assert.equal(cards.length,10);
-    assert.ok(cards.every(card=>card.dataset.tool!=='daily'));
+    const groups=root.children[1].children;
+    assert.deepEqual(groups.map(group=>group.children[0].textContent),['Together','Take a break','Daily care','Your garden']);
+    const cards=[root.children[0].children[1],...groups.flatMap(group=>group.children[1].children)];
+    assert.deepEqual(cards.map(card=>card.dataset.tool),Object.keys(actions));
+    const cover=cards.find(c=>c.dataset.tool==='night').style['--night-cover'];
+    assert.match(cover,/night-scene\/.+-wide.webp/);
+    assert.notEqual(previous,cover);previous=cover;
+    assert.equal(root.children[0].children.length,2);
     const unique=new Set();
     for(const [i,c] of cards.entries()){
      const art=c.children[0],svg=art.children[0];
@@ -40,5 +50,11 @@ test('each visible Tools card has a distinct matching icon and keeps its action'
     assert.equal(unique.size,cards.length);
    }finally{stop();}
   }
+  const limited=mountTools({node,add,button,openNight:()=>{},openSettings:()=>{},openStore:()=>{}});
+  try{
+   const groups=limited.root.children[1].children;
+   assert.deepEqual(groups.map(group=>group.children[0].textContent),['Take a break']);
+   assert.deepEqual(groups[0].children[1].children.map(card=>card.dataset.tool),['night']);
+  }finally{limited.stop()}
  }finally{delete globalThis.document;}
 });

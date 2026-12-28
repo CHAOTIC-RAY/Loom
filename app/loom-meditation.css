@@ -71,3 +71,32 @@
 }
 
 #sheet:has(.loom-meditation) .loom-meditation .loom-meditation-controls button.primary:hover{background:#77425f;color:#fff7f6}
+
+/* Duration and pace share one rhythm with the petals and text cue. */
+.loom-meditation[data-started=true] :is(.loom-flower-layer,.loom-breath-halo,.loom-breath-mote){
+ animation-duration:var(--breath-cycle,8s);animation-delay:var(--breath-offset,0ms);
+}
+.loom-meditation[data-started=true] .loom-flower-layer{animation-delay:calc(var(--layer-delay) + var(--breath-offset,0ms))}
+.loom-meditation[data-started=true] .loom-breath-mote{animation-delay:calc(var(--mote-delay) + var(--breath-offset,0ms))}
+.loom-meditation-settings:not([hidden]) {width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.loom-breath-row {display:grid;grid-template-columns:4.7rem minmax(0,1fr);align-items:center;gap:8px;text-align:start;font-size:.83rem;color:var(--breath-muted)}
+.loom-breath-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:3px;border:1px solid var(--breath-rule);border-radius:30px}
+.loom-breath-choice {min-height:44px;border-radius:26px;border:0;background:none;font-size:.85rem;color:var(--breath-ink);font-weight:600;padding:3px}
+.loom-breath-choice[aria-pressed=true] {background:var(--breath-ink);color:var(--breath-paper)}
+.loom-breath-choice:not([aria-pressed=true]):hover {background:var(--breath-paper)}
+.loom-breath-progress:not([hidden]){display:block;width:70%;height:4px;border-radius:6px;background:var(--breath-rule);margin-block:12px}
+.loom-breath-progress::before{display:block;content:"";width:var(--elapsed);height:100%;border-radius:inherit;background:var(--breath-ink)}
+.loom-meditation:not([data-started]) .loom-meditation-time {display:none}
+#sheet:has(.loom-meditation) .loom-meditation-controls {width:100%}
+#sheet:has(.loom-meditation) .loom-meditation-controls button.primary:has(+[hidden]) {width:100%;background:var(--breath-ink);color:var(--breath-paper)}
+.loom-meditation:not([data-started]) .loom-meditation-bloom {width:min(100%,86vw,calc(100dvh - 378px),435px)}
+@media(max-height:660px){
+ .loom-meditation-copy{gap:6px;padding-block-end:0}
+ .loom-meditation-settings:not([hidden]){gap:4px}
+ .loom-meditation-help{font-size:.77rem}
+ .loom-breath-row{grid-template-columns:4.1rem minmax(0,1fr);font-size:.8rem}
+}
+@media(orientation:landscape) and (max-height:530px){
+ .loom-meditation:not([data-started]) .loom-meditation-bloom{width:min(90%,60dvh,310px)}
+ .loom-meditation-copy{gap:5px}
+}

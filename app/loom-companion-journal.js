@@ -1,4 +1,5 @@
 import {velvetBudSource} from './mascot.js';
+import {dateKey} from './model.js';
 import {companionNoteLimit,readCompanionJournal,saveCompanionNote,deleteCompanionNote} from './companion-journal-storage.js';
 const prompts=[
  'What’s one thing you want to remember about today?',
@@ -6,12 +7,15 @@ const prompts=[
  'What’s one small thing you’d like to make room for tomorrow?'
 ];
 const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'long'});
+const clock=new Intl.DateTimeFormat(undefined,{timeStyle:'short'});
 export function mountCompanionJournal({mount,preview,el,add,btn,heading,status,onNewEntry}){
  const scope=preview?'preview':'paired', sections=el('div',null,'companion-journal-workspace');
  const notice=status();notice.classList.add('companion-journal-status');
- let entries=[], loaded=false, composer=null, promptIndex=0, pristine='', saving=false;
+ let entries=[], loaded=false, composer=null, promptIndex=0, pristine='', saving=false, query='', selected='';
+ const batch=20;
+ let limit=batch;
  const caption=preview?'Practice writing a sample note. This notebook is separate from both real journals.':
-  'Your notes stay on this device. They aren’t shared with your partner or added to the cycle journal.';
+  'Journal entries stay private on this device. Use the shared notebook to write together.';
  mount.append(heading('MY PRIVATE NOTEBOOK','Your journal',caption),notice,sections);
  const art=()=>Object.assign(el('img',null,'companion-journal-mascot'),{src:velvetBudSource,alt:'',width:108,height:108});
  function showEditor(entry,usePrompt,trigger){
@@ -23,19 +27,23 @@ export function mountCompanionJournal({mount,preview,el,add,btn,heading,status,o
   const save=el('button','Save entry','primary');save.type='submit';save.disabled=!input.value.trim();
   const next=btn('Another prompt',()=>{promptIndex=(promptIndex+1)%prompts.length;message.textContent=prompts[promptIndex]});
   const cancel=btn('Cancel',()=>{if(!canLeave())return;composer=null;render();document.getElementById(trigger)?.focus()});
-  input.oninput=()=>{save.disabled=!input.value.trim()};
+  const count=el('span',null,'muted companion-note-length');
+  input.oninput=()=>{save.disabled=!input.value.trim();count.textContent=input.value.length+' / '+companionNoteLimit};
+  input.oninput();
   form.onsubmit=async e=>{
    e.preventDefault();if(!input.value.trim())return;
    saving=save.disabled=cancel.disabled=next.disabled=input.disabled=true;notice.textContent='';
    try{
-    entries=await saveCompanionNote(scope,input.value,entry?.id);if(!entry)void onNewEntry?.();composer=null;render();notice.textContent='Entry saved on this device.';
+    entries=await saveCompanionNote(scope,input.value,entry?.id);if(!entry)void onNewEntry?.();
+    if(!entry||!input.value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))query=selected='';
+    composer=null;render();notice.textContent='Entry saved on this device.';
     document.getElementById(trigger)?.focus();
    }catch(err){notice.textContent=err.message;save.disabled=cancel.disabled=next.disabled=input.disabled=false;input.focus()}
    finally{saving=false}
   };
   const label=add(el('label',null,'field'),el('span','Your private entry'),input);
   pristine=input.value;
-  composer=add(form,add(context,art(),message),label,add(el('div',null,'toolbar'),save,cancel,!entry&&next));
+  composer=add(form,add(context,art(),message),label,count,add(el('div',null,'toolbar'),save,cancel,!entry&&next));
   render();
   input.focus({preventScroll:true});
   form.scrollIntoView({block:'nearest'});
@@ -59,18 +67,48 @@ export function mountCompanionJournal({mount,preview,el,add,btn,heading,status,o
   if(!loaded){start.disabled=blank.disabled=true;return}
   if(!composer&&!entries.length){sections.append(add(el('section',null,'journal-empty'),el('h2','A fresh page'),el('p','Your private entries will appear here.','muted')));return}
   if(composer)return;
-  const feed=el('div',null,'journal-feed');
-  for(const entry of [...entries].sort((a,b)=>b.createdAt-a.createdAt)){
-   const day=new Date(entry.createdAt), time=el('time',dateFormat.format(day),'journal-date-heading');time.dateTime=day.toISOString();
+  const feed=el('div',null,'journal-feed'),total=el('p',null,'muted');
+  total.setAttribute('role','status');
+  const search=Object.assign(el('input'),{type:'search',value:query,placeholder:'Search entries',autocomplete:'off',spellcheck:false});
+  search.setAttribute('aria-label','Search your private entries');
+  const date=Object.assign(el('input'),{type:'date',value:selected,max:dateKey()});
+  date.setAttribute('aria-label','Filter entries by date');
+  const clear=btn('Clear filters',()=>{search.value=date.value='';limit=batch;refresh();search.focus()});
+  const more=btn('Show earlier entries',()=>{
+   const previous=limit;limit+=batch;refresh();
+   feed.querySelectorAll('article')[previous]?.focus({preventScroll:true});
+  });
+  const sorted=[...entries].sort((a,b)=>b.createdAt-a.createdAt);
+  function refresh(){
+   query=search.value;selected=date.value;clear.hidden=!query&&!selected;
+   const term=query.trim().toLocaleLowerCase();
+   const matches=sorted.filter(entry=>(!selected||dateKey(new Date(entry.createdAt))===selected)&&entry.body.toLocaleLowerCase().includes(term));
+   total.textContent=matches.length===1?'1 entry':matches.length+' entries';
+   feed.replaceChildren();
+   if(!matches.length)feed.append(el('p','No entries match. Try another date or search term.','muted'));
+   let last='';
+   more.hidden=matches.length<=limit;
+   for(const entry of matches.slice(0,limit)){
+    const day=new Date(entry.createdAt),key=dateKey(day);
+    if(last!==key)feed.append(el('h3',dateFormat.format(day),'journal-date-heading'));
+    last=key;
+    feed.append(noteCard(entry,day));
+   }
+  }
+  search.oninput=date.onchange=()=>{limit=batch;refresh()};
+  sections.append(add(el('section',null,'companion-journal-search'),el('h2','Your entries'),add(el('div',null,'companion-filters'),search,date),add(el('div',null,'companion-results'),total,clear)),feed,more);
+  refresh();
+ }
+ function noteCard(entry,day){
+   const time=el('time',clock.format(day),'eyebrow');time.dateTime=day.toISOString();
    const edit=btn('Edit',()=>showEditor(entry,false,'companion-edit-'+entry.id));edit.id='companion-edit-'+entry.id;
    edit.setAttribute('aria-label','Edit note from '+dateFormat.format(day));
    const remove=btn('Delete',()=>confirmDelete(entry,card,toolbar,remove));
    remove.setAttribute('aria-label','Delete note from '+dateFormat.format(day));
    const toolbar=add(el('div',null,'toolbar'),edit,remove);
    const card=add(el('article',null,'journal-entry journal-paper companion-journal-entry'),time,el('p',entry.body,'companion-journal-note'),toolbar);
-   feed.append(card);
-  }
-  sections.append(feed);
+   card.tabIndex=-1;
+   return card;
  }
  function canLeave(){
   return !saving&&(!composer||composer.elements.namedItem('companion-note').value===pristine||confirm('Leave this page and discard the unsaved changes?'));

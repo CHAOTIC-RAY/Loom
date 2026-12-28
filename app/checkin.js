@@ -139,12 +139,22 @@ export function launchCheckin(date,H,startTopic){
   if(art.getAttribute('src')!==next.src)art.src=next.src;
   stage.dispatchEvent(new Event('loom:mascot-update'));
  }
- const closeButton=add(button('',()=>close(),'quiet checkin-close'),floralIcon('next'),node('span','Back'));
+ const closeButton=add(button('',()=>close(),'quiet checkin-close'),floralIcon('next'),node('span','Close'));
  closeButton.setAttribute('aria-label','Close check-in');
  const heading=node('h1',manualJournal?'Write in Journal':journalMode?'Write with Pia':'With Pia');heading.id='loom-checkin-title';
- const meta=node('p',M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device','talk-date');
+ const meta=node('p',null,'talk-date');
+ let aiPaused=false,localPending='';
+ const pause=button('Pause AI',()=>{
+  aiPaused=!aiPaused;
+  if(aiPaused&&reflectionAbort){
+   cancelReflection();
+   if(localPending)showTalkReply(localPending,'local');
+   localPending='';
+  }
+  syncAiLabel();
+ },'quiet loom-pause-ai');
  const header=add(node('header',null,'checkin-header'),
-  add(node('div',null,'checkin-header-inner'),closeButton,add(node('div',null,'checkin-header-copy'),heading,meta),controls));
+  add(node('div',null,'checkin-header-inner'),closeButton,add(node('div',null,'checkin-header-copy'),heading,meta),pause,controls));
  const question=node('h2',null,'talk-bubble');question.id='talk-question';question.tabIndex=-1;question.setAttribute('aria-live','polite');
  const transcript=node('div',null,'checkin-transcript');transcript.setAttribute('aria-label','Messages in this session');
  const answers=node('div',null,'talk-answers');answers.setAttribute('aria-labelledby','talk-question');
@@ -167,7 +177,8 @@ export function launchCheckin(date,H,startTopic){
   const line=replyInput.value.trim();if(!line)return;
   replyInput.value='';replySend.disabled=true;handleReply(line);
  });
- const activeMessage=add(node('div',null,'checkin-message is-loom'),add(node('div',null,'checkin-bubble'),node('p','Loom','eyebrow'),question));
+ const from=node('p','Pia','eyebrow');
+ const activeMessage=add(node('div',null,'checkin-message is-loom'),add(node('div',null,'checkin-bubble'),from,question));
  const active=add(node('section',null,'checkin-active'),
   activeMessage,
   add(node('div',null,'checkin-composer'),answers,error,footer));
@@ -176,7 +187,7 @@ export function launchCheckin(date,H,startTopic){
  function close(){if(!pending)onExit()}
  function echo(text){
   if(!text)return;
-  for(const [author,message,style] of [['Loom',question.textContent,'is-loom'],['You',text,'is-you']]){
+  for(const [author,message,style] of [[from.textContent,question.textContent,'is-loom'],['You',text,'is-you']]){
    if(!message)continue;
    transcript.append(add(node('div',null,'checkin-message '+style),
     add(node('div',null,'checkin-bubble'),node('p',author,'eyebrow'),node('p',message))));
@@ -289,7 +300,7 @@ export function launchCheckin(date,H,startTopic){
  }
  function choose(prompt='What would you like to log right now?'){
   display(prompt,'home');
-  answers.append(node('p','Choose what to log, or type whatever’s on your mind.','checkin-choice-intro'));
+  answers.append(node('p','Choose a topic below, or tell me what’s on your mind.','checkin-choice-intro'));
   const tiles=replyChips;
   const logged={mood:Boolean(current.mood),energy:Boolean(current.energy),symptoms:Array.isArray(current.symptoms),flow:Boolean(current.flow),desire:Boolean(current.desire),notes:Boolean(current.notes),pill:Boolean(getData().pills[date]),dates:Boolean(M.periodOn(getData(),date))};
   for(const [id,title,glyph] of canLogDesire()?[...topics,desireTopic]:topics){
@@ -305,7 +316,16 @@ export function launchCheckin(date,H,startTopic){
    tile.prepend(floralIcon(icon,'talk-glyph'));tiles.append(tile);
   }
   if(openMeditation){const meditate=button('Meditate with Loom',openMeditation,'talk-tile meditation');meditate.prepend(floralIcon('today','talk-glyph'));tiles.append(meditate)}
-  footer.append(button(changed?'Done':'Not now',close,'quiet'));
+  const expand=button('All topics',()=>{
+   const open=replyChips.classList.toggle('is-expanded');
+   expand.setAttribute('aria-expanded',String(open));
+   expand.textContent=open?'Fewer topics':'All topics';
+   if(!open)replyChips.scrollLeft=0;
+  },'quiet checkin-more-topics');
+  expand.setAttribute('aria-expanded','false');
+  replyChips.id='loom-checkin-options';
+  expand.setAttribute('aria-controls',replyChips.id);
+  footer.append(expand,button(changed?'Done':'Not now',close,'quiet'));
   if(Object.keys(current).length)footer.append(button('Remove check-in…',()=>{
    if(pending)return;
    confirmSheet('Remove this check-in?','Period dates and pill records will stay.',async()=>{
@@ -314,12 +334,20 @@ export function launchCheckin(date,H,startTopic){
   },'talk-plain'));
  }
  const allowedReflection=()=>!getData().settings.demo&&!getData().settings.discreet;
- const webReflection=()=>webFollowupsSupported()&&allowedReflection();
+ const webReflection=()=>!aiPaused&&webFollowupsSupported()&&allowedReflection();
  const supportsTalkFollowups=()=>topicFollowupsSupported()&&allowedReflection();
- const talkFollowupsOn=()=>supportsTalkFollowups()&&topicFollowupsEnabled();
+ const talkFollowupsOn=()=>!aiPaused&&supportsTalkFollowups()&&topicFollowupsEnabled();
+ function syncAiLabel(){
+  pause.hidden=journalMode||!supportsTalkFollowups()||!topicFollowupsEnabled();
+  pause.textContent=aiPaused?'Resume AI':'Pause AI';
+  pause.setAttribute('aria-label',aiPaused?'Resume AI for this check-in':'Pause AI for this check-in');
+  if(replyTopic==='talk'&&!pendingLog)replyHelp.textContent=describeTalk();
+ }
  function describeTalk(){
   if(!allowedReflection())return 'On-device replies. AI questions are off in this mode.';
+  if(aiPaused)return 'AI paused for this check-in. Replies stay on this device.';
   if(globalThis.navigator?.onLine===false)return 'Offline · Replies are on-device.';
+  if(talkFollowupsOn()&&followupsCoolingDown())return 'AI unavailable · Replies are on-device.';
   if(talkFollowupsOn())
    return 'Replies are on-device. AI may add a question about a broad topic; your words aren’t sent.';
   return supportsTalkFollowups()?'On-device replies. AI questions are off.':'On-device replies. AI questions aren’t connected in this app.';
@@ -350,7 +378,7 @@ export function launchCheckin(date,H,startTopic){
    controls.append(button('Write a private note',()=>{echo('Write a private note');ask('notes',0,null)},'talk-tile'));
    if(connectAi&&supportsTalkFollowups()&&!topicFollowupsEnabled()&&action!=='clinical'){
     const choices=add(node('details',null,'checkin-followup-choice'),node('summary','AI follow-ups'),node('p',followupDisclosure,'muted'));
-    choices.append(button('Turn on AI follow-ups',()=>connectAi(()=>{if(topicFollowupsEnabled()){choices.remove();replyHelp.textContent=describeTalk();replyInput.focus({preventScroll:true});}}),'quiet'));
+    choices.append(button('Turn on AI follow-ups',()=>connectAi(()=>{if(topicFollowupsEnabled()){choices.remove();syncAiLabel();replyInput.focus({preventScroll:true});}}),'quiet'));
     answers.append(choices);
    }
   }
@@ -364,20 +392,20 @@ export function launchCheckin(date,H,startTopic){
  function showTalkReply(text,source){
   question.textContent=text;
   question.dataset.replySource=source;
+  from.textContent=source==='ai'?'Pia · AI follow-up':'Pia · On device';
   activeMessage.style.display='';
   rememberTalkReply(text);
   question.scrollIntoView({block:'nearest'});
  }
  async function answerTalkWithAI(topic,localReply){
   const request=new AbortController(),revision=screenRevision;
-  reflectionAbort=request;
+  reflectionAbort=request;localPending=localReply;
   const loader=createLoomLoader('Loom is thinking…',{compact:true});
   answers.prepend(loader);
   let result;
   try{result=await topicFollowup(topic,request.signal);}catch{}
-  finally{if(reflectionAbort===request)reflectionAbort=null;}
+  finally{if(reflectionAbort===request){reflectionAbort=null;localPending=''}loader.remove();}
   if(!scene.isConnected||request.signal.aborted||screenRevision!==revision)return;
-  loader.remove();
   if(talkFollowupsOn()&&usableAiQuestion(result,recentTalkReplies)){
    showTalkReply(result.reply,'ai');
   }else{
@@ -564,8 +592,11 @@ export function launchCheckin(date,H,startTopic){
  }
  function display(prompt,key='home'){
   lastLookupTopic='';pendingLog=null;cancelReflection();screenRevision++;guidedJournal?.destroy();guidedJournal=null;scene.classList.remove('is-guided-journal');
-  meta.textContent=key.startsWith('date-plan')?'Date planning · Review before saving':M.pretty(date,{weekday:'long',day:'numeric',month:'long'})+' · Private on this device';
+  meta.textContent=key.startsWith('date-plan')?'Date planning · Review before saving':M.pretty(date,{weekday:'short',day:'numeric',month:'long'});
+  scene.dataset.topic=key;from.textContent=key==='talk'?'Pia · On device':'Pia';
+  localPending='';replyChips.classList.remove('is-expanded');replyChips.scrollLeft=0;
   replyTopic=key;replyDock.hidden=journalMode||key==='notes'||key==='calendar';
+  syncAiLabel();
   replyHelp.textContent=key==='talk'?describeTalk():'Only entries you choose to save are kept.';
   scene.classList.toggle('has-reply',!replyDock.hidden);
   scene.classList.toggle('quick-checkin',key==='home'||key==='talk'||key==='date-plan');
@@ -722,12 +753,18 @@ export function launchCheckin(date,H,startTopic){
    const picker=createMoodPicker({node,initial:typedValues?.[0]??current.mood,onChange:value=>{
     action.disabled=!value;updateMascot({mood:value||''});
    }});
+   for(const chip of picker.element.querySelectorAll(':scope > .loom-mood-quick [data-mood]')){
+    const {src}=resolveMascotAppearance(null,date,{mood:chip.dataset.mood});
+    chip.prepend(Object.assign(node('img',null,'mood-flower'),{src,alt:'',width:55,height:55}));
+   }
    form.append(picker.element);
    action.disabled=!picker.value;
    if(typedValues?.length){updateMascot({mood:picker.value||''});form.append(node('p','Check that this matches what you meant, then save if it looks right.','talk-hint'))}
+   const actions=node('div',null,'mood-save-actions');
    if(current.mood){
-    const clear=button('Clear mood',()=>commitLog(patchValue('mood',''),'Mood cleared',clear,'mood'),'quiet');form.append(clear);
+    const clear=button('Clear mood',()=>commitLog(patchValue('mood',''),'Mood cleared',clear,'mood'),'quiet');actions.append(clear);
    }
+   actions.append(action);form.append(actions);
    form.onsubmit=e=>{
     e.preventDefault();if(!picker.value)return;
     commitLog(patchValue('mood',picker.value),moodLabel(picker.value),action,'mood');
@@ -755,7 +792,14 @@ export function launchCheckin(date,H,startTopic){
      if(i.checked&&typedValues)updateMascot({[key]:i.value});
      i.onchange=()=>{if(i.checked)updateMascot({[key]:i.value})};
     }
-    add(fieldset,add(node('label',null,'choice'),i,multiple&&floralIcon(symptomIcon(value),'symptom-glyph'),node('span',value||'Clear entry')));
+    const option=add(node('label',null,'choice'),i,multiple&&floralIcon(symptomIcon(value),'symptom-glyph'));
+    if(!value)option.classList.add('clear-choice');
+    if(value&&(key==='energy'||key==='flow')){
+     const meter=node('span',null,'choice-level');meter.setAttribute('aria-hidden','true');
+     vals.forEach((_,level)=>meter.append(floralIcon(key,level<=vals.indexOf(value)?'filled':'empty')));
+     option.append(meter);
+    }
+    add(fieldset,add(option,node('span',value||'Clear entry')));
    }
    form.append(fieldset);
    if(typedValues?.length)form.append(node('p','Check that this matches what you meant, then save if it looks right.','talk-hint'));
@@ -767,10 +811,11 @@ export function launchCheckin(date,H,startTopic){
     commit(patchValue(key,value),text,action,key,key==='desire'?'A private check-in':text,true);
    };
   }
-  form.append(action);
+  if(key!=='mood')form.append(action);
   footer.append(button(key==='desire'?'Skip':'Back',()=>{if(pending)return;if(key==='dates'&&part===1)ask(key,0);else if(journalMode)journalComposer();else choose()} ,'quiet'));
  }
  const events=new AbortController();
+ for(const type of ['online','offline','storage'])window.addEventListener(type,syncAiLabel,{signal:events.signal});
  const startGuided=startTopic==='journal-guided';
  if(startGuided)display('Opening Write with Pia…','notes');
  else if(journalMode)journalComposer(undefined,manualJournal);else if(startTopic==='date-plan'&&datePlanning)startDatePlan(datePlanning.initial||{});else if(startTopic)ask(startTopic);else choose();

@@ -12,16 +12,16 @@ export function refreshDailyGameCards(container){
 export function mountDailyGameCard({node,add,button,open,insights=false,settings={},storage}){
  if(typeof open!=='function'||insights&&(settings.discreet||settings.demo))return null;
  const root=node('section',null,cardClass);
- root.dataset.dailyGameCard=insights?'insights':'today';
+ root.dataset.dailyGameCard=insights?'insights':'quiet';
  root.setAttribute('aria-label','Daily Games');
  const icon=add(node('span',null,'loom-daily-game-icon'),floralIcon('tool-daily-games'));
  icon.setAttribute('aria-hidden','true');
  const description=node('p',null,'muted loom-daily-game-summary');
  const head=add(node('div',null,'loom-daily-game-head'),icon,
-  add(node('div'),node('h2','Daily Games'),description));
+  add(node('div'),node('h2',insights?'Daily Games':'Daily challenge'),description));
  const action=button(insights?'Play daily challenge':'Daily Games',open,'quiet loom-daily-game-open');
- if(!insights)action.setAttribute('aria-label','Daily Games');
- action.setAttribute('aria-haspopup','dialog');
+ const week=insights?null:node('small',null,'loom-challenge-week');
+ if(insights)action.setAttribute('aria-haspopup','dialog');
  const list=insights?node('ul',null,'loom-game-history-list'):null;
  function refresh(){
   const day=pigmentDay(),challenge=dailyQuietGame(day),stats=getDailyGameInsights(day,{storage,settings});
@@ -32,11 +32,14 @@ export function mountDailyGameCard({node,add,button,open,insights=false,settings
     node('strong',scoreLabel(row)))));
    list.hidden=!stats.recent.length;
   }else{
-   description.textContent=challenge?.title+(stats.today?' · Completed':' · Today’s challenge');
-   action.textContent=stats.today?'See result':'Play';
+   description.textContent=challenge?.title+(stats.today?' · Completed':'');
+   week.textContent=stats.completed?stats.completed+' of 7 daily challenges finished in the last 7 days.':'';
+   week.hidden=!stats.completed;
+   action.textContent=stats.today?'Result':'Play';
+   action.setAttribute('aria-label',stats.today?'View daily challenge result':'Play daily challenge');
   }
  }
- add(root,add(node('div',null,'loom-daily-game-row'),head,action),list);
+ add(root,add(node('div',null,'loom-daily-game-row'),head,action),list,week);
  root.addEventListener(changeEvent,refresh);
  refresh();
  return root;

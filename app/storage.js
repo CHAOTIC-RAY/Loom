@@ -183,7 +183,7 @@ export async function bookStorage(role,id,value){
   const store=tx.objectStore('state'),prefix='book:'+role+':',key=prefix+id;
   const request=!id?store.getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff')):
    value===undefined?store.get(key):value===null?store.delete(key):store.put(value,key);
-  tx.oncomplete=()=>resolve(id?request.result:request.result.map(k=>k.slice(prefix.length)));
+  tx.oncomplete=()=>resolve(id?request.result:request.result.filter(k=>!k.endsWith(':predecessors')).map(k=>k.slice(prefix.length)));
   tx.onabort=()=>reject(tx.error||Error('The notebook could not be saved.'));
  });
 }

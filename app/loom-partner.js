@@ -1,3 +1,5 @@
+import {continueBooks} from './loom-book-model.js';
+import {bookStorage} from './storage.js';
 import {setFollowupsEnabled,topicFollowupsEnabled,topicFollowupsSupported} from './loom-casual-client.js';
 import {emberMoodExpression,normalizeMood,listedMood} from './loom-moods.js';
 import {createMoodPicker} from './loom-mood-picker.js';
@@ -18,7 +20,7 @@ import {createSharedMarkerPublisher,readSharedMarkers} from './loom-shared-calen
 import {createDailyInsightReminder} from './loom-daily-insight-reminder.js';
 import {reminderBits,sharedCycleReminders} from './loom-log-reminders-model.js';
 import {clearLogReminderSettings,createLogReminderSettings,logReminderSettings,syncLogReminders} from './loom-log-reminders.js';
-import {sharedCalendarView} from './loom-shared-calendar-ui.js';
+import {sharedCalendarView,sharedCalendarWeek} from './loom-shared-calendar-ui.js';
 import {partnerDateCalendar} from './loom-partner-dates-model.js';
 import {partnerDailyInsight,renderDailyInsight} from './loom-daily-insight.js';
 import {sealPigmentScore,openPigmentScore} from './loom-petal-pigments-pair.js';
@@ -26,10 +28,13 @@ import {mountDailyCouplesQuiz} from './loom-daily-couples-quiz.js';
 import {createCouplesQuiz,closeOpenCouplesQuiz} from './loom-couples-quiz.js';
 import {mountPartnerDates} from './loom-partner-dates.js';
 import {makePartnerMemoryRuntime,mountPartnerMemories} from './loom-partner-memories.js';
-import {createPartnerDatesClient} from './loom-partner-dates-client.js';
+import {showWishlist,wishlistBack} from './loom-wishlist.js';
+import {createPartnerDatesClient,createWishlistClient} from './loom-partner-dates-client.js';
 import {createOwnerDateActions} from './loom-private-dates.js';
 import {partnerDatesVisible,updatePartnerDates} from './loom-partner-dates-model.js';
 import {getCode,parseCode,decryptUpdate} from './partner-crypto.js';
+import {carryPartnerCheckIn,clearHistory,prepareHistory,readHistory,verifyReconnection} from './loom-partner-relink.js';
+import {createPartnerMemoryStore,memoryScope} from './loom-partner-memory-store.js';
 import {mountVelvetBud,velvetBudSource} from './mascot.js';
 import {createPartnerPublisher,partnerSnapshot,publisherKey} from './partner-auto-sharing.js';
 import {guide} from './guides.js';
@@ -60,7 +65,7 @@ const label=(name,x)=>add(el('label',null,'field'),el('span',name),x);
 const status=()=>{const n=el('p',null,'muted partner-status');n.setAttribute('role','status');return n};
 async function exchange(action,p,fields={}){
  let status,data;
- const owner=(action.startsWith('book-')||action.startsWith('quiz-')||action.startsWith('pigment-')||action.startsWith('pets-')||action.startsWith('mood-'))?(p.owner||p.access):action==='read'?'':action==='energy-read'?(p.owner||p.access):(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
+ const owner=(action.startsWith('wishlist-')||action.startsWith('book-')||action.startsWith('quiz-')||action.startsWith('pigment-')||action.startsWith('pets-')||action.startsWith('mood-'))?(p.owner||p.access):action==='read'?'':action==='energy-read'?(p.owner||p.access):(action==='dates-read'||action==='dates-write'||action==='dates-markers-read'||action==='energy-write'||action==='energy-clear'?p.access:p.owner);
  if(window.LoomAndroid){
   ({status,data}=await exchangeNativePartner(action,p.slot,owner,fields.iv,fields.ciphertext,fields.resumeOnly===true));
  }else{
@@ -70,6 +75,8 @@ async function exchange(action,p,fields={}){
   status=response.status;
   if(response.ok&&response.headers.get('Content-Type')?.includes('application/json'))data=await response.json();
  }
+ if(status===412&&action.startsWith('wishlist-'))throw Object.assign(Error('Ask the person who created the connection to open Wishlist first.'),{code:'not-ready'});
+ if(status===409&&action.startsWith('wishlist-'))throw Error('The wishlist changed or is full. Refresh before trying again.');
  if(status===412&&action.startsWith('pets-'))throw Object.assign(Error('Waiting for your partner to set up Streak Pets.'),{code:'not-ready'});
  if(status===412)throw Object.assign(Error('Ask your partner to open Partner dates in Tools to set it up.'),{code:'not-ready'});
  if(status===409&&action==='book-write')throw Error('The page changed. Reopen the book to check the latest version.');
@@ -102,12 +109,74 @@ function startPartnerLink(data){
  const published=publisher.enable(data);
  return markerPublisher.set(true,data,{defer:true}).then(()=>published).then(()=>markerPublisher.queue(data,{force:true}));
 }
+const archiveNotice='Loom keeps an encrypted copy of the last dates and wishes synced on this device. Disconnecting clears that copy.';
+async function reconnectMemories(side,previous,next){
+ try{await continueBooks(bookStorage,side,previous.slot,next.slot)}
+ catch{alert('Your books are still saved here. Find earlier entries in Past pages.')}
+
+ if(side==='partner')try{carryPartnerCheckIn(previous,next)}catch{alert('Loom could not carry over your private check-in on this device.')}
+ const from=memoryScope(side,previous),to=memoryScope(side,next);
+ discardQueuedMood(side);
+ try{window.LoomAndroid?.setPartnerMemoryWidgetPhoto?.('')}catch{}
+ try{
+  if(get('loom-private-memory-hide-widget:'+from)==='on')localStorage.setItem('loom-private-memory-hide-widget:'+to,'on');
+  await createPartnerMemoryStore().relink(from,to);
+ }catch{alert('Your link changed, but Loom could not move your saved photos and clips. They remain in the previous connection on this device.')}
+}
+function previousPlans(getPair,includeCurrent){
+ const box=el('details',null,'settings-details'),body=el('div',null,'stack');
+ box.append(el('summary','Previous dates and wishes'),body);
+ box.ontoggle=async()=>{
+  body.replaceChildren();
+  const pair=getPair();
+  if(!box.open||!pair)return;
+  body.append(el('p','Read-only copies on this device. These items won’t be sent again.','muted'));
+  try{
+   const history=await readHistory(pair,localStorage,includeCurrent);
+   if(!box.open||!box.isConnected||getPair()?.slot!==pair.slot)return;
+   if(!history.length)body.append(el('p','No previous plans saved here.','muted'));
+   for(const {dates,wishes} of history){
+    if(dates.length)body.append(el('h3','Dates'));
+    for(const row of dates)body.append(add(el('div'),el('strong',row.title),el('p',[row.day,row.time,row.place,row.note].filter(Boolean).join(' · '),'muted')));
+    if(wishes.length)body.append(el('h3','Wishlist'));
+    for(const row of wishes)body.append(add(el('div'),el('strong',(row.done?'✓ ':'')+row.title),el('p',[row.category,row.note,row.link].filter(Boolean).join(' · '),'muted')));
+   }
+   body.style.overflowWrap='anywhere';
+  }catch{body.append(el('p','Loom couldn’t open the local copies.','muted'))}
+ };
+ return box;
+}
+function reconnectForm(previous,ended){
+ const form=el('form',null,'loom-partner-code-form'),input=el('input',null,'partner-code'),feedback=status();
+ const submit=el('button','Reconnect with my partner','primary');
+ Object.assign(input,{autocomplete:'off',spellcheck:false,autocapitalize:'none',maxLength:160,required:true,placeholder:'Paste the reconnect code'});
+ form.append(el('p','If your link ended, ask your partner to choose Reconnect in Loom. A regular sharing code won’t reopen your previous connection. New mood labels logged today will be shared again.','muted'),label('Reconnect code',input),submit,feedback);
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(submit.disabled)return;
+  submit.disabled=true;feedback.textContent='Checking the new link…';
+  try{
+   if(!ended){
+    try{await exchange('read',previous);throw Error('Your existing link is still active.')}
+    catch(error){if(error.code!=='expired')throw error}
+   }
+   const next=await verifyReconnection(previous,input.value,exchange);
+   const commit=await prepareHistory(previous,next);
+   if(!form.isConnected||get(readerKey)!==getCode(previous))throw Error('The connection changed. Reopen Settings.');
+   localStorage.setItem(readerKey,getCode(next));
+   try{commit()}catch(error){localStorage.setItem(readerKey,getCode(previous));throw error}
+   await reconnectMemories('partner',previous,next);
+   location.reload();
+  }catch(error){feedback.textContent=error.message;submit.disabled=false}
+ };
+ return form;
+}
 export function createPartnerJoinForm({onVerified}={}){
  const form=el('form',null,'loom-partner-code-form'),input=el('input',null,'partner-code'),feedback=status(),submit=el('button','Open partner view','primary');
  if(onVerified)submit.textContent='Verify partner code';
  input.autocomplete='off';input.spellcheck=false;input.autocapitalize='none';input.maxLength=80;input.required=true;input.placeholder='Paste your partner’s code';
  feedback.setAttribute('aria-live','polite');submit.type='submit';
- form.append(label('Partner code',input),createPartnerQrScanner(input,{confirmLabel:submit.textContent}),el('p','While linked, newly logged mood labels for today are automatically visible to each other. Past moods and personal notes stay private.','muted'),submit,feedback);
+ form.append(label('Partner code',input),createPartnerQrScanner(input,{confirmLabel:submit.textContent}),el('p','While linked, newly logged mood labels for today are automatically visible to each other. Past moods and personal notes stay private. '+archiveNotice,'muted'),submit,feedback);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(submit.disabled)return;
   const p=parseCode(input.value);
@@ -136,6 +205,9 @@ export function mountWalkthroughPartnerShare(getData){
   }
   const consent=markerPublisher.status();
   if(state.revoking){root.append(el('p','This link is disconnecting. Try again in Settings.','muted'));return;}
+  if(state.canReconnect||state.invitation){
+   root.append(el('p','Open Partner settings after setup to reconnect with your previous partner.','muted'));return;
+  }
   if(state.code&&state.active&&consent.enabled){
    const code=Object.assign(el('input',null,'partner-code'),{value:state.code,readOnly:true,spellcheck:false,autocomplete:'off'});
    root.append(label('Your partner code',code),btn('Copy code',()=>copied(code,feedback),'primary'),createPartnerQrShare(code.value),
@@ -174,6 +246,17 @@ function activePublisherPair(allowPending=false){
 }
 export function dailyBookCard(role,openBook,compact=false){
  return bookCard({openBook,compact});
+}
+export function openSharedWishlist(role,onConnect,onPlan){
+ const getPair=role==='owner'?activePublisherPair:()=>parseCode(get(readerKey));
+ const client=createWishlistClient({role,getPair,exchange});
+ const previousWishes=async()=>{
+  const pair=getPair();
+  if(!pair)return [];
+  const rows=await readHistory(pair);
+  return getPair()?.slot===pair.slot?rows.flatMap(entry=>entry.wishes):[];
+ };
+ showWishlist({client,role,onConnect,onPlan,previousWishes});
 }
 export function mountDailyBookPage(role,options){
  return mountDailyBook({role,exchange,getPair:role==='owner'?activePublisherPair:()=>parseCode(get(readerKey)),...options});
@@ -378,9 +461,9 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   if(data?.settings?.demo){
    consentBox.replaceChildren(el('p','Exit sample mode to manage real sharing. Nothing from this sample is shared.','muted'));shareBox.replaceChildren();return;
   }
-  const title=state.active?'Cycle sharing is on':'Cycle sharing is off';
+  const title=state.canReconnect?'Your partner link ended':state.active?'Cycle sharing is on':'Cycle sharing is off';
   const turningOff=btn(state.revoking?'Retry disconnecting':'Disconnect partner link',()=>{
-   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access to shared moods, calendar and date plans through this code.'))return;
+   if(!state.revoking&&!confirm('Disconnect this partner link? Your partner will lose access through this code. This clears your saved copies of shared dates and wishes.'))return;
    try{window.LoomAndroid?.setPartnerMemoryWidgetPhoto?.('')}catch{}
    discardQueuedMood('owner');act(()=>publisher.disable(getData?.()));
   });
@@ -390,7 +473,30 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
    act(()=>{void startPartnerLink(getData?.()).catch(error=>{calendarStatus.textContent=error.message})});
   },'primary');
   const next=state.active||state.revoking?turningOff:primary;
-  display.append(el('h3',title),intro,next);
+  display.append(el('h3',title));
+  if(state.canReconnect){
+   const renew=btn('Reconnect with the same partner',async()=>{
+    if(renew.disabled||!confirm(calendarDisclosure+' Create a reconnect code for the same partner?'))return;
+    renew.disabled=true;info.textContent='Preparing a new link…';
+    try{
+     const current=getData();
+     let renewedSlot;
+     await publisher.reconnect(current,async(previous,next)=>{
+      renewedSlot=next.slot;
+      try{await markerPublisher.set(true,current,{defer:true})}
+      finally{await reconnectMemories('owner',previous,next)}
+     });
+     if(activePublisherPair()?.slot===renewedSlot)await markerPublisher.queue(getData(),{force:true});
+    }catch{info.textContent='Couldn’t reconnect. Check your connection and device storage, then try again.'}
+    finally{renew.disabled=false}
+   },'primary');
+   display.append(el('p','Keep your saved memories and previous plans on this device. Your partner needs the device with your old link.','muted'),renew,
+    btn('Forget previous link',()=>{
+     if(confirm('Forget this link and clear saved copies of your shared dates and wishes? You’ll need a new link to share again.'))act(()=>publisher.disable(getData()));
+    }),previousPlans(publisher.expired,true));
+  }else display.append(intro,next);
+  if(state.active)display.append(previousPlans(()=>activePublisherPair(true),false));
+  display.append(el('p',archiveNotice,'muted'));
   if(previouslyAllowed){display.append(el('p','Existing and restored codes do not turn on automatic sharing.','muted'),turningOff)}
   if(state.active){
    const energy=el('input');energy.type='checkbox';energy.checked=state.energy;energy.dataset.partnerControl='energy';
@@ -404,7 +510,11 @@ export function mountPartnerSettings(main,{goBack,getData,onPreview}={}){
   shareBox.replaceChildren();
   if(state.code&&!state.revoking){
    const code=el('input',null,'partner-code');code.readOnly=true;code.value=state.code;code.spellcheck=false;code.autocomplete='off';
-   shareBox.append(panel('Your partner code',el('p','Share privately. Anyone with this code can read your shared updates until you turn it off or it expires after 14 days.','muted'),
+   if(state.invitation){
+    code.value=state.invitation;
+    shareBox.append(panel('Your reconnect code',el('p','Send this privately to the same partner. They can paste it in Settings under Partner connection on their previous device. The new link lasts 14 days.','muted'),
+     label('Reconnect code',code),btn('Copy reconnect code',()=>copied(code,info),'primary')));
+   }else shareBox.append(panel('Your partner code',el('p','Share privately. Anyone with this code can read your shared updates until you turn it off or it expires after 14 days.','muted'),
     label('Sharing code',code),btn('Copy code',()=>copied(code,info)),createPartnerQrShare(code.value)));
   }
  };
@@ -433,7 +543,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const readOwnMood=()=>moodEntry?.day===stamp()&&(normalizeMood(moodEntry.mood)||['Sleepy','Low energy'].includes(moodEntry.mood))?moodEntry.mood:null;
  const reducedMotion=()=>document.documentElement.dataset.reduced==='true';
  const attachBud=(stage,compact=false)=>mountVelvetBud(stage,()=>emberMoodExpression(readOwnMood()),reducedMotion,{compact});
- let sharedRows=null,sharedPlans=partnerDateCalendar([]),calendarDay=null;
+ let sharedRows=preview?[[stamp(),['period']]]:null,sharedPlans=partnerDateCalendar([]),calendarDay=null;
  function selectSharedDay(day){
   const focus=document.activeElement,arrow=focus?.dataset?.monthArrow;
   calendarDay=day;render();
@@ -445,8 +555,9 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  const stillLinked=()=>{const current=parseCode(get(readerKey));return current?.slot===p?.slot&&current?.key===p?.key};
  const memoryRuntime=preview?null:makePartnerMemoryRuntime({role:'partner',getPair:()=>parseCode(get(readerKey))});
  let memoryView=null,launchMemoryDestination=null,stopTools=()=>{},foodTrends=false,foodReturn='Tools';
- const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Store','Settings','HomePets','DailyBook','Appearance'];
+ const subpages=['PartnerDates','Memories','NightSounds','Nutrition','Settings','HomePets','DailyBook','Appearance'];
  let nestRoute=null,nestInitial='habitat',nestBack=()=>false,bookRoute=null,bookMode='shared';
+ const openWishlist=()=>openSharedWishlist('partner',()=>switchPage('Settings'),draft=>{dateDraft=draft;switchPage('PartnerDates')});
  const openBook=mode=>{
   if(!personalTools||preview||devicePrefs.discreet||page==='DailyBook'||page==='Journal'&&!canLeaveJournal())return false;
   const from=page;bookMode=mode;bookRoute=homePetsHistory(()=>{if(page==='DailyBook')switchPage(from,true)});
@@ -519,6 +630,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(preview)return previewEnergy;
   try{const saved=JSON.parse(get(energyKey));return saved?.day===stamp()&&partnerEnergyLevels.includes(saved.energy)?saved.energy:null}catch{return null}
  }
+ const privateEnergy=()=>{try{return !preview&&JSON.parse(get(energyKey))?.private===true&&!!readOwnEnergy()}catch{return false}};
  const energyDialog=el('dialog',null,'partner-energy-editor');
  energyDialog.setAttribute('aria-labelledby','partner-energy-editor-title');
  document.body.append(energyDialog);
@@ -569,6 +681,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    feedback,add(el('div',null,'toolbar'),cancel,save,clear)));
   energyDialog.showModal();
  }
+ let releaseMoodArt=()=>{};
  const moodDialog=el('dialog',null,'partner-energy-editor');
  moodDialog.setAttribute('aria-labelledby','partner-mood-title');
  document.body.append(moodDialog);
@@ -580,7 +693,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
  let moodRollover;
  function scheduleMoodRollover(){
   const tomorrow=new Date();tomorrow.setHours(24,0,0,30);
-  moodRollover=setTimeout(()=>{refreshOwnExpression();pairMoodPanel?.refresh();scheduleMoodRollover();},Math.max(0,tomorrow-Date.now()));
+  moodRollover=setTimeout(()=>{
+   refreshOwnExpression();pairMoodPanel?.refresh();
+   if(page==='Today')todayPanel?.update(todayModel());
+   if(page==='Insights'){sharedDirty=true;reconcileSharedView();}
+   scheduleMoodRollover();
+  },Math.max(0,tomorrow-Date.now()));
  }
  scheduleMoodRollover();
  function openMood(opener=document.activeElement,suggested){
@@ -608,10 +726,19 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    refreshOwnExpression();pairMoodPanel?.refresh();
    if(opener?.isConnected)opener.focus({preventScroll:true});
   };
-  const form=add(el('form'),title,picker.element,el('p',scope?'Today’s listed mood shares automatically with your linked partner. Custom mood text stays private.':'This changes Ember’s expression for today. Your mood stays on this device.','muted'),
-   feedback,add(el('div',null,'toolbar'),btn('Cancel',()=>moodDialog.close()),initial&&btn('Clear today’s mood',()=>commit(null)),save));
+  const form=add(el('form',null,'ember-mood-form'),title,picker.element,el('p',scope?'Today’s listed mood shares automatically with your linked partner. Custom mood text stays private.':'This changes Ember’s expression for today. Your mood stays on this device.','muted'),
+   feedback,add(el('div',null,'toolbar'),btn('Cancel',()=>moodDialog.close()),initial&&btn('Clear mood',()=>commit(null)),save));
   form.onsubmit=event=>{event.preventDefault();if(picker.value)commit(picker.value);};
   moodDialog.replaceChildren(form);
+  releaseMoodArt();
+  const stops=[];
+  for(const chip of picker.element.querySelectorAll(':scope > .loom-mood-quick [data-mood]')){
+   const art=add(el('span',null,'partner-bud-stage mood-flower'),avatar(),budCanvas());
+   art.setAttribute('aria-hidden','true');chip.prepend(art);
+   stops.push(mountVelvetBud(art,()=>emberMoodExpression(chip.dataset.mood),()=>true,{compact:true}));
+  }
+  releaseMoodArt=()=>{for(const stop of stops.splice(0))stop()};
+  moodDialog.addEventListener('close',releaseMoodArt,{once:true});
   moodDialog.showModal();
  }
  const {dialog:shortcut,open:openShortcuts,clearShared:clearEmberContext}=mountAskEmber({node:el,add,button:btn,avatar:mascot,preview,
@@ -657,7 +784,11 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    const track=el('span',null,'tab-track');track.setAttribute('aria-hidden','true');
    tabs.replaceChildren(track,...order().map(name=>{
     const isMascot=name==='Today'&&center;
-    const b=btn('',event=>name===page&&isMascot?openShortcuts(event.currentTarget,todayModel().askContext):switchPage(name),'tab');
+    const b=btn('',event=>{
+     if(name!==page)return switchPage(name);
+     if(isMascot)return openShortcuts(event.currentTarget,todayModel().askContext);
+     window.scrollTo({top:0,behavior:reduce.matches||reducedMotion()?'instant':'smooth'});
+    },'tab');
     b.dataset.tab=name;b.setAttribute('aria-label',isMascot?'Today, ask Ember':name);
     if(isMascot){b.classList.add('loom-center-tab');b.setAttribute('aria-haspopup','dialog')}
     return add(b,isMascot?add(el('span',null,'loom-center-hit'),avatar(),budCanvas('loom-center-art')):tabIcon(name),el('span',name));
@@ -666,7 +797,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   tabs.style.setProperty('--tab-step',String((document.documentElement.dir==='rtl'?-1:1)*order().indexOf(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)));
   for(const b of tabs.querySelectorAll('.tab'))b.setAttribute('aria-current',b.dataset.tab===(subpages.includes(page)?'Tools':page==='GuideReader'?'Guides':page)?'page':'false');
-  floating.hidden=center||['Guides','GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page);tabs.hidden=['GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page);scheduleScroll();
+  floating.hidden=center||page==='Tools'&&!!personalTools||['Guides','GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page);tabs.hidden=['GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page);scheduleScroll();
  }
  const onLayoutChange=()=>{paintNav();};
  desktop.addEventListener('change',onLayoutChange);reduce.addEventListener('change',scheduleScroll);
@@ -685,24 +816,28 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   root.classList.toggle('partner-today-view',page==='Today');
   root.classList.toggle('partner-settings-view',page==='Settings'||page==='Tools'&&!personalTools);
   stopFloatBud();stopFloatBud=()=>{};
-  if(!['GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
-  if(personalTools&&page==='DailyBook'){const view=mountDailyBookPage('partner',{mode:bookMode,onBack:()=>bookRoute?.exit(),onConnect:()=>switchPage('Settings')});stopTools=view.stop;root.append(view.root);return;}
+  if(!(page==='Tools'&&personalTools)&&!['GuideReader','NightSounds','HomePets','DailyBook','Appearance'].includes(page)){root.append(floating);stopFloatBud=attachBud(floatStage,true);}
+  if(personalTools&&page==='DailyBook'){const view=mountDailyBookPage('partner',{mode:bookMode,onWishlist:openWishlist,onBack:()=>bookRoute?.exit(),onConnect:()=>switchPage('Settings')});stopTools=view.stop;root.append(view.root);return;}
   if(page==='Appearance'&&!preview){root.append(mountAppearanceStudio({node:el,add,button:btn,onBack:()=>switchPage('Settings')},'partner'));return;}
   if(personalTools&&page==='HomePets'){const view=personalTools.mountNest(()=>nestRoute?.exit(),nestInitial,devicePrefs.discreet);nestBack=view.back;stopTools=()=>{view.stop();nestBack=()=>false};root.append(view.root);return;}
   if(personalTools&&page==='NightSounds'){const view=personalTools.mountNight(goTools);stopTools=view.stop;root.append(view.root);return;}
   if(personalTools&&page==='Nutrition'){const view=personalTools.mountFood(()=>switchPage(foodReturn),foodTrends);stopTools=view.stop;root.append(view.root);return;}
-  if(personalTools&&page==='Store'){root.append(personalTools.mountStore(goTools,mascot,()=>openNest('pets')));return;}
+
   if(preview)root.append(add(el('aside',null,'partner-preview-banner'),
    add(el('div'),el('strong','Partner preview'),el('p','Sample data only. Nothing is shared.','muted')),
    btn('Exit preview',exitPreview)));
   if(page==='Journal'){
    const journal=el('div',null,'companion-journal');root.append(journal);
-   if(!preview&&!devicePrefs.discreet&&personalTools)journal.append(dailyBookCard('partner',openBook));
-   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status,onNewEntry:personalTools?.stamp});return;
+   canLeaveJournal=mountCompanionJournal({mount:journal,preview,el,add,btn,heading,status,onNewEntry:personalTools?.stamp});
+   if(!preview&&!devicePrefs.discreet&&personalTools){
+    const books=add(el('div',null,'journal-books'),dailyBookCard('partner',openBook),dailyBookCard('partner',openBook,true));
+    journal.firstElementChild.after(books);
+   }
+   return;
   }
   if(page==='Guides'){
    const searchView=mountGuideLibrary({main:root,getData:()=>({settings:{mode:'cycle'},goals:[],bookmarks}),today:stamp,
-    node:el,add,button:btn,field:(type,name,value,opts)=>Object.assign(el('input'),{type,name,value,...opts}),article:readGuide,viewState:guideState,
+    node:el,add,button:btn,field:(type,name,value,opts)=>Object.assign(el('input'),{type,name,value,...opts}),article:readGuide,viewState:guideState,readingStorage:preview||devicePrefs.discreet?null:readingStore,
     pathsFor:()=>[
      {id:'support',title:'Period support',text:'Explore cycle basics and ways to support your partner.',guides:['cycle-days','flow','comfort']},
      {id:'communication',title:'Connection and intimacy',text:'Ideas for starting a conversation without making assumptions.',guides:['questions','intimacy','fertility']}
@@ -725,27 +860,30 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     if(window.LoomAndroid?.openSource)a.onclick=event=>{event.preventDefault();window.LoomAndroid.openSource(href)};
     return a;
    };
-   const finish=guide(id)&&!preview?btn('Mark as finished',()=>{}):null;
+   const finish=guide(id)&&!preview&&!devicePrefs.discreet?btn('Mark as finished',()=>{}):null;
    const guideView=renderGuideReader({main:root,node:el,add,button:btn,sourceLink,guide:g,
     back:()=>switchPage('Guides'),bookmark,finish,diagram:guideDiagram,depth:guideDepth});
    guideView.heading.focus({preventScroll:true});
-   guideCleanup=attachGuideReading({id,header:guideView.header,paragraphs:guideView.paragraphs,finish,
+   if(!preview&&!devicePrefs.discreet)guideCleanup=attachGuideReading({id,header:guideView.header,paragraphs:guideView.paragraphs,finish,
     resume:getReadingHistory(readingStore).find(x=>x.id===id),storage:readingStore})||(()=>{});
    return;
   }
   if(page==='Insights'){
    const current=!devicePrefs.discreet&&(connectionState==='ready'||preview)&&snapshot?.day===stamp()?snapshot:null;
-   root.append(heading('SHARED WITH YOU','Partner insights','Your shared calendar and the latest context.'));
-   if(!preview&&!devicePrefs.discreet&&connectionState==='ready')root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,selection:calendarDay,onSelect:selectSharedDay}));
-   add(root,
-    panel('Cycle',el('p',current?.cycleDay?'Cycle day '+current.cycleDay:'No cycle day shared today.'),
-     current?.stage==='period-recorded'&&el('p','Your partner logged a period for today.','muted')),
-    devicePrefs.discreet?panel('Your energy',btn('Log my energy',openEnergy,'primary')):energyCard(readOwnEnergy(),current?.energy,btn('Log my energy',openEnergy,'primary')),
-    panel('Update status',el('p',current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':'Waiting for a new shared update. Older details are not shown as today’s.','muted')),
-    panel('What stays private',el('p','Past moods, custom mood text, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')),
-    !devicePrefs.discreet&&renderDailyInsight(partnerDailyInsight(current,current?sharedRows:null,stamp()),el,add));
+   const visible=!devicePrefs.discreet&&(preview||connectionState==='ready');
+   const update=devicePrefs.discreet?'Shared details are hidden in discreet mode.':linkEnded?'Your link has ended. You can reconnect in Settings.':
+    current?'Shared for '+new Intl.DateTimeFormat(undefined,{dateStyle:'long'}).format(new Date(current.day+'T12:00:00'))+'.':
+    connectionState==='offline'?'You’re offline. Reconnect to see shared updates.':'Waiting for today’s shared update.';
+   const title=heading(visible?'SHARED WITH YOU':'WITH EMBER','Partner insights',update);
+   if(!preview&&!devicePrefs.discreet)title.append(linkEnded?btn('Open Settings',()=>switchPage('Settings')):btn('Refresh shared updates',()=>sharedSync?.wake()));
+   root.append(title);
+   if(visible)root.append(sharedCalendarView({node:el,add,button:btn,rows:sharedRows,dates:sharedPlans,selection:calendarDay,onSelect:selectSharedDay}));
+   const daily=current&&renderDailyInsight(partnerDailyInsight(current,sharedRows,stamp()),el,add);
+   if(daily&&current.cycleDay)daily.querySelector('.eyebrow').textContent='Today · Cycle day '+current.cycleDay;
+   const energyAction=!linkEnded&&btn(readOwnEnergy()?'Edit my energy':'Log my energy',openEnergy,'primary');
+   add(root,daily,visible?energyCard(readOwnEnergy(),current?.energy,energyAction):panel('Your energy',el('p',readOwnEnergy()||ownEnergyHint()),energyAction));
    if(personalTools&&!devicePrefs.discreet)add(root,personalTools.waterCard(true));
-   if(!preview&&!linkEnded)root.append(btn('Refresh shared updates',()=>sharedSync?.wake()));
+   if(visible)root.append(add(el('details',null,'ember-insight-privacy'),el('summary','What stays private'),el('p','Past moods, custom mood text, journal entries and other private logs are never shown here. Shared records do not predict how someone feels.','muted')));
    return;
   }
   if(page==='Memories'&&memoryRuntime){
@@ -758,10 +896,14 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    stopCalendar=calendar.stop;backCalendar=calendar.handleBack;root.append(calendar.root);return;
   }
   if(page==='Tools'&&personalTools){
-   const cards=mountTools({node:el,add,button:btn,partner:true,openMeditation:personalTools.openMeditation,
-    openNight,openGames:personalTools.openGames,openWater:!devicePrefs.discreet&&personalTools.water,openPetals:()=>personalTools.openStreak(()=>openNest('pets')),openHome:()=>openNest(),
-    openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openStore:()=>switchPage('Store'),
+   const cards=mountTools({node:el,add,button:btn,partner:true,privateMode:!!(preview||devicePrefs.discreet),openMeditation:personalTools.openMeditation,
+    openNight,openGames:()=>personalTools.openGames(devicePrefs,reconcileLogReminders),openNutrition:!devicePrefs.discreet?()=>openNutrition():null,openWater:!devicePrefs.discreet&&personalTools.water,openPetals:()=>personalTools.openStreak(()=>openNest('pets')),openHome:()=>openNest(),
+    openDates:()=>switchPage('PartnerDates'),openMemories:()=>switchPage('Memories'),openWishlist:!preview&&!devicePrefs.discreet?openWishlist:null,openBook:!preview&&!devicePrefs.discreet?openBook:null,
     openSettings:()=>switchPage('Settings')});
+   const ask=btn('',event=>openShortcuts(event.currentTarget),'tools-ask');
+   ask.setAttribute('aria-label','Ask Ember');ask.setAttribute('aria-haspopup','dialog');
+   add(ask,Object.assign(el('img'),{src:mascot,alt:'',width:35,height:35}),el('span','Ask Ember'));
+   cards.root.querySelector('.loom-tool-settings')?.before(ask);
    stopTools=cards.stop;root.append(cards.root);return;
   }
   if(page==='Settings'||page==='Tools'){
@@ -792,8 +934,12 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     const backup=makeConnectionBackup?.();
     // Keep the existing lazy backup form and give its disclosure the shared Settings treatment.
     if(backup)backup.classList.add('settings-details','settings-backup');
-    appendGroup(privacy,'Partner connection',null,backup,details('Connection options',btn('Disconnect and return to my Loom',()=>{
-     if(!confirm("Disconnect this device from your partner's updates? Your own companion journal will stay on the device."))return;
+    const reconnect=reconnectForm(p,linkEnded);
+    appendGroup(privacy,'Partner connection',archiveNotice,linkEnded?reconnect:details('Reconnect after expiry',reconnect),
+     previousPlans(()=>stillLinked()?p:null,linkEnded),backup,details('Connection options',btn('Disconnect and return to my Loom',()=>{
+     if(!stillLinked()){location.reload();return}
+     if(!confirm("Disconnect this device and clear saved copies of shared dates and wishes? Your companion journal will stay on this device."))return;
+     clearHistory('partner');
      memoryRuntime?.sync.clearWidget();clearLogReminderSettings('partner');syncLogReminders('partner',{paused:true});discardQueuedMood('partner');remove(readerKey);location.reload();
     },'danger')));
     const screenshots=makeScreenshotControls?.();
@@ -822,7 +968,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   }
   const quiz=linkedDailyQuiz('partner',null,p)||createCouplesQuiz({role:'partner',scope:p?.slot,sample:preview});
   pairMoodPanel=mountRoleMoodCard({role:'partner',settings:devicePrefs,readOwn:readOwnMood,onLog:()=>openMood(),preview,getPair:()=>linkEnded||devicePrefs.discreet?null:moodPair('partner')});
-  todayPanel=mountPartnerToday({node:el,add,button:btn,quiz,moodCard:pairMoodPanel.root,actions:{
+  const portrait=add(el('span',null,'partner-bud-stage ember-today-avatar'),avatar(),budCanvas());
+  portrait.setAttribute('aria-hidden','true');
+  todayPanel=mountPartnerToday({node:el,add,button:btn,quiz,moodCard:pairMoodPanel.root,portrait,attachBud,actions:{
+   ask:openShortcuts,
    energy:openEnergy,mood:openMood,journal:()=>switchPage('Journal'),calendar:date=>{calendarDay=date||stamp();switchPage('Insights');},
    sync:()=>linkEnded?switchPage('Settings'):sharedSync?.wake(),
    home:personalTools?()=>openNest():null,
@@ -839,12 +988,17 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(personalTools){
    const player=mountNightNowPlaying({node:el,add,button:btn,open:openNight});
    todayPanel.root.append(player.root);
-   if(!devicePrefs.discreet){todayPanel.root.querySelector('.ember-home-calendar').after(dailyBookCard('partner',openBook,true));todayPanel.root.append(personalTools.waterCard(false));}
+   if(!devicePrefs.discreet){todayPanel.root.querySelector('.ember-today-hero').after(dailyBookCard('partner',openBook,true));todayPanel.root.append(personalTools.waterCard(false));}
    stopTools=player.dispose;
   }
  }
- const todayModel=()=>buildPartnerToday({day:stamp(),status:connectionState,snapshot,rows:sharedRows,dates:sharedPlans,
-  ownEnergy:readOwnEnergy(),ownEnergyHint:ownEnergyHint(),discreet:devicePrefs.discreet,nextDate:latestPlan,memory:latestMemory});
+ const todayModel=()=>{
+  const day=stamp(),data=buildPartnerToday({day,status:connectionState,snapshot,rows:sharedRows,dates:sharedPlans,
+   ownEnergy:readOwnEnergy(),ownEnergyHint:ownEnergyHint(),discreet:devicePrefs.discreet,nextDate:latestPlan,memory:latestMemory});
+  if(preview&&!devicePrefs.discreet)data.calendar=sharedCalendarWeek({day,rows:sharedRows,visible:true});
+  if(privateEnergy()&&data.myEnergy)return {...data,myEnergy:data.myEnergy+' · Private'};
+  return data;
+ };
  function reconcileSharedView(){
   if(!['Today','Insights'].includes(page))return;
   if(page==='Today'&&todayPanel){
@@ -883,7 +1037,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
     const ok=own.status==='fulfilled';
     if(ownEnergyRead?.day!==readDay||ownEnergyRead?.ok!==ok)sharedDirty=true;
     ownEnergyRead={day:readDay,ok};
-    if(ok&&own.value!==readOwnEnergy()){cacheOwnEnergy(readDay,own.value);sharedDirty=true;}
+    if(ok&&!(privateEnergy()&&!own.value)&&(own.value!==readOwnEnergy()||privateEnergy())){cacheOwnEnergy(readDay,own.value);sharedDirty=true;}
    }
    const failed=[markers,plans].find(item=>item.status==='rejected'&&item.reason?.code!=='not-ready');
    applyShared(next,markers.status==='fulfilled'?markers.value:sharedRows,
@@ -898,7 +1052,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
    if(!linkEnded)throw error;
   }finally{if(current===generation)busy=false}
  }
- const back=()=>{if(personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='DailyBook'){bookRoute?.exit();return true}if(page==='HomePets'){if(!nestBack())nestRoute?.exit();return true}if(page==='Appearance'){switchPage('Settings');return true}if(page==='NightSounds'||page==='Store'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
+ const back=()=>{if(wishlistBack()||personalTools?.sheetBack()||closeOpenCouplesQuiz())return true;if(moodDialog.open){moodDialog.close();return true}if(energyDialog.open){energyDialog.dispatchEvent(new Event('cancel',{cancelable:true}))&&energyDialog.close();return true}if(shortcut.open){shortcut.close();return true}if(page==='DailyBook'){bookRoute?.exit();return true}if(page==='HomePets'){if(!nestBack())nestRoute?.exit();return true}if(page==='Appearance'){switchPage('Settings');return true}if(page==='NightSounds'||page==='Settings'){goTools();return true}if(page==='Nutrition'){switchPage(foodReturn);return true}if(page==='GuideReader'){switchPage('Guides');return true}if(page==='Memories'){if(!memoryView?.handleBack())switchPage('Tools');return true}if(page==='PartnerDates'){if(!backCalendar())switchPage('Tools');return true}if(page==='Today'){if(preview){exitPreview();return true}return false}switchPage('Today');return true};
  window.loomBack=back;
  const openMemories=(destination='camera')=>{
   if(!memoryRuntime)return false;
@@ -945,7 +1099,7 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   disposed=true;clearTimeout(moodRollover);stopFloatBud();stopTools();personalTools?.closeSheet();guideCleanup();stopCalendar();stopNavBud();generation++;sharedSync?.stop();window.removeEventListener('offline',onOffline);window.removeEventListener('storage',onConnectionStorage);document.removeEventListener('close',reconcileSharedView,true);
   device.removeEventListener('change',theme);desktop.removeEventListener('change',onLayoutChange);reduce.removeEventListener('change',scheduleScroll);
   window.removeEventListener('scroll',scheduleScroll);if(scrollFrame)cancelAnimationFrame(scrollFrame);
-  clearEmberContext();shortcut.remove();energyDialog.remove();moodDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
+  clearEmberContext();shortcut.remove();energyDialog.remove();releaseMoodArt();moodDialog.remove();delete tabs.dataset.frame;delete tabs.dataset.layout;tabs.style.removeProperty('--loom-center-scroll');
   memoryView?.stop();stopTodayMemory?.();todayPanel?.destroy();pairMoodPanel?.stop();memoryRuntime?.dispose();
   if(window.loomBack===back)window.loomBack=previousBack;
   nestRoute?.stop();bookRoute?.stop();

@@ -9,7 +9,7 @@
 .partner-guides details{margin-block:10px}
 .partner-guides summary{cursor:pointer;font-weight:650;min-height:34px}
 .partner-guides details p{margin-top:8px}
-:root[data-loom-partner] #tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+:root[data-loom-partner] #tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
 .partner-preview-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center;padding:10px 13px;border:1px solid var(--rule);border-radius:15px;background:var(--lav);font-size:.83rem}
 .partner-preview-toggle::after{content:'Off';margin-inline-start:8px;font:650 .73rem/1.2 Plex,monospace;color:var(--quiet)}
 .partner-preview-toggle[aria-checked=true]::after{content:'On'}
@@ -56,9 +56,6 @@
 @media(max-width:899px){
  .loom-partner-view .partner-hero .partner-portrait{display:none}
  .loom-partner-view .partner-hero{padding-block-start:23px}
-}
-@media(max-width:899px){
- :root[data-loom-partner] #tabs[data-layout]{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 
 .partner-energy-strip,.partner-action-shelf,.partner-guide-library{border:1px solid var(--rule);border-radius:22px;background:var(--white);padding:16px;margin-block:12px}
@@ -210,3 +207,47 @@ dialog.partner-ember-chat::backdrop,dialog.partner-energy-editor::backdrop{backg
 .ember-week-day .calendar-date-badge{width:33px;height:33px}
 .ember-week-legend{margin:0;font-size:.72rem;padding:0}
 @media(max-width:350px){.ember-home-calendar{padding:2px 0 4px}.ember-week-grid{gap:1px}.ember-week-day .calendar-date-badge{width:29px;height:29px}}
+
+.ember-today{gap:16px;grid-template-columns:minmax(0,1fr)}
+.ember-today-hero{padding:14px 17px;grid-template-columns:minmax(0,1fr) clamp(66px,20vw,100px)}
+.ember-today-copy{font:400 clamp(1.03rem,4.3vw,1.28rem)/1.27 Georgia,serif;text-wrap:pretty}
+.ember-today-ask{min-height:44px;padding:6px 14px;font-size:.84rem}
+.ember-today-context{letter-spacing:.08em}
+.ember-today [hidden],.companion-journal-workspace [hidden]{display:none!important}
+.ember-small-card h2{overflow-wrap:anywhere}
+.ember-energy-person{flex-wrap:wrap;align-content:center;row-gap:3px}
+.ember-today .ember-week-open{min-width:0;flex:0 1 auto}
+.ember-today-extras .quiet,.ember-today-shortcuts button{padding-inline:12px}
+.ember-today-shortcuts:has(>button:only-child:not([hidden]))>button{width:100%}
+.ember-today-shortcuts:not(:has(button:not([hidden]))){display:none}
+#main[data-page=PartnerInsights] .title{display:grid;gap:6px;margin-block:12px}
+#main[data-page=PartnerInsights] .title .quiet{justify-self:start;padding:6px 10px;min-height:44px;font-size:.8rem}
+.ember-month-head,.ember-month-recap,.companion-results{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ember-month-head h2{font-size:clamp(1.18rem,5vw,1.6rem)}
+.partner-shared-calendar{grid-template-columns:minmax(0,1fr);padding:14px}
+.partner-shared-calendar :is(.ember-month-head,.ember-month-recap) button,.companion-results button{padding:6px 10px;width:auto;min-height:44px;font-size:.78rem}
+.partner-shared-calendar .muted,.companion-results .muted,.companion-note-length{font-size:.82rem;line-height:1.4}
+.partner-shared-calendar .calendar-detail{background:color-mix(in srgb,var(--rose) 64%,var(--white));border-color:var(--rule)}
+.ember-insight-privacy{padding:8px 4px;border-top:1px solid var(--rule)}
+.ember-insight-privacy summary{cursor:pointer;line-height:1.4;padding-block:12px;font-weight:600}
+.companion-journal-search{display:grid;gap:10px;margin-block-start:8px}
+.companion-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(138px,37%);gap:8px}
+.companion-filters input{width:100%;min-width:0;min-height:46px;background:var(--journal-paper);border:1px solid var(--journal-edge);color:var(--ink);border-radius:13px;font-size:1rem;padding:8px 10px}
+.companion-filters input[type=date]{font-size:.88rem}
+.companion-note-length{display:block;text-align:end;font-variant-numeric:tabular-nums}
+.companion-journal .journal-feed{grid-template-columns:minmax(0,1fr);gap:12px}
+.companion-journal .journal-entry{margin:0}
+.companion-journal .journal-date-heading{margin:6px 0 0;font:400 1.23rem/1.2 Georgia,serif}
+.companion-journal .companion-journal-status:empty{display:none}
+.companion-journal .toolbar{flex-wrap:wrap}
+@media(max-width:379px){
+ .companion-filters{grid-template-columns:minmax(0,1fr)}
+ .ember-today-hero{padding:12px}
+ .ember-week-open{max-width:38%}
+ .ember-day-kicker{font-size:.66rem}
+}
+
+.ember-today :is(button,summary),.settings-details summary{scroll-margin-block:80px 150px}
+.partner-energy-editor .partner-bud-stage.mood-flower{display:block;width:clamp(49px,16vw,67px)}
+.partner-energy-editor .loom-mood-quick button{background:var(--paper)}
+.partner-energy-editor .loom-mood-quick button[aria-pressed=true]{border:2px solid var(--accent);background:var(--rose);color:var(--ink)}
