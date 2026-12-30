@@ -26,7 +26,7 @@ const dec=value=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/'))
 const context=slot=>encoder.encode('loom-partner-dates-v1:'+slot);
 const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export const partnerDatesCipherCap=60000;
-async function material(pair,label){
+export async function material(pair,label){
  const root=await crypto.subtle.importKey('raw',dec(pair.key),'HKDF',false,['deriveBits']);
  return crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:context(pair.slot),info:encoder.encode(label)},root,256);
 }

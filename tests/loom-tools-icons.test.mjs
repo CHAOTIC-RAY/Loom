@@ -15,8 +15,8 @@ test('each visible Tools card has a distinct matching icon and keeps its action'
   const node=(tag,text,cls)=>Object.assign(new Element(tag),{className:cls,textContent:text});
   const add=(el,...children)=>{el.append(...children);return el};
   const button=(text,fn,cls)=>Object.assign(node('button',text,cls),{activate:()=>fn({currentTarget:{focus(){}}})});
-  const actions={settings:'Settings',book:'Book',wishlist:'Wishlist',dates:'Dates',memories:'Memories',night:'Night',play:'Games',meditate:'Meditation',water:'Water',nutrition:'Nutrition',home:'Home',petals:'Petals'};
-  Object.assign(signatures,{book:'M6 3.6',wishlist:'M6.5 5.5',nutrition:'M9 14.9'});
+  const actions={settings:'Settings',book:'Book',shopping:'Shopping',wishlist:'Wishlist',dates:'Dates',memories:'Memories',night:'Night',play:'Games',meditate:'Meditation',water:'Water',nutrition:'Nutrition',home:'Home',petals:'Petals'};
+  Object.assign(signatures,{book:'M6 3.6',shopping:'M3 10',wishlist:'M6.5 5.5',nutrition:'M9 14.9'});
   const keys=Object.values(actions);
   let previous;const record=[];
   const actionProps=Object.fromEntries(keys.map(key=>['open'+key,()=>record.push(key)]));

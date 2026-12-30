@@ -105,7 +105,8 @@ export async function readHistory(pair,storage=globalThis.localStorage,includeCu
  const archive=await unpack('archive');
  if(includeCurrent){
   const dates=await unpack('dates'),wishes=await unpack('wishes');
-  if(dates.length||wishes.length)archive.unshift({dates,wishes});
+  const shopping=await unpack('shopping');
+  if(dates.length||wishes.length||shopping.length)archive.unshift({dates,wishes,...(shopping.length?{shopping}:{})});
  }
  return archive;
 }

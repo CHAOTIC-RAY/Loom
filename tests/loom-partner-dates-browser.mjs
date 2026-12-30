@@ -200,7 +200,7 @@ try{
   await evalJs('localStorage.removeItem("loom-partner-reader-v1")');
   await send('Page.navigate',{url});await loaded('Today');
   await tap('[data-tab=Tools]');
-  await tap('#tools-ask-loom');await loaded('Ask');
+  assert.equal(await evalJs('!!document.querySelector("#tools-ask-loom")'),false);await tap('[data-tab=Guides]');await tap('#guides-ask-loom');await loaded('Ask');
   await evalJs('const field=document.querySelector("#loom-guide-chat-input");field.value="Log date night: Picnic today";field.form.requestSubmit()');
   await loaded('PartnerDates');
   await until(()=>evalJs('document.querySelector("[name=title]")?.value==="Picnic"'),'Ask Loom did not draft a log');

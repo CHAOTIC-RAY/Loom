@@ -32,7 +32,7 @@ export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
   for(const [id,group] of Object.entries(groups)){
    let count=0;
    for(const article of group.children){
-    const words=Array.from(article.querySelectorAll('h3,summary,button,label,select,.settings-note'),el=>el.textContent).join(' ').toLowerCase();
+    const words=(article.querySelector('.scenery-settings')?'skins wallpapers backgrounds colors appearance studio ':'')+Array.from(article.querySelectorAll('h3,summary,button,label,select,.settings-note'),el=>el.textContent).join(' ').toLowerCase();
     article.hidden=!!value&&!words.includes(value);
     if(!article.hidden)count++;
    }
@@ -48,7 +48,7 @@ export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
   const list=node('div',null,'settings-grid');
   const section=add(node('section',null,'settings-group'),add(node('div',null,'settings-group-heading'),floralIcon(glyph),heading),list);
   section.setAttribute('aria-labelledby',heading.id);
-  const jump=node('a',name);jump.href='#'+heading.id;
+  const jump=add(node("a"),floralIcon(glyph),node("span",name));jump.href='#'+heading.id;
   jump.addEventListener('click',event=>{
    event.preventDefault();
    heading.focus({preventScroll:true});
@@ -57,7 +57,7 @@ export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
   jumps.append(jump);stack.append(section);groups[id]=list;
  }
  const {details,appendGroup}=settingsCards({node,add});
- function appearance({theme,onTheme,toggle}){
+ function appearance({studio,theme,onTheme,toggle}){
   const select=Object.assign(node('select'),{name:'theme'});
   for(const [key,name] of [['system','Use device setting'],['light','Light'],['dark','Dark']]){
    select.append(Object.assign(node('option',name),{value:key}));
@@ -65,11 +65,10 @@ export function mountLoomSettings({node,add,button,onBack,eyebrow='YOUR LOOM'}){
   select.value=theme||'system';
   select.onchange=()=>onTheme(select.value);
   const field=add(node('label',null,'field'),node('span','Theme'),select);
-  return appendGroup(groups.preferences,'Appearance',null,field,
+  return appendGroup(groups.preferences,'Appearance',null,studio,field,
    toggle('Reduce motion','reduced','Motion setting saved'),
    details('Layout options',toggle('Right-to-left layout preview','rtl','Layout saved')));
  }
- return {root:add(root,backArrow(button,onBack,'Back to Tools','loom-tools-back'),
-  add(node('header',null,'title'),node('p',eyebrow,'eyebrow'),node('h1','Settings')),search,jumps,empty,stack),
+ return {root:add(root,add(node('header',null,'title'),backArrow(button,onBack,'Back to Tools','loom-tools-back'),add(node('div'),node('p',eyebrow,'eyebrow'),node('h1','Settings'))),search,jumps,empty,stack),
   groups,details,appendGroup,appearance};
 }

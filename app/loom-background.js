@@ -101,6 +101,7 @@ function resolveAccent(prefs,apply){
 function applyGlass(root,prefs){
  const g=sceneGlassProfile(prefs),id=root.id==='app'?'loom-app-refraction':'loom-preview-refraction';
  root.dataset.sceneryFinish=prefs.finish;
+ root.dataset.originalGlass=String(prefs.mode==='default'&&['auto','soft'].includes(prefs.finish));
  root.style.setProperty?.('--glass-light',g.light+'%');
  root.style.setProperty?.('--glass-dark',g.dark+'%');
  root.style.setProperty?.('--glass-blur',g.blur+'px');
@@ -130,6 +131,40 @@ function appScroll(app){
  for(const el of [main,app])if(el&&el.scrollHeight>el.clientHeight+1&&/auto|scroll/.test(getComputedStyle(el).overflowY))return {el,offset:el.scrollTop,extent:el.scrollHeight-el.clientHeight};
  return {el:doc,offset:window.scrollY||doc.scrollTop||0,extent:Math.max(0,doc.scrollHeight-window.innerHeight)};
 }
+// Native refraction uses only the visible dock rectangle. Never pass pixels or page text.
+export function glassBounds(rect,width,height){
+ if(!rect||rect.width<=rect.height*2||rect.height<=0||rect.top<=height/2||rect.bottom>height+1||rect.left<0||rect.right>width+1)return [0,0,0,0];
+ return [rect.left/width,rect.top/height,rect.width/width,rect.height/height];
+}
+function watchGlassDock(app){
+ const bridge=window.LoomAndroid,tabs=document.getElementById('tabs');
+ if(!tabs||!bridge?.glassDock||!window.ResizeObserver)return;
+ const opaque=matchMedia('(prefers-reduced-transparency: reduce)');
+ let scheduled=0,previous='';
+ function update(){
+  scheduled=0;
+  const sheet=document.querySelector('dialog[open]');
+  const dock=sheet?sheet.querySelector('.quiet-sheet-bottom:not([hidden])'):
+   document.querySelector('.quiet-actions,.loom-nest-nav,.scenery-apply')||tabs;
+  const rect=dock?.getBoundingClientRect();
+
+  const show=['auto','soft'].includes(app.dataset.sceneryFinish)&&!opaque.matches&&!reduced()&&!document.hidden&&
+   dock&&getComputedStyle(dock).visibility==='visible';
+  const values=glassBounds(show?rect:null,innerWidth,innerHeight);
+  const next=values.join(',');
+  if(previous!==next){previous=next;bridge.glassDock(...values)}
+ }
+ function queue(){if(!scheduled)scheduled=requestAnimationFrame(update)}
+ new ResizeObserver(queue).observe(tabs);
+ const observer=new MutationObserver(queue);
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-scenery-finish','data-original-glass','data-layout','hidden']});
+ observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced']});
+ window.addEventListener('resize',queue);
+ document.addEventListener('visibilitychange',queue);
+ opaque.addEventListener?.('change',queue);
+ matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',queue);
+ queue();
+}
 export function startBackground(role){
  const app=document.getElementById('app');if(!app)return;
  const root=document.createElement('div');root.className='loom-scenery';root.setAttribute('aria-hidden','true');app.prepend(root);
@@ -144,12 +179,13 @@ export function startBackground(role){
   app.classList.toggle('custom-scenery',active);root.hidden=!active;root.replaceChildren();
   draw=active?surface(root,prefs):null;
   const current=prefs;
-  app.classList.toggle('appearance-glass',active||prefs.opacity!==null||prefs.distortion>0||prefs.finish!=='auto');
+  app.classList.add('appearance-glass');
   resolveAccent(prefs,accent=>{if(prefs!==current)return;app.dataset.sceneryAccent=accent;document.documentElement.dataset.sceneryAccent=accent;const canvas=root.querySelector('canvas');if(canvas)canvas.style.opacity=String(visibleSceneStrength(prefs,document.documentElement.dataset.theme,accent)/100)});
   applyGlass(app,prefs);
   update();
  };
  refresh();
+ watchGlassDock(app);
  window.addEventListener('scroll',update,{passive:true});
  window.addEventListener('resize',update,{passive:true});
  document.addEventListener('scroll',event=>{if(appScroll(app).el===event.target)update()},{capture:true,passive:true});
@@ -158,11 +194,29 @@ export function startBackground(role){
  if(typeof MutationObserver==='function')new MutationObserver(records=>{if(records.some(r=>r.attributeName==='data-theme'))refresh();else update()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced','data-theme']});
 }
 export function clearBackground(role){try{localStorage.removeItem(key(role));localStorage.removeItem(presetKey(role))}finally{refresh()}}
+const skins=[
+ ['Rose mist','rose-hour','rose','soft',58,38],
+ ['Moonlight','moonlit','lilac','auto',54,28],
+ ['In bloom','paper-garden','sage','solid',70,0],
+ ['Sea glass','stillwater','ocean','soft',63,45],
+ ['Velvet','velvet-bloom','rose','auto',51,20],
+ ['Pixel picnic','pixel-meadow','amber','outline',67,0]
+].map(([name,mode,accent,finish,strength,distortion])=>({name,prefs:normalizeBackground({mode,accent,finish,strength,distortion,motion:'gentle'})}));
+skins.unshift({name:'Loom original',prefs:DEFAULT_BACKGROUND});
+const matchesSkin=(look,skin)=>Object.keys(skin.prefs).every(k=>look[k]===skin.prefs[k]);
+const lookName=look=>skins.find(skin=>matchesSkin(look,skin))?.name||SCENE_BY_ID[look.mode].name;
+function skinArt(node,prefs){
+ const canvas=Object.assign(node('canvas',null,'skin-art'),{width:420,height:204});
+ canvas.setAttribute('aria-hidden','true');
+ const ctx=canvas.getContext?.('2d');
+ if(ctx)paintScene(ctx,canvas.width,canvas.height,prefs,1);
+ return canvas;
+}
 export function backgroundControls({node,add,button,onOpen},role){
  const savedLook=readBackground(role),scene=SCENE_BY_ID[savedLook.mode];
  const swatch=node('span',null,'scenery-launcher-swatch');swatch.style.background='linear-gradient(135deg,'+scene.colors.join(',')+')';swatch.setAttribute('aria-hidden','true');
- const open=button('Open studio',onOpen);open.classList.add('scenery-open');open.setAttribute('aria-label','Open appearance studio');
- return add(node('div',null,'scenery-settings'),add(node('div',null,'scenery-launcher'),swatch,add(node('div',null,'scenery-launcher-copy'),node('span','Current appearance','scenery-help'),node('strong',scene.name,'scenery-launcher-name')),open));
+ const open=button('Themes & skins',onOpen);open.classList.add('scenery-open');open.setAttribute('aria-label','Open appearance studio');
+ return add(node('div',null,'scenery-settings'),add(node('div',null,'scenery-launcher'),swatch,skinArt(node,['default','photo'].includes(scene.id)?normalizeBackground({mode:'paper-garden'}):savedLook),add(node('div',null,'scenery-launcher-copy'),node('span','CURRENT LOOK','scenery-help'),node('strong',lookName(savedLook),'scenery-launcher-name')),open));
 }
 export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  let draft=readBackground(role);let selectedCategory='All',browseAll=false;
@@ -183,9 +237,9 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  const glassMode=select({auto:'Automatic · match background',manual:'Custom transparency'},draft.opacity===null?'auto':'manual');
  const frame=node('div',null,'scenery-preview-frame'),preview=node('div',null,'scenery-preview'),scroll=node('div',null,'scenery-preview-scroll');
  preview.setAttribute('aria-hidden','true');scroll.tabIndex=0;scroll.setAttribute('aria-label','Scroll this preview to animate scenery');
- const previewTitle=node('h3','Hello, you.');const previewHeader=node('p','YOUR LOOM','eyebrow');
+ const previewTitle=node('h3','Today');const previewHeader=node('p','YOUR LOOM','eyebrow');
  const sample=(title,copy)=>add(node('div',null,'scenery-sample-card'),node('p',title,'eyebrow'),node('p',copy));
- scroll.append(add(node('div',null,'scenery-preview-heading'),previewHeader,previewTitle),sample('YOUR WEEK','Mon · Tue · Wed · Thu · Fri'),sample('YOUR GARDEN','Scroll to see your scene grow.'),sample('QUIET MOMENT','A little softness goes a long way.'),sample('YOUR NOTEBOOK','Take a moment for yourself.'),sample('FULL SCENE','Scroll upward to reverse the motion.'));
+ scroll.append(add(node('div',null,'scenery-preview-heading'),previewHeader,previewTitle),sample('DAILY CHECK-IN','How are you feeling today?'),sample('YOUR GARDEN','Take a minute to breathe.'),sample('QUIET MOMENT','A little softness goes a long way.'),sample('YOUR NOTEBOOK','Take a moment for yourself.'),sample('FULL SCENE','Scroll upward to reverse the motion.'));
  frame.append(preview,scroll);
  const previewHint=node('p','Swipe inside to preview motion','scenery-preview-hint');
  const currentScene=node('strong',SCENE_BY_ID[draft.mode].name,'scenery-current-name');
@@ -244,13 +298,24 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  function centerSelection(){if(browseAll)return;requestAnimationFrame(()=>{const tile=gallery.querySelector?.('[aria-pressed=true]');if(tile&&gallery.clientWidth){const left=gallery.scrollLeft+tile.getBoundingClientRect().left-gallery.getBoundingClientRect().left-(gallery.clientWidth-tile.clientWidth)/2;gallery.scrollTo?.({left:Math.max(0,left),behavior:reduced()?'auto':'smooth'})}})}
  const editor=node('section',null,'scenery-editor');editor.setAttribute('aria-label','Appearance studio');
  const done=button('Back',()=>{draft=readBackground(role);changed();onBack()});done.classList.add('scenery-close');done.setAttribute('aria-label','Back to settings');
- const heading=add(node('header',null,'scenery-editor-head'),add(node('div'),node('p','MAKE IT YOURS','eyebrow'),node('h1','Appearance studio')),done);
+ const heading=add(node('header',null,'scenery-editor-head'),add(node('div'),node('p','MAKE IT YOURS','eyebrow'),node('h1','Themes & skins')),done);
  const tabBar=node('div',null,'scenery-tab-bar');tabBar.setAttribute('aria-label','Studio sections');
- const sections=[['Backgrounds',library],['Fine-tune',advanced],['Saved looks',presets]];
+ const outfits=node('section',null,'skin-library');
+ outfits.setAttribute('aria-label','Ready-made skins');
+ const skinButtons=skins.map(({name,prefs})=>{
+  const choice=node('button',null,'skin-option');choice.type='button';
+  const scene=SCENE_BY_ID[prefs.mode];
+  const label=['auto','soft'].includes(prefs.finish)?'Glass':prefs.finish==='solid'?'Solid':'Outline';
+  choice.append(skinArt(node,prefs.mode==='default'?normalizeBackground({mode:'paper-garden'}):prefs),node('strong',name),node('small',label));
+  choice.style.background='linear-gradient(120deg,'+scene.colors.join(',')+')';
+  choice.onclick=()=>{draft={...prefs,photo:draft.photo};changed(name+' ready to preview.');scroll.scrollTop=0;body.scrollTo?.({top:0,behavior:reduced()?'auto':'smooth'})};
+  outfits.append(choice);return choice;
+ });
+ const sections=[['Skins',outfits],['Scenes',library],['Adjust',advanced],['Saved',presets]];
  const tabs=sections.map(([name,section])=>{const b=node('button',name,'scenery-tab');b.type='button';b.onclick=()=>setStudioTab(name);tabBar.append(b);return b});
- function setStudioTab(name){sections.forEach(([key,section],i)=>{section.hidden=key!==name;tabs[i].setAttribute('aria-pressed',String(key===name))});if(name==='Backgrounds')centerSelection()}
- const body=add(node('div',null,'scenery-editor-body'),add(node('section',null,'scenery-section scenery-feature'),previewHeading,frame,previewHint),tabBar,library,advanced,presets);
- setStudioTab('Backgrounds');
+ function setStudioTab(name){sections.forEach(([key,section],i)=>{section.hidden=key!==name;tabs[i].setAttribute('aria-pressed',String(key===name))});if(name==='Scenes')centerSelection()}
+ const body=add(node('div',null,'scenery-editor-body'),add(node('section',null,'scenery-section scenery-feature'),previewHeading,frame,previewHint),tabBar,outfits,library,advanced,presets);
+ setStudioTab('Skins');
  const peek=button('View preview',()=>{body.scrollTo?.({top:0,behavior:reduced()?'auto':'smooth'});queuePreview()});peek.classList.add('scenery-jump-preview');
  editor.append(heading,body,add(node('footer',null,'scenery-editor-footer'),add(node('div',null,'scenery-footer-status'),message,peek),actions));
  updateBrowse();
@@ -272,7 +337,9 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
   }
  }
  function changed(status='Preview ready. Apply to save.'){
-  draft=normalizeBackground(draft);filter.value=draft.filter;accent.value=draft.accent;finish.value=draft.finish;motion.value=draft.motion;strength.value=draft.strength;density.value=draft.density;sensitivity.value=draft.sensitivity;glassMode.value=draft.opacity===null?'auto':'manual';distortion.value=draft.distortion;
+  draft=normalizeBackground(draft);
+  skinButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(matchesSkin(draft,skins[i]))));
+  filter.value=draft.filter;accent.value=draft.accent;finish.value=draft.finish;motion.value=draft.motion;strength.value=draft.strength;density.value=draft.density;sensitivity.value=draft.sensitivity;glassMode.value=draft.opacity===null?'auto':'manual';distortion.value=draft.distortion;
   photo.hidden=draft.mode!=='photo';remove.hidden=!draft.photo;const active=draft.mode!=='default';
   intensity.hidden=motionField.hidden=!active;dLevel.hidden=sLevel.hidden=!active||draft.mode==='photo'||['dawn','lagoon'].includes(draft.mode);
   apply.disabled=draft.mode==='photo'&&!draft.photo;
@@ -280,7 +347,7 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
   previewDraw=surface(preview,drawPrefs);
   const current=draft;
   resolveAccent(draft,resolved=>{if(draft!==current)return;previewPalette(frame,resolved);previewPalette(accentSwatch,resolved);const cap=visibleSceneStrength(draft,document.documentElement.dataset.theme,resolved);const canvas=preview.querySelector?.('canvas');if(canvas)canvas.style.opacity=String(cap/100);intensityValue.output.textContent=draft.strength+'%'+(cap<draft.strength?' · clarity '+cap+'%':'');accentName.textContent=draft.accent==='preset'?'Matched: '+(ACCENTS[resolved]||'App theme'):ACCENTS[resolved];});
-  const g=applyGlass(frame,draft);currentScene.textContent=SCENE_BY_ID[draft.mode].name;glassLabel.textContent=g.label;
+  const g=applyGlass(frame,draft);currentScene.textContent=lookName(draft);glassLabel.textContent=g.label;
   const glass=['auto','soft'].includes(draft.finish);
   opacityModeField.hidden=opacityValue.lab.hidden=distortionValue.lab.hidden=!glass;
   opacity.value=draft.opacity??(document.documentElement.dataset.theme==='dark'?g.dark:g.light);
@@ -296,7 +363,7 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  filter.onchange=accent.onchange=finish.onchange=motion.onchange=glassMode.onchange=adjust;
  // Keep the same input elements focused while dragging a range; no page repaint.
  strength.oninput=density.oninput=sensitivity.oninput=opacity.oninput=distortion.oninput=adjust;
- refreshSaved();changed('Choose a preset to start. Your saved appearance stays unchanged.');
+ refreshSaved();changed('Preview a look. Apply to keep it.');
  if(typeof ResizeObserver==='function'){
   const observer=new ResizeObserver(()=>{if(!editor.isConnected){observer.disconnect();return}queuePreview()});observer.observe(frame);
  }

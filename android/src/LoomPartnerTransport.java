@@ -106,8 +106,8 @@ final class LoomPartnerTransport {
    case "dates-markers-set":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=10000&&
     ciphertext.matches("[A-Za-z0-9_-]{24,10000}")&&!resumeOnly;
    case "dates-init":return exact(owner,43)&&empty(iv)&&exact(ciphertext,43)&&!resumeOnly;
-   case "dates-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
-   case "dates-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=60013&&
+   case "shopping-read":case "dates-read":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
+   case "shopping-write":case "dates-write":return exact(owner,43)&&exact(iv,16)&&ciphertext!=null&&ciphertext.length()<=60013&&
     ciphertext.matches("(0|[1-9][0-9]{0,11})\\.[A-Za-z0-9_-]{24,60000}")&&!resumeOnly;
    case "read":return empty(owner)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
    case "revoke":return exact(owner,43)&&empty(iv)&&empty(ciphertext)&&!resumeOnly;
@@ -148,15 +148,15 @@ final class LoomPartnerTransport {
     body+=",\"protocol\":2,\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
     if(resumeOnly)body+=",\"resumeOnly\":true";
    }
-   if("wishlist-remove".equals(action)||"book-read".equals(action)||"dates-init".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
+   if("wishlist-remove".equals(action)||"book-read".equals(action)||"dates-init".equals(action)||"shopping-write".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"ciphertext\":\""+ciphertext+"\"";
    // These actions use the same prevalidated encrypted envelope as the web relay.
    if("wishlist-write".equals(action)||"wishlist-toggle".equals(action)||"book-write".equals(action)||"energy-write".equals(action)||"mood-write".equals(action)||"quiz-submit".equals(action)||"pigment-submit".equals(action)||"pets-write".equals(action))
     body+=",\"iv\":\""+iv+"\",\"ciphertext\":\""+ciphertext+"\"";
-   if("dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
+   if("shopping-write".equals(action)||"dates-write".equals(action)||"dates-markers-set".equals(action))body+=",\"iv\":\""+iv+"\"";
    if((ENCLOSURE+"send").equals(action)||(ENCLOSURE+"read").equals(action)||(ENCLOSURE+"ack").equals(action)||"photos-moment-send".equals(action)||"photos-moment-read".equals(action)||"photos-moment-ack".equals(action)||"photos-init".equals(action)||"photos-read".equals(action)||"photos-ack".equals(action)||"photos-send".equals(action))
     body+=",\"ciphertext\":\""+ciphertext+"\"";
    if("photos-send".equals(action)||"photos-moment-send".equals(action)||(ENCLOSURE+"send").equals(action))body+=",\"iv\":\""+iv+"\"";
-   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:(ENCLOSURE+"read").equals(action)?ENCLOSURE_READ_CAP:(action.startsWith("dates-")||action.startsWith("book-")||action.startsWith("wishlist-"))?61024:action.startsWith("quiz-")?4096:action.startsWith("pets-")?12400:MAX_RESPONSE_BYTES;
+   int responseCap="photos-read".equals(action)?PHOTO_READ_CAP:"photos-moment-read".equals(action)?4608:(ENCLOSURE+"read").equals(action)?ENCLOSURE_READ_CAP:(action.startsWith("shopping-")||action.startsWith("dates-")||action.startsWith("book-")||action.startsWith("wishlist-"))?61024:action.startsWith("quiz-")?4096:action.startsWith("pets-")?12400:MAX_RESPONSE_BYTES;
    if(clip){
     conn.setRequestProperty("X-Loom-Clip-Slot",slot);
     conn.setRequestProperty("X-Loom-Clip-Token",owner);

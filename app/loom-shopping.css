@@ -1,0 +1,40 @@
+.loom-tool-group-together .loom-tool-options:has(.loom-tool-shopping){grid-template-columns:repeat(4,minmax(0,1fr))}
+.loom-tool-shopping .loom-tool-art{background:var(--sage)}
+dialog.shop-dialog{width:min(100%,540px);max-width:100%;max-height:100dvh;height:min(100dvh,860px);border:0;padding:0;color:var(--ink);background:var(--paper);border-radius:26px;overflow:hidden;margin:auto}
+.shop-dialog::backdrop{background:#24112596;backdrop-filter:blur(5px)}
+.shop-panel{overflow:auto;height:100%;padding:max(16px,env(safe-area-inset-top)) clamp(14px,5vw,25px) max(24px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+.shop-dialog :is(h1,h2,p){margin:0}
+.shop-dialog button{min-height:44px;overflow-wrap:anywhere}
+.shop-dialog h1{font:italic 2.05rem Georgia,serif;letter-spacing:-.05em}
+.shop-dialog h2{font:1.42rem Georgia,serif;margin-top:14px}
+.shop-head,.shop-row,.shop-item,.shop-dialog .shop-edit,.shop-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.shop-head{margin-bottom:18px}.shop-head .muted{font-size:.85rem;margin-top:7px}
+.shop-dialog .shop-close{height:44px;width:44px;padding:10px;border-radius:50%;flex:none}
+.shop-close svg{height:22px;width:22px}
+.shop-panel .shop-status:not(:empty){padding-block:10px;font-size:.88rem}
+.shop-bill{position:relative;isolation:isolate;background:linear-gradient(110deg,#edeacf,#d9e9c8);border-radius:20px;color:#273c34;padding:20px 16px 22px;overflow:hidden}
+.shop-bill::after{content:'';position:absolute;bottom:0;right:0;left:0;height:8px;background:radial-gradient(7px 7px at 50% 100%,var(--paper) 90%,transparent 100%) 0 0/17px 8px repeat-x}
+:root .shop-dialog .shop-bill .shop-label{color:#365441;font:600 .7rem Plex,monospace;letter-spacing:.07em}
+.shop-bill h2{font:clamp(1.55rem,7vw,2.1rem) Georgia,serif;margin:14px 0 4px;overflow-wrap:anywhere}
+.shop-bill p{font-size:.85rem;color:#33463a}
+.shop-bill .shop-spent{border-top:1px dashed #466b5159;margin-top:14px;padding-top:12px}
+.shop-dialog .shop-currency{position:absolute;top:5px;right:9px;color:#284d35;background:none;border:none;text-decoration:underline}
+.shop-row{margin:15px 0}.shop-row h2{margin:0}
+.shop-item{border-bottom:1px solid var(--rule);padding:9px 0;min-height:70px}
+.shop-item .shop-tick{background:none;border:none;padding:0;min-width:44px;font-size:1rem;color:var(--ink);border-radius:50%;display:grid;place-items:center;position:relative}
+.shop-tick:before{content:'';position:absolute;inset:9px;border:1.5px solid currentColor;border-radius:50%}
+.shop-tick[aria-pressed=true]:before{background:currentColor;opacity:.15}
+.shop-dialog .shop-edit{border:0;background:none;flex:1;text-align:start;padding:0;color:var(--ink);min-width:0}
+.shop-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+.shop-copy small{display:block;font-size:.8rem;color:var(--quiet);font-weight:400;margin-top:4px;line-height:1.45}
+.shop-amount{flex:0 0 auto;font:500 .91rem Plex,monospace;max-width:43%;overflow-wrap:anywhere}
+.shop-form{display:grid;gap:14px}.shop-form label{display:grid;gap:6px}
+.shop-form input{font-size:1rem;min-width:0;width:100%}.shop-actions .primary{flex:1}
+.shop-hints{display:flex;gap:7px;flex-wrap:wrap;margin-block:8px}.shop-hints button{max-width:100%}
+.shop-finish{width:100%;margin-top:20px}
+@media(max-width:560px){dialog.shop-dialog{height:100dvh;border-radius:0}}
+@media(max-width:355px){.loom-tool-group-together .loom-tool-options:has(.loom-tool-shopping){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+:root[data-theme=dark] .shop-dialog .shop-bill{background:linear-gradient(120deg,#31453e,#213733);color:#fbfff7}
+:root[data-theme=dark] .shop-dialog .shop-bill :is(p,.shop-currency){color:#d3efd9}
+:root[data-theme=dark] .shop-dialog .shop-bill .shop-spent{border-color:#a8c2ad85}

@@ -5,7 +5,7 @@ import {pendingMeditation} from './loom-meditation.js';
 import {nextNightWallpaper} from './loom-night-scene.js';
 let lastCover;
 export function mountTools({node,add,button,openMeditation,openNight,openGames,openWater,openNutrition,
- openDates,openMemories,openBook,openWishlist,openSettings,openPetals,openHome,partner=false,privateMode=false}){
+ openDates,openMemories,openBook,openWishlist,openShopping,openSettings,openPetals,openHome,partner=false,privateMode=false}){
  const root=node('div',null,'loom-tools');
  const header=add(node('header',null,'loom-tools-intro'),
   add(node('div'),node('p',partner?'WITH EMBER':'WITH PIA','eyebrow'),node('h1','Tools')));
@@ -49,6 +49,7 @@ export function mountTools({node,add,button,openMeditation,openNight,openGames,o
  if(settings)header.append(settings);
  group('together','Together',
   card('book','journal','Shared notebook','Write a page together or leave a photo.',openBook&&(()=>openBook('shared'))),
+  card('shopping','basket','Shopping list',null,openShopping),
   card('wishlist','bookmark','Wishlist',null,openWishlist),
   card('dates','dates','Partner dates',null,openDates),
   card('memories','tool-memories','Memories',null,openMemories));

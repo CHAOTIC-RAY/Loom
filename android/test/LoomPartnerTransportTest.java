@@ -36,6 +36,10 @@ public final class LoomPartnerTransportTest {
   result(revoke,"revoke",OWNER,"","",false,200,"{\"ok\":true}");
   check(revoke.body().equals("{\"action\":\"revoke\",\"slot\":\""+SLOT+"\",\"owner\":\""+OWNER+"\"}"));
   Fixture dates=new Fixture(200,"{\"revision\":0,\"calendar\":null}");
+  result(new Fixture(200,"{}"),"shopping-read",OWNER,"","",false,200,"{}");
+  Fixture shopping=new Fixture(200,"{}");
+  result(shopping,"shopping-write",OWNER,IV,"0."+BLOB,false,200,"{}");
+  check(shopping.body().contains("\"iv\":\""+IV+"\"")&&shopping.body().contains("0."+BLOB));
   result(dates,"dates-read",OWNER,"","",false,200,"{\"revision\":0,\"calendar\":null}");
   check(dates.body().contains("\"owner\":\""+OWNER+"\""));
   Fixture initialized=new Fixture(200,"{\"ok\":true}");

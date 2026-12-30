@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SCENES,SCENE_BY_ID,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,photoAccent,visibleSceneStrength,paintScene} from '../app/loom-background-scenes.js';
-import {readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls,mountAppearanceStudio} from '../app/loom-background.js';
+import {glassBounds,readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls,mountAppearanceStudio} from '../app/loom-background.js';
 
 const fakeStorage=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)}};
 const photo='data:image/jpeg;base64,'+'A'.repeat(24);
@@ -117,6 +117,14 @@ test('appearance controls preview without writing to the device until Apply, and
   const panel=mountAppearanceStudio({node,add,button,onBack:()=>back++},'owner');
   const find=fn=>{const e=panel.queryAll(fn)[0];assert.ok(e);return e};
   const original=storage.getItem('loom-background-v1:owner');
+  const tiles=panel.queryAll(e=>e.className==='skin-option');
+  assert.equal(tiles.length,7);
+  for(const tile of tiles){
+   tile.onclick();
+   assert.equal(tile.attrs['aria-pressed'],'true');
+   assert.equal(tiles.filter(e=>e.attrs['aria-pressed']==='true').length,1);
+   assert.equal(storage.getItem('loom-background-v1:owner'),original);
+  }
   assert.ok(find(e=>e.tag==='section'&&e.className==='scenery-editor'));assert.equal(panel.queryAll(e=>e.tag==='dialog').length,0);
   assert.equal(panel.queryAll(e=>Boolean(e.dataset.scene)).length,SCENES.length);
   find(e=>e.className==='scenery-category'&&e.textContent==='Botanical').onclick();
@@ -135,4 +143,12 @@ test('appearance controls preview without writing to the device until Apply, and
   assert.equal(readBackground('owner',storage).photo,photo);
   assert.equal(readBackground('partner',storage).mode,'default');
  }finally{for(const [k,d] of Object.entries(oldDescriptors))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
+});
+
+test('glass follows only a visible bottom pill, never a hidden dock or side rail',()=>{
+ const rect={left:10,top:730,width:380,height:60,bottom:790,right:390};
+ assert.deepEqual(glassBounds(rect,400,800),[.025,.9125,.95,.075]);
+ for(const other of [null,{...rect,top:12},{...rect,width:55},{...rect,bottom:820},{...rect,height:0}]){
+  assert.deepEqual(glassBounds(other,400,800),[0,0,0,0]);
+ }
 });

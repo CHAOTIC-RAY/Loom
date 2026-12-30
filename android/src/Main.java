@@ -622,6 +622,15 @@ public final class Main extends Activity {
   @JavascriptInterface public void setNightPlayerVisible(boolean visible){
    runOnUiThread(()->{if(web==previewView&&!isFinishing()&&!isDestroyed())showNightPlayer(visible);});
   }
+  private LoomGlass glass;
+  @JavascriptInterface public void glassDock(float x,float y,float width,float height){
+   if(Build.VERSION.SDK_INT<33)return;
+   runOnUiThread(()->{
+    if(web!=previewView||isDestroyed())return;
+    if(glass==null)glass=new LoomGlass();
+    glass.apply(previewView,x,y,width,height);
+   });
+  }
   @JavascriptInterface public void setDarkTheme(boolean dark){runOnUiThread(()->applyDarkChrome(dark,true));}
   @JavascriptInterface public boolean updatesSupported(){return updates.supported();}
   @JavascriptInterface public String installedVersion(){return installedVersion;}
