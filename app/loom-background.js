@@ -98,15 +98,16 @@ function resolveAccent(prefs,apply){
  img.src=prefs.photo;
 }
 // Static, bounded backdrop refraction; never filter the lettering or animate SVG noise.
+const matte=p=>p.mode==='default'&&p.finish==='auto'&&p.opacity===null&&!p.distortion;
 function applyGlass(root,prefs){
  const g=sceneGlassProfile(prefs),id=root.id==='app'?'loom-app-refraction':'loom-preview-refraction';
  root.dataset.sceneryFinish=prefs.finish;
- root.dataset.originalGlass=String(prefs.mode==='default'&&['auto','soft'].includes(prefs.finish));
+ root.dataset.matte=String(matte(prefs));
  root.style.setProperty?.('--glass-light',g.light+'%');
  root.style.setProperty?.('--glass-dark',g.dark+'%');
  root.style.setProperty?.('--glass-blur',g.blur+'px');
- root.style.setProperty?.('--glass-refraction',g.distortion/100);
- if(typeof document.createElementNS==='function'){
+
+ if(g.distortion>0&&typeof document.createElementNS==='function'){
   let svg=root.querySelector('svg[data-glass-filter]');
   if(!svg){
    const ns='http://www.w3.org/2000/svg',create=name=>document.createElementNS(ns,name);
@@ -119,7 +120,7 @@ function applyGlass(root,prefs){
   svg.querySelector('feDisplacementMap').setAttribute('scale',String(Math.round(g.distortion*.18)));
   root.dataset.liquidDistortion=String(g.distortion>0);
   root.style.setProperty('--glass-svg','url(#'+id+')');
- }
+ }else root.dataset.liquidDistortion='false';
  return g;
 }
 let refresh=()=>{};
@@ -131,67 +132,34 @@ function appScroll(app){
  for(const el of [main,app])if(el&&el.scrollHeight>el.clientHeight+1&&/auto|scroll/.test(getComputedStyle(el).overflowY))return {el,offset:el.scrollTop,extent:el.scrollHeight-el.clientHeight};
  return {el:doc,offset:window.scrollY||doc.scrollTop||0,extent:Math.max(0,doc.scrollHeight-window.innerHeight)};
 }
-// Native refraction uses only the visible dock rectangle. Never pass pixels or page text.
-export function glassBounds(rect,width,height){
- if(!rect||rect.width<=rect.height*2||rect.height<=0||rect.top<=height/2||rect.bottom>height+1||rect.left<0||rect.right>width+1)return [0,0,0,0];
- return [rect.left/width,rect.top/height,rect.width/width,rect.height/height];
-}
-function watchGlassDock(app){
- const bridge=window.LoomAndroid,tabs=document.getElementById('tabs');
- if(!tabs||!bridge?.glassDock||!window.ResizeObserver)return;
- const opaque=matchMedia('(prefers-reduced-transparency: reduce)');
- let scheduled=0,previous='';
- function update(){
-  scheduled=0;
-  const sheet=document.querySelector('dialog[open]');
-  const dock=sheet?sheet.querySelector('.quiet-sheet-bottom:not([hidden])'):
-   document.querySelector('.quiet-actions,.loom-nest-nav,.scenery-apply')||tabs;
-  const rect=dock?.getBoundingClientRect();
-
-  const show=['auto','soft'].includes(app.dataset.sceneryFinish)&&!opaque.matches&&!reduced()&&!document.hidden&&
-   dock&&getComputedStyle(dock).visibility==='visible';
-  const values=glassBounds(show?rect:null,innerWidth,innerHeight);
-  const next=values.join(',');
-  if(previous!==next){previous=next;bridge.glassDock(...values)}
- }
- function queue(){if(!scheduled)scheduled=requestAnimationFrame(update)}
- new ResizeObserver(queue).observe(tabs);
- const observer=new MutationObserver(queue);
- observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-scenery-finish','data-original-glass','data-layout','hidden']});
- observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced']});
- window.addEventListener('resize',queue);
- document.addEventListener('visibilitychange',queue);
- opaque.addEventListener?.('change',queue);
- matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',queue);
- queue();
-}
 export function startBackground(role){
  const app=document.getElementById('app');if(!app)return;
  const root=document.createElement('div');root.className='loom-scenery';root.setAttribute('aria-hidden','true');app.prepend(root);
  const media=matchMedia('(prefers-reduced-motion: reduce)');
- let frame=0,draw=null,prefs={...DEFAULT_BACKGROUND};
+ let frame=0,draw=null,prefs={...DEFAULT_BACKGROUND},lastTheme;
  const update=()=>{if(!draw||frame)return;frame=requestAnimationFrame(()=>{
   frame=0;if(!draw)return;const {offset,extent}=appScroll(app);draw(sceneProgress(offset,extent,prefs,reduced()));
  });};
  refresh=()=>{
+  lastTheme=document.documentElement.dataset.theme;
   prefs=readBackground(role);
   const active=prefs.mode!=='default'&&(prefs.mode!=='photo'||Boolean(prefs.photo));
   app.classList.toggle('custom-scenery',active);root.hidden=!active;root.replaceChildren();
   draw=active?surface(root,prefs):null;
   const current=prefs;
-  app.classList.add('appearance-glass');
+  app.classList.toggle('appearance-glass',!matte(prefs));
+  document.documentElement.dataset.loomOriginal=String(prefs.mode==='default');
   resolveAccent(prefs,accent=>{if(prefs!==current)return;app.dataset.sceneryAccent=accent;document.documentElement.dataset.sceneryAccent=accent;const canvas=root.querySelector('canvas');if(canvas)canvas.style.opacity=String(visibleSceneStrength(prefs,document.documentElement.dataset.theme,accent)/100)});
   applyGlass(app,prefs);
   update();
  };
  refresh();
- watchGlassDock(app);
  window.addEventListener('scroll',update,{passive:true});
  window.addEventListener('resize',update,{passive:true});
- document.addEventListener('scroll',event=>{if(appScroll(app).el===event.target)update()},{capture:true,passive:true});
+ document.addEventListener('scroll',event=>{if(draw&&(event.target===app||event.target.id==='main'))update()},{capture:true,passive:true});
  media.addEventListener?.('change',update);
  if(typeof ResizeObserver==='function')new ResizeObserver(update).observe(app);
- if(typeof MutationObserver==='function')new MutationObserver(records=>{if(records.some(r=>r.attributeName==='data-theme'))refresh();else update()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced','data-theme']});
+ if(typeof MutationObserver==='function')new MutationObserver(()=>{if(lastTheme!==document.documentElement.dataset.theme)refresh();else update()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-reduced','data-theme']});
 }
 export function clearBackground(role){try{localStorage.removeItem(key(role));localStorage.removeItem(presetKey(role))}finally{refresh()}}
 const skins=[
@@ -214,9 +182,9 @@ function skinArt(node,prefs){
 }
 export function backgroundControls({node,add,button,onOpen},role){
  const savedLook=readBackground(role),scene=SCENE_BY_ID[savedLook.mode];
- const swatch=node('span',null,'scenery-launcher-swatch');swatch.style.background='linear-gradient(135deg,'+scene.colors.join(',')+')';swatch.setAttribute('aria-hidden','true');
+ const launcher=node('div',null,'scenery-launcher');launcher.dataset.scene=scene.id;
  const open=button('Themes & skins',onOpen);open.classList.add('scenery-open');open.setAttribute('aria-label','Open appearance studio');
- return add(node('div',null,'scenery-settings'),add(node('div',null,'scenery-launcher'),swatch,skinArt(node,['default','photo'].includes(scene.id)?normalizeBackground({mode:'paper-garden'}):savedLook),add(node('div',null,'scenery-launcher-copy'),node('span','CURRENT LOOK','scenery-help'),node('strong',lookName(savedLook),'scenery-launcher-name')),open));
+ return add(node('div',null,'scenery-settings'),add(launcher,skinArt(node,['default','photo'].includes(scene.id)?normalizeBackground({mode:'paper-garden'}):savedLook),add(node('div',null,'scenery-launcher-copy'),node('span','CURRENT LOOK','scenery-help'),node('strong',lookName(savedLook),'scenery-launcher-name')),open));
 }
 export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  let draft=readBackground(role);let selectedCategory='All',browseAll=false;
@@ -305,7 +273,7 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
  const skinButtons=skins.map(({name,prefs})=>{
   const choice=node('button',null,'skin-option');choice.type='button';
   const scene=SCENE_BY_ID[prefs.mode];
-  const label=['auto','soft'].includes(prefs.finish)?'Glass':prefs.finish==='solid'?'Solid':'Outline';
+  const label=matte(prefs)?'Matte':['auto','soft'].includes(prefs.finish)?'Glass':prefs.finish==='solid'?'Solid':'Outline';
   choice.append(skinArt(node,prefs.mode==='default'?normalizeBackground({mode:'paper-garden'}):prefs),node('strong',name),node('small',label));
   choice.style.background='linear-gradient(120deg,'+scene.colors.join(',')+')';
   choice.onclick=()=>{draft={...prefs,photo:draft.photo};changed(name+' ready to preview.');scroll.scrollTop=0;body.scrollTo?.({top:0,behavior:reduced()?'auto':'smooth'})};
@@ -347,7 +315,7 @@ export function mountAppearanceStudio({node,add,button,onBack=()=>{}},role){
   previewDraw=surface(preview,drawPrefs);
   const current=draft;
   resolveAccent(draft,resolved=>{if(draft!==current)return;previewPalette(frame,resolved);previewPalette(accentSwatch,resolved);const cap=visibleSceneStrength(draft,document.documentElement.dataset.theme,resolved);const canvas=preview.querySelector?.('canvas');if(canvas)canvas.style.opacity=String(cap/100);intensityValue.output.textContent=draft.strength+'%'+(cap<draft.strength?' · clarity '+cap+'%':'');accentName.textContent=draft.accent==='preset'?'Matched: '+(ACCENTS[resolved]||'App theme'):ACCENTS[resolved];});
-  const g=applyGlass(frame,draft);currentScene.textContent=lookName(draft);glassLabel.textContent=g.label;
+  const g=applyGlass(frame,draft);currentScene.textContent=lookName(draft);glassLabel.textContent=matte(draft)?"Matte":g.label;
   const glass=['auto','soft'].includes(draft.finish);
   opacityModeField.hidden=opacityValue.lab.hidden=distortionValue.lab.hidden=!glass;
   opacity.value=draft.opacity??(document.documentElement.dataset.theme==='dark'?g.dark:g.light);

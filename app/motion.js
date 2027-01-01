@@ -1,4 +1,4 @@
-const preference=matchMedia('(prefers-reduced-motion: reduce)');
+const preference=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')??{matches:false};
 export const motionAllowed=()=>!preference.matches&&document.documentElement.dataset.reduced!=='true';
 const active=new WeakMap();
 const views=new WeakMap();
@@ -24,35 +24,34 @@ export function cancelViewMotion(main){
  // Delete first: canceled promises must never clean up a newer transition.
  views.delete(main);
  view.release();
- for(const work of view.animations)work.cancel();
+ for(const work of view.animations)work?.cancel();
 }
 
 export function viewMotion(main,direction,mark=null){
  cancelViewMotion(main);
  if(!motionAllowed())return;
- const heading=main.querySelector('h1');
- if(!heading)return; // Never move the whole feed as a fallback.
- const sign=direction<0?-1:1;
- const shift=(x,y)=>'translate3d('+(sign*x)+'px,'+y+'px,0)';
- const thread=document.createElement('i');
- thread.className='loom-page-weave';
- thread.setAttribute('aria-hidden','true');
- heading.classList.add('loom-page-weave-host');
- heading.append(thread);
- const animations=[
-  animate(heading,[{transform:shift(6,3),opacity:.84},{transform:shift(1,0),opacity:1,offset:.63},{transform:shift(0,0),opacity:1}],245),
-  animate(thread,[{transform:shift(-12,1),opacity:0},{transform:shift(0,0),opacity:.55,offset:.52},{transform:shift(14,-1),opacity:0}],290),
-  animate(mark,[{transform:shift(1,2)},{transform:shift(0,0)}],230)
- ].filter(Boolean);
+ // Only animate the first few small surfaces. Fixed navigation remains stationary.
+ const targets=[
+  'h1,.bloom-week-panel,.bloom-summary,.ember-home-calendar,.ember-today-hero,.loom-pair-mood',
+  '.loom-tool-group-together,.loom-tool-group-pause,.journal-scope,.journal-home-title,.guide-collections',
+  '.preferences-find,.settings-jumps,.quiet-transport,.quiet-actions,.book-time-tabs,.scenery-feature',
+  '.loom-reading-search-pill,.insight-calendar'
+ ];
+ const surfaces=Array.from(main.querySelectorAll(targets.join(','))).slice(0,4);
+ const offset=direction<0?-18:18;
+ const animations=surfaces.map((el,i)=>animate(el,[
+  {opacity:.28,transform:'translate3d('+offset+'px,8px,0)'},
+  {opacity:1,transform:'translate3d(0,0,0)'}
+ ],210+i*32));
+ if(mark)animations.push(animate(mark,[{transform:'scale(.78)'},{transform:'scale(1.1)',offset:.6},{transform:'scale(1)'}],235));
+ if(!animations.length)return;
  const reduced=()=>{if(!motionAllowed())cancelViewMotion(main)};
  preference.addEventListener?.('change',reduced);
  const view={animations,release(){
   preference.removeEventListener?.('change',reduced);
-  thread.remove();
-  heading.classList.remove('loom-page-weave-host');
  }};
  views.set(main,view);
- Promise.allSettled(animations.map(work=>work.finished)).then(()=>{
+ Promise.allSettled(animations.filter(Boolean).map(work=>work.finished)).then(()=>{
   if(views.get(main)!==view)return;
   views.delete(main);
   view.release();

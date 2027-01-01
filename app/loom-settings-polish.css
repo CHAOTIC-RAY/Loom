@@ -160,7 +160,7 @@
 .scenery-settings{padding:10px 0 2px;min-width:0}
 .scenery-settings [hidden]{display:none!important}
 .scenery-launcher{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center}
-.scenery-launcher-swatch{display:block;aspect-ratio:1;border-radius:13px;border:1px solid var(--rule)}
+
 .scenery-launcher-copy{display:grid;gap:3px;min-width:0}
 .scenery-launcher-name{font-size:.91rem;overflow-wrap:anywhere}
 .scenery-open{white-space:nowrap;min-height:44px;padding:8px 12px}
@@ -228,13 +228,13 @@
 @media(min-width:650px){.scenery-editor{margin:auto}.scenery-library{grid-template-columns:repeat(3,minmax(0,1fr))}.scenery-editor-body{padding-inline:24px}.scenery-preview-frame{height:clamp(280px,42dvh,420px)}}
 /* Translucent ink-tinted glass: adaptive alpha stays legible on both palettes.
    No SVG distortion or per-frame filter on the animated backdrop itself. */
-:is(#app,.scenery-preview-frame){--glass-opacity:var(--glass-light,85%);--glass-edge:color-mix(in srgb,#fff 62%,var(--rule));--glass-shine:color-mix(in srgb,#fff 12%,transparent);--glass-shadow:#38243c18}
-:root[data-theme=dark] :is(#app,.scenery-preview-frame){--glass-opacity:var(--glass-dark,88%);--glass-edge:color-mix(in srgb,#fff 23%,var(--rule));--glass-shine:#ffffff0b;--glass-shadow:#0d071b45}
+:is(#app,.scenery-preview-frame){--glass-opacity:var(--glass-light,85%);--glass-edge:transparent;--glass-shadow:#38243c18}
+:root[data-theme=dark] :is(#app,.scenery-preview-frame){--glass-opacity:var(--glass-dark,88%);--glass-edge:transparent;--glass-shadow:#0d071b45}
 #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card):not(.panel .panel),
 #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #main .loom-settings .settings-section.panel,
 .scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{
- background:linear-gradient(155deg,var(--glass-shine),transparent 48%),color-mix(in srgb,var(--white) var(--glass-opacity),transparent);
- border-color:var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-shine),0 6px 18px var(--glass-shadow);
+ background:color-mix(in srgb,var(--white) var(--glass-opacity),transparent);
+ border-color:var(--glass-edge);box-shadow:0 6px 18px var(--glass-shadow);
  -webkit-backdrop-filter:blur(var(--glass-blur,14px)) saturate(135%);backdrop-filter:blur(var(--glass-blur,14px)) saturate(135%)
 }
 #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #tabs:not([data-layout=center]){background:color-mix(in srgb,var(--white) max(90%,var(--glass-opacity)),transparent);border-color:var(--glass-edge);-webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%)}
@@ -322,13 +322,12 @@
 
 .scenery-editor .scenery-section{scroll-margin-top:64px}
 
-/* The static liquid filter bends only the backdrop. No timer, scroll JS or text distortion.
-   Subtle rim glints provide the same visual language on engines without SVG backdrops. */
-:is(#app,.scenery-preview-frame){--glass-rim:color-mix(in srgb,var(--accent) calc(19% * var(--glass-refraction,0)),transparent)}
+/* Optional scene filters affect the backdrop only. */
+
 #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(.panel,.journal-entry,.message-row,.ember-energy-card,.ember-together,.ember-small-card):not(.panel .panel),
 .scenery-preview-frame:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .scenery-sample-card{
- background:radial-gradient(ellipse at 8% 0%,var(--glass-rim),transparent 44%),linear-gradient(160deg,var(--glass-shine),transparent 45%),color-mix(in srgb,var(--white) var(--glass-opacity),transparent);
- box-shadow:inset 0 1px 0 var(--glass-shine),inset 1px 0 0 var(--glass-rim),0 6px 18px var(--glass-shadow)
+ background:color-mix(in srgb,var(--white) var(--glass-opacity),transparent);
+ box-shadow:none
 }
 @supports (backdrop-filter:url(#loom-app-refraction)){
  @media(prefers-reduced-motion:no-preference){
@@ -367,7 +366,7 @@
 .skin-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}
 .scenery-launcher .skin-art{opacity:.84}
 .scenery-launcher:after,.skin-option:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(96deg,var(--paper),transparent 110%);pointer-events:none}
-.scenery-launcher .scenery-launcher-swatch{display:none}
+
 #main .loom-settings .scenery-launcher .scenery-open{border-radius:24px;background:var(--accent);color:var(--paper);font-size:.81rem;min-height:44px;padding:10px 14px;width:auto}
 .scenery-launcher-copy .scenery-help{font:700 .66rem/1.5 monospace;letter-spacing:.12em;color:var(--ink)}
 .scenery-launcher-copy .scenery-launcher-name{font:italic 1.35rem/1.2 Georgia,serif}
@@ -378,7 +377,7 @@
 #main .scenery-editor .scenery-tab[aria-pressed=true]{background:var(--accent);color:var(--paper)}
 .skin-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .skin-library[hidden]{display:none}
-#main .skin-library .skin-option{position:relative;isolation:isolate;display:flex;align-items:flex-start;justify-content:flex-end;flex-direction:column;overflow:hidden;text-align:start;border:1px solid var(--rule);border-radius:19px;min-height:clamp(89px,11dvh,124px);padding:12px;gap:3px;color:#fff;box-shadow:inset 0 1px #ffffff80}
+#main .skin-library .skin-option{position:relative;isolation:isolate;display:flex;align-items:flex-start;justify-content:flex-end;flex-direction:column;overflow:hidden;text-align:start;border:1px solid var(--rule);border-radius:19px;min-height:clamp(89px,11dvh,124px);padding:12px;gap:3px;color:#fff;box-shadow:none}
 #main .skin-option:after{background:linear-gradient(0deg,#211427db,transparent 95%)}
 #main .skin-option strong{font:500 1.18rem/1.12 Georgia,serif}
 #main .skin-option small{font-size:.74rem}
@@ -389,17 +388,6 @@
  :root:not([data-reduced=true]) :is(.skin-option,.scenery-tab,.settings-jumps a){transition:transform .18s ease-out}
  :root:not([data-reduced=true]) :is(.skin-option,.scenery-tab,.settings-jumps a):active{transform:scale(.96)}
 }
-@supports(backdrop-filter:blur(1px)){
- @media not (prefers-reduced-transparency:reduce){
-  #app.appearance-glass:is([data-scenery-finish=auto],[data-scenery-finish=soft]) .settings-jumps a,
-  .scenery-editor .scenery-tab-bar{
-   background:linear-gradient(158deg,#ffffff20,transparent 48%),color-mix(in srgb,var(--white) 84%,transparent);
-   backdrop-filter:blur(18px) saturate(145%);
-   box-shadow:inset 0 1px 1px #ffffff75,inset 0 -1px 1px #36182a18,0 5px 17px #351b3612;
-  }
- }
-}
-
 #main .loom-settings .title :is(.partner-loom-float,.loom-reading-dock-mascot){position:static;inset:auto;margin:0;margin-inline-start:auto;transform:none;width:48px;height:48px;flex:none;display:grid;place-items:center;background:none;border:none;padding:0;box-shadow:none}
 #main .loom-settings .title .loom-reading-dock-mascot img{width:46px;height:46px}
 @media(max-width:360px){
@@ -407,50 +395,18 @@
  #main .loom-settings .settings-jumps a{padding-inline:6px;gap:5px;font-size:.77rem}
 }
 
-/* Loom original. The light source and tint follow the existing paper palette. */
-:is(#app,.scenery-preview-frame)[data-original-glass=true]{
- --loom-haze:radial-gradient(ellipse at 97% 12%,color-mix(in srgb,var(--rose) 86%,transparent),transparent 49%),radial-gradient(ellipse at 0 70%,color-mix(in srgb,var(--lav) 82%,transparent),transparent 53%);
- --loom-rim:inset 0 1px 1px #ffffffa6,inset 1px 0 1px #ffffff52,inset -1px -2px 2px #4521390c,0 5px 14px #4921360b;
- --loom-glass:linear-gradient(142deg,var(--glass-shine),transparent 48%),color-mix(in srgb,var(--white) var(--glass-opacity),transparent)
-}
-#app[data-original-glass=true]{background-image:var(--loom-haze),var(--paper-grain);background-size:100% 100dvh,100% 100dvh,auto;background-attachment:fixed,fixed,scroll}
-.scenery-preview-frame[data-original-glass=true] .scenery-preview{background:var(--loom-haze),var(--paper)}
 #main .skin-library .skin-option:first-child{grid-column:1/-1;min-height:74px}
 #main .skin-library .skin-option:first-child:after{background:linear-gradient(100deg,#412d44de,transparent)}
-@media not (prefers-reduced-transparency:reduce){
- #app[data-original-glass=true] :is(.loom-tool-group-together .loom-tool-options,.loom-tool-card:not(.loom-tool-group-together *,.loom-tool-night,.loom-tool-play),.loom-tools-back,.preferences-find){
-  background:var(--loom-glass);backdrop-filter:blur(18px) saturate(140%);border:1px solid var(--glass-edge);box-shadow:var(--loom-rim)
- }
- #app[data-original-glass=true] .loom-tool-play{background:color-mix(in srgb,var(--sage) 79%,transparent);box-shadow:var(--loom-rim)}
- #app[data-original-glass=true] .loom-tool-book{background:linear-gradient(118deg,color-mix(in srgb,var(--rose) 85%,transparent),color-mix(in srgb,var(--lav) 83%,transparent));box-shadow:inset 0 1px 1px var(--glass-shine)}
- #app[data-original-glass=true] :is(.primary,.tab-track,.loom-tool-art){box-shadow:inset 0 1px 1px #fff6,inset 0 -2px 2px #230f2214}
-}
 @media(prefers-reduced-motion:no-preference){
  :root:not([data-reduced=true]) #app[data-original-glass=true] :is(.loom-tool-card,.primary,#tabs .tab){transition:scale .19s cubic-bezier(.2,.8,.3,1.2)}
  :root:not([data-reduced=true]) #app[data-original-glass=true] :is(.loom-tool-card,.primary,#tabs .tab):active{scale:.97}
 }
 
-/* Floating navigation uses the same rounded silhouette as the native lens. */
-#app{
- --pill-tint:var(--white);
- --pill-reflection:linear-gradient(155deg,#ffffff45,transparent 31%,transparent 70%,#ffffff24);
- --pill-depth:inset 0 1px 1px #ffffff9c,inset 1px 0 1px #ffffff3d,inset 0 -2px 2px #39263812,0 6px 18px #21112c1c,0 1px 3px #30193410
-}
-#app .quiet-listening{--pill-tint:#212842;--pill-reflection:linear-gradient(150deg,#bdceff2e,transparent 41%,#a9f4ee12)}
+/* Opaque navigation avoids recompositing the scrolling feed. */
+#app{--pill-tint:var(--white);--pill-depth:0 4px 16px #160d201a}
+#app .quiet-listening{--pill-tint:#232841}
 #app .loom-home-pets{--pill-tint:var(--nest-ground)}
-#app :is(#tabs:is([data-layout=mobile],[data-layout=center]),.quiet-actions,.quiet-sheet-bottom,.loom-nest-nav,.scenery-apply){
- border-radius:999px;border:1px solid color-mix(in srgb,var(--pill-tint) 62%,#fff);
- background:var(--pill-tint);box-shadow:var(--pill-depth)
-}
-#app .quiet-listening :is(.quiet-actions,.quiet-sheet-bottom){border-color:#ffffff40}
-@supports(backdrop-filter:blur(1px)){
- @media not (prefers-reduced-transparency:reduce){
-  #app:is([data-scenery-finish=auto],[data-scenery-finish=soft]) :is(#tabs:is([data-layout=mobile],[data-layout=center]),.quiet-actions,.quiet-sheet-bottom,.loom-nest-nav,.scenery-apply){
-   background:var(--pill-reflection),color-mix(in srgb,var(--pill-tint) 76%,transparent);
-   backdrop-filter:blur(19px) saturate(158%);-webkit-backdrop-filter:blur(19px) saturate(158%);
-  }
- }
-}
+#app #tabs:is([data-layout=mobile],[data-layout=center]),#app :is(.quiet-actions,.quiet-sheet-bottom,.loom-nest-nav,.scenery-apply){border-radius:999px;border:0;background:var(--pill-tint);box-shadow:var(--pill-depth);backdrop-filter:none;-webkit-backdrop-filter:none}
 #app .quiet-actions{inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px 8px}
 #app .quiet-actions button{flex:1;min-width:0;gap:4px;min-height:48px}
 #app .quiet-sheet-bottom,.loom-home-pets .loom-nest-nav{margin:8px 12px calc(10px + env(safe-area-inset-bottom));padding:6px 12px;gap:5px}
@@ -465,7 +421,7 @@
 #app .loom-nest-nav button{border-radius:999px}
 @media(max-width:899px){
  #app #tabs:is([data-layout=mobile],[data-layout=center]){bottom:calc(10px + env(safe-area-inset-bottom));padding:4px;overflow:visible}
- #app #tabs .tab-track{border-radius:999px;box-shadow:inset 0 1px 2px #ffffff70,inset 0 -2px 2px #180d271a,0 2px 5px #31203725}
+ #app #tabs .tab-track{border-radius:999px;box-shadow:none}
  #main .guides-library .loom-reading-dock-mascot{position:fixed;inset-inline-end:max(12px,calc((100vw - 570px)/2 + 12px));bottom:calc(76px + env(safe-area-inset-bottom));width:54px;height:54px;padding:0}
  #main .guides-library .loom-reading-dock-mascot img{inline-size:54px;block-size:54px;filter:drop-shadow(0 4px 6px #30183635)}
  #main .guides-library .guide-ask-caption,.journal-masthead img{display:none}
@@ -481,12 +437,12 @@
  #main .guides-library>.loom-reading-dock[data-keyboard] .loom-reading-dock-mascot{visibility:hidden}
  #app #tabs[data-layout=center]::before{
   content:"";position:absolute;inset-inline:-12px;bottom:100%;z-index:-1;pointer-events:none;
-  height:calc(var(--loom-center-art) * (1.3 - .85 * var(--loom-center-progress)));
-  background:linear-gradient(transparent,color-mix(in srgb,var(--paper) 85%,transparent) 73%);
-  mask-image:linear-gradient(transparent,#000 48%,#000 98%,transparent);backdrop-filter:blur(6px)
+  height:calc(var(--loom-center-art) * (1.04 - .70 * var(--loom-center-progress)));
+  background:linear-gradient(transparent,color-mix(in srgb,var(--paper) 71%,transparent) 84%);
+  mask-image:linear-gradient(transparent,#000 80%,#000)
  }
  #app #tabs .tab:not(.loom-center-tab):active,.quiet-actions button:active,.loom-nest-nav button:active{
-  border-radius:999px;background-image:radial-gradient(ellipse at 28% 0%,#ffffff6b,transparent 75%);box-shadow:inset 0 1px 1px #ffffffaa,inset 0 -1px 2px #35153122
+  border-radius:999px;opacity:.78
  }
 }
 @media(prefers-reduced-transparency:reduce),(forced-colors:active){
@@ -507,9 +463,4 @@
 #main .loom-guide-chat-dock .loom-chat-composer{padding:4px}
 #main .loom-guide-chat-dock{border:0}
 #main .loom-guide-chat-dock .loom-chat-composer input{border:0;background:none}
-@media not (prefers-reduced-transparency:reduce){
- #app:is([data-scenery-finish=auto],[data-scenery-finish=soft]) #main :is(.loom-guide-reader-bar-inner,.book-time-tabs,.scenery-tab-bar,.loom-guide-chat-dock .loom-chat-composer){
-  background:var(--pill-reflection),color-mix(in srgb,var(--white) 80%,transparent);backdrop-filter:blur(18px) saturate(155%)
- }
-}
 @media(max-width:360px){#main .daily-book-page .book-time-tabs button{font-size:.79rem;padding-inline:5px}}

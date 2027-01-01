@@ -375,9 +375,9 @@ const tabNames=['Today','Insights','Guides','Journal','Tools'];
 const tabFor=r=>({Appearance:'Tools',PartnerDates:'Tools',PartnerMemories:'Tools',Nutrition:'Tools',Pills:'Insights',Patterns:'Insights',Calendar:'Insights',Messages:'Guides',Support:'Guides',Partner:'Tools',Settings:'Tools'})[r]||r;
 function page(next,noFocus=false){if(next==='Pills'&&route==='Insights')pillsDay=today();clearTimeout(toastTimer);live.classList.remove('shown');const prior=route;if(prior==='DailyBook'&&next!==prior){ownerBookRoute?.stop();ownerBookRoute=null;}if(prior==='HomePets'&&next!==prior){ownerNestRoute?.stop();ownerNestRoute=null;}if(prior==='GuideReader'&&next!==prior){disposeReader();disposeReader=()=>{};}if(prior==='Checkin'&&next!==prior){disposeCheckin();disposeCheckin=()=>{};}route=next;if(sheet.open)sheet.close();queuePartnerDateMarkers();render();window.scrollTo(0,0);if(!noFocus&&next!=='Setup'&&next!=='GuideReader'&&next!=='Checkin')main.focus({preventScroll:true});
  if(prior!==next){
-  const still=['GuideReader','Ask','Checkin','NightSounds','HomePets','DailyBook','Appearance'];
-  if(still.includes(prior)||still.includes(next)){cancelViewMotion(main);return}
-  const delta=tabNames.indexOf(tabFor(next))-tabNames.indexOf(tabFor(prior));
+  if(['Ask','Checkin'].includes(next)){cancelViewMotion(main);return}
+  const order=Array.from(tabs.querySelectorAll('[data-tab]'),el=>el.dataset.tab);
+  const delta=order.indexOf(tabFor(next))-order.indexOf(tabFor(prior));
   viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*(Math.sign(delta)||1),tabs.querySelector('[aria-current=page] .tab-glyph'));
  }
 }

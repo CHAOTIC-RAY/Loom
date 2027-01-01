@@ -1,3 +1,4 @@
+import {viewMotion} from './motion.js';
 import {showShopping,shoppingBack} from './loom-shopping.js';
 import {recentCheckIns,rememberCheckIn,clearCheckIns,transferCheckIns} from './loom-ember-history.js';
 import {continueBooks} from './loom-book-model.js';
@@ -643,7 +644,10 @@ export function mountPartnerView({main,tabs,preview=false,onExit,makeConnectionB
   if(page===name||!guarded&&page==='Journal'&&!canLeaveJournal())return;
   if(page==='GuideReader'){guideCleanup();guideCleanup=()=>{}}
   if(page==='HomePets'){nestRoute?.stop();nestRoute=null;}if(page==='DailyBook'){bookRoute?.stop();bookRoute=null;}
-  personalTools?.closeSheet();page=name;render();sharedSync?.wake();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
+  const direction=(order().indexOf(name)-order().indexOf(page))||1;
+  personalTools?.closeSheet();page=name;render();
+  viewMotion(main,(document.documentElement.dir==='rtl'?-1:1)*direction,tabs.querySelector('[aria-current=page] .tab-glyph'));
+  sharedSync?.wake();if(name!=='GuideReader'){main.focus({preventScroll:true});window.scrollTo(0,0);}
  };
  let activeGuide=null,guideCleanup=()=>{};
  const guideState={};

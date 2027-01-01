@@ -153,22 +153,22 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
 }
 
 /* Today ambient lighting: full-bleed so edges never cut off on scroll or wide screens. */
-#app:has(>#main[data-page=Today]) {position:relative}
-#app:has(>#main[data-page=Today])::before,
-#app:has(>#main[data-page=Today])::after {
+#app:has(>#main:is([data-page=Today],[data-page=PartnerToday])) {position:relative}
+#app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::before,
+#app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::after {
  content:"";position:fixed;z-index:-1;pointer-events:none;inset:0;
 }
-#app:has(>#main[data-page=Today])::before {
+#app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::before {
  inset:-8%;
  background:radial-gradient(ellipse 58% 48% at 72% 22%,#efaccb7a,transparent 72%),
   radial-gradient(ellipse 62% 55% at 18% 46%,#cdbee982,transparent 76%),
   radial-gradient(ellipse 56% 48% at 78% 78%,#f7dfab66,transparent 74%);
  opacity:.8;animation:loom-today-glow 22s ease-in-out infinite alternate;
 }
-#app:has(>#main[data-page=Today])::after {
+#app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::after {
  background-image:var(--paper-grain);opacity:.48;
 }
-:root[data-theme=dark] #app:has(>#main[data-page=Today])::before {
+:root[data-theme=dark] #app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::before {
  background:radial-gradient(ellipse at 69% 23%,#a94b865d,transparent 61%),
   radial-gradient(ellipse at 20% 42%,#8051b552,transparent 70%),
   radial-gradient(ellipse at 79% 75%,#b2756f39,transparent 67%);
@@ -178,10 +178,10 @@ main[data-page=Today] .bloom-garden .speech{z-index:0}
  to {transform:translate(2%,4%);opacity:.91}
 }
 @media(prefers-reduced-motion:reduce){
- #app:has(>#main[data-page=Today])::before {animation:none}
+ #app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::before {animation:none}
  .bloom-garden[data-aura] .bloom-stage::before,.bloom-aura i {animation:none}
 }
-:root[data-reduced=true] #app:has(>#main[data-page=Today])::before {animation:none}
+:root[data-reduced=true] #app:has(>#main:is([data-page=Today],[data-page=PartnerToday]))::before {animation:none}
 :root[data-reduced=true] .bloom-garden[data-aura] .bloom-stage::before,:root[data-reduced=true] .bloom-aura i {animation:none}
 
 /* Mood ring breathing aura & botanical sparkles around the mascot. */

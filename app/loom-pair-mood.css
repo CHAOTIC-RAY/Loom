@@ -8,7 +8,7 @@ button.pair-mood-person{width:100%;font:inherit;white-space:normal;cursor:pointe
 button.pair-mood-person:hover,.pair-mood-mine:focus-visible{background:color-mix(in srgb,var(--mood-tint) 9%,transparent);outline:1px solid var(--rule)}
 .pair-mood-person[data-tone=joy]{--mood-tint:#e4aa63}.pair-mood-person[data-tone=calm]{--mood-tint:#79aa96}.pair-mood-person[data-tone=tender]{--mood-tint:#df9bb6}.pair-mood-person[data-tone=sad]{--mood-tint:#92a8cc}.pair-mood-person[data-tone=worry]{--mood-tint:#ab9bce}.pair-mood-person[data-tone=anger]{--mood-tint:#db8b82}
 .pair-mood-art{display:grid;place-items:center;width:100%;min-height:88px;position:relative;isolation:isolate}
-.pair-mood-art::before{content:'';position:absolute;z-index:-1;pointer-events:none;inset:-15px -9px -13px;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--mood-tint) 49%,transparent) 0%,color-mix(in srgb,var(--mood-tint) 30%,transparent) 34%,color-mix(in srgb,var(--mood-tint) 8%,transparent) 60%,transparent 77%);border:0;filter:blur(5px)}
+.pair-mood-art::before{content:'';position:absolute;z-index:-1;pointer-events:none;inset:-15px -9px -13px;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--mood-tint) 49%,transparent) 0%,color-mix(in srgb,var(--mood-tint) 30%,transparent) 34%,color-mix(in srgb,var(--mood-tint) 8%,transparent) 60%,transparent 77%);border:0;opacity:.5}
 .pair-mood-art img{width:84px;height:84px;object-fit:contain;position:relative;filter:drop-shadow(0 3px 5px #37263526)}
 .pair-mood-person-copy{display:grid;gap:3px;min-width:0;text-align:center}
 .pair-mood-name{font-size:clamp(.72rem,3.25vw,.83rem);font-weight:700;color:var(--quiet)}

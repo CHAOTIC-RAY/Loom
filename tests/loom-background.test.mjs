@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SCENES,SCENE_BY_ID,DEFAULT_BACKGROUND,normalizeBackground,sceneProgress,sceneAccent,sceneGlassProfile,photoAccent,visibleSceneStrength,paintScene} from '../app/loom-background-scenes.js';
-import {glassBounds,readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls,mountAppearanceStudio} from '../app/loom-background.js';
+import {readBackground,readAppearancePresets,saveAppearancePreset,applyAppearancePreset,presetValues,backgroundControls,mountAppearanceStudio} from '../app/loom-background.js';
 
 const fakeStorage=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)}};
 const photo='data:image/jpeg;base64,'+'A'.repeat(24);
@@ -145,10 +145,29 @@ test('appearance controls preview without writing to the device until Apply, and
  }finally{for(const [k,d] of Object.entries(oldDescriptors))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
 });
 
-test('glass follows only a visible bottom pill, never a hidden dock or side rail',()=>{
- const rect={left:10,top:730,width:380,height:60,bottom:790,right:390};
- assert.deepEqual(glassBounds(rect,400,800),[.025,.9125,.95,.075]);
- for(const other of [null,{...rect,top:12},{...rect,width:55},{...rect,bottom:820},{...rect,height:0}]){
-  assert.deepEqual(glassBounds(other,400,800),[0,0,0,0]);
+test('page changes animate at most four surfaces, cancel stale work and honor reduced motion',async()=>{
+ const {viewMotion,cancelViewMotion}=await import('../app/motion.js');
+ const previous=globalThis.document;
+ const dataset={reduced:'false'};
+ globalThis.document={documentElement:{dataset}};
+ const calls=[];
+ const targets=Array.from({length:9},()=>({animate(frames,options){
+  let end;
+  const work={finished:new Promise(resolve=>{end=resolve}),cancel(){this.canceled=true;end()},frames,options};
+  calls.push(work);return work;
+ }}));
+ const main={querySelectorAll:()=>targets};
+ try{
+  viewMotion(main,1);
+  assert.equal(calls.length,4);
+  viewMotion(main,-1);
+  assert.ok(calls.slice(0,4).every(animation=>animation.canceled));
+  assert.notEqual(calls[0].frames[0].transform,calls[4].frames[0].transform);
+  dataset.reduced='true';viewMotion(main,1);
+  assert.equal(calls.length,8);
+  assert.ok(calls.every(animation=>animation.canceled));
+ }finally{
+  cancelViewMotion(main);
+  if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
  }
 });

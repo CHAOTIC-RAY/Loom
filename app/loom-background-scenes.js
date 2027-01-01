@@ -22,7 +22,7 @@ export const SCENES=Object.freeze([
 export const SCENE_BY_ID=Object.freeze(Object.fromEntries(SCENES.map(s=>[s.id,s])));
 export const FILTERS=Object.freeze({natural:'Original',pixel:'Pixelated',soft:'Soft focus',mono:'Black and white',warm:'Warm film',cool:'Cool tint',vintage:'Vintage fade',contrast:'High contrast'});
 export const ACCENTS=Object.freeze({theme:'App theme',preset:'Automatic · match background',rose:'Rose',lilac:'Lilac',sage:'Sage',amber:'Amber',ocean:'Ocean',ink:'Ink'});
-export const FINISHES=Object.freeze({auto:'Adaptive liquid glass',soft:'Light glass',solid:'Solid cards',outline:'Outlined cards'});
+export const FINISHES=Object.freeze({auto:'Automatic',soft:'Light glass',solid:'Solid cards',outline:'Outlined cards'});
 export const MOTION=Object.freeze({scroll:'Scroll-reactive',gentle:'Gentle scroll',still:'Still scene'});
 const own=(object,key)=>Object.hasOwn(object,key);
 export const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));

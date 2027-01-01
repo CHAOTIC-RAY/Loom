@@ -34,3 +34,54 @@
     radial-gradient(ellipse at 20% 42%,#662c6953,transparent 70%),
     radial-gradient(ellipse at 79% 75%,#bb547350,transparent 67%);
 }
+
+:root[data-loom-partner][data-theme=dark] #app:has(>#main[data-page=PartnerToday])::before {
+  background:radial-gradient(ellipse 64% 49% at 80% 16%,#42669985,transparent 72%),
+    radial-gradient(ellipse 58% 48% at 10% 49%,#76508470,transparent 75%),
+    radial-gradient(ellipse 58% 46% at 86% 84%,#c875454f,transparent 74%);
+}
+
+/* Original at night. Scenery skins retain their own accent choices. */
+:root[data-loom-original=true][data-theme=dark][data-scenery-accent=theme]{
+ --paper:#171420;--white:#262232;--ink:#fff2f3;--quiet:#cdbecf;--rule:#41384c;
+ --plum:#ffbad3;--accent:#ffaccb;--night-on-accent:#38182c;--night-raised:#322b40;
+ --rose:#49273d;--lav:#36304c;--sage:#223c39;--gold:#443326;
+ --loom-blossom:#42273c;--loom-blossom-soft:#342438;--loom-blossom-line:#614058;
+ --loom-day-fill:#ffbad3;--loom-day-ink:#371624;--loom-day-line:#ffbad3;
+ --evening:#392638;--calendar:#292237;--sky:url('./assets/night-scene/quiet-wide.webp')
+}
+:root[data-loom-original=true][data-theme=dark][data-scenery-accent=theme][data-loom-partner]{
+ --paper:#101924;--white:#1c2a39;--ink:#f7f3ed;--quiet:#bac9d6;--rule:#314457;
+ --plum:#ffba91;--accent:#ffb68a;--night-on-accent:#331f1a;--night-raised:#28384b;
+ --rose:#472e34;--sage:#213e3e;--lav:#2c324e;--gold:#443629;
+ --loom-day-fill:#ffba91;--loom-day-ink:#311b18;--loom-day-line:#ffba91;
+ --evening:#392b35;--calendar:#192939;--sky:url('./assets/night-scene/camp-wide.webp')
+}
+:root[data-loom-original=true][data-theme=dark] #app{background:var(--paper);--pill-tint:var(--night-raised);--pill-depth:0 5px 16px #06071255}
+:root[data-loom-original=true][data-theme=dark] #app #main :is(.panel,.ember-energy-card,.ember-small-card,.ember-together,.loom-tool-card,.loom-tool-group-together .loom-tool-options,.ember-sync-chip,.loom-settings .settings-section){border-color:transparent;box-shadow:none}
+:root[data-loom-original=true][data-theme=dark] :is(.bloom-week-panel,.ember-home-calendar){background:var(--calendar,var(--white));border-radius:20px;padding:12px}
+:root[data-loom-original=true][data-theme=dark] #main .ember-home-calendar{gap:9px;padding:15px 12px}
+:root[data-loom-original=true][data-theme=dark] #main .ember-week-open{background:var(--night-raised);color:var(--ink);border:0}
+:root[data-loom-original=true][data-theme=dark] #main .ember-today-hero{
+ background:linear-gradient(90deg,#182131 3%,#172031e0 39%,#16213742 92%),var(--sky,none) center 65% / cover;
+ border:0;color:#fff5ed;--ink:#fff5ed;--quiet:#e9d7c6;--accent:#ffc59d
+}
+:root[data-loom-original=true][data-theme=dark] #main .ember-today-hero .ember-today-ask{background:var(--accent);color:#311b18;min-width:112px;border:0}
+:root[data-loom-original=true][data-theme=dark] #main .ember-today-avatar{scale:1.28}
+:root[data-loom-original=true][data-theme=dark] #main .bloom-summary{background:linear-gradient(95deg,#342338 22%,#352038c4 61%,#34273845),var(--sky,none) center 50% / cover}
+:root[data-loom-original=true][data-theme=dark] #main .daily-book-card{background:var(--evening,var(--white))}
+:root[data-loom-original=true][data-theme=dark] #main .daily-book-card .eyebrow{color:var(--accent)}
+:root[data-loom-original=true][data-theme=dark] .pair-mood-art::before{display:none}
+:root[data-loom-original=true][data-theme=dark] #main .loom-tool-book{background:linear-gradient(115deg,var(--evening,var(--rose)),var(--lav))}
+:root[data-loom-original=true][data-theme=dark] #main .pair-mood-heading{font-size:1.45rem}
+:root[data-loom-original=true][data-theme=dark] #main .ember-today{gap:16px}
+:root[data-loom-original=true][data-theme=dark] #main .ember-today-header h1{font-style:italic}
+:root[data-loom-original=true][data-theme=dark] #app #tabs .loom-center-prompt{background:var(--night-raised);border:0;box-shadow:0 3px 12px #08091633}
+:root[data-loom-original=true][data-theme=dark] #app #tabs .loom-center-prompt::after{background:var(--night-raised);border:0}
+.scenery-preview-frame[data-matte=true] .scenery-preview-scroll .scenery-sample-card{background:var(--white);backdrop-filter:none;border:0}
+:root[data-loom-original=true][data-theme=dark] #main :is(.ember-week-day.current,.bloom-week .day[aria-pressed=true]){background:var(--night-raised)!important;border-radius:14px;outline:none;box-shadow:none}
+:root[data-loom-original=true][data-theme=dark] #main :is(.ember-week-day.current,.bloom-week .day[aria-pressed=true]) .calendar-date-number{color:var(--accent)}
+:root[data-loom-original=true][data-theme=dark] #main :is(.ember-week-day.current,.bloom-week .day[aria-pressed=true]):focus-visible{outline:2px solid var(--accent)}
+:root[data-loom-original=true][data-theme=dark] #app :is(input:not([type=range],[type=checkbox],[type=radio]),select,textarea){background-color:var(--white);border-color:var(--rule)}
+:root[data-theme=dark] #main .loom-settings .scenery-launcher[data-scene=default]{background:linear-gradient(90deg,var(--paper),transparent),var(--sky,none) center 60% / cover}
+:root[data-theme=dark] .scenery-launcher[data-scene=default] .skin-art{display:none}
